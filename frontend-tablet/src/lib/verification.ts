@@ -19,6 +19,8 @@ export function normalizeCsv(input: string): string | null {
 export interface VerificationResult {
   csv: string;
   status: 'VALID' | 'PURGED';
+  /** B4: sentido de la decisión del interesado. */
+  consent?: 'GRANTED' | 'REJECTED';
   department: string;
   template: string | null;
   signedAt: string | null;

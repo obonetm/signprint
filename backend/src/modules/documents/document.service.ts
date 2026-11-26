@@ -69,10 +69,12 @@ export class DocumentService {
     evidenceJustification?: unknown,
     privacyNoticeSha256?: unknown,
     signers?: unknown,
-    handoff?: unknown
+    handoff?: unknown,
+    consentDecision?: unknown
   ) {
     // ── Validaciones de entrada ──────────────────────────────────────
-    if (!elements || !Array.isArray(elements) || elements.length === 0) {
+    // B4: con la negativa verbal puede no haber ninguna firma ni valor (pero sí una lista)
+    if (!elements || !Array.isArray(elements) || (elements.length === 0 && (consentDecision === undefined || consentDecision === null))) {
       throw Object.assign(new Error('El array de elementos es obligatorio y no puede estar vacío.'), { statusCode: 400 });
     }
 
@@ -101,7 +103,7 @@ export class DocumentService {
       BiometricKeyService.validateEnvelope(encryptedVector);
     }
 
-    const result = await SignatureService.processSignature(id, tenantId, elements, version, encryptedVector, operatorId, tabletId, evidenceJustification, privacyNoticeSha256, signers, handoff);
+    const result = await SignatureService.processSignature(id, tenantId, elements, version, encryptedVector, operatorId, tabletId, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision);
     SocketService.emitDocument(tenantId, 'document:completed', result.updatedDocument);
     return result;
   }

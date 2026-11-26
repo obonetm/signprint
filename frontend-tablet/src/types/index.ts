@@ -79,6 +79,8 @@ export interface Document {
   /** Ruta relativa del archivo en el servidor, p.ej. "pdf-1721145600-123456789.pdf" */
   pdfFilePath?: string;
   signedPdfPath?: string;
+  /** B4: 'REJECTED' si el interesado denegó el consentimiento (el PDF lleva la marca). */
+  consentDecision?: string | null;
   auditLogs?: AuditLog[];
   /** Optimistic Concurrency Control — se incrementa en cada escritura */
   version: number;

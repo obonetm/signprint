@@ -57,6 +57,8 @@ model Document {
   signedPdfSha256    String?
   // A6: certificado de sellado (titular, emisor, vigencia) y estado del sello de tiempo, en JSON
   sealJson           String?
+  // B4: null = consentimiento otorgado; 'REJECTED' = denegado (el PDF sellado lleva la marca y el motivo)
+  consentDecision    String?
 
   // Optimistic Concurrency Control (OCC)
   version            Int        @default(1)

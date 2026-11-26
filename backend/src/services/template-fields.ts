@@ -129,6 +129,8 @@ export interface ComposeContext {
   signers: ResolvedSlot[];
   /** Nombre del profesional de la sesión. */
   professionalName: string | null;
+  /** B4: consentimiento denegado: los campos obligatorios (p. ej. «Acepto») dejan de exigirse. */
+  consentRejected?: boolean;
 }
 
 /**
@@ -139,7 +141,9 @@ export interface ComposeContext {
 export function composeEngineElements(schemaJson: string | null | undefined, submitted: SignatureElement[], ctx: ComposeContext): SignatureElement[] {
   const fields = parseTemplateFields(schemaJson);
   const withIds = submitted.filter(el => typeof el.campoId === 'string');
-  if (fields.length === 0 || withIds.length === 0) return submitted;
+  // B4: con la negativa puede no haber ninguna firma, pero la fecha y los nombres se siguen poniendo
+  if (fields.length === 0 || (withIds.length === 0 && !(ctx.consentRejected && submitted.length === 0))) return submitted;
+  const required = (f: TemplateField) => f.required === true && !ctx.consentRejected;
   if (withIds.length !== submitted.length) {
     throw new AppError('Todos los elementos deben indicar su campo de la plantilla.', 400, 'SIGNATURE_FIELD_REQUIRED');
   }
@@ -173,13 +177,13 @@ export function composeEngineElements(schemaJson: string | null | undefined, sub
 
     switch (f.type) {
       case 'texto': {
-        if (!text) { if (f.required) throw fieldError(`Complete ${fieldName(f)}.`, 'FIELD_REQUIRED'); break; }
+        if (!text) { if (required(f)) throw fieldError(`Complete ${fieldName(f)}.`, 'FIELD_REQUIRED'); break; }
         if (text.length > MAX_TEXT) throw fieldError(`${fieldName(f)} admite como mucho ${MAX_TEXT} caracteres.`);
         out.push({ tipo: 'texto', valor: text, ...geometry(f) });
         break;
       }
       case 'numero': {
-        if (!text) { if (f.required) throw fieldError(`Complete ${fieldName(f)}.`, 'FIELD_REQUIRED'); break; }
+        if (!text) { if (required(f)) throw fieldError(`Complete ${fieldName(f)}.`, 'FIELD_REQUIRED'); break; }
         if (!/^-?\d{1,12}([.,]\d{1,6})?$/.test(text)) throw fieldError(`${fieldName(f)} debe ser un número.`);
         const n = Number(text.replace(',', '.'));
         if ((isNum(f.min) && n < f.min) || (isNum(f.max) && n > f.max)) {
@@ -189,21 +193,21 @@ export function composeEngineElements(schemaJson: string | null | undefined, sub
         break;
       }
       case 'desplegable': {
-        if (!text) { if (f.required) throw fieldError(`Elija una opción en ${fieldName(f)}.`, 'FIELD_REQUIRED'); break; }
+        if (!text) { if (required(f)) throw fieldError(`Elija una opción en ${fieldName(f)}.`, 'FIELD_REQUIRED'); break; }
         if (!(f.options ?? []).includes(text)) throw fieldError(`${fieldName(f)}: la opción no existe en la plantilla.`);
         out.push({ tipo: 'texto', valor: text, ...geometry(f) });
         break;
       }
       case 'checkbox': {
         const checked = isTrue(raw);
-        if (f.required && !checked) throw fieldError(`Debe marcar ${fieldName(f)}.`, 'FIELD_REQUIRED');
+        if (required(f) && !checked) throw fieldError(`Debe marcar ${fieldName(f)}.`, 'FIELD_REQUIRED');
         out.push({ tipo: 'checkbox', valor: checked ? 'true' : 'false', ...geometry(f) });
         break;
       }
       case 'radio': {
         const checked = isTrue(raw);
         const group = f.group as string;
-        if (f.required) radioRequired.add(group);
+        if (required(f)) radioRequired.add(group);
         if (checked) radioChecked.set(group, (radioChecked.get(group) ?? 0) + 1);
         out.push({ tipo: 'checkbox', valor: checked ? 'true' : 'false', ...geometry(f) });
         break;

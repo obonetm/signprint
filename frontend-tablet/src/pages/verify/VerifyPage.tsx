@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BadgeCheck, FileSearch, FileWarning, Loader2, ShieldCheck, ShieldOff, Upload, Archive } from 'lucide-react';
+import { Ban, BadgeCheck, FileSearch, FileWarning, Loader2, ShieldCheck, ShieldOff, Upload, Archive } from 'lucide-react';
 import {
   canHashInBrowser, csvFromLocation, fileSha256, formatDateTime, formatDay, friendlyName, lookupCsv, normalizeCsv,
   TIMESTAMP_TEXT, type LookupOutcome, type VerificationResult,
@@ -128,6 +128,13 @@ export const VerifyPage: React.FC = () => {
               </div>
             )}
 
+            {result.consent === 'REJECTED' && (
+              <div role="note" className="flex gap-3 items-center bg-red-50 border-b border-red-200 px-5 py-3 text-red-900">
+                <Ban className="w-5 h-5 shrink-0" aria-hidden />
+                <p className="text-sm"><strong>Consentimiento denegado.</strong> El interesado no otorgó su consentimiento; el documento se selló para dejar constancia de la negativa.</p>
+              </div>
+            )}
+
             <dl className="grid grid-cols-1 sm:grid-cols-[12rem_1fr] gap-x-4 gap-y-2 px-5 py-4 text-sm">
               <dt className="text-slate-500">CSV</dt><dd className="font-mono">{result.csv}</dd>
               <dt className="text-slate-500">Departamento</dt><dd>{result.department}</dd>
@@ -139,7 +146,11 @@ export const VerifyPage: React.FC = () => {
                   <ul className="space-y-1">
                     {result.signers.map(s => (
                       <li key={s.order}>
-                        {s.roleLabel}: {s.status === 'SIGNED' ? 'firmó' : 'no firmó (opcional)'}
+                        {s.roleLabel}: {(() => {
+                          const consenting = s.role === 'PATIENT' || s.role === 'REPRESENTATIVE';
+                          if (result.consent === 'REJECTED' && consenting) return s.status === 'SIGNED' ? 'firmó su negativa' : 'denegó sin firmar';
+                          return s.status === 'SIGNED' ? 'firmó' : 'no firmó';
+                        })()}
                         {s.status === 'SIGNED' && s.evidenceLevel ? <span className="text-slate-500"> · nivel de evidencia {s.evidenceLevel}</span> : null}
                       </li>
                     ))}

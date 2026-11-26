@@ -5,6 +5,7 @@ import { sha256Hex } from './biometric-binding';
 import { PRIVACY_NOTICE_SETTING } from './settings-security';
 import { maskId, SIGNER_ROLE_LABEL, type DocSignerRole, type ResolvedSlot } from './signer-slots';
 import type { HandoffRecord } from './handoff';
+import type { ConsentDecision } from './consent-decision';
 
 /**
  * Registro de evidencias de una firma (plan de evolución, tarea A4).
@@ -72,6 +73,8 @@ export interface EvidenceRecord {
   }>;
   /** B3: la plantilla exigía leer el documento completo antes de firmar. */
   fullReadRequired?: boolean;
+  /** B4: consentimiento denegado (el motor marca cada página «CONSENTIMIENTO DENEGADO»). Ausente = otorgado. */
+  consent?: ConsentDecision;
   /** A6: Código Seguro de Verificación (también en el pie de cada página) y URL de /verificar, si está configurada. */
   verification?: { code: string; url: string | null };
 }
@@ -106,6 +109,8 @@ export interface EvidenceInput {
   /** B3: traspaso de cada firmante distinto del profesional (applyHandoffPolicy) */
   handoffs?: Map<DocSignerRole, HandoffRecord | null>;
   fullReadRequired?: boolean;
+  /** B4: negativa del paciente o su representante */
+  consent?: ConsentDecision | null;
   now?: Date;
 }
 
@@ -173,5 +178,6 @@ export async function buildEvidenceRecord(input: EvidenceInput): Promise<Evidenc
     })),
     ...(input.handoffs ? { fullReadRequired: input.fullReadRequired === true } : {}),
     ...(input.verification ? { verification: input.verification } : {}),
+    ...(input.consent ? { consent: input.consent } : {}),
   };
 }

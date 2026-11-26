@@ -137,6 +137,7 @@ describe('A6 · CSV en la firma y verificación pública', () => {
     expect(res.body).toEqual({
       csv: doc.verificationCode,
       status: 'VALID',
+      consent: 'GRANTED',
       department: t.tenant.name,
       template: 'Consentimiento anestesia',
       signedAt: doc.signedAt!.toISOString(),

@@ -136,6 +136,11 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
                         <span className="text-xs text-text-neutral ml-1">
                           #{doc.id.substring(0, 6)}
                         </span>
+                        {doc.consentDecision === 'REJECTED' && (
+                          <span className="text-[10px] font-semibold text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded" title="El interesado no otorgó su consentimiento">
+                            Denegado
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="py-2 px-6">

@@ -119,7 +119,7 @@ export const releaseDocument = async (req: Request, res: Response) => {
 
 export const processSignature = async (req: Request, res: Response) => {
   const { id } = req.params;
-  const { elements, version, encryptedVector, evidenceJustification, privacyNoticeSha256, signers, handoff } = req.body;
+  const { elements, version, encryptedVector, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision } = req.body;
   const tenantId = req.tenantId;
 
   const operatorId = req.operatorId;
@@ -137,7 +137,8 @@ export const processSignature = async (req: Request, res: Response) => {
       evidenceJustification, // A3: solo si la plantilla admite firmar por debajo del nivel mínimo
       privacyNoticeSha256, // F7: qué texto informativo mostró la tablet
       signers, // B1: identificación de cada firmante distinto del profesional
-      handoff // B3: cómo fue el turno de cada firmante con la tablet bloqueada
+      handoff, // B3: cómo fue el turno de cada firmante con la tablet bloqueada
+      consentDecision // B4: negativa del paciente o su representante
     );
 
     return res.status(200).json({

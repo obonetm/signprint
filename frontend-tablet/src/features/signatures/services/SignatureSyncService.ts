@@ -6,6 +6,7 @@ import { signatureHashes, type BiometricBinding } from '../biometrics/binding';
 import { summarizeEvidence } from '../biometrics/evidence';
 import type { toSignerPayload } from '../signers';
 import type { toHandoffPayload } from '../handoff';
+import type { toConsentPayload } from '../consent';
 import type { ServiceWorkerRegistrationWithSync, SignatureElement } from '../../../types';
 
 
@@ -33,6 +34,8 @@ export interface SignaturePayload {
   signers?: Array<ReturnType<typeof toSignerPayload>>;
   /** B3: cómo fue el turno de cada firmante con la tablet bloqueada. */
   handoff?: ReturnType<typeof toHandoffPayload>;
+  /** B4: negativa del paciente o su representante. */
+  consentDecision?: ReturnType<typeof toConsentPayload>;
 }
 
 /** Cifra el registro, vinculado al documento si hay contexto. El binding también va dentro del registro. */
@@ -66,7 +69,7 @@ export class SignatureSyncService {
    * @throws Error si falla el cifrado o el guardado local/remoto
    */
   static async submitSignature(documentId: string, payload: SignaturePayload): Promise<void> {
-    const { elements, version, evidenceJustification, privacyNoticeSha256, signers, handoff } = payload;
+    const { elements, version, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision } = payload;
     // Ciframos siempre en la tablet (también online: defensa en profundidad antes de la terminación TLS)
     const encryptedVector = await encryptRecord(documentId, payload);
 
@@ -80,6 +83,7 @@ export class SignatureSyncService {
         privacyNoticeSha256,
         signers,
         handoff,
+        consentDecision,
       });
 
       // Guardar en la cola (IndexedDB)
@@ -118,6 +122,7 @@ export class SignatureSyncService {
         privacyNoticeSha256,
         signers,
         handoff,
+        consentDecision,
       },
       { timeout: 15_000 }
     );

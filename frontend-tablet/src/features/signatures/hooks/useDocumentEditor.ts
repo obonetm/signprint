@@ -12,6 +12,7 @@ import { useIdleTimer } from '../../../hooks/useIdleTimer';
 import { useSignatureFlow } from './useSignatureFlow';
 import { useHandoff } from './useHandoff';
 import { canEditField, fieldOwner, handoffSlots, isLockedMode, toHandoffPayload, type OwnedField } from '../handoff';
+import { needsVerbalReason, toConsentPayload, type Rejection } from '../consent';
 import { TemplateElement } from '../components/DocumentOverlayLayer';
 
 /** Campo de la firma libre (documento sin plantilla). */
@@ -27,6 +28,8 @@ export interface ConfirmOptions {
   justification?: string;
   /** B1: identificación de los firmantes (si no se pasa, se usa la última confirmada). */
   signers?: SignerIdentity[];
+  /** B4: motivo de la negativa verbal que escribe el profesional. */
+  rejectionReason?: string;
 }
 
 interface PdfState {
@@ -75,6 +78,10 @@ export function useDocumentEditor(document: Document, onClose: () => void, pdfBl
   /** B1: firmantes que hay que identificar antes de enviar (abre el diálogo de identificación). */
   const [identityRequest, setIdentityRequest] = useState<SlotDef[] | null>(null);
   const [signerIdentities, setSignerIdentities] = useState<SignerIdentity[]>([]);
+  /** B4: el paciente o su representante no da su consentimiento. */
+  const [rejection, setRejection] = useState<Rejection | null>(null);
+  /** B4: negativa sin firma: el profesional debe escribir el motivo antes de enviar. */
+  const [reasonRequest, setReasonRequest] = useState(false);
   /** F7: texto informativo (RGPD art. 13) que se muestra en el editor; su hash va con la firma. */
   const privacyNotice = usePrivacyNotice();
 
@@ -109,7 +116,9 @@ export function useDocumentEditor(document: Document, onClose: () => void, pdfBl
   }, []);
 
   /** ¿Se puede tocar el campo ahora? (B3: según quién tiene la tablet) */
-  const isFieldEditable = useCallback((el: OwnedField) => canEditField(el, mode, readingDone), [mode, readingDone]);
+  // B4: tras denegar, los campos de valor de quien deniega (p. ej. «Acepto») quedan bloqueados
+  const isFieldEditable = useCallback((el: OwnedField) => canEditField(el, mode, readingDone)
+    && !(rejection && !isSignatureType(el.type) && fieldOwner(el) === rejection.role), [mode, readingDone, rejection]);
   const fallbackEditable = canEditField(FALLBACK_DEF, mode, readingDone);
 
   const fieldsOf = useCallback((role: DocSignerRole): string[] => slots.find(s => s.role === role)?.fieldIds ?? [], [slots]);
@@ -157,9 +166,10 @@ export function useDocumentEditor(document: Document, onClose: () => void, pdfBl
     else handoff.prepare(role);
   }, [signerIdentities, handoff, resetError]);
 
-  /** Repetir el turno de un firmante: se borran sus firmas y vuelve a recibir la tablet. */
+  /** Repetir el turno de un firmante: se borran sus firmas (y su negativa) y vuelve a recibir la tablet. */
   const redoHandoff = useCallback((role: DocSignerRole) => {
     clearFields(fieldsOf(role));
+    setRejection(prev => (prev?.role === role ? null : prev));
     handoff.resetTurn(role);
     startHandoff(role);
   }, [clearFields, fieldsOf, handoff, startHandoff]);
@@ -174,11 +184,12 @@ export function useDocumentEditor(document: Document, onClose: () => void, pdfBl
     if (mode.kind !== 'signer') return;
     const label = SIGNER_ROLE_LABEL[mode.role];
     const ids = fieldsOf(mode.role);
+    const rejecting = rejection?.role === mode.role;
     if (ids.length > 0 && !ids.every(isFieldSigned)) {
       setValidationError(ids.length > 1 ? 'Falta alguna de sus firmas: firme en todos los recuadros con su nombre.' : `Falta la firma de ${label.toLowerCase()}.`);
       return;
     }
-    const ownValues = templateElements.filter(el => !isSignatureType(el.type) && fieldOwner(el) === mode.role);
+    const ownValues = rejecting ? [] : templateElements.filter(el => !isSignatureType(el.type) && fieldOwner(el) === mode.role);
     const valuesError = validateFieldValues(ownValues, fieldValues);
     if (valuesError) {
       setValidationError(valuesError);
@@ -186,7 +197,40 @@ export function useDocumentEditor(document: Document, onClose: () => void, pdfBl
     }
     setValidationError('');
     handoff.finish();
-  }, [mode, fieldsOf, isFieldSigned, templateElements, fieldValues, handoff]);
+  }, [mode, fieldsOf, isFieldSigned, templateElements, fieldValues, handoff, rejection]);
+
+  // ── B4: denegación del consentimiento ─────────────────────────────
+  /** Borra los valores que la persona hubiera marcado (p. ej. «Acepto»): con la negativa no se envían. */
+  const clearValuesOf = useCallback((role: DocSignerRole) => {
+    const own = templateElements.filter(el => !isSignatureType(el.type) && fieldOwner(el) === role).map(el => el.id);
+    if (own.length > 0) setFieldValues(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => !own.includes(id))));
+  }, [templateElements]);
+
+  /** Quien tiene la tablet deniega: firmará su negativa o no firmará nada (y termina su turno). */
+  const rejectConsent = useCallback((reason: string, willSign: boolean) => {
+    if (mode.kind !== 'signer') return;
+    clearValuesOf(mode.role);
+    setRejection({ role: mode.role, reason: reason.trim(), willSign });
+    setValidationError('');
+    if (!willSign) {
+      clearFields(fieldsOf(mode.role));
+      handoff.finish();
+    }
+  }, [mode, clearValuesOf, clearFields, fieldsOf, handoff]);
+
+  /** Cambia de opinión durante su turno: sí da su consentimiento. */
+  const withdrawRejection = useCallback(() => setRejection(null), []);
+
+  /** El profesional registra una negativa verbal (la persona no quiere ni coger la tablet). */
+  const registerVerbalRejection = useCallback((role: DocSignerRole) => {
+    clearFields(fieldsOf(role));
+    clearValuesOf(role);
+    handoff.resetTurn(role);
+    setRejection({ role, reason: '', willSign: false });
+  }, [clearFields, fieldsOf, clearValuesOf, handoff]);
+
+  const cancelRejection = useCallback(() => { setRejection(null); setReasonRequest(false); }, []);
+  const dismissReason = useCallback(() => setReasonRequest(false), []);
 
   const handleConfirm = useCallback(async (options: ConfirmOptions = {}) => {
     const payloadElements: SignatureElement[] = [];
@@ -198,7 +242,8 @@ export function useDocumentEditor(document: Document, onClose: () => void, pdfBl
     for (const slot of slots) {
       const signed = slot.fieldIds.filter(isFieldSigned).length;
       const label = SIGNER_ROLE_LABEL[slot.role];
-      if (signed === 0 && slot.required) {
+      // B4: con la negativa solo sigue siendo obligatoria la firma del profesional
+      if (signed === 0 && slot.required && !(rejection && slot.role !== 'PROFESSIONAL')) {
         setValidationError(slot.role === 'PROFESSIONAL' ? `Falta la firma de: ${label}.` : `Falta la firma de: ${label}. Entréguele la tablet.`);
         return;
       }
@@ -218,7 +263,7 @@ export function useDocumentEditor(document: Document, onClose: () => void, pdfBl
 
     if (hasTemplate) {
       // B2: valores obligatorios y formatos antes de enviar (el servidor lo vuelve a comprobar)
-      const valuesError = validateFieldValues(templateElements, fieldValues);
+      const valuesError = rejection ? null : validateFieldValues(templateElements, fieldValues);
       if (valuesError) {
         setValidationError(valuesError);
         return;
@@ -233,7 +278,8 @@ export function useDocumentEditor(document: Document, onClose: () => void, pdfBl
 
     // B1: identificación de los firmantes que han firmado (el profesional es el de la sesión)
     const signedSlots = slots.filter(s => s.fieldIds.some(isFieldSigned));
-    const toIdentify = signedSlots.filter(s => s.role !== 'PROFESSIONAL');
+    // B4: quien deniega se identifica aunque no firme
+    const toIdentify = slots.filter(s => s.role !== 'PROFESSIONAL' && (signedSlots.includes(s) || s.role === rejection?.role));
     const identities = options.signers ?? signerIdentities;
     const missing = toIdentify.filter(s => {
       const identity = identities.find(i => i.role === s.role);
@@ -244,6 +290,15 @@ export function useDocumentEditor(document: Document, onClose: () => void, pdfBl
       return;
     }
     setIdentityRequest(null);
+
+    // B4: negativa sin firma de quien deniega: el profesional escribe el motivo
+    const effectiveRejection = rejection && options.rejectionReason !== undefined ? { ...rejection, reason: options.rejectionReason } : rejection;
+    if (effectiveRejection && needsVerbalReason(effectiveRejection, signedSlots.some(s => s.role === effectiveRejection.role))) {
+      setReasonRequest(true);
+      return;
+    }
+    setReasonRequest(false);
+    if (effectiveRejection !== rejection) setRejection(effectiveRejection);
 
     // A3: aviso previo si alguna firma no llega al nivel mínimo de la plantilla (el servidor lo vuelve a calcular)
     if (hasTemplate) {
@@ -280,8 +335,9 @@ export function useDocumentEditor(document: Document, onClose: () => void, pdfBl
       signers: toIdentify.map(s => toSignerPayload(identities.find(i => i.role === s.role) as SignerIdentity)),
       // B3: cómo fue el turno de cada firmante con la tablet bloqueada
       handoff: toHandoffPayload(handoff.turns, signedSlots.map(s => s.role), pdf.numPages),
+      ...(effectiveRejection ? { consentDecision: toConsentPayload(effectiveRejection) } : {}),
     });
-  }, [document.id, document.version, document.signNonce, pdfBlob, privacyNotice, hasTemplate, templateElements, slots, fieldValues, signerIdentities, isFieldSigned, submitSignature, resetError, handoff.turns, pdf.numPages]);
+  }, [document.id, document.version, document.signNonce, pdfBlob, privacyNotice, hasTemplate, templateElements, slots, fieldValues, signerIdentities, isFieldSigned, submitSignature, resetError, handoff.turns, pdf.numPages, rejection]);
 
   const cancelJustification = useCallback(() => setJustificationRequest(null), []);
   const cancelIdentity = useCallback(() => setIdentityRequest(null), []);
@@ -291,6 +347,16 @@ export function useDocumentEditor(document: Document, onClose: () => void, pdfBl
     setSignerIdentities(identities);
     void handleConfirm({ signers: identities });
   }, [handleConfirm]);
+
+  /** B4: el profesional ha escrito el motivo de la negativa verbal. */
+  const confirmRejectionReason = useCallback((reason: string) => {
+    void handleConfirm({ rejectionReason: reason });
+  }, [handleConfirm]);
+
+  /** Profesional: se puede enviar si están todas las firmas obligatorias o, con la negativa, las suyas. */
+  const canConfirm = rejection
+    ? slots.filter(s => s.role === 'PROFESSIONAL' && s.required).every(s => slotSigned[s.role] === true)
+    : hasSigned;
 
   return {
     templateElements,
@@ -327,5 +393,15 @@ export function useDocumentEditor(document: Document, onClose: () => void, pdfBl
     redoHandoff,
     confirmPreparedIdentity,
     finishTurn,
+    // B4
+    rejection,
+    rejectConsent,
+    withdrawRejection,
+    registerVerbalRejection,
+    cancelRejection,
+    dismissReason,
+    reasonRequest,
+    confirmRejectionReason,
+    canConfirm,
   };
 }

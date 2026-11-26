@@ -195,7 +195,9 @@ export function resolveSigners(
   firmaFieldIds: Array<string | undefined>,
   signersRaw: unknown,
   professionalOperatorId: string,
-  fieldLevels: Array<EvidenceLevel | null> = []
+  fieldLevels: Array<EvidenceLevel | null> = [],
+  /** B4: quien deniega el consentimiento. Los demás firmantes (salvo el profesional) dejan de ser obligatorios. */
+  opts: { rejectingRole?: DocSignerRole } = {}
 ): ResolvedSlot[] {
   const { slots, explicitRoles } = slotsDef;
   const withIds = firmaFieldIds.every((id): id is string => typeof id === 'string');
@@ -204,7 +206,8 @@ export function resolveSigners(
     throw new AppError('Todas las firmas deben indicar su campo.', 400, 'SIGNATURE_FIELD_REQUIRED');
   }
   const templated = slots.some(s => s.fieldIds.length > 0);
-  if (templated && !anyIds && explicitRoles) {
+  // Firmas sin campo = tablet antigua. Sin ninguna firma (B4: negativa verbal) no hay nada que comprobar aquí
+  if (templated && !anyIds && explicitRoles && firmaFieldIds.length > 0) {
     throw new AppError('La aplicación de la tablet está desactualizada: recárguela y vuelva a firmar.', 422, 'SIGNATURE_FIELD_REQUIRED');
   }
   if (templated && withIds) {
@@ -233,8 +236,16 @@ export function resolveSigners(
     const complete = signedAll ? positions.length > 0 : positions.length === slot.fieldIds.length;
     const label = SIGNER_ROLE_LABEL[slot.role];
 
+    const rejecting = opts.rejectingRole !== undefined;
     if (positions.length === 0) {
-      if (slot.required) throw new AppError(`Falta la firma de: ${label}.`, 422, 'SIGNATURE_MISSING');
+      // B4: quien deniega sin firmar queda registrado (con su identificación) como no firmante
+      if (rejecting && slot.role === opts.rejectingRole) {
+        const raw = signers?.find(s => !!s && typeof s === 'object' && (s as Record<string, unknown>).role === slot.role);
+        const identity = raw ? parseIdentity(raw, slot.role) : null;
+        if (!identity && identityRequired) throw new AppError(`Indique la identificación de: ${label}.`, 422, 'SIGNER_IDENTITY_REQUIRED');
+        return [{ ...slot, status: 'NOT_SIGNED' as const, fieldNumbers: [], identity, operatorId: null, evidenceLevel: null }];
+      }
+      if (slot.required && !(rejecting && slot.role !== 'PROFESSIONAL')) throw new AppError(`Falta la firma de: ${label}.`, 422, 'SIGNATURE_MISSING');
       // Documento sin firmas manuscritas (plantilla solo de texto): no hay firmante que registrar
       if (slot.fieldIds.length === 0) return [];
       return [{ ...slot, status: 'NOT_SIGNED' as const, fieldNumbers: [], identity: null, operatorId: null, evidenceLevel: null }];

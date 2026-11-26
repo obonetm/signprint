@@ -17,6 +17,7 @@ import hmac
 import io
 import json
 import logging
+import math
 import os
 import re
 import textwrap
@@ -411,6 +412,34 @@ def _dict(value: Any) -> Dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+REJECTED_MARK = "CONSENTIMIENTO DENEGADO"
+REJECTED_COLOR: tuple[float, float, float] = (0.80, 0.08, 0.08)
+
+
+def consent_rejected(ev: Optional[Dict[str, Any]]) -> bool:
+    """B4: el registro de evidencias dice que el interesado denegó el consentimiento."""
+    return isinstance(ev, dict) and _dict(ev.get("consent")).get("decision") == "REJECTED"
+
+
+def stamp_rejected(page: fitz.Page) -> None:
+    """B4: marca de agua diagonal y franja superior «CONSENTIMIENTO DENEGADO» (antes del sello: queda cubierta)."""
+    rect = page.rect
+    font = fitz.Font("helv")
+    # A lo largo de la diagonal (de abajo a la izquierda a arriba a la derecha), ocupando el 70 % sin salirse
+    diagonal = math.hypot(rect.width, rect.height)
+    angle = math.degrees(math.atan2(rect.height, rect.width))
+    fontsize = 0.70 * diagonal / font.text_length(REJECTED_MARK, fontsize=1.0)
+    width = font.text_length(REJECTED_MARK, fontsize=fontsize)
+    center = fitz.Point(rect.width / 2, rect.height / 2)
+    writer = fitz.TextWriter(rect, opacity=0.22, color=REJECTED_COLOR)
+    writer.append(fitz.Point(center.x - width / 2, center.y + fontsize / 3), REJECTED_MARK, font=font, fontsize=fontsize)
+    writer.write_text(page, morph=(center, fitz.Matrix(angle)))
+    banner = fitz.Rect(0, 0, rect.width, 18)
+    page.draw_rect(banner, color=None, fill=REJECTED_COLOR, fill_opacity=0.9, overlay=True)
+    page.insert_text((8, 13), f"{REJECTED_MARK}: el interesado no otorga su consentimiento (ver hoja de evidencias)",
+                     fontsize=8, fontname="hebo", color=(1, 1, 1))
+
+
 def handoff_text(h: Any) -> str:
     """B3: cómo fue el turno de un firmante con la tablet bloqueada (lo declara la tablet)."""
     if not isinstance(h, dict):
@@ -453,6 +482,17 @@ def evidence_lines(ev: Dict[str, Any]) -> List[Tuple[str, str]]:
         ("p", f"Equipo de origen: {_txt(doc.get('originPc'))}"),
         ("p", f"SHA-256 del PDF original: {_txt(doc.get('originalSha256'))}"),
     ]
+    consent = _dict(ev.get("consent"))
+    if consent.get("decision") == "REJECTED":
+        lines.append(("h", "CONSENTIMIENTO DENEGADO"))
+        who = _txt(consent.get("roleLabel"), "El interesado")
+        if consent.get("signedByRejecter"):
+            lines.append(("p", f"{who} no otorga su consentimiento y firma para dejar constancia de su negativa."))
+        else:
+            lines.append(("p", f"{who} no otorga su consentimiento y no ha querido firmar; el profesional responsable "
+                               "registra la negativa con su sesión y PIN."))
+        lines.append(("p", f"Motivo: {_txt(consent.get('reason'), 'no indicado')}"))
+        lines.append(("p", "El documento se conserva sellado para dejar constancia de la negativa (Ley 41/2002)."))
     verification = _dict(ev.get("verification"))
     if verification.get("code"):
         lines.append(("p", f"Código seguro de verificación (CSV): {verification.get('code')}"))
@@ -886,6 +926,11 @@ def flatten_pdf(
                         status_code=500,
                         detail=f"Error interno al procesar el elemento {idx} ({element.tipo}): {exc}",
                     ) from exc
+
+            # ── 4.4. B4: negativa del interesado → marca en cada página del documento ──
+            if consent_rejected(evidence):
+                for original_page in doc:
+                    stamp_rejected(original_page)
 
             # ── 4.5. Hoja de evidencias al final (A4) ────────────────────────
             evidence_pages = append_evidence_pages(doc, evidence) if evidence is not None else 0

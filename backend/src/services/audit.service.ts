@@ -46,7 +46,8 @@ export type AuditEventType =
   | 'TSA_UNAVAILABLE'
   | 'SECRET_CHANGED'
   | 'EVIDENCE_LEVEL_OVERRIDE'   // A3: firma por debajo del nivel mínimo, con justificación
-  | 'BIOMETRIC_KEY_ROTATED';    // A5: nueva clave pública de custodia del vector biométrico
+  | 'BIOMETRIC_KEY_ROTATED'     // A5: nueva clave pública de custodia del vector biométrico
+  | 'CONSENT_REJECTED';         // B4: el paciente o su representante deniega el consentimiento
 
 export interface AuditEntry {
   tenantId: string;

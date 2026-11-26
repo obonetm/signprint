@@ -96,6 +96,8 @@ export type VerificationStatus = 'VALID' | 'PURGED';
 export interface PublicVerification {
   csv: string;
   status: VerificationStatus;
+  /** B4: sentido de la decisión del interesado. */
+  consent: 'GRANTED' | 'REJECTED';
   department: string;
   template: string | null;
   signedAt: string | null;
@@ -131,6 +133,7 @@ export async function findPublicVerification(code: string): Promise<PublicVerifi
       signedAt: true,
       signedPdfSha256: true,
       sealJson: true,
+      consentDecision: true,
       template: { select: { name: true } },
       tenant: { select: { name: true } },
       signatureSlots: {
@@ -144,6 +147,7 @@ export async function findPublicVerification(code: string): Promise<PublicVerifi
   return {
     csv: code,
     status: doc.filename === PURGED_FILENAME ? 'PURGED' : 'VALID',
+    consent: doc.consentDecision === 'REJECTED' ? 'REJECTED' : 'GRANTED',
     department: doc.tenant.name,
     template: doc.template?.name ?? null,
     signedAt: doc.signedAt?.toISOString() ?? null,

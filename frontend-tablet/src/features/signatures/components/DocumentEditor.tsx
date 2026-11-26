@@ -18,6 +18,7 @@ import {
   HandHelping,
   Lock,
   BookOpen,
+  Ban,
 } from 'lucide-react';
 import type { Document } from '../../../types/index';
 import { useDocumentEditorPdf } from '../hooks/useDocumentEditorPdf';
@@ -26,6 +27,8 @@ import { DocumentOverlayLayer } from './DocumentOverlayLayer';
 import { JUSTIFICATION_MAX, JUSTIFICATION_MIN, LEVEL_HINT } from '../biometrics/evidence';
 import { SignerIdentityDialog } from './SignerIdentityDialog';
 import { HandoverScreen, Magnifier, ReturnScreen } from './HandoffScreens';
+import { RejectConsentDialog, VerbalReasonDialog } from './ConsentDialogs';
+import { canReject } from '../consent';
 import { PinVerification } from '../../../components/auth/PinVerification';
 import { SIGNER_ROLE_LABEL } from '../signers';
 import { isSpeechSupported, speak } from '../../../lib/speech';
@@ -90,6 +93,15 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
     redoHandoff,
     confirmPreparedIdentity,
     finishTurn,
+    rejection,
+    rejectConsent,
+    withdrawRejection,
+    registerVerbalRejection,
+    cancelRejection,
+    dismissReason,
+    reasonRequest,
+    confirmRejectionReason,
+    canConfirm,
   } = useDocumentEditor(document, onClose, pdfBlob, { numPages, currentPage });
   const { mode } = handoff;
   const [noticeExpanded, setNoticeExpanded] = useState(false);
@@ -116,6 +128,7 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
   const [speechInfo, setSpeechInfo] = useState('');
   const stopSpeechRef = useRef<(() => void) | null>(null);
   const [magnifierOpen, setMagnifierOpen] = useState(false);
+  const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const speechAvailable = isSpeechSupported();
 
   const stopSpeech = useCallback(() => {
@@ -313,18 +326,22 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
             <div className="flex flex-wrap items-center gap-2" aria-label="Firmantes">
               {handoffSlots.map(s => {
                 const done = slotSigned[s.role] === true;
+                const rejected = rejection?.role === s.role;
                 return (
-                  <div key={s.role} className={`flex items-center gap-2 pl-3 pr-1 py-1 rounded-full border text-xs ${done ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-hairline bg-surface-soft text-text-secondary'}`}>
-                    {done ? <CheckCircle2 size={14}/> : <HandHelping size={14}/>}
+                  <div key={s.role} className={`flex items-center gap-2 pl-3 pr-1 py-1 rounded-full border text-xs ${rejected ? 'border-red-300 bg-red-50 text-red-800' : done ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-hairline bg-surface-soft text-text-secondary'}`}>
+                    {rejected ? <Ban size={14}/> : done ? <CheckCircle2 size={14}/> : <HandHelping size={14}/>}
                     <span className="font-semibold">{SIGNER_ROLE_LABEL[s.role]}</span>
-                    <span>{done ? 'firmado' : s.required ? 'pendiente' : 'opcional'}</span>
+                    <span data-signer-status={s.role}>{rejected ? (done ? 'deniega (firmado)' : 'deniega sin firmar') : done ? 'firmado' : rejection ? 'no hace falta' : s.required ? 'pendiente' : 'opcional'}</span>
+                    {!done && !rejected && !rejection && canReject(s.role) && (
+                      <button data-verbal-rejection={s.role} onClick={() => registerVerbalRejection(s.role)} disabled={isSubmitting} className="px-2 py-1 rounded-full font-semibold text-red-700 hover:bg-red-50">Negativa verbal</button>
+                    )}
                     <button
                       data-handoff-role={s.role}
-                      onClick={() => (done ? redoHandoff(s.role) : startHandoff(s.role))}
-                      disabled={isSubmitting}
+                      onClick={() => (done || rejected ? redoHandoff(s.role) : startHandoff(s.role))}
+                      disabled={isSubmitting || (!!rejection && !rejected)}
                       className={`px-3 py-1 rounded-full font-semibold ${done ? 'text-text-secondary hover:bg-white' : 'bg-brand-500 text-white'}`}
                     >
-                      {done ? 'Repetir' : 'Entregar la tablet'}
+                      {done || rejected ? 'Repetir' : 'Entregar la tablet'}
                     </button>
                   </div>
                 );
@@ -344,11 +361,16 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
               <>
                 {!displayError && (
                   <p className="text-sm text-text-secondary dark:text-text-neutral mr-auto flex items-center gap-2">
-                    {readingBlocked
-                      ? <><BookOpen size={16} className="text-brand-500"/>Lea todas las páginas antes de firmar: {handoff.pagesSeen} de {numPages}</>
-                      : 'Firme en los recuadros con su nombre y pulse «He terminado».'}
+                    {rejection?.role === signerRole
+                      ? <span className="text-red-700 font-semibold flex items-center gap-2"><Ban size={16}/>No da su consentimiento: firme para dejar constancia de su negativa.</span>
+                      : readingBlocked
+                        ? <><BookOpen size={16} className="text-brand-500"/>Lea todas las páginas antes de firmar: {handoff.pagesSeen} de {numPages}</>
+                        : 'Firme en los recuadros con su nombre y pulse «He terminado».'}
                   </p>
                 )}
+                {signerRole && canReject(signerRole) && (rejection?.role === signerRole
+                  ? <button id="btn-withdraw-rejection" onClick={withdrawRejection} className="px-4 py-2.5 rounded-xl text-sm font-medium border border-hairline bg-white text-text-secondary">Sí doy mi consentimiento</button>
+                  : <button id="btn-reject-consent" onClick={() => setRejectDialogOpen(true)} className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-red-300 bg-white text-red-700"><Ban size={14}/> No doy mi consentimiento</button>)}
                 <button onClick={handleClearSignature} className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border border-hairline bg-white text-text-secondary">
                   <RotateCcw size={14}/> Borrar mi firma
                 </button>
@@ -358,7 +380,10 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
               </>
             ) : (
               <>
-                {submitState === 'idle' && !hasSigned && !displayError && (
+                {rejection && !displayError && (
+                  <button onClick={cancelRejection} className="text-xs text-text-secondary underline mr-auto">Anular la negativa</button>
+                )}
+                {submitState === 'idle' && !hasSigned && !rejection && !displayError && (
                   <p className="text-xs text-text-neutral dark:text-text-secondary mr-auto">
                     {handoffSlots.length > 0 ? 'Entregue la tablet a cada firmante y firme sus propios campos.' : 'Firma los campos requeridos para continuar'}
                   </p>
@@ -372,10 +397,10 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
                   </button>
                 )}
                 <button
-                  id="btn-confirm-sign" onClick={() => { void handleConfirm(); }} disabled={isSubmitting || !hasSigned} aria-label="Confirmar firma y enviar documento"
+                  id="btn-confirm-sign" onClick={() => { void handleConfirm(); }} disabled={isSubmitting || !canConfirm} aria-label="Confirmar firma y enviar documento"
                   className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-150 bg-gradient-to-r bg-brand-500 text-white hover:from-blue-600 hover:to-indigo-600 disabled:opacity-50 disabled:pointer-events-none"
                 >
-                  {isSubmitting ? <><Loader2 size={14} className="animate-spin"/>Enviando…</> : <><CheckCircle2 size={14} />Confirmar</>}
+                  {isSubmitting ? <><Loader2 size={14} className="animate-spin"/>Enviando…</> : rejection ? <><Ban size={14} />Registrar la negativa</> : <><CheckCircle2 size={14} />Confirmar</>}
                 </button>
               </>
             )}
@@ -421,6 +446,15 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
             onCancel={handoff.cancelUnlock}
           />
         </div>
+      )}
+      {rejectDialogOpen && mode.kind === 'signer' && (
+        <RejectConsentDialog
+          onReject={(reason, willSign) => { setRejectDialogOpen(false); rejectConsent(reason, willSign); }}
+          onCancel={() => setRejectDialogOpen(false)}
+        />
+      )}
+      {reasonRequest && rejection && !isSubmitting && (
+        <VerbalReasonDialog role={rejection.role} initialReason={rejection.reason} onConfirm={confirmRejectionReason} onCancel={dismissReason}/>
       )}
       {magnifierOpen && pdfBlob && (
         <Magnifier

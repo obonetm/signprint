@@ -111,6 +111,36 @@ def test_la_hoja_recoge_el_traspaso_de_la_tablet():
     assert text.count("Tablet entregada") == 1  # el profesional no se traspasa
 
 
+@pytest.mark.parametrize("signed,expected", [
+    (True, "firma para dejar constancia de su negativa"),
+    (False, "no ha querido firmar; el profesional responsable registra la negativa"),
+])
+def test_la_hoja_documenta_la_negativa(signed, expected):
+    ev = {**EVIDENCE, "consent": {"decision": "REJECTED", "role": "PATIENT", "roleLabel": "Paciente",
+                                  "reason": "Prefiere no recibir transfusiones", "signedByRejecter": signed}}
+    text = "\n".join(t for _, t in evidence_lines(ev))
+    assert "CONSENTIMIENTO DENEGADO" in text
+    assert expected in text
+    assert "Motivo: Prefiere no recibir transfusiones" in text
+
+
+def test_flatten_marca_cada_pagina_como_denegada(test_client, valid_pdf_bytes, dev_signer):
+    ev = {**EVIDENCE, "consent": {"decision": "REJECTED", "role": "PATIENT", "roleLabel": "Paciente", "reason": "", "signedByRejecter": True}}
+    with patch("main.pades_signer", dev_signer):
+        response = _flatten(test_client, valid_pdf_bytes, json.dumps(ev))
+    assert response.status_code == 200
+    out = fitz.open(stream=response.content, filetype="pdf")
+    assert "CONSENTIMIENTO DENEGADO" in page_text(out, 0)   # el documento original lleva la marca
+    assert out.page_count >= 2
+
+
+def test_sin_negativa_no_hay_marca(test_client, valid_pdf_bytes, dev_signer):
+    with patch("main.pades_signer", dev_signer):
+        response = _flatten(test_client, valid_pdf_bytes, json.dumps(EVIDENCE))
+    out = fitz.open(stream=response.content, filetype="pdf")
+    assert "DENEGADO" not in "".join(page_text(out, i) for i in range(out.page_count))
+
+
 @pytest.mark.parametrize("status,expected", [
     ("match", "La tablet confirmó que mostró este texto"),
     ("different", "mostró una versión distinta"),

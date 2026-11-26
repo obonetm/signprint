@@ -18,6 +18,7 @@ import { composeEngineElements } from './template-fields';
 import type { EvidenceSummary } from './evidence-level';
 import { generateVerificationCode, verificationUrl } from './verification.service';
 import { applyHandoffPolicy, handoffAuditText, parseHandoffs } from './handoff';
+import { consentAuditText, finalizeConsentDecision, parseConsentDecision } from './consent-decision';
 
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
 
@@ -74,7 +75,9 @@ export class SignatureService {
     /** B1: identificación de los firmantes distintos del profesional [{ role, name, idType, idNumber, method, relation }] */
     signers?: unknown,
     /** B3: informe de la tablet sobre cada traspaso (páginas leídas, voz alta, ampliación, horas) */
-    handoff?: unknown
+    handoff?: unknown,
+    /** B4: { decision: 'REJECTED', role, reason } si el paciente o su representante deniega el consentimiento */
+    consentDecision?: unknown
   ) {
     // ── 1. Verificar que el documento existe y está en PROCESSING ──
     const document = await prisma.document.findFirst({
@@ -163,14 +166,17 @@ export class SignatureService {
       evidenceJustification
     );
 
-    // ── 2.65. Firmantes e identificación (B1) ────────────────────────
+    // ── 2.65. Firmantes e identificación (B1); B4: negativa del paciente o su representante ──
+    const rejection = parseConsentDecision(consentDecision);
     const signerSlots = resolveSigners(
       deriveSlots(document.template?.schemaJson),
       firmaFieldIds,
       signers,
       operatorId,
-      evidenceDecision.fields.map(f => f.level)
+      evidenceDecision.fields.map(f => f.level),
+      { rejectingRole: rejection?.role }
     );
+    const consent = rejection ? finalizeConsentDecision(rejection, signerSlots) : null;
 
     // ── 2.655. Traspaso de la tablet a cada firmante (B3) y lectura obligatoria de la plantilla ──
     const handoffs = applyHandoffPolicy(parseHandoffs(handoff), signerSlots, document.template?.requireFullRead === true);
@@ -181,6 +187,7 @@ export class SignatureService {
       now: new Date(),
       signers: signerSlots,
       professionalName: professional?.name ?? null,
+      consentRejected: consent !== null,
     });
 
     // ── 2.68. Código Seguro de Verificación (A6): pie de cada página + QR, y consulta en /verificar ──
@@ -209,6 +216,7 @@ export class SignatureService {
       handoffs,
       fullReadRequired: document.template?.requireFullRead === true,
       verification,
+      consent,
     });
 
     // ── 3. Llamar al motor de PDFs en Python (Aplanamiento + Sello + Biometría + Evidencias) ──
@@ -272,6 +280,8 @@ export class SignatureService {
             verificationCode,
             signedPdfSha256: signedSha256,
             sealJson: JSON.stringify({ certificate: seal ?? null, timestamp }),
+            // B4: la negativa se sella igual que el consentimiento; aquí queda el sentido de la decisión
+            consentDecision: consent ? consent.decision : null,
             version: { increment: 1 },
             ...(encryptedVector ? { encryptedVector } : {}),
           },
@@ -319,11 +329,23 @@ export class SignatureService {
             evidenceAuditText(evidenceDecision),
             signersAuditText(signerSlots),
             handoffAuditText(handoffs),
+            consentAuditText(consent),
             `SHA-256 del PDF firmado: ${signedSha256}.`,
             `CSV: ${verificationCode}.`,
             ...(timestamp === 'UNAVAILABLE' ? [TSA_UNAVAILABLE_MARK] : []),
           ].filter(Boolean).join(' '),
         });
+
+        // B4: la negativa también es un evento propio (sin el motivo, que va en la hoja de evidencias)
+        if (consent) {
+          await appendAuditEntry(tx, {
+            tenantId,
+            documentId,
+            eventType: 'CONSENT_REJECTED',
+            operatorId: document.lockedByOperatorId ?? 'UNKNOWN',
+            description: consentAuditText(consent),
+          });
+        }
 
         // A3: firma por debajo del nivel exigido, admitida con justificación
         if (evidenceDecision.override) {
