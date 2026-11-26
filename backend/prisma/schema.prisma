@@ -26,6 +26,67 @@ model Tenant {
   settings       Setting[]
   templates      Template[]
   users          User[]
+  apiKeys        ApiKey[]
+  webhooks       Webhook[]
+}
+
+/// D1: clave de la API v1 de un departamento. Se muestra una sola vez; aquí solo su SHA-256.
+model ApiKey {
+  id         String    @id @default(uuid())
+  tenantId   String
+  name       String
+  /// Parte pública de la clave (cps_xxxxxxxxxxxx): identifica la clave en los listados y para buscarla
+  prefix     String    @unique
+  keyHash    String
+  /// Permisos separados por comas: documents:create, documents:read, webhooks:manage
+  scopes     String
+  createdBy  String
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  tenant     Tenant    @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+}
+
+/// D2: destino de avisos firmados (HMAC-SHA256) cuando cambia el estado de un documento.
+model Webhook {
+  id         String    @id @default(uuid())
+  tenantId   String
+  url        String
+  /// Eventos separados por comas (document.completed, ...); '*' = todos
+  events     String
+  /// Secreto de firma cifrado con CRYPTO_SECRET (se muestra una sola vez al crearlo)
+  secretEnc  String
+  active     Boolean   @default(true)
+  createdBy  String
+  createdAt  DateTime  @default(now())
+  tenant     Tenant    @relation(fields: [tenantId], references: [id])
+  deliveries WebhookDelivery[]
+
+  @@index([tenantId])
+}
+
+/// D2: cola persistente de entregas: sobrevive a reinicios y registra cada intento para IT.
+model WebhookDelivery {
+  id           String    @id @default(uuid())
+  tenantId     String
+  webhookId    String
+  event        String
+  /// Cuerpo JSON exacto que se firma y se envía (sin datos del paciente)
+  payload      String
+  /// PENDING | DELIVERED | FAILED (agotados los reintentos)
+  status       String    @default("PENDING")
+  attempts     Int       @default(0)
+  nextAttemptAt DateTime @default(now())
+  lastStatus   Int?
+  lastError    String?
+  createdAt    DateTime  @default(now())
+  deliveredAt  DateTime?
+  webhook      Webhook   @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@index([tenantId, createdAt])
 }
 
 model Document {
@@ -64,6 +125,8 @@ model Document {
   // B5: el consentimiento de ESTE documento fue revocado (el PDF sellado no se toca; lo dice la verificación)
   revokedAt          DateTime?
   revokedByDocumentId String?
+  // D1: identificador del documento en el sistema que lo creó por la API (HIS); único por departamento
+  externalId         String?
 
   // Optimistic Concurrency Control (OCC)
   version            Int        @default(1)
@@ -80,6 +143,7 @@ model Document {
   @@index([status, createdAt])
   @@index([status, lockedAt])
   @@index([revokesDocumentId])
+  @@unique([tenantId, externalId])
 }
 
 model AuditLog {

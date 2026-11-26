@@ -14,6 +14,12 @@ interface UploadParams {
   templateId?: string;
   filePath: string;
   fileStorageName: string;
+  /** D1: identificador del documento en el sistema que lo crea por la API (único por departamento) */
+  externalId?: string;
+  /** D1: datos del paciente que envía el HIS (JSON como el de Document Intelligence); tienen prioridad */
+  patientMetadata?: string;
+  /** D1: quién lo crea, para la auditoría (por defecto SYSTEM: el agente) */
+  createdBy?: string;
 }
 
 export class DocumentUploadService {
@@ -88,7 +94,12 @@ export class DocumentUploadService {
   }
 
   private static async registerUpload(params: UploadParams) {
-    const { tenantId, originPc, filename, templateId, filePath, fileStorageName } = params;
+    const { tenantId, originPc, filename, templateId, filePath, fileStorageName, externalId, patientMetadata } = params;
+    const createdBy = params.createdBy ?? 'SYSTEM';
+
+    if (externalId && await prisma.document.findFirst({ where: { tenantId, externalId }, select: { id: true } })) {
+      throw new AppError('Ya existe un documento con ese externalId en el departamento.', 409, 'DUPLICATE_EXTERNAL_ID');
+    }
 
     // 1. Validar Magic Number (sin cargar todo a memoria)
     const isValidPdf = await this.validatePdfMagicNumber(filePath);
@@ -112,7 +123,7 @@ export class DocumentUploadService {
       const fileBuffer = await fs.promises.readFile(filePath);
       const extractedText = await DocumentIntelligenceService.parsePdfText(fileBuffer);
 
-      extractedMetadata = DocumentIntelligenceService.extractPatientData(extractedText);
+      extractedMetadata = patientMetadata ?? DocumentIntelligenceService.extractPatientData(extractedText);
 
       if (!resolvedTemplateId) {
         const templates = await prisma.template.findMany({
@@ -150,7 +161,7 @@ export class DocumentUploadService {
     auditEvents.push({
       tenantId,
       eventType: 'DOCUMENT_RECEIVED',
-      operatorId: 'SYSTEM',
+      operatorId: createdBy,
       description: `Documento recibido desde ${originPc}. ${resolvedTemplateId ? (matchReason || 'Plantilla identificada automáticamente.') : 'Requiere asignación manual.'}`
     });
 
@@ -173,6 +184,7 @@ export class DocumentUploadService {
           pdfFilePath: fileStorageName,
           extractedMetadata,
           deviceGroup,
+          externalId: externalId ?? null,
           status: DOCUMENT_STATUS.PENDING
         }
       });

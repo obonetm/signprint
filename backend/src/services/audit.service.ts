@@ -49,7 +49,11 @@ export type AuditEventType =
   | 'BIOMETRIC_KEY_ROTATED'     // A5: nueva clave pública de custodia del vector biométrico
   | 'CONSENT_REJECTED'          // B4: el paciente o su representante deniega el consentimiento
   | 'CONSENT_REVOCATION_REQUESTED' // B5: se genera el documento de revocación (pendiente de firma)
-  | 'CONSENT_REVOKED';          // B5: revocación firmada: el consentimiento del documento queda revocado
+  | 'CONSENT_REVOKED'           // B5: revocación firmada: el consentimiento del documento queda revocado
+  | 'API_KEY_CREATED'           // D1: IT crea una clave de la API v1
+  | 'API_KEY_REVOKED'           // D1: IT revoca una clave de la API v1
+  | 'DOCUMENT_CANCELLED'        // D1: un sistema externo cancela por la API un documento pendiente
+  | 'WEBHOOK_CHANGED';          // D2: alta, cambio o baja de un webhook
 
 export interface AuditEntry {
   tenantId: string;

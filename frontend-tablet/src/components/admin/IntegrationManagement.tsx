@@ -3,6 +3,7 @@ import { Printer, Check } from 'lucide-react';
 import api from '../../lib/api';
 import { AgentKeySettings } from './AgentKeySettings';
 import { BiometricCustodySettings } from './BiometricCustodySettings';
+import { ApiIntegrationSettings } from './ApiIntegrationSettings';
 import { notify } from '../../lib/notify';
 
 export function IntegrationManagement() {
@@ -37,6 +38,7 @@ export function IntegrationManagement() {
     <div className="flex flex-col gap-6">
       <AgentKeySettings />
       <BiometricCustodySettings />
+      <ApiIntegrationSettings />
 
       {/* IMPRESORA (el envío por email está desactivado de momento) */}
       <div className="bg-surface-card dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/30 p-8 md:p-10 transition-all duration-200">

@@ -39,6 +39,10 @@ services:
       # A6: base del QR de verificación si /verificar se publica con otro nombre (vacío = PUBLIC_BASE_URL)
       - VERIFY_BASE_URL=${VERIFY_BASE_URL:-}
       - VERIFY_RATE_LIMIT_MAX=${VERIFY_RATE_LIMIT_MAX:-30}
+      # D1/D2: API v1 para el HIS y webhooks (solo a los hosts de la lista; vacía = sin webhooks)
+      - API_V1_RATE_LIMIT_PER_MINUTE=${API_V1_RATE_LIMIT_PER_MINUTE:-120}
+      - WEBHOOK_ALLOWED_HOSTS=${WEBHOOK_ALLOWED_HOSTS:-}
+      - WEBHOOK_ALLOW_HTTP=${WEBHOOK_ALLOW_HTTP:-false}
       # Un salto: el backend solo es accesible a través del proxy nginx (no publica puertos)
       - TRUST_PROXY=1
       # Clave del servidor del cifrado biométrico (anterior a la custodia A5; volumen propio, fuera del repo y de la BD)

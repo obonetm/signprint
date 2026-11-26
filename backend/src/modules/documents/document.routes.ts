@@ -63,6 +63,9 @@ const upload = multer({
   }
 });
 
+/** D1: la API v1 sube los PDF con la misma configuración (disco, 20 MB, solo PDF). */
+export const pdfUpload = upload;
+
 // GET /api/documents?status=PENDING|PROCESSING|COMPLETED
 router.get('/', checkRole(USER_ROLES), getDocuments);
 

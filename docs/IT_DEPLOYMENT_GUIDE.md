@@ -24,6 +24,21 @@ El servidor **no debe tener acceso general a Internet**. Solo debe permitirse el
 
 De esta forma, si el servidor sufriera un ataque interno, el malware sería incapaz de "llamar a casa" o exfiltrar datos de salud hacia servidores externos, garantizando una arquitectura hiper-segura.
 
+Si se usan webhooks (§2.1), abra también la salida hacia el sistema que los recibe (normalmente un host interno, p. ej. el motor de integración), y solo hacia ese.
+
+### 2.1 Integración con el HIS: API v1 y webhooks (D1/D2)
+
+- **Claves de API:** Configuración → Integraciones → *API para el HIS y webhooks*. Cada clave es de un departamento, tiene permisos (`documents:create`, `documents:read`, `webhooks:manage`) y se muestra una sola vez (el servidor guarda su hash). Revocarla es inmediato. Use una clave por sistema que se integre.
+- **Especificación:** `https://<servidor>/api/v1/openapi.json` (OpenAPI 3.1). Operaciones: crear documento (PDF + `templateId`, `externalId` único por departamento y datos del paciente opcionales), listar, consultar estado, descargar el PDF firmado y cancelar un pendiente. Las respuestas no llevan datos del paciente. Límite: `API_V1_RATE_LIMIT_PER_MINUTE` (120) por clave.
+- **Webhooks:** solo hacia los hosts de `WEBHOOK_ALLOWED_HOSTS` (vacío = no se pueden crear) y por HTTPS (`WEBHOOK_ALLOW_HTTP=true` solo en una red interna). Eventos: `document.created`, `.locked`, `.completed`, `.consent_rejected`, `.consent_revoked`, `.cancelled`, `.expired`. Cola persistente con 8 intentos en unas 22 h; el panel muestra las últimas entregas.
+- **Verificación en el receptor:** calcule `HMAC-SHA256(secreto, "<X-CPS-Timestamp>.<cuerpo>")` en hexadecimal y compárelo, en tiempo constante, con `X-CPS-Signature` (`v1=<hex>`). Rechace marcas de tiempo de más de 5 minutos y descarte duplicados por `X-CPS-Delivery`. Responda 2xx en menos de 10 s.
+
+```js
+const expected = 'v1=' + crypto.createHmac('sha256', secret).update(`${req.headers['x-cps-timestamp']}.${rawBody}`).digest('hex');
+const received = String(req.headers['x-cps-signature'] ?? '');
+const ok = received.length === expected.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(received));
+```
+
 ## 3. Backups
 El sistema no utiliza bases de datos externas. Todo el estado (incluyendo la base de datos SQLite y los PDFs físicos) se almacena en la carpeta `./volumes` del directorio de despliegue.
 

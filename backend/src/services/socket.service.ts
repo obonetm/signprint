@@ -1,6 +1,7 @@
 import { Server } from 'socket.io';
 import { tenantRoom } from '../constants';
 import { logger } from '../lib/logger';
+import { onDocumentChange } from './webhook.service';
 
 /**
  * Payload de los eventos `document:*` (L4): solo lo necesario para que la tablet actualice su lista.
@@ -44,6 +45,8 @@ class SocketServiceClass {
   /** Emite un cambio de documento a su departamento con el payload mínimo (L4). */
   emitDocument(tenantId: string, event: 'document:new' | 'document:updated' | 'document:locked' | 'document:completed', doc: Parameters<typeof toDocumentEvent>[0]) {
     this.emitToTenant(tenantId, event, toDocumentEvent(doc));
+    // D2: los mismos cambios de estado se avisan a los webhooks del departamento (asíncrono, nunca lanza)
+    onDocumentChange(tenantId, event, doc);
   }
 }
 

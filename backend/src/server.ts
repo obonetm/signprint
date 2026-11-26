@@ -9,6 +9,7 @@ import { BiometricKeyService } from './services/biometric-key.service';
 import { startLicenseMonitor, verifyLicense } from './services/license.service';
 import { findInsecureFiles } from './utils/secure-fs';
 import { startCronJobs } from './services/cron.service';
+import { startWebhookWorker } from './services/webhook.service';
 import { upgradeLegacyCiphertexts } from './bootstrap/upgrade-ciphertexts';
 import { renameSignedPdfs } from './bootstrap/rename-signed-pdfs';
 import { sealLegacyAuditLogs } from './bootstrap/seal-audit-chain';
@@ -51,6 +52,7 @@ verifyLicense().then(async () => {
   await sealLegacyAuditLogs(prisma).catch(err => logger.error({ err }, '[Audit] Error sellando la cadena de auditoría'));
   // Iniciar procesos en segundo plano
   startCronJobs();
+  startWebhookWorker();
   server.listen(PORT, () => {
     logger.info(`[Server] Servidor backend corriendo en http://localhost:${PORT}`);
   });

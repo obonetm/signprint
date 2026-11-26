@@ -17,6 +17,7 @@ import auditRoutes from './routes/audit.routes';
 import { AppError, apiNotFoundHandler, errorHandler, requestIdMiddleware } from './errors';
 import agentRoutes from './routes/agent.routes';
 import verifyRoutes from './routes/verify.routes';
+import apiV1Routes from './routes/api-v1.routes';
 import { agentDownloadsDir } from './services/agent-installer.service';
 import { isPrivateNetworkOrigin, isSameHostOrigin } from './lib/origin-policy';
 import { applyPrivateUmask } from './utils/secure-fs';
@@ -156,6 +157,8 @@ app.use('/api/global-users', globalUserRoutes);
 app.use('/api/superadmin', superadminRoutes);
 // A6: verificación pública por CSV (sin sesión ni departamento)
 app.use('/api/verify', verifyRoutes);
+// D1: API v1 para el HIS: la clave de API fija el departamento (no usa X-Tenant-Id ni sesiones)
+app.use('/api/v1', apiV1Routes);
 
 // Aplicar middleware de resolución de tenant a todas las rutas protegidas
 app.use('/api', resolveTenant());
