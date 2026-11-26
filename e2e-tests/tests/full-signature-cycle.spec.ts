@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { agentKeyFor } from '../helpers/session';
+import { agentKeyFor, loginDoctorInBrowser, E2E_DOCTOR } from '../helpers/session';
 import { SignaturePage } from '../pages/Signature.page';
 import fs from 'fs';
 import path from 'path';
@@ -8,6 +8,8 @@ const API_BASE = 'http://localhost:3000';
 const FRONTEND_URL = 'http://localhost:3000';
 
 test.describe('Pilar Clínico Total: Ciclo de Firma Biométrica', () => {
+  // El paso 2 usa el documento que sube el paso 1
+  test.describe.configure({ mode: 'serial' });
 
   let documentId: string;
   let doctorToken: string;
@@ -32,7 +34,7 @@ test.describe('Pilar Clínico Total: Ciclo de Firma Biométrica', () => {
       headers: { 'x-tenant-id': tId, 'x-local-agent-token': await agentKeyFor(request, tId) },
       multipart: {
         pdf: { name: 'dummy.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(dummyPdfPath) },
-        filename: 'Documento-Cirugia-E2E.pdf',
+        filename: 'Doc-e2esign-ciclo.pdf',
         originPc: 'TEST-PC'
       }
     });
@@ -43,10 +45,11 @@ test.describe('Pilar Clínico Total: Ciclo de Firma Biométrica', () => {
     expect(documentId).toBeDefined();
   });
 
-  test('Paso 2: Apertura en Kiosco y Desbloqueo Biométrico', async ({ page }) => {
+  test('Pasos 2 y 3: Apertura en Kiosco, firma con traspaso y Sellado Final', async ({ page, request }) => {
     test.skip(!documentId, 'Falta el Document ID');
 
-    await page.goto(FRONTEND_URL);
+    // Solo médicos y enfermería pueden firmar: la sesión de IT del resto de pruebas no sirve aquí
+    await loginDoctorInBrowser(page, request);
     
     // Esperar a que el documento aparezca en la bandeja
     const docCardLocator = page.locator(`article#doc-card-${documentId}`);
@@ -55,26 +58,17 @@ test.describe('Pilar Clínico Total: Ciclo de Firma Biométrica', () => {
     // El paciente hace clic
     await docCardLocator.click();
 
-    // El doctor introduce su PIN de autorización ("1234" o el default del admin)
-    // Para simplificar asumiremos que hay un usuario con "1234" o probamos la lógica de UI
-    const btn1 = page.getByRole('button', { name: '1', exact: true });
-    const btn2 = page.getByRole('button', { name: '2', exact: true });
-    const btn3 = page.getByRole('button', { name: '3', exact: true });
-    const btn4 = page.getByRole('button', { name: '4', exact: true });
-
-    await btn1.click();
-    await btn2.click();
-    await btn3.click();
-    await btn4.click();
-
-    // Verificamos que se desbloqueó y cargó el lienzo de firma
-    const signatureCanvas = page.locator('#signature-canvas');
+    // Kiosco: el profesional confirma con su PIN quién abre el documento (con IT se abre directamente)
+    const identification = page.getByRole('heading', { name: 'Identificación' });
+    if (await identification.isVisible({ timeout: 3000 }).catch(() => false)) {
+      for (const digit of E2E_DOCTOR.pin) await page.getByRole('button', { name: digit, exact: true }).click();
+      const accept = page.getByRole('button', { name: 'Aceptar' });
+      if (await accept.isEnabled().catch(() => false)) await accept.click();
+    }
+    const signatureCanvas = new SignaturePage(page).signatureCanvas;
     await expect(signatureCanvas).toBeVisible({ timeout: 5000 });
-  });
 
-  test('Paso 3: Inyección del trazo biométrico y Sellado Final', async ({ page, request }) => {
-    test.skip(!documentId, 'Falta el Document ID');
-
+    // Paso 3 (misma página: el editor abierto en el paso 2): trazo biométrico y sellado final
     const signature = new SignaturePage(page);
 
     // 1. B3: el profesional identifica al paciente y le entrega la tablet (modo bloqueado)
@@ -83,7 +77,12 @@ test.describe('Pilar Clínico Total: Ciclo de Firma Biométrica', () => {
 
     // 2. El paciente firma y devuelve la tablet; el profesional la recupera con su PIN
     await signature.drawSignature();
-    await signature.finishTurnAndUnlock('1234');
+    await signature.finishTurnAndUnlock(E2E_DOCTOR.pin);
+
+    // El profesional firma en su recuadro (cuando el editor ya ha vuelto a su modo)
+    await expect(page.getByRole('heading', { name: 'Recuperar la tablet' })).toHaveCount(0);
+    await expect(page.locator('[data-field-id="e2e-firma-profesional"]')).toHaveAttribute('data-editable', 'true');
+    await signature.drawSignature(signature.professionalCanvas);
 
     // 3. Click en Confirmar Firma
     const confirmBtn = page.locator('#btn-confirm-sign');
@@ -91,7 +90,7 @@ test.describe('Pilar Clínico Total: Ciclo de Firma Biométrica', () => {
     await confirmBtn.click();
 
     // 3. Esperar que vuelva al Dashboard o muestre éxito
-    await expect(page.locator('#success-modal, .toast-success, #dashboard-header')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { name: 'Documento Firmado' })).toBeVisible({ timeout: 15000 });
 
     // 4. Verificación técnica (El backend debe haber generado el PDF firmado)
     // Hacemos una petición directa a la API para ver si está 'completed'

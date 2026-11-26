@@ -26,16 +26,18 @@ export async function requireDeviceOrUser(req: Request, res: Response, next: Nex
   }
 
   const deviceToken = req.headers['x-device-token'];
-  if (typeof deviceToken === 'string' && verifyDeviceToken(deviceToken, tenant)) {
-    // H-1: contraseña del departamento pendiente de cambio: la tablet no puede usarse todavía
-    if (tenant.mustChangeSecret) {
-      respondMustChangeSecret(res);
-      return;
-    }
-    res.locals.authKind = 'device';
-    next();
+  const deviceOk = typeof deviceToken === 'string' && verifyDeviceToken(deviceToken, tenant);
+  // H-1: contraseña del departamento pendiente de cambio: la tablet no puede usarse todavía
+  if (deviceOk && tenant.mustChangeSecret) {
+    respondMustChangeSecret(res);
     return;
   }
+  // La tablet envía siempre su token de dispositivo; si además hay una sesión válida, manda la sesión
+  // (si no, GET /api/users devolvía la lista mínima sin roles y Configuración ocultaba las pestañas de IT).
+  const deviceOnly = () => {
+    res.locals.authKind = 'device';
+    next();
+  };
 
   const authHeader = req.headers.authorization;
   if (authHeader?.startsWith('Bearer ')) {
@@ -71,6 +73,10 @@ export async function requireDeviceOrUser(req: Request, res: Response, next: Nex
     }
   }
 
+  if (deviceOk) {
+    deviceOnly();
+    return;
+  }
   res.status(401).json({ error: 'Dispositivo no autorizado. Inicie sesión en el departamento.' });
 }
 

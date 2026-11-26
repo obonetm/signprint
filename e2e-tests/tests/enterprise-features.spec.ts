@@ -33,9 +33,10 @@ test.describe('Enterprise & IT Features End-to-End', () => {
     
     const batContent = await response.text();
     
-    // Verificamos que el script haya inyectado la IP correcta en las variables de entorno
-    expect(batContent).toContain('API_BASE_URL=http://192.168.1.50:3000');
-    expect(batContent).toContain('API_UPLOAD_URL=http://192.168.1.50:3000/api/documents/upload');
+    // La URL del servidor: PUBLIC_BASE_URL si está configurada (lo normal); si no, la del Host de la petición
+    const base = process.env.E2E_PUBLIC_BASE_URL || 'http://192.168.1.50:3000';
+    expect(batContent).toContain(`API_BASE_URL=${base}`);
+    expect(batContent).toContain(`API_UPLOAD_URL=${base}/api/documents/upload`);
     expect(batContent).toContain('windows-agent.exe');
   });
 

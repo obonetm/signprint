@@ -1,5 +1,6 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
 import { agentKeyFor } from '../helpers/session';
+import { SignaturePage } from '../pages/Signature.page';
 import fs from 'fs';
 import path from 'path';
 
@@ -52,110 +53,44 @@ test.describe('Flujo Clínico End-to-End', () => {
   });
 
   test.describe('Seguridad del Kiosco y Flujo de Firma', () => {
-    test.use({ storageState: { cookies: [], origins: [] } });
+    async function uploadAndOpen(page: Page, request: APIRequestContext, filename: string) {
+      const tRes = await request.get(`${API_BASE}/api/tenants/default`);
+      const tId = (await tRes.json()).id;
+      const uploadRes = await request.post(`${API_BASE}/api/documents/upload`, {
+        headers: { 'x-tenant-id': tId, 'x-local-agent-token': await agentKeyFor(request, tId) },
+        multipart: {
+          pdf: { name: 'dummy.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(path.join(__dirname, 'dummy.pdf')) },
+          filename,
+          originPc: 'TEST-PC'
+        }
+      });
+      expect(uploadRes.status()).toBe(201);
+      const testDocId = (await uploadRes.json()).document.id;
+      await page.goto(FRONTEND_URL);
+      const card = page.locator(`article#doc-card-${testDocId}`);
+      await expect(card).toBeVisible({ timeout: 10000 });
+      await card.click();
+    }
 
-    // Test 2: UI Seguridad del Kiosco - Aparición del PinPad
-    test('Test 2 (UI - Seguridad del Kiosco): Al clicar un documento se bloquea con el PinPad', async ({ page, request }) => {
-    // Para simplificar el entorno E2E, pasamos la validación de contingencia
-    // Forzamos un templateId simulado llamando a la BD o simplemente asumiendo que un doc de otra prueba sí tiene template.
-    // Como el anterior tiene templateId null, disparará FallbackModal. Para el Test 2, podemos evaluar el FallbackModal,
-    // o subir un documento que SÍ tenga template.
-    // El documento se asociará automáticamente a la plantilla "E2E Template" creada en seed.ts
-    // gracias a la palabra clave "Consentimiento-E2E" en su nombre.
-    
-    const dummyPdfPath = path.join(__dirname, 'dummy.pdf');
-    const tRes = await request.get(`${API_BASE}/api/tenants/default`);
-    const tId = (await tRes.json()).id;
-    const uploadRes = await page.request.post(`${API_BASE}/api/documents/upload`, {
-      headers: { 'x-tenant-id': tId, 'x-local-agent-token': await agentKeyFor(request, tId) },
-      multipart: {
-        pdf: { name: 'dummy.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(dummyPdfPath) },
-        filename: 'Consentimiento-E2E.pdf',
-        originPc: 'TEST-PC'
-      }
+    // Con la sesión del profesional iniciada, el documento se abre en el editor sin firmas
+    test('Test 2 (UI - Flujo de Firma): Al clicar un documento se abre el editor y no se puede confirmar sin firmas', async ({ page, request }) => {
+      await uploadAndOpen(page, request, 'Doc-e2esign.pdf');
+      await expect(new SignaturePage(page).signatureCanvas).toBeVisible({ timeout: 5000 });
+      const confirmBtn = page.locator('#btn-confirm-sign');
+      await expect(confirmBtn).toBeVisible();
+      await expect(confirmBtn).toBeDisabled();
     });
-    const docData = await uploadRes.json();
-    const testDocId = docData.document.id;
 
-    // 2. Navegar e intentar abrir (Inyectando tenantId para modo Kiosko)
-    page.on('console', msg => console.log(`[Browser Test 2] ${msg.type()}: ${msg.text()}`));
-    await page.goto(FRONTEND_URL);
-    await page.evaluate((id) => localStorage.setItem('current_tenant_id', id), tId);
-    await page.goto(FRONTEND_URL);
-
-    // Esperar a que cargue la lista (socket.io o fetch inicial)
-    const docCardLocator = page.locator(`article#doc-card-${testDocId}`);
-    // DEBUG: Ver qué hay en el DOM y localStorage
-    const localStore = await page.evaluate(() => JSON.stringify(localStorage));
-    console.log('LOCALSTORAGE:', localStore);
-
-    await expect(docCardLocator).toBeVisible({ timeout: 10000 });
-
-    // Hacemos clic en el documento
-    await docCardLocator.click();
-
-    // DEBUG: Tomar un pantallazo para ver qué ha pasado
-    await page.screenshot({ path: 'test-results/debug-test2.png' });
-
-    const pinPadHeading = page.getByRole('heading', { name: /Identificación/i });
-    await expect(pinPadHeading).toBeVisible();
-    
-    // Verificamos que no se ha renderizado el editor de PDF todavía
-    const signatureCanvas = page.locator('#signature-canvas');
-    await expect(signatureCanvas).not.toBeVisible();
-  });
-
-  // Test 3: UI Flujo de Firma - PIN correcto abre el editor
-  test('Test 3 (UI - Flujo de Firma): Ingresar PIN correcto abre el DocumentEditor', async ({ page, request }) => {
-    // 1. Repetir setup rápido del Test 2 (en Playwright los tests pueden correr en contextos separados)
-    const dummyPdfPath = path.join(__dirname, 'dummy.pdf');
-    const tRes = await request.get(`${API_BASE}/api/tenants/default`);
-    const tId = (await tRes.json()).id;
-    const uploadRes = await page.request.post(`${API_BASE}/api/documents/upload`, {
-      headers: { 'x-tenant-id': tId, 'x-local-agent-token': await agentKeyFor(request, tId) },
-      multipart: {
-        pdf: { name: 'dummy.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(dummyPdfPath) },
-        filename: 'Consentimiento-Firma.pdf',
-        originPc: 'TEST-PC'
-      }
-    });
-    const docData = await uploadRes.json();
-    const testDocId = docData.document.id;
-
-    // 1. Inyectar tenantId y seleccionar el documento
-    page.on('console', msg => console.log(`[Browser Test 3] ${msg.type()}: ${msg.text()}`));
-    await page.goto(FRONTEND_URL);
-    await page.evaluate((id) => localStorage.setItem('current_tenant_id', id), tId);
-    await page.goto(FRONTEND_URL);
-
-    const docCardLocator = page.locator(`article#doc-card-${testDocId}`);
-    await expect(docCardLocator).toBeVisible({ timeout: 10000 });
-    await docCardLocator.click();
-
-    // 2. Simular pulsación del PIN estático '1234'
-    const btn1 = page.getByRole('button', { name: '1', exact: true });
-    const btn2 = page.getByRole('button', { name: '2', exact: true });
-    const btn3 = page.getByRole('button', { name: '3', exact: true });
-    const btn4 = page.getByRole('button', { name: '4', exact: true });
-
-    await expect(btn1).toBeVisible();
-    await btn1.click();
-    await btn2.click();
-    await btn3.click();
-    await btn4.click();
-
-    // 3. Verificar que el PinPad desaparece (autorizado)
-    const pinPadHeading = page.getByRole('heading', { name: /Identificación de Operador/i });
-    await expect(pinPadHeading).toBeHidden();
-
-    // 4. Verificar que se ha cargado el DocumentEditor
-    const signatureCanvas = page.locator('#signature-canvas');
-    await expect(signatureCanvas).toBeVisible({ timeout: 5000 });
-    
-    // Verificamos el botón de confirmar
-    const confirmBtn = page.locator('#btn-confirm-sign');
-    await expect(confirmBtn).toBeVisible();
-    await expect(confirmBtn).toBeDisabled(); // Inicialmente deshabilitado porque no se ha firmado
+    // B3: con la tablet en manos del paciente no hay forma de salir del documento sin el PIN del profesional
+    test('Test 3 (UI - Seguridad del Kiosco): En modo firmante la tablet queda bloqueada en el documento', async ({ page, request }) => {
+      await uploadAndOpen(page, request, 'Doc-e2esign-bloqueo.pdf');
+      const signature = new SignaturePage(page);
+      await signature.handOverTo('PATIENT', 'Paciente de Prueba');
+      await expect(page.locator('#editor-close')).toHaveCount(0);
+      await expect(page.locator('#btn-confirm-sign')).toHaveCount(0);
+      await signature.drawSignature();
+      await page.locator('#btn-finish-turn').click();
+      await expect(page.locator('#btn-unlock-handoff')).toBeVisible();
     });
   });
 });

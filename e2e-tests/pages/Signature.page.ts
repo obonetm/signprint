@@ -4,10 +4,13 @@ export class SignaturePage {
   readonly page: Page;
   readonly signatureCanvas: Locator;
   readonly confirmBtn: Locator;
+  readonly professionalCanvas: Locator;
 
   constructor(page: Page) {
     this.page = page;
-    this.signatureCanvas = page.locator('#signature-canvas');
+    // Recuadros de la plantilla E2E (helpers/session.ts: ensureE2ETemplate)
+    this.signatureCanvas = page.locator('[data-field-id="e2e-firma-paciente"] canvas');
+    this.professionalCanvas = page.locator('[data-field-id="e2e-firma-profesional"] canvas');
     this.confirmBtn = page.locator('#btn-confirm-sign');
   }
 
@@ -16,6 +19,7 @@ export class SignaturePage {
    * servidor rechazaría el resumen biométrico (A3).
    */
   async drawSignature(canvas: Locator = this.signatureCanvas) {
+    await canvas.scrollIntoViewIfNeeded();
     const box = await canvas.boundingBox();
     if (!box) return;
     await this.page.mouse.move(box.x + 20, box.y + box.height / 2);

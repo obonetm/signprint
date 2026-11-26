@@ -175,6 +175,12 @@ Los E2E esperan la tablet servida por el backend en el puerto 3000 (modo standal
 cd e2e-tests; npm ci; npx playwright install chromium; npx playwright test
 ```
 
+Requisitos de los E2E:
+- **Seed de demostración** (`SEED_DEMO=true`) y las migraciones aplicadas (`npx prisma migrate deploy`).
+- **Agente compilado** en `backend/downloads/windows-agent.exe` (`cd windows-agent; npm ci; npm run build:exe`, y copiar `bin/windows-agent.exe`). Sin él, el instalador da 404.
+- Si el backend tiene `PUBLIC_BASE_URL`, pase la misma URL a las pruebas: `$env:E2E_PUBLIC_BASE_URL='http://localhost:3000'`.
+- Las pruebas crean lo que necesitan: la plantilla «Plantilla E2E (e2esign v3)» y el profesional `DOC-E2E-FIRMA` (IT no puede firmar). Se ejecutan en serie porque comparten la sesión y la tablet de demostración.
+
 ---
 
 ## Lista de comprobación manual (niveles 2 y 3)
@@ -207,7 +213,7 @@ cd e2e-tests; npm ci; npx playwright install chromium; npx playwright test
 | 1 · Motor PDF | pytest 101/101 |
 | 1 · Herramienta del custodio | pytest 20/20 |
 | 2 · Aplicación | Dos firmas completas en el navegador: plantilla con los 9 tipos de campo, identificación del paciente (DNI con letra errónea rechazado), testigo opcional sin firmar, PDF con hoja de evidencias y adjuntos, firma PAdES sobre el archivo entero, SHA-256 igual al de la auditoría; aviso informativo confirmado en la hoja; vector cifrado con clave de custodia y descifrado con 2 de 3 partes (acta «CORRECTO», 9 comprobaciones OK); con 1 parte, rechazado |
-| 4 · E2E | 9 correctos, 5 fallos, 1 intermitente, 1 omitido. Los fallos son anteriores a este plan: 4 preparan la sesión de la tablet sin token de dispositivo (H-1/H-2) y el instalador del agente da 404 porque no hay `.exe` compilado. Actualizar la suite es la tarea 0.3 del plan de trabajo |
+| 4 · E2E | 15 correctos (tarea 0.3). La suite se actualizó al flujo actual: traspaso B3, plantilla propia, firma con un profesional sanitario y agente compilado. Al ponerla al día apareció un error real: con token de dispositivo y sesión a la vez, `GET /api/users` devolvía la lista sin roles y Configuración ocultaba las pestañas de IT (corregido en `requireDeviceOrUser`) |
 
 **Fallos encontrados y corregidos en la prueba:**
 1. **Subir un PDF tumbaba el backend** (cierre nativo 0xC0000005 en Windows): se terminaba el hilo de `pdf-parse` mientras liberaba su módulo nativo. El análisis del PDF pasa a un **proceso hijo** con memoria limitada, sin secretos en su entorno y que se mata si se pasa de tiempo (M7: 8/8).

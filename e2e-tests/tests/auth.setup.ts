@@ -1,5 +1,6 @@
 import { test as setup, expect } from '@playwright/test';
 import path from 'path';
+import { ensureE2ETemplate } from '../helpers/session';
 
 const authFile = path.join(__dirname, '../playwright/.auth/admin.json');
 
@@ -40,6 +41,9 @@ setup('Autenticación Global del Administrador IT', async ({ page, request }) =>
     localStorage.setItem('current_operator_name', userData.user.name);
     localStorage.setItem('auth_token', token);
   }, { tenantData, userData, token });
+
+  // Plantilla de las pruebas de firma (se crea una vez)
+  await ensureE2ETemplate(request);
 
   // 3. Guardamos el estado de la sesión (Cookies y LocalStorage) en un archivo JSON
   await page.context().storageState({ path: authFile });

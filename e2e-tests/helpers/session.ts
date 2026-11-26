@@ -1,4 +1,4 @@
-import type { APIRequestContext } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 
 /**
  * Los E2E usan las credenciales de DEMOSTRACIÓN, que solo existen si el seed se ejecutó con
@@ -49,4 +49,77 @@ export async function agentKeyFor(request: APIRequestContext, tenantId: string):
   if (!res.ok()) throw new Error(`No se pudo generar la clave del agente (${res.status()}).`);
   cachedAgentKey = { tenantId, key: (await res.json()).agentKey };
   return cachedAgentKey.key;
+}
+
+let cachedTemplate: string | null = null;
+/** Palabra clave de la plantilla de las pruebas: un PDF cuyo nombre la contiene se asocia a ella. */
+export const E2E_TEMPLATE_KEYWORD = 'e2esign';
+
+/**
+ * Plantilla de las pruebas de firma (un recuadro de firma del paciente y otro del profesional). Se crea si
+ * no existe: así los E2E no dependen de las plantillas que haya en la BD de demo.
+ */
+export async function ensureE2ETemplate(request: APIRequestContext): Promise<string> {
+  if (cachedTemplate) return cachedTemplate;
+  const session = await loginAsIT(request);
+  const headers = { 'X-Tenant-Id': session.tenantId, Authorization: `Bearer ${session.itToken}` };
+  // Recuadros arriba de la página: con 1280×720 la parte baja queda bajo la barra inferior del editor
+  const name = `Plantilla E2E (${E2E_TEMPLATE_KEYWORD} v3)`;
+  const list = await request.get(`${API_BASE}/api/templates`, { headers });
+  const existing = list.ok() ? ((await list.json()) as Array<{ id: string; name: string }>).find(t => t.name === name) : undefined;
+  if (existing) return (cachedTemplate = existing.id);
+  const schema = [
+    { id: 'e2e-firma-paciente', type: 'firma', x: 60, y: 160, width: 260, height: 110, page: 1, label: 'Paciente', signerRole: 'PATIENT' },
+    { id: 'e2e-firma-profesional', type: 'firma', x: 420, y: 160, width: 260, height: 110, page: 1, label: 'Profesional', signerRole: 'PROFESSIONAL' },
+  ];
+  const created = await request.post(`${API_BASE}/api/templates`, {
+    headers,
+    multipart: { name, schemaJson: JSON.stringify(schema), keywords: E2E_TEMPLATE_KEYWORD },
+  });
+  if (created.status() !== 201) throw new Error(`No se pudo crear la plantilla E2E (${created.status()}): ${await created.text()}`);
+  return (cachedTemplate = (await created.json()).id);
+}
+
+export const E2E_DOCTOR = { operatorId: 'DOC-E2E-FIRMA', name: 'Dra. E2E Firma', initialPin: '2468', pin: '1357' };
+
+/**
+ * Sesión de un profesional sanitario (solo médicos y enfermería pueden firmar; IT no). Lo crea si no existe
+ * y deja en el navegador la misma sesión que dejaría el login de la tablet.
+ */
+export async function loginDoctorInBrowser(page: Page, request: APIRequestContext): Promise<void> {
+  const it = await loginAsIT(request);
+  const headers = { 'X-Tenant-Id': it.tenantId, Authorization: `Bearer ${it.itToken}` };
+  const deviceHeaders = { 'X-Tenant-Id': it.tenantId, 'X-Device-Token': it.deviceToken };
+  const login = (pin: string) => request.post(`${API_BASE}/api/users/login`, { data: { operatorId: E2E_DOCTOR.operatorId, pin }, headers: deviceHeaders });
+
+  let res = await login(E2E_DOCTOR.pin);
+  let user: { token: string; user: { operatorId: string; role: string; name: string }; mustChangeSecret?: boolean };
+  if (res.ok() && !(await res.json()).mustChangeSecret) {
+    user = await res.json();
+  } else {
+    // Primera vez: IT lo da de alta con un PIN inicial y el profesional debe cambiarlo (H-1)
+    const created = await request.post(`${API_BASE}/api/users`, { headers, data: { operatorId: E2E_DOCTOR.operatorId, name: E2E_DOCTOR.name, role: 'doctor', pin: E2E_DOCTOR.initialPin } });
+    if (created.status() !== 201 && created.status() !== 409) throw new Error(`No se pudo crear el profesional E2E (${created.status()}): ${await created.text()}`);
+    res = await login(E2E_DOCTOR.initialPin);
+    if (!res.ok()) throw new Error(`Login del profesional E2E falló (${res.status()}): ${await res.text()}`);
+    const first = await res.json();
+    const changed = await request.post(`${API_BASE}/api/users/me/pin`, {
+      headers: { 'X-Tenant-Id': it.tenantId, Authorization: `Bearer ${first.token}` },
+      data: { currentPin: E2E_DOCTOR.initialPin, newPin: E2E_DOCTOR.pin },
+    });
+    if (!changed.ok()) throw new Error(`Cambio de PIN del profesional E2E falló (${changed.status()}): ${await changed.text()}`);
+    user = await changed.json();
+  }
+
+  await page.goto(API_BASE);
+  await page.evaluate(({ it, user }) => {
+    localStorage.setItem('device_token', it.deviceToken);
+    localStorage.setItem('current_tenant_id', it.tenantId);
+    localStorage.setItem('current_tenant_name', it.tenantName);
+    localStorage.setItem('current_operator_id', user.user.operatorId);
+    localStorage.setItem('current_operator_role', user.user.role);
+    localStorage.setItem('current_operator_name', user.user.name);
+    localStorage.setItem('auth_token', user.token);
+  }, { it, user });
+  await page.goto(API_BASE);
 }
