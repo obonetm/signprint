@@ -117,7 +117,8 @@ write_secret engine_api_key "$ENGINE_API_KEY"
 # Contraseña del certificado de la clínica (ENGINE_CERT_FILE): vacío salvo que se configure; no se pisa si ya existe
 if [ ! -f "$SECRETS_DIR/engine_cert_password" ]; then write_secret engine_cert_password ""; fi
 
-read -p "URL pública del servidor para el instalador del agente (ej. https://firmaclinica.hospital.local, Enter para omitir): " PUBLIC_BASE_URL
+# También es la base del código QR de verificación (A6) que se estampa en cada PDF firmado
+read -p "URL pública del servidor, para el instalador del agente y el QR de verificación (ej. https://firmaclinica.hospital.local, Enter para omitir): " PUBLIC_BASE_URL
 if [ -n "$PUBLIC_BASE_URL" ] && [[ ! "$PUBLIC_BASE_URL" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
     echo -e "${YELLOW}⚠️  URL no válida (solo http(s)://host[:puerto]); se omite. El instalador del agente no estará disponible hasta definir PUBLIC_BASE_URL en .env.${NC}"
     PUBLIC_BASE_URL=""
@@ -153,6 +154,11 @@ chmod 600 .env
 
 if [ ! -f license.key ]; then
     echo -e "${YELLOW}⚠️  No se encuentra license.key en $(pwd). El backend no arrancará sin ella.${NC}"
+fi
+
+# El backend sirve el agente de Windows desde ./windows-agent/bin (se compila en un PC con Node: npm run build:exe)
+if [ ! -f windows-agent/bin/windows-agent.exe ]; then
+    echo -e "${YELLOW}⚠️  Falta windows-agent/bin/windows-agent.exe: el instalador del agente (/api/agent/install.bat) responderá 404 hasta copiarlo.${NC}"
 fi
 
 # 5. Crear directorios de volúmenes persistentes
