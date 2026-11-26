@@ -1,0 +1,226 @@
+# Endurecimiento de contenedores (auditoría M11): ningún proceso de aplicación como root, sistema de
+# archivos de solo lectura (solo escriben los volúmenes y /tmp), sin capacidades de Linux, sin
+# escalada de privilegios, límite de procesos y healthchecks. Los secretos se montan como archivos
+# (Docker secrets, ver ./secrets) y NO aparecen en `docker inspect`.
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  # ── Backend (API Node.js) ──
+  backend:
+    <<: *hardening
+    build:
+      context: ./backend
+    container_name: cps-backend
+    restart: unless-stopped
+    depends_on:
+      - python-engine
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      # Con el sistema de archivos de solo lectura, npx/prisma escriben su caché en /tmp
+      - HOME=/tmp
+      - npm_config_cache=/tmp/.npm
+      # Secretos como archivos: si falta alguno, el backend no arranca
+      - JWT_SECRET_FILE=/run/secrets/jwt_secret
+      - SUPERADMIN_JWT_SECRET_FILE=/run/secrets/superadmin_jwt_secret
+      - CRYPTO_SECRET_FILE=/run/secrets/crypto_secret
+      # Clave compartida con el motor PDF (cabecera X-Engine-Key)
+      - ENGINE_API_KEY_FILE=/run/secrets/engine_api_key
+      - PYTHON_ENGINE_URL=http://python-engine:8000
+      - DATABASE_URL=file:/app/data/dev.db
+      # La licencia se valida contra license.key; en Docker no hay hardware binding
+      - IS_DOCKER=true
+      # URL pública usada por el instalador del agente Windows (obligatoria en producción)
+      - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-}
+      # Un salto: el backend solo es accesible a través del proxy nginx (no publica puertos)
+      - TRUST_PROXY=1
+      # Clave del servidor del cifrado biométrico (anterior a la custodia A5; volumen propio, fuera del repo y de la BD)
+      - BIOMETRIC_KEYS_DIR=/app/secrets
+      # A5: con la clave en custodia (tools/biometric-escrow) fije false para que el servidor no genere otra
+      - BIOMETRIC_SERVER_KEY=${BIOMETRIC_SERVER_KEY:-true}
+      # Horas durante las que se aceptan firmas offline cifradas con una clave biométrica sustituida
+      - BIOMETRIC_KEY_GRACE_HOURS=${BIOMETRIC_KEY_GRACE_HOURS:-72}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}
+      # Credenciales iniciales opcionales (si se dejan vacías se generan al azar y se muestran en el log)
+      - DEFAULT_TENANT_PASSWORD=${DEFAULT_TENANT_PASSWORD:-}
+      - INITIAL_IT_PIN=${INITIAL_IT_PIN:-}
+      - LOCK_TIMEOUT_MINUTES=${LOCK_TIMEOUT_MINUTES:-30}
+      # Impresión: servidor CUPS del hospital (host[:puerto]). Sin él, imprimir responde 503 con un mensaje claro
+      - CUPS_SERVER=${CUPS_SERVER:-}
+      # Si la TSA no responde: fallback (sellar sin sello de tiempo y auditar TSA_UNAVAILABLE) o strict (503)
+      - TSA_POLICY=${TSA_POLICY:-fallback}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - SUPERADMIN_USERNAME=${SUPERADMIN_USERNAME:-}
+      - SUPERADMIN_INITIAL_PASSWORD=${SUPERADMIN_INITIAL_PASSWORD:-}
+    secrets:
+      - jwt_secret
+      - superadmin_jwt_secret
+      - crypto_secret
+      - engine_api_key
+    tmpfs:
+      - /tmp
+    volumes:
+      # Volumen crítico para almacenar los PDFs y plantillas (persistencia On-Premise)
+      - ${UPLOADS_VOLUME_PATH:-./volumes/uploads}:/app/uploads
+      # Persistencia de la Base de Datos SQLite On-Premise (fuera de /app/prisma para no ocultar las migraciones)
+      - ${DB_VOLUME_PATH:-./volumes/db}:/app/data
+      # Clave privada biométrica. Sin ella no se pueden descifrar los vectores ya guardados:
+      # inclúyela en las copias de seguridad, preferiblemente separada de la BD.
+      - ${KEYS_VOLUME_PATH:-./volumes/keys}:/app/secrets
+      # Licencia del software (el backend la busca en /app/license.key)
+      - ./license.key:/app/license.key:ro
+      # Distribución automática del Agente de Impresión de Windows
+      - ./windows-agent/bin:/app/downloads:ro
+    healthcheck:
+      # 207 = degradado (p. ej. motor caído): el contenedor sigue vivo; solo 5xx o sin respuesta es fallo
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    networks:
+      - cps-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+          pids: 256
+
+  # ── Python Engine (Microservicio de firmas) ──
+  python-engine:
+    <<: *hardening
+    build:
+      context: ./python-pdf-engine
+    container_name: cps-python-engine
+    restart: unless-stopped
+    environment:
+      - ENVIRONMENT=production
+      - PYTHONDONTWRITEBYTECODE=1
+      - ENABLE_TSA=${ENABLE_TSA:-false}
+      - TSA_URL=${TSA_URL:-https://timestamp.digicert.com}
+      # Política por defecto del motor; el backend envía la suya (misma variable) en cada petición
+      - TSA_POLICY=${TSA_POLICY:-fallback}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      # Autenticación: solo el backend (que conoce la clave) puede usar el motor
+      - ENGINE_API_KEY_FILE=/run/secrets/engine_api_key
+      # Certificado de sellado de la clínica (opcional: los departamentos pueden subir el suyo).
+      # Sin ningún certificado el motor rechaza sellar; nunca devuelve un PDF sin firma.
+      - ENGINE_CERT_FILE=${ENGINE_CERT_FILE:-}
+      - ENGINE_CERT_PASSWORD_FILE=/run/secrets/engine_cert_password
+      # SOLO PRUEBAS: certificado autofirmado en memoria, sin validez legal
+      - ENGINE_DEV_CERT=${ENGINE_DEV_CERT:-false}
+    secrets:
+      - engine_api_key
+      - engine_cert_password
+    tmpfs:
+      - /tmp
+    volumes:
+      - ${ENGINE_CERT_DIR:-./volumes/engine-cert}:/app/cert:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - cps-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 2G
+          pids: 256
+
+  # ── Frontend (React SPA servida por Nginx sin privilegios, puerto interno 8080) ──
+  frontend:
+    <<: *hardening
+    build:
+      context: ./frontend-tablet
+    container_name: cps-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - cps-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+          pids: 256
+
+  # ── Proxy Inverso (Nginx HTTPS) ──
+  # Necesita arrancar como root para enlazar 80/443 y leer la clave TLS; después los workers pierden
+  # privilegios. Se compensa quitando todas las capacidades salvo las cuatro que nginx necesita.
+  proxy:
+    <<: *hardening
+    image: nginx:alpine
+    container_name: cps-proxy
+    restart: unless-stopped
+    cap_add: [CHOWN, SETGID, SETUID, NET_BIND_SERVICE]
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      # nginx-proxy.conf es una plantilla: el entrypoint de la imagen sustituye ${HTTPS_PORT} para que el
+      # redirect HTTP→HTTPS apunte al puerto público real (p. ej. 8443). El filtro evita tocar otras variables.
+      - HTTPS_PORT=${HTTPS_PORT:-443}
+      - NGINX_ENVSUBST_FILTER=^HTTPS_PORT$$
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /tmp
+      # Destino de la plantilla ya procesada (el sistema de archivos es de solo lectura)
+      - /etc/nginx/conf.d
+    volumes:
+      - ./nginx-proxy.conf:/etc/nginx/templates/default.conf.template:ro
+      # Certificados generados por el script setup-install.sh
+      - ${SSL_CERTS_PATH:-./volumes/certs}:/etc/nginx/certs:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "--no-check-certificate", "https://127.0.0.1:443/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - cps-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+          pids: 256
+
+# Docker secrets basados en archivo (los crea setup-install.sh; ver scripts/migrate-secrets.sh)
+secrets:
+  jwt_secret:
+    file: ${SECRETS_DIR:-./secrets}/jwt_secret
+  superadmin_jwt_secret:
+    file: ${SECRETS_DIR:-./secrets}/superadmin_jwt_secret
+  crypto_secret:
+    file: ${SECRETS_DIR:-./secrets}/crypto_secret
+  engine_api_key:
+    file: ${SECRETS_DIR:-./secrets}/engine_api_key
+  engine_cert_password:
+    file: ${SECRETS_DIR:-./secrets}/engine_cert_password
+
+networks:
+  cps-network:
+    name: cps-network
+    driver: bridge

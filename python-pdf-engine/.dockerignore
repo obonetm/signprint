@@ -1,0 +1,12 @@
+.venv
+__pycache__
+.pytest_cache
+.mypy_cache
+.coverage
+coverage_output.txt
+tests
+docker-compose.test.yml
+# Certificados: nunca dentro de la imagen (se montan o se suben por departamento)
+*.p12
+*.pfx
+*.pem

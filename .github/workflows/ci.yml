@@ -1,0 +1,180 @@
+# Integración continua (Q6). En cada push y pull request: tipos, lint, tests del backend, del frontend y
+# del motor PDF, compilación del frontend y auditoría de dependencias. Los E2E de Playwright necesitan
+# levantar los tres servicios y van en un job manual (Actions → CI → Run workflow).
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      e2e:
+        description: 'Ejecutar también los E2E de Playwright'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '20'
+  PYTHON_VERSION: '3.11'
+
+jobs:
+  backend:
+    name: Backend (tsc, lint, jest, audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Tipos
+        run: npx tsc --noEmit
+      - name: Tipos de los tests
+        run: npm run typecheck:tests
+      - name: Lint
+        run: npm run lint
+      - name: Tests (jest)
+        run: npx jest --ci
+      - name: Auditoría de dependencias de producción
+        run: npm audit --omit=dev
+
+  frontend:
+    name: Frontend (tsc, lint, vitest, build, audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend-tablet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend-tablet/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - name: Tipos
+        run: npx tsc --noEmit
+      - name: Lint
+        run: npm run lint
+      - name: Tests (vitest)
+        run: npm test
+      - name: Compilación
+        run: npm run build
+      - name: Auditoría de dependencias de producción
+        run: npm audit --omit=dev
+
+  python-engine:
+    name: Motor PDF (pytest, pip-audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: python-pdf-engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: python-pdf-engine/requirements.txt
+      - run: pip install -r requirements.txt pytest httpx pip-audit
+      - name: Tests (pytest, sin la integración con Docker/toxiproxy)
+        run: python -m pytest --ignore=tests/integration -q
+      - name: Auditoría de dependencias
+        run: pip-audit -r requirements.txt
+
+  escrow-tool:
+    name: Herramienta del custodio (pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/biometric-escrow
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: tools/biometric-escrow/requirements.txt
+      - run: pip install -r requirements.txt pip-audit
+      - name: Tests (reparto, descifrado, comprobaciones y acta)
+        run: python -m pytest tests -q
+      - name: Auditoría de dependencias
+        run: pip-audit -r requirements.txt
+
+  e2e:
+    name: E2E (Playwright)
+    if: github.event_name == 'workflow_dispatch' && inputs.e2e
+    needs: [backend, frontend, python-engine]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Solo para este job efímero: secretos aleatorios, datos de demostración y certificado de pruebas
+      STANDALONE_MODE: 'true'
+      SEED_DEMO: 'true'
+      PORT: '3000'
+      DATABASE_URL: file:./e2e.db
+      PYTHON_ENGINE_URL: http://127.0.0.1:8000
+      ENGINE_DEV_CERT: 'true'
+      ENABLE_TSA: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Secretos efímeros
+        run: |
+          for name in JWT_SECRET SUPERADMIN_JWT_SECRET CRYPTO_SECRET ENGINE_API_KEY; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+      - name: Compilar el frontend (lo sirve el backend en modo standalone)
+        working-directory: frontend-tablet
+        run: npm ci --legacy-peer-deps && npm run build
+      - name: Arrancar el motor PDF
+        working-directory: python-pdf-engine
+        run: |
+          pip install -r requirements.txt
+          nohup uvicorn main:app --host 127.0.0.1 --port 8000 > ../engine.log 2>&1 &
+      - name: Arrancar el backend con datos de demostración
+        working-directory: backend
+        run: |
+          npm ci
+          npx prisma migrate deploy
+          npm run seed:demo
+          npm run build
+          nohup npm start > ../backend.log 2>&1 &
+          npx --yes wait-on@8 -t 120000 http://127.0.0.1:3000/api/health http://127.0.0.1:8000/health
+      - name: Playwright
+        working-directory: e2e-tests
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test
+        env:
+          CI: 'true'
+      - name: Logs de los servicios
+        if: failure()
+        run: tail -n 200 engine.log backend.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: e2e-tests/playwright-report
+          retention-days: 7

@@ -1,0 +1,246 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "windows"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id             String          @id @default(uuid())
+  name           String
+  slug           String          @unique
+  password       String
+  logoUrl        String?
+  plan           String          @default("basic")
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  // H-1: contraseña inicial o asignada por otro: hay que cambiarla antes de emitir tokens de dispositivo
+  mustChangeSecret Boolean       @default(false)
+  auditLogs      AuditLog[]
+  biometricKeys  BiometricKey[]
+  deviceMappings DeviceMapping[]
+  documents      Document[]
+  settings       Setting[]
+  templates      Template[]
+  users          User[]
+}
+
+model Document {
+  id                 String     @id @default(uuid())
+  tenantId           String
+  originPc           String
+  filename           String
+  status             String     @default("PENDING")
+  templateId         String?
+  lockedByTabletId   String?
+  pdfFilePath        String?
+  signedPdfPath      String?
+  createdAt          DateTime   @default(now())
+  signedAt           DateTime?
+  extractedMetadata  String?
+  deviceGroup        String?
+  lockedByOperatorId String?
+  // Momento del bloqueo (PROCESSING). El cron libera los bloqueos más antiguos que LOCK_TIMEOUT_MINUTES (L5)
+  lockedAt           DateTime?
+  // A2: hash del nonce de firma de un solo uso emitido al reclamar (el valor solo lo tiene la tablet).
+  // Se borra al firmar, liberar o cancelar: un vector biométrico solo vale para ese reclamo.
+  signNonceHash      String?
+  // A3: nivel de evidencia de cada firma, mínimo exigido y justificación (JSON). Base de la hoja de evidencias (A4)
+  evidenceJson       String?
+
+  // Optimistic Concurrency Control (OCC)
+  version            Int        @default(1)
+
+  // Vector biométrico cifrado (presión, inclinación, timing — ISO 19794-7)
+  encryptedVector    String?
+
+  auditLogs          AuditLog[]
+  signatureSlots     SignatureSlot[]
+  template           Template?  @relation(fields: [templateId], references: [id])
+  tenant             Tenant     @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, status])
+  @@index([status, createdAt])
+  @@index([status, lockedAt])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  tenantId    String
+  documentId  String?
+  eventType   String
+  operatorId  String
+  timestamp   DateTime @default(now())
+  description String
+  /// M10-integridad: posición en la cadena del departamento (1, 2, 3…). Null = registro sin sellar.
+  chainSeq    Int?
+  /// Hash del registro anterior de la cadena ('0'×64 en el primero).
+  prevHash    String?
+  /// SHA-256 de los campos canónicos + prevHash (ver audit.service.ts).
+  hash        String?
+  document    Document? @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, chainSeq])
+  @@index([tenantId])
+  @@index([timestamp])
+  @@index([documentId])
+}
+
+model Template {
+  id              String         @id @default(uuid())
+  tenantId        String
+  name            String
+  schemaJson      String
+  basePdfPath     String?
+  createdAt       DateTime       @default(now())
+  filenamePattern String?
+  
+  // Optimistic Concurrency Control (OCC)
+  version         Int            @default(1)
+  
+  documents       Document[]
+  tenant          Tenant         @relation(fields: [tenantId], references: [id])
+  rules           TemplateRule[]
+
+  @@index([tenantId])
+}
+
+model TemplateRule {
+  id         String   @id @default(uuid())
+  keyword    String?
+  originPc   String?
+  templateId String
+  template   Template @relation(fields: [templateId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id         String   @id @default(uuid())
+  tenantId   String
+  operatorId String
+  name       String
+  role       String   @default("nurse")
+  pin        String   @default("1234")
+  createdAt  DateTime @default(now())
+
+  // Protección contra fuerza bruta: intentos fallidos consecutivos y bloqueo temporal
+  failedAttempts Int       @default(0)
+  lockedUntil    DateTime?
+
+  // Se incrementa al cerrar sesión o cambiar el PIN: invalida todos los JWT emitidos antes (M5-b)
+  tokenVersion   Int       @default(0)
+
+  // H-1: PIN inicial o asignado por IT; mientras sea true solo se puede cambiar el PIN o cerrar sesión
+  mustChangeSecret Boolean @default(false)
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, operatorId])
+  @@index([tenantId])
+}
+
+model Setting {
+  tenantId String
+  key      String
+  value    String
+  
+  // Optimistic Concurrency Control (OCC)
+  version  Int    @default(1)
+  
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+
+  @@id([tenantId, key])
+}
+
+model DeviceMapping {
+  id          String   @id @default(uuid())
+  tenantId    String
+  originPc    String
+  kioskGroup  String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  printerName String?
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, originPc])
+  @@index([tenantId])
+}
+
+/// B1: un firmante de un documento firmado (paciente, representante, testigo, intérprete, profesional) y cómo
+/// se le identificó. Contiene datos personales: la purga RGPD los anonimiza.
+model SignatureSlot {
+  id                   String    @id @default(uuid())
+  tenantId             String
+  documentId           String
+  /// Orden del firmante en la plantilla (1, 2…)
+  order                Int
+  /// PATIENT | REPRESENTATIVE | WITNESS | INTERPRETER | PROFESSIONAL
+  role                 String
+  required             Boolean   @default(true)
+  /// SIGNED | NOT_SIGNED (firmante opcional que no firmó)
+  status               String
+  /// Posiciones de sus firmas en el documento ("1,2"), las mismas que en la hoja de evidencias
+  fieldNumbers         String
+  signerName           String?
+  /// DNI | NIE | PASAPORTE | OTRO | NINGUNO
+  signerIdType         String?
+  signerIdNumber       String?
+  /// DOCUMENTO | CONOCIDO | SIN_VERIFICAR
+  identificationMethod String?
+  /// Relación con el paciente (representante legal)
+  relation             String?
+  /// Profesional que firma (rol PROFESSIONAL)
+  operatorId           String?
+  tabletId             String?
+  evidenceLevel        String?
+  signedAt             DateTime?
+  document             Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, order])
+  @@index([tenantId])
+}
+
+/// A5: clave PÚBLICA de custodia del vector biométrico de un departamento. La privada se genera y se
+/// reparte fuera del servidor (tools/biometric-escrow); aquí solo hay públicas.
+model BiometricKey {
+  id        String    @id @default(uuid())
+  tenantId  String
+  /// SHA-256 (hex, 16 primeros) del SPKI DER: el mismo identificador que viaja en el sobre
+  keyId     String
+  publicPem String
+  label     String?
+  /// ACTIVE (cifran las tablets) | RETIRED (se acepta durante el periodo de gracia: firmas offline)
+  status    String    @default("ACTIVE")
+  createdAt DateTime  @default(now())
+  retiredAt DateTime?
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status])
+  @@index([tenantId, keyId])
+}
+
+model SuperAdmin {
+  id        String   @id @default(uuid())
+  username  String   @unique
+  password  String   
+  name      String
+  createdAt DateTime @default(now())
+
+  failedAttempts Int       @default(0)
+  lockedUntil    DateTime?
+
+  // H-1: contraseña inicial; el token emitido solo permite cambiarla
+  mustChangeSecret Boolean  @default(false)
+}
+
+model GlobalTemplate {
+  id              String   @id @default(uuid())
+  name            String
+  schemaJson      String
+  basePdfPath     String?
+  createdAt       DateTime @default(now())
+  filenamePattern String?
+  version         Int      @default(1)
+}

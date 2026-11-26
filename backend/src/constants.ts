@@ -1,0 +1,75 @@
+/** Código (slug) del departamento por defecto creado por el seed. Está protegido contra borrado y renombrado. */
+export const DEFAULT_TENANT_SLUG = 'departamento-it';
+
+/** Sala de Socket.io de un departamento. Única definición: la usan la suscripción y la emisión. */
+export const tenantRoom = (tenantId: string): string => `tenant:${tenantId}`;
+
+/**
+ * Regla única del PIN de los profesionales (L3): solo dígitos, entre PIN_MIN_LENGTH y PIN_MAX_LENGTH.
+ * Se aplica en el alta, el cambio y la verificación (login). La UI de la tablet replica estos valores en
+ * `frontend-tablet/src/lib/pin.ts`: si se cambian aquí, cambiarlos también allí.
+ * Por defecto 4–8 para admitir tanto los PIN actuales de 4 dígitos como los de 6.
+ */
+export const PIN_MIN_LENGTH = 4;
+export const PIN_MAX_LENGTH = 8;
+export const PIN_PATTERN = new RegExp(`^\\d{${PIN_MIN_LENGTH},${PIN_MAX_LENGTH}}$`);
+export const PIN_RULE_MESSAGE = `El PIN debe tener entre ${PIN_MIN_LENGTH} y ${PIN_MAX_LENGTH} dígitos numéricos.`;
+export const isValidPin = (pin: unknown): pin is string => typeof pin === 'string' && PIN_PATTERN.test(pin);
+
+/**
+ * Bloqueos de firma (L5): un documento en PROCESSING cuyo `lockedAt` sea más antiguo que este umbral se
+ * devuelve a PENDING en el cron. Configurable con LOCK_TIMEOUT_MINUTES (por defecto 30 minutos).
+ */
+export const lockTimeoutMs = (): number => {
+  const minutes = Number(process.env.LOCK_TIMEOUT_MINUTES);
+  return (Number.isFinite(minutes) && minutes > 0 ? minutes : 30) * 60 * 1000;
+};
+
+/**
+ * Cambio forzoso del secreto (H-1). Mientras la cuenta tenga `mustChangeSecret`, cualquier ruta protegida
+ * distinta del cambio de secreto y del cierre de sesión responde 403 con este código; la UI lo reconoce y
+ * muestra la pantalla de cambio obligatorio.
+ */
+export const MUST_CHANGE_SECRET_CODE = 'MUST_CHANGE_SECRET';
+export const MUST_CHANGE_SECRET_MESSAGE = 'Debe cambiar su credencial inicial antes de continuar.';
+/** Longitud mínima de las contraseñas que se eligen al cambiarlas (departamento y SuperAdmin). */
+export const TENANT_PASSWORD_MIN_LENGTH = 10;
+export const SUPERADMIN_PASSWORD_MIN_LENGTH = 12;
+
+/**
+ * Estados de un documento (Q2). `Document.status` es un String en SQLite: estos son los únicos valores
+ * que escribe el backend. Espejo en `frontend-tablet/src/types/index.ts`: si se cambian aquí, cambiarlos allí.
+ *
+ * PENDING → PROCESSING (bloqueado por una tablet) → COMPLETED; PENDING/PROCESSING → CANCELLED (borrado por IT);
+ * PENDING sin firmar → MARKING_FOR_DELETION → EXPIRED (cron); PROCESSING abandonado → PENDING (cron).
+ */
+export const DOCUMENT_STATUS = {
+  PENDING: 'PENDING',
+  PROCESSING: 'PROCESSING',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED',
+  MARKING_FOR_DELETION: 'MARKING_FOR_DELETION',
+  EXPIRED: 'EXPIRED',
+} as const;
+export type DocumentStatus = typeof DOCUMENT_STATUS[keyof typeof DOCUMENT_STATUS];
+/** Estados en los que el documento sigue en la cola de firma. */
+export const ACTIVE_DOCUMENT_STATUSES: DocumentStatus[] = [DOCUMENT_STATUS.PENDING, DOCUMENT_STATUS.PROCESSING];
+
+/**
+ * Roles (Q2). Los de profesional se guardan en `User.role`; SUPERADMIN solo viaja en el JWT de la
+ * administración global. La administración del departamento es siempre 'IT' (nunca 'admin').
+ * Espejo en `frontend-tablet/src/types/index.ts`.
+ */
+export const ROLES = {
+  IT: 'IT',
+  DOCTOR: 'doctor',
+  NURSE: 'nurse',
+  ADMINISTRATIVE: 'administrative',
+  SUPERADMIN: 'SUPERADMIN',
+} as const;
+export type Role = typeof ROLES[keyof typeof ROLES];
+export type UserRole = Exclude<Role, typeof ROLES.SUPERADMIN>;
+/** Roles válidos de un profesional (alta y edición). */
+export const USER_ROLES: UserRole[] = [ROLES.IT, ROLES.DOCTOR, ROLES.NURSE, ROLES.ADMINISTRATIVE];
+/** Roles que firman en la tablet. */
+export const SIGNER_ROLES: UserRole[] = [ROLES.DOCTOR, ROLES.NURSE];

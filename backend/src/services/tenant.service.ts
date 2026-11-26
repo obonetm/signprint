@@ -1,0 +1,191 @@
+import bcrypt from 'bcryptjs';
+import type { Prisma } from '@prisma/client';
+import prisma from '../lib/prisma';
+import { DEFAULT_TENANT_SLUG, TENANT_PASSWORD_MIN_LENGTH } from '../constants';
+import { AppError } from '../errors';
+import { newTabletId, signDeviceToken } from './device-token.service';
+import { audit } from './audit.service';
+
+type TenantRow = { id: string; name: string; slug: string; logoUrl: string | null; password: string; mustChangeSecret: boolean };
+
+/** Respuesta del login de departamento: token de dispositivo con la identidad de la tablet (H-2). */
+function loginPayload(tenant: TenantRow) {
+  const base = { id: tenant.id, name: tenant.name, slug: tenant.slug, logoUrl: tenant.logoUrl };
+  // H-1: con la contraseña inicial pendiente de cambio no se emite token: la tablet debe cambiarla primero
+  if (tenant.mustChangeSecret) return { ...base, mustChangeSecret: true };
+  const tabletId = newTabletId();
+  return { ...base, mustChangeSecret: false, tabletId, deviceToken: signDeviceToken(tenant, tabletId) };
+}
+
+export class TenantService {
+  static async login(slug: string, passwordStr: string) {
+    const tenant = await prisma.tenant.findUnique({ where: { slug } });
+    if (!tenant) return null;
+    
+    if (!tenant.isActive) {
+      throw Object.assign(new Error('Este departamento está temporalmente desactivado. Contacte con soporte.'), { statusCode: 403 });
+    }
+
+    const isMatch = await bcrypt.compare(passwordStr, tenant.password);
+    if (!isMatch) return null;
+
+    return loginPayload(tenant);
+  }
+
+  /**
+   * Cambio de la contraseña del departamento desde la tablet (obligatorio con mustChangeSecret, H-1).
+   * Devuelve null si la contraseña actual no es correcta. Al cambiarla, los tokens de dispositivo
+   * anteriores dejan de valer (llevan la huella de la contraseña).
+   */
+  static async changePassword(slug: string, currentPassword: string, newPassword: string) {
+    const tenant = await prisma.tenant.findUnique({ where: { slug } });
+    if (!tenant) return null;
+    if (!tenant.isActive) {
+      throw new AppError('Este departamento está temporalmente desactivado. Contacte con soporte.', 403);
+    }
+    if (!(await bcrypt.compare(currentPassword, tenant.password))) return null;
+
+    if (newPassword.length < TENANT_PASSWORD_MIN_LENGTH) {
+      throw new AppError(`La contraseña nueva debe tener al menos ${TENANT_PASSWORD_MIN_LENGTH} caracteres.`, 400, 'WEAK_SECRET');
+    }
+    if (newPassword === currentPassword) {
+      throw new AppError('La contraseña nueva debe ser distinta de la actual.', 400, 'SAME_SECRET');
+    }
+
+    const updated = await prisma.tenant.update({
+      where: { id: tenant.id },
+      data: { password: await bcrypt.hash(newPassword, 10), mustChangeSecret: false },
+    });
+    await audit({ tenantId: tenant.id, eventType: 'SECRET_CHANGED', operatorId: 'DEPARTAMENTO', description: 'Contraseña del departamento cambiada desde una tablet.' });
+    return loginPayload(updated);
+  }
+
+  static async getDefaultTenant() {
+    return prisma.tenant.findUnique({ where: { slug: DEFAULT_TENANT_SLUG } });
+  }
+
+  static async getPublicTenants() {
+    return prisma.tenant.findMany({
+      where: { isActive: true },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        logoUrl: true
+      },
+      orderBy: { name: 'asc' }
+    });
+  }
+
+  static async getGlobalSettings() {
+    const defaultTenant = await this.getDefaultTenant();
+    if (!defaultTenant) return {};
+
+    const settings = await prisma.setting.findMany({
+      where: { 
+        tenantId: defaultTenant.id,
+        key: { in: ['global_center_name', 'global_logo_url'] }
+      }
+    });
+
+    return settings.reduce((acc, s) => {
+      acc[s.key] = s.value;
+      return acc;
+    }, {} as Record<string, string>);
+  }
+
+  static async getTenants() {
+    return prisma.tenant.findMany({
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        isActive: true,
+        logoUrl: true,
+        createdAt: true,
+        _count: { select: { users: true, documents: true } }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+  }
+
+  static async createTenant(data: { name: string; slug: string; passwordStr: string }) {
+    const exists = await prisma.tenant.findUnique({ where: { slug: data.slug } });
+    if (exists) {
+      throw Object.assign(new Error('Ya existe un departamento con ese código'), { statusCode: 409 });
+    }
+
+    const hashedPassword = await bcrypt.hash(data.passwordStr, 10);
+
+    return prisma.tenant.create({
+      data: {
+        name: data.name,
+        slug: data.slug,
+        password: hashedPassword,
+        isActive: true,
+        // H-1: la contraseña la fijó un administrador: la primera tablet debe cambiarla
+        mustChangeSecret: true,
+      },
+      select: { id: true, name: true, slug: true }
+    });
+  }
+
+  static async updateTenant(id: string, data: { name?: string; slug?: string; passwordStr?: string }) {
+    const tenant = await prisma.tenant.findUnique({ where: { id } });
+    if (!tenant) {
+      throw Object.assign(new Error('Departamento no encontrado'), { statusCode: 404 });
+    }
+
+    const dataToUpdate: Prisma.TenantUpdateInput = {};
+    if (data.name) dataToUpdate.name = data.name;
+    
+    if (data.slug) {
+      if (tenant.slug === DEFAULT_TENANT_SLUG && data.slug !== DEFAULT_TENANT_SLUG) {
+        throw Object.assign(new Error('No se puede cambiar el código del departamento por defecto'), { statusCode: 400 });
+      }
+      if (data.slug !== tenant.slug) {
+        const exists = await prisma.tenant.findUnique({ where: { slug: data.slug } });
+        if (exists) {
+          throw Object.assign(new Error('El código introducido ya está en uso por otro departamento'), { statusCode: 409 });
+        }
+      }
+      dataToUpdate.slug = data.slug;
+    }
+
+    if (data.passwordStr) {
+      dataToUpdate.password = await bcrypt.hash(data.passwordStr, 10);
+      dataToUpdate.mustChangeSecret = true; // H-1: restablecida por un administrador
+    }
+
+    return prisma.tenant.update({
+      where: { id },
+      data: dataToUpdate,
+      select: { id: true, name: true, slug: true }
+    });
+  }
+
+  static async deleteTenant(id: string, requestorTenantId?: string) {
+    const tenant = await prisma.tenant.findUnique({ where: { id } });
+    if (!tenant) {
+      throw Object.assign(new Error('Departamento no encontrado'), { statusCode: 404 });
+    }
+
+    if (tenant.slug === DEFAULT_TENANT_SLUG) {
+      throw Object.assign(new Error('No se puede eliminar el departamento por defecto'), { statusCode: 400 });
+    }
+
+    if (id === requestorTenantId) {
+      throw Object.assign(new Error('No se puede eliminar el departamento actualmente en uso'), { statusCode: 400 });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.auditLog.deleteMany({ where: { tenantId: id } });
+      await tx.setting.deleteMany({ where: { tenantId: id } });
+      await tx.deviceMapping.deleteMany({ where: { tenantId: id } });
+      await tx.document.deleteMany({ where: { tenantId: id } });
+      await tx.template.deleteMany({ where: { tenantId: id } });
+      await tx.user.deleteMany({ where: { tenantId: id } });
+      await tx.tenant.delete({ where: { id } });
+    });
+  }
+}

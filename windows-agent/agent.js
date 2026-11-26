@@ -1,0 +1,280 @@
+// Configuración escrita por el instalador (.env junto al ejecutable). Debe cargarse antes de leer process.env.
+require('./env-file').loadEnvFile();
+
+const chokidar = require('chokidar');
+const axios = require('axios');
+const FormData = require('form-data');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+
+const crypto = require('crypto');
+const winston = require('winston');
+const DailyRotateFile = require('winston-daily-rotate-file');
+
+const logger = winston.createLogger({
+  level: 'info',
+  format: winston.format.combine(
+    winston.format.timestamp(),
+    winston.format.json()
+  ),
+  transports: [
+    new winston.transports.Console(),
+    new DailyRotateFile({
+      filename: path.join(process.cwd(), 'agent-%DATE%.log'),
+      datePattern: 'YYYY-MM-DD',
+      maxSize: '10m',
+      maxFiles: '3d'
+    })
+  ]
+});
+
+function hashFilename(filename) {
+  if (!filename) return '';
+  return crypto.createHash('sha256').update(filename).digest('hex').substring(0, 16) + '.pdf';
+}
+
+function logError(msg, error = null) {
+  logger.error(msg, { error: error ? (error.stack || error.message) : null });
+}
+
+
+// ── Configuración ─────────────────────────────────────────────────────────
+
+const API_UPLOAD_URL = process.env.API_UPLOAD_URL || 'http://127.0.0.1:3000/api/documents/upload';
+const API_BASE_URL = process.env.API_BASE_URL || 'http://127.0.0.1:3000';
+const ORIGIN_PC = os.hostname();
+let TENANT_ID = process.env.TENANT_ID;
+// Clave del agente de SU departamento (panel IT > Integraciones). LOCAL_AGENT_SECRET se acepta por compatibilidad.
+const AGENT_KEY = process.env.AGENT_KEY || process.env.LOCAL_AGENT_SECRET;
+
+// Función para inicializar el agente y resolver el tenant si es necesario
+async function initAgent() {
+  if (!TENANT_ID) {
+    if (process.env.STANDALONE_MODE === 'true') {
+      console.log('🔄 Standalone Mode: Intentando resolver TENANT_ID por defecto...');
+      let attempts = 0;
+      while (attempts < 20) { // Reintentar hasta 60 segundos
+        try {
+          const res = await axios.get(`${API_BASE_URL}/api/tenants/default`);
+          TENANT_ID = res.data.id;
+          console.log(`✅ TENANT_ID resuelto automáticamente: ${TENANT_ID}`);
+          return;
+        } catch (err) {
+          attempts++;
+          console.log(`⏳ Backend no responde aún. Reintentando en 3s... (Intento ${attempts}/20)`);
+          await new Promise(r => setTimeout(r, 3000));
+        }
+      }
+      console.error('❌ ERROR FATAL: No se pudo resolver el tenant por defecto. El backend nunca arrancó.');
+      process.exit(1);
+    } else {
+      console.error('❌ ERROR FATAL: La variable de entorno TENANT_ID no está definida.');
+      console.error('El agente debe configurarse con el código (id) del centro de salud correspondiente.');
+      process.exit(1);
+    }
+  }
+}
+
+
+const SPOOLER_DIR = path.join(process.cwd(), 'spooler-mock');
+const PROCESSED_DIR = path.join(SPOOLER_DIR, 'procesados');
+const ERRORES_DIR = path.join(SPOOLER_DIR, 'errores');
+
+// Tiempo de espera para asegurar que el archivo terminó de escribirse en disco
+const SETTLE_DELAY_MS = 2000;
+// Intervalo para reintentar archivos atascados (ej. por error de red previo)
+const RETRY_INTERVAL_MS = 30000;
+
+// Set para evitar procesar el mismo archivo múltiples veces simultáneamente
+const processingFiles = new Set();
+
+// Respuestas que indican que el archivo es inválido: no tiene sentido reintentar
+const REJECTED_STATUSES = new Set([400, 413, 415, 422]);
+// Errores 5xx/otros: tras este número de intentos el archivo pasa a "errores"
+const MAX_SERVER_ERROR_ATTEMPTS = 10;
+const failedAttempts = new Map();
+
+function quarantineFile(filePath, filename, reason) {
+  try {
+    let dest = path.join(ERRORES_DIR, filename);
+    if (fs.existsSync(dest)) {
+      const { name, ext } = path.parse(filename);
+      dest = path.join(ERRORES_DIR, `${name}_${Date.now()}${ext}`);
+    }
+    fs.renameSync(filePath, dest);
+    failedAttempts.delete(filePath);
+    logger.warn(`[!] ${hashFilename(filename)} movido a errores: ${reason}.`);
+  } catch (moveError) {
+    logError(`No se pudo mover ${hashFilename(filename)} a errores`, moveError);
+  }
+}
+
+// ── Inicialización de directorios ─────────────────────────────────────────
+
+if (!fs.existsSync(SPOOLER_DIR)) {
+  fs.mkdirSync(SPOOLER_DIR, { recursive: true });
+}
+if (!fs.existsSync(PROCESSED_DIR)) {
+  fs.mkdirSync(PROCESSED_DIR, { recursive: true });
+}
+if (!fs.existsSync(ERRORES_DIR)) {
+  fs.mkdirSync(ERRORES_DIR, { recursive: true });
+}
+
+// ── Lógica de Subida ──────────────────────────────────────────────────────
+
+async function processFile(filePath) {
+  const filename = path.basename(filePath);
+
+  // Evitar procesar archivos de la carpeta "procesados" u otros subdirectorios
+  if (path.dirname(filePath) !== SPOOLER_DIR) return;
+  
+  if (processingFiles.has(filePath)) return;
+  processingFiles.add(filePath);
+
+  const hashedFilename = hashFilename(filename);
+  logger.info(`[+] Detectado nuevo archivo: ${hashedFilename}. Esperando ${SETTLE_DELAY_MS}ms para lectura segura...`);
+
+  setTimeout(async () => {
+    try {
+      // Verificar si el archivo aún existe y se puede leer
+      if (!fs.existsSync(filePath)) {
+        processingFiles.delete(filePath);
+        return;
+      }
+
+      // Validar extensión
+      if (path.extname(filename).toLowerCase() !== '.pdf') {
+        logger.warn(`[!] Archivo inválido (no PDF): ${hashedFilename}. Moviendo a errores...`);
+        fs.renameSync(filePath, path.join(ERRORES_DIR, filename));
+        processingFiles.delete(filePath);
+        return;
+      }
+
+      // Validar tamaño > 0
+      const stats = fs.statSync(filePath);
+      if (stats.size === 0) {
+        logError(`Archivo de 0 bytes detectado: ${hashedFilename}. Moviendo a errores.`);
+        fs.renameSync(filePath, path.join(ERRORES_DIR, filename));
+        processingFiles.delete(filePath);
+        return;
+      }
+
+      // Comprobar File Lock (intentamos abrir en r+ para asegurar que el spooler terminó de escribir)
+      try {
+        const fd = fs.openSync(filePath, 'r+');
+        fs.closeSync(fd);
+      } catch (lockError) {
+        if (lockError.code === 'EBUSY' || lockError.code === 'EPERM') {
+          logger.info(`[~] Archivo ${hashedFilename} bloqueado por otro proceso. Reintentando en próximo ciclo.`);
+          processingFiles.delete(filePath);
+          return;
+        }
+        throw lockError;
+      }
+
+      logger.info(`[~] Subiendo ${hashedFilename} al backend...`);
+
+      const form = new FormData();
+      form.append('pdf', fs.createReadStream(filePath));
+      form.append('filename', filename); // Enviamos el original al backend (seguro)
+      form.append('originPc', ORIGIN_PC);
+
+      const response = await axios.post(API_UPLOAD_URL, form, {
+        headers: {
+          ...form.getHeaders(),
+          'X-Tenant-Id': TENANT_ID,
+          ...(AGENT_KEY ? { 'X-Local-Agent-Token': AGENT_KEY } : {})
+        },
+        timeout: 10000 // 10s timeout
+      });
+
+      if (response.status === 201 || response.status === 200) {
+        // Mover a procesados
+        const destPath = path.join(PROCESSED_DIR, filename);
+        fs.renameSync(filePath, destPath);
+        
+        logger.info(`[✔] Éxito: ${hashedFilename} enviado y movido a procesados.`);
+        failedAttempts.delete(filePath);
+      }
+
+    } catch (error) {
+      if (error.response) {
+        const status = error.response.status;
+        logError(`Error del servidor al subir ${hashedFilename}: ${status}`, error);
+
+        if (REJECTED_STATUSES.has(status)) {
+          // El servidor rechaza el archivo en sí: reintentar nunca lo arreglará
+          quarantineFile(filePath, filename, `rechazado por el servidor (${status})`);
+        } else if (status === 401 || status === 403) {
+          // Problema de credenciales del agente, no del archivo: se reintenta sin límite
+          logger.warn(`[!] ${hashedFilename}: el servidor deniega al agente (${status}). Revisa AGENT_KEY (clave del agente generada por IT) y TENANT_ID.`);
+        } else {
+          const attempts = (failedAttempts.get(filePath) || 0) + 1;
+          failedAttempts.set(filePath, attempts);
+          if (attempts >= MAX_SERVER_ERROR_ATTEMPTS) {
+            quarantineFile(filePath, filename, `${attempts} intentos fallidos (último error ${status})`);
+          }
+        }
+      } else if (error.request) {
+        logger.warn(`[!] Error de red. El backend no responde. ${hashedFilename} encolado para reintento (Offline Mode).`);
+      } else {
+        logError(`Error inesperado procesando ${hashedFilename}`, error);
+      }
+    } finally {
+      processingFiles.delete(filePath);
+    }
+  }, SETTLE_DELAY_MS);
+}
+
+function startAgent() {
+  console.log(`\n======================================================`);
+  console.log(`🩺 Agente de Ingesta Clínica iniciado`);
+  console.log(`💻 Equipo de origen (OriginPC): ${ORIGIN_PC}`);
+  console.log(`📁 Directorio monitorizado: ${SPOOLER_DIR}`);
+  console.log(`======================================================\n`);
+
+  // ── Observador (Chokidar) ─────────────────────────────────────────────────
+
+  const watcher = chokidar.watch(SPOOLER_DIR, {
+    ignored: /(^|[\/\\])\..|procesados|errores/, // Ignorar archivos ocultos y carpetas
+    persistent: true,
+    depth: 0, // Solo mirar en la raíz del spooler
+    awaitWriteFinish: {
+      stabilityThreshold: 1000,
+      pollInterval: 100
+    }
+  });
+
+  watcher.on('add', (filePath) => {
+    processFile(filePath);
+  });
+
+  // ── Barrido de Reintentos (Sweep) ─────────────────────────────────────────
+
+  // Periódicamente revisa si hay PDFs que se quedaron en la carpeta por fallos de red
+  setInterval(() => {
+    fs.readdir(SPOOLER_DIR, (err, files) => {
+      if (err) {
+        console.error(`[Sweep] Error leyendo directorio: ${err.message}`);
+        return;
+      }
+      
+      const pendingPdfs = files.filter(f => path.extname(f).toLowerCase() === '.pdf');
+      
+      if (pendingPdfs.length > 0) {
+        const availablePdfs = pendingPdfs.filter(f => !processingFiles.has(path.join(SPOOLER_DIR, f)));
+        if (availablePdfs.length > 0) {
+          console.log(`[Sweep] Intentando procesar ${availablePdfs.length} archivo(s) pendiente(s) en la cola offline...`);
+          availablePdfs.forEach(file => {
+            processFile(path.join(SPOOLER_DIR, file));
+          });
+        }
+      }
+    });
+  }, RETRY_INTERVAL_MS);
+}
+
+// ── Ejecución Principal ──
+initAgent().then(startAgent);

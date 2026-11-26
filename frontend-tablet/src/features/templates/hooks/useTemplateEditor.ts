@@ -1,0 +1,183 @@
+import { useState, useEffect, useCallback } from 'react';
+import api, { API_BASE } from '../../../lib/api';
+import { TemplateElement, ElementType } from '../../../components/editor/TemplatePdfCanvas';
+import { apiErrorMessage } from '../../../lib/api-error';
+
+
+/** Tamaño inicial (en el lienzo de 800 px) de cada tipo de campo. */
+const DEFAULT_SIZE: Record<ElementType, [number, number]> = {
+  firma: [180, 60],
+  iniciales: [80, 40],
+  texto: [200, 40],
+  numero: [100, 40],
+  fecha: [120, 30],
+  nombre: [220, 30],
+  checkbox: [24, 24],
+  radio: [24, 24],
+  desplegable: [180, 40],
+};
+
+export interface UseTemplateEditorProps {
+  viewMode: 'create' | 'edit';
+  templateId?: string | null;
+  initialName?: string;
+  initialKeywords?: string;
+  initialPattern?: string;
+  initialElements?: TemplateElement[];
+  initialPdfSource?: string | null;
+  initialPdfFileName?: string;
+  initialVersion?: number;
+  onClose: () => void;
+}
+
+export function useTemplateEditor({
+  viewMode,
+  templateId,
+  initialName = '',
+  initialKeywords = '',
+  initialPattern = '',
+  initialElements = [],
+  initialPdfSource = null,
+  initialPdfFileName = '',
+  initialVersion,
+  onClose
+}: UseTemplateEditorProps) {
+  const [templateName, setTemplateName] = useState(initialName);
+  const [keywords, setKeywords] = useState(initialKeywords);
+  const [filenamePattern, setFilenamePattern] = useState(initialPattern);
+  const [elements, setElements] = useState<TemplateElement[]>(initialElements);
+  
+  const [pdfSource, setPdfSource] = useState<File | string | null>(initialPdfSource);
+  const [pdfFileName, setPdfFileName] = useState<string>(initialPdfFileName);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [version, setVersion] = useState<number | undefined>(initialVersion);
+
+  const [isSaving, setIsSaving] = useState(false);
+  const [successMsg, setSuccessMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  // Sincronizar props iniciales al cambiar de template
+  useEffect(() => {
+    setTemplateName(initialName);
+    setKeywords(initialKeywords);
+    setFilenamePattern(initialPattern);
+    setElements(initialElements);
+    setPdfSource(initialPdfSource);
+    setPdfFileName(initialPdfFileName);
+    setCurrentPage(1);
+    setVersion(initialVersion);
+    setSuccessMsg('');
+    setErrorMsg('');
+  }, [viewMode, templateId, initialName, initialKeywords, initialPattern, initialElements, initialPdfSource, initialPdfFileName, initialVersion]);
+
+  const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      setPdfSource(file);
+      setPdfFileName(file.name);
+      if (viewMode === 'create') {
+        setElements([]); // Reseteamos al cambiar el PDF solo en creación
+      }
+    }
+  }, [viewMode]);
+
+  const addElement = useCallback((type: ElementType) => {
+    const [width, height] = DEFAULT_SIZE[type];
+    const id = crypto.randomUUID();
+    const newEl: TemplateElement = {
+      id,
+      type,
+      x: 50,
+      y: 50,
+      width,
+      height,
+      page: currentPage,
+      // B2: valores de partida para que el campo sea válido desde el principio
+      ...(type === 'desplegable' ? { options: ['Sí', 'No'] } : {}),
+      ...(type === 'radio' ? { group: 'grupo-1', value: `Opción ${id.slice(0, 4)}` } : {}),
+      ...(type === 'nombre' ? { signerRole: 'PATIENT' as const } : {}),
+    };
+    setElements(prev => [...prev, newEl]);
+  }, [currentPage]);
+
+  const updateElement = useCallback((id: string, partial: Partial<TemplateElement>) => {
+    setElements(prev => prev.map(el => el.id === id ? { ...el, ...partial } : el));
+  }, []);
+
+  const removeElement = useCallback((id: string) => {
+    setElements(prev => prev.filter(el => el.id !== id));
+  }, []);
+
+  const handleSave = useCallback(async () => {
+    if (!templateName.trim()) {
+      setErrorMsg('El nombre de la plantilla es obligatorio.');
+      return;
+    }
+    if (elements.length === 0) {
+      setErrorMsg('Debes añadir al menos un elemento a la plantilla.');
+      return;
+    }
+
+    setIsSaving(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    const schemaJson = JSON.stringify(elements);
+
+    try {
+      if (viewMode === 'create') {
+        const formData = new FormData();
+        formData.append('name', templateName);
+        formData.append('keywords', keywords);
+        formData.append('filenamePattern', filenamePattern);
+        formData.append('schemaJson', schemaJson);
+        if (pdfSource instanceof File) {
+          formData.append('pdf', pdfSource);
+        }
+        await api.post(`${API_BASE}/api/templates`, formData, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+      } else {
+        await api.put(`${API_BASE}/api/templates/${templateId}`, {
+          name: templateName,
+          keywords,
+          filenamePattern,
+          schemaJson,
+          version // OCC support
+        });
+      }
+
+      setSuccessMsg('Plantilla guardada exitosamente.');
+      setTimeout(() => {
+        onClose();
+      }, 1500);
+    } catch (error: unknown) {
+      console.error('Error saving template:', error);
+      setErrorMsg(apiErrorMessage(error, 'Error al guardar la plantilla.'));
+    } finally {
+      setIsSaving(false);
+    }
+  }, [templateName, elements, viewMode, keywords, filenamePattern, pdfSource, templateId, version, onClose]);
+
+  return {
+    templateName,
+    setTemplateName,
+    keywords,
+    setKeywords,
+    filenamePattern,
+    setFilenamePattern,
+    elements,
+    pdfSource,
+    pdfFileName,
+    currentPage,
+    setCurrentPage,
+    isSaving,
+    successMsg,
+    errorMsg,
+    handleFileChange,
+    addElement,
+    updateElement,
+    removeElement,
+    handleSave
+  };
+}

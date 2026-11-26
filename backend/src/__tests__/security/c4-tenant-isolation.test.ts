@@ -1,0 +1,143 @@
+import '../test-db';
+import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
+import { removeTestDb } from '../test-db';
+import { api, makeTenant, makeUser, prisma, sessionFor } from '../helpers';
+import { tenantStore } from '../../lib/tenant-context';
+import { DEFAULT_TENANT_SLUG } from '../../constants';
+import type { Test } from 'supertest';
+
+/** Regresión de C4 / PoC P7a–P7d: un IT solo administra SU departamento. */
+describe('C4 · aislamiento entre departamentos', () => {
+  let a: Awaited<ReturnType<typeof makeTenant>>;        // departamento "cliente" A
+  let b: Awaited<ReturnType<typeof makeTenant>>;        // departamento víctima B
+  let root: Awaited<ReturnType<typeof makeTenant>>;     // departamento por defecto (IT global)
+  let itA: string; let itRoot: string; let nurseB: Awaited<ReturnType<typeof makeUser>>; let itB: Awaited<ReturnType<typeof makeUser>>;
+  let saToken: string;
+
+  beforeAll(async () => {
+    a = await makeTenant();
+    b = await makeTenant();
+    root = await makeTenant({ slug: DEFAULT_TENANT_SLUG });
+    await makeUser(a.tenant.id, 'IT', { operatorId: 'A-IT', pin: '1111' });
+    await makeUser(a.tenant.id, 'nurse', { operatorId: 'A-ENF', pin: '3333' });
+    itB = await makeUser(b.tenant.id, 'IT', { operatorId: 'B-IT', pin: '9999' });
+    nurseB = await makeUser(b.tenant.id, 'nurse', { operatorId: 'B-ENF', pin: '4821' });
+    await makeUser(root.tenant.id, 'IT', { operatorId: 'ROOT-IT', pin: '2222' });
+    itA = await sessionFor(a.tenant, a.password, 'A-IT', '1111');
+    itRoot = await sessionFor(root.tenant, root.password, 'ROOT-IT', '2222');
+
+    const sa = await prisma.superAdmin.create({ data: { username: 'sa', name: 'Root', password: await bcrypt.hash('x', 4) } });
+    saToken = jwt.sign({ userId: sa.id, role: 'SUPERADMIN', name: 'Root' }, process.env.SUPERADMIN_JWT_SECRET!, {
+      issuer: 'clinical-print-sign-auth', audience: 'clinical-print-sign-tablet', expiresIn: '1h',
+    });
+  });
+
+  afterAll(async () => { await prisma.$disconnect(); removeTestDb(); });
+
+  const asA = (req: Test) => req.set('X-Tenant-Id', a.tenant.id).set('Authorization', `Bearer ${itA}`);
+
+  describe('usuarios (PoC P7a: toma de cuenta por PUT /api/users/:id)', () => {
+    it('un IT no puede cambiar el PIN de un usuario de otro departamento', async () => {
+      const res = await asA(api().put(`/api/users/${nurseB.user.id}`)).send({ pin: '0000' });
+      expect(res.status).toBe(404);
+
+      const row = await prisma.user.findUniqueOrThrow({ where: { id: nurseB.user.id } });
+      expect(await bcrypt.compare('4821', row.pin)).toBe(true);       // el PIN original sigue vigente
+      expect(await bcrypt.compare('0000', row.pin)).toBe(false);
+    });
+
+    it('un IT no puede borrar usuarios de otro departamento', async () => {
+      const res = await asA(api().delete(`/api/users/${nurseB.user.id}`));
+      expect(res.status).toBe(404);
+      expect(await prisma.user.count({ where: { id: nurseB.user.id } })).toBe(1);
+    });
+
+    it('sí puede gestionar los de su propio departamento y no moverlos a otro', async () => {
+      const target = await makeUser(a.tenant.id, 'nurse', { operatorId: 'A-ENF-2' });
+      const res = await asA(api().put(`/api/users/${target.user.id}`)).send({ name: 'Nuevo nombre', tenantId: b.tenant.id });
+      expect(res.status).toBe(200);
+      expect(res.body.name).toBe('Nuevo nombre');
+      expect(res.body).not.toHaveProperty('pin');
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: target.user.id } })).tenantId).toBe(a.tenant.id);
+    });
+
+    it('no se puede borrar el último perfil IT del departamento', async () => {
+      const onlyIt = await prisma.user.findFirstOrThrow({ where: { tenantId: a.tenant.id, operatorId: 'A-IT' } });
+      const res = await asA(api().delete(`/api/users/${onlyIt.id}`));
+      expect(res.status).toBe(400);
+    });
+  });
+
+  describe('gestión global (PoC P7b–P7d)', () => {
+    const globalCalls: Array<[string, (r: ReturnType<typeof api>) => Test]> = [
+      ['GET /api/tenants', r => r.get('/api/tenants')],
+      ['POST /api/tenants', r => r.post('/api/tenants').send({ name: 'Tmp', slug: 'tmp-c', password: 'x12345678' })],
+      ['PUT /api/tenants/:id (renombrar B)', r => r.put(`/api/tenants/${b.tenant.id}`).send({ name: 'Hospital B (modificado por A)' })],
+      ['DELETE /api/tenants/:id (borrar B)', r => r.delete(`/api/tenants/${b.tenant.id}`)],
+      ['GET /api/global-users', r => r.get('/api/global-users')],
+      ['PUT /api/global-users/:id', r => r.put(`/api/global-users/${nurseB.user.id}`).send({ pin: '0000' })],
+      ['DELETE /api/global-users/:id', r => r.delete(`/api/global-users/${nurseB.user.id}`)],
+    ];
+
+    it.each(globalCalls)('un IT de un departamento cualquiera recibe 403 en %s', async (_name, call) => {
+      const res = await call(api()).set('X-Tenant-Id', a.tenant.id).set('Authorization', `Bearer ${itA}`);
+      expect(res.status).toBe(403);
+    });
+
+    it('B no ha sido modificado ni borrado tras los intentos', async () => {
+      const t = await prisma.tenant.findUniqueOrThrow({ where: { id: b.tenant.id } });
+      expect(t.name).not.toContain('modificado');
+      expect(await prisma.user.count({ where: { tenantId: b.tenant.id } })).toBe(2);
+      expect(await prisma.tenant.count({ where: { slug: 'tmp-c' } })).toBe(0);
+    });
+
+    it('el IT del departamento por defecto sí puede listar departamentos y usuarios globales', async () => {
+      const t = await api().get('/api/tenants').set('Authorization', `Bearer ${itRoot}`);
+      expect(t.status).toBe(200);
+      const u = await api().get('/api/global-users').set('Authorization', `Bearer ${itRoot}`);
+      expect(u.status).toBe(200);
+      expect(JSON.stringify(u.body)).not.toMatch(/\$2[aby]\$/);
+    });
+
+    it('un SuperAdmin también', async () => {
+      const t = await api().get('/api/tenants').set('Authorization', `Bearer ${saToken}`);
+      expect(t.status).toBe(200);
+    });
+
+    it('un SuperAdmin borrado deja de tener acceso aunque su token no haya caducado', async () => {
+      await prisma.superAdmin.deleteMany();
+      const t = await api().get('/api/tenants').set('Authorization', `Bearer ${saToken}`);
+      expect(t.status).toBe(401);
+    });
+
+    it('un profesional que no es IT recibe 403 en la gestión global', async () => {
+      const nurse = await sessionFor(a.tenant, a.password, 'A-ENF', '3333');
+      const res = await api().get('/api/tenants').set('Authorization', `Bearer ${nurse}`);
+      expect(res.status).toBe(403);
+    });
+  });
+
+  describe('red de seguridad de Prisma (tenant-filter)', () => {
+    it('dentro del contexto de A, un id de B se comporta como inexistente en findUnique/update/delete', async () => {
+      await tenantStore.run({ tenantId: a.tenant.id }, async () => {
+        expect(await prisma.user.findUnique({ where: { id: itB.user.id } })).toBeNull();
+        await expect(prisma.user.update({ where: { id: itB.user.id }, data: { name: 'hack' } })).rejects.toThrow();
+        await expect(prisma.user.delete({ where: { id: itB.user.id } })).rejects.toThrow();
+      });
+      const row = await prisma.user.findUniqueOrThrow({ where: { id: itB.user.id } });
+      expect(row.name).not.toBe('hack');
+    });
+
+    it('con el contexto de su propio departamento las operaciones funcionan', async () => {
+      await tenantStore.run({ tenantId: b.tenant.id }, async () => {
+        const updated = await prisma.user.update({ where: { id: itB.user.id }, data: { name: 'B IT renombrado' } });
+        expect(updated.name).toBe('B IT renombrado');
+      });
+    });
+
+    it('sin contexto (cron, seeds, administración global) no se restringe', async () => {
+      expect(await prisma.user.findUnique({ where: { id: itB.user.id } })).not.toBeNull();
+    });
+  });
+});

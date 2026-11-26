@@ -1,0 +1,153 @@
+import { useState, useEffect, useCallback } from 'react';
+import axios from 'axios';
+import api, { API_BASE } from '../../../lib/api';
+import type { Document, AuditLog } from '../../../types';
+import { notify } from '../../../lib/notify';
+import { DOCUMENT_STATUS } from '../../../types';
+
+
+export function useSignedDocuments() {
+  const [documents, setDocuments] = useState<Document[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [pendingAction, setPendingAction] = useState<{type: 'view' | 'delete', doc: Document} | null>(null);
+
+  // Filtros
+  const [searchTerm, setSearchTerm] = useState('');
+  const [templateFilter, setTemplateFilter] = useState('');
+  const [pcFilter, setPcFilter] = useState('');
+  const [operatorFilter, setOperatorFilter] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    
+    const fetchDocuments = async () => {
+      try {
+        const response = await api.get<Document[]>(`${API_BASE}/api/documents`, {
+          params: { status: DOCUMENT_STATUS.COMPLETED },
+          signal: controller.signal
+        });
+        setDocuments(response.data);
+      } catch (error: unknown) {
+        if (axios.isCancel(error)) return;
+        console.error('Error al cargar documentos firmados:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchDocuments();
+
+    return () => {
+      controller.abort();
+    };
+  }, []);
+
+  const executeOpenPdf = useCallback(async (docId: string) => {
+    try {
+      const url = `${API_BASE}/api/documents/${docId}/download`;
+      const response = await api.get(url, { responseType: 'blob' });
+      const blobUrl = URL.createObjectURL(response.data);
+      window.open(blobUrl, '_blank');
+      
+      setTimeout(() => {
+        URL.revokeObjectURL(blobUrl);
+      }, 10000);
+    } catch (error) {
+      console.error('Error al descargar el documento:', error);
+      notify.error('Error al descargar el documento firmado. Verifica tu conexión o sesión.');
+    }
+  }, []);
+
+  const executeDelete = useCallback(async (id: string) => {
+    if (window.confirm('¿Estás seguro de que deseas eliminar este documento? Esta acción no se puede deshacer.')) {
+      try {
+        await api.delete(`${API_BASE}/api/documents/${id}`);
+        setDocuments(docs => docs.filter(doc => doc.id !== id));
+      } catch (error) {
+        console.error('Error al eliminar el documento:', error);
+        notify.error('Error al eliminar el documento');
+      }
+    }
+  }, []);
+
+  const handleOpenPdfClick = useCallback((doc: Document) => {
+    const requirePin = localStorage.getItem('require_pin_signed_docs') === 'true';
+    if (requirePin) {
+      setPendingAction({ type: 'view', doc });
+    } else {
+      executeOpenPdf(doc.id);
+    }
+  }, [executeOpenPdf]);
+
+  const handleDeleteClick = useCallback((doc: Document) => {
+    const requirePin = localStorage.getItem('require_pin_signed_docs') === 'true';
+    if (requirePin) {
+      setPendingAction({ type: 'delete', doc });
+    } else {
+      executeDelete(doc.id);
+    }
+  }, [executeDelete]);
+
+  const handlePinSuccess = useCallback(() => {
+    if (pendingAction) {
+      if (pendingAction.type === 'view') {
+        executeOpenPdf(pendingAction.doc.id);
+      } else if (pendingAction.type === 'delete') {
+        executeDelete(pendingAction.doc.id);
+      }
+      setPendingAction(null);
+    }
+  }, [pendingAction, executeOpenPdf, executeDelete]);
+
+  const getOperatorInfo = useCallback((doc: Document) => {
+    if (!doc.auditLogs || doc.auditLogs.length === 0) return 'Ninguno';
+    
+    const signLog = doc.auditLogs.find((l: AuditLog) => l.eventType === 'DOCUMENT_SIGNED');
+    if (signLog && signLog.operatorId !== 'SYSTEM') return signLog.operatorId;
+
+    const lockLog = doc.auditLogs.find((l: AuditLog) => l.eventType === 'DOCUMENT_LOCKED');
+    if (lockLog && lockLog.operatorId !== 'SYSTEM') return lockLog.operatorId;
+
+    return 'Desconocido';
+  }, []);
+
+  const filteredDocuments = documents.filter((doc) => {
+    const operator = getOperatorInfo(doc);
+    const templateName = doc.template?.name || 'Automática';
+    const docText = `${doc.filename} ${templateName} ${doc.originPc} ${operator}`.toLowerCase();
+    
+    if (searchTerm && !docText.includes(searchTerm.toLowerCase())) return false;
+    if (templateFilter && templateName !== templateFilter) return false;
+    if (pcFilter && doc.originPc !== pcFilter) return false;
+    if (operatorFilter && operator !== operatorFilter) return false;
+
+    return true;
+  });
+
+  const uniqueTemplates = Array.from(new Set(documents.map(d => d.template?.name || 'Automática')));
+  const uniquePcs = Array.from(new Set(documents.map(d => d.originPc)));
+  const uniqueOperators = Array.from(new Set(documents.map(d => getOperatorInfo(d))));
+
+  return {
+    documents,
+    filteredDocuments,
+    isLoading,
+    pendingAction,
+    setPendingAction,
+    searchTerm,
+    setSearchTerm,
+    templateFilter,
+    setTemplateFilter,
+    pcFilter,
+    setPcFilter,
+    operatorFilter,
+    setOperatorFilter,
+    uniqueTemplates,
+    uniquePcs,
+    uniqueOperators,
+    handleOpenPdfClick,
+    handleDeleteClick,
+    handlePinSuccess,
+    getOperatorInfo
+  };
+}

@@ -1,0 +1,199 @@
+import { Request, Response } from 'express';
+import { DocumentService } from './document.service';
+import { sendError } from '../../errors';
+import { audit } from '../../services/audit.service';
+import { FilenameUtils } from '../../utils/filename.utils';
+import { decodeDeviceToken } from '../../services/device-token.service';
+import { ROLES } from '../../constants';
+
+export const getDocuments = async (req: Request, res: Response) => {
+  try {
+    const { status, deviceGroup } = req.query;
+    const tenantId = req.tenantId;
+    
+    if (!tenantId) {
+      return res.status(401).json({ error: 'Acceso denegado. Tenant no especificado.' });
+    }
+
+    // Grupo de quiosco (L1): una tablet emparejada solo recibe los documentos de su grupo
+    if (deviceGroup !== undefined && (typeof deviceGroup !== 'string' || deviceGroup.length > 100)) {
+      return res.status(400).json({ error: 'Grupo de dispositivo inválido.' });
+    }
+
+    const documents = await DocumentService.getDocuments(tenantId, {
+      status: status ? String(status) : undefined,
+      deviceGroup: deviceGroup?.trim() || undefined
+    });
+    return res.status(200).json(documents);
+  } catch (error: unknown) {
+    return sendError(res, error, 'Error interno al obtener los documentos.');
+  }
+};
+
+export const uploadDocument = async (req: Request, res: Response) => {
+  try {
+    if (!req.file || !req.tenantId) {
+      return res.status(400).json({ error: 'No se ha proporcionado ningún archivo PDF o falta tenant.' });
+    }
+
+    const document = await DocumentService.processUpload(req.tenantId, req.body, req.file);
+
+    return res.status(201).json({
+      message: 'Documento subido e inicializado exitosamente.',
+      document
+    });
+  } catch (error: unknown) {
+    return sendError(res, error, 'Error interno del servidor al procesar la subida del documento.');
+  }
+};
+
+export const assignTemplate = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { templateId } = req.body;
+    const tenantId = req.tenantId;
+    const operatorId = req.operatorId;   // del token (checkRole), nunca del cuerpo
+
+    if (!tenantId || !operatorId) {
+      return res.status(401).json({ error: 'Sesión no válida.' });
+    }
+    if (typeof templateId !== 'string' || !templateId) {
+      return res.status(400).json({ error: 'El templateId es obligatorio.' });
+    }
+
+    const document = await DocumentService.assignTemplate(id, tenantId, templateId, operatorId);
+
+    return res.status(200).json(document);
+  } catch (error: unknown) {
+    return sendError(res, error, 'Error al asignar la plantilla.');
+  }
+};
+
+export const claimDocument = async (req: Request, res: Response) => {
+  const { id } = req.params;
+  // H-2: con token de dispositivo la tablet es la del token (la que luego tendrá que firmar), no la del cuerpo.
+  // Sin él (clientes anteriores) se acepta la del cuerpo, pero esa tablet no podrá firmar sin su token.
+  const rawDevice = req.headers['x-device-token'];
+  const device = typeof rawDevice === 'string' && req.tenant ? decodeDeviceToken(rawDevice, req.tenant) : null;
+  const tabletId = device?.tabletId ?? (typeof req.body?.tabletId === 'string' ? req.body.tabletId.slice(0, 64) : undefined);
+  // El operador sale del token (checkRole), no del cuerpo: el cliente no puede suplantarlo en la auditoría
+  const operatorId = req.operatorId;
+  const tenantId = req.tenantId;
+
+  if (!tabletId || !operatorId || !tenantId) {
+    return res.status(400).json({ error: 'Faltan parámetros obligatorios.' });
+  }
+
+  try {
+    const { updatedDocument, auditLog, signNonce } = await DocumentService.claimDocument(id, tenantId, tabletId, operatorId);
+
+    return res.status(200).json({
+      message: `Documento bloqueado exitosamente por la tableta ${tabletId}.`,
+      document: updatedDocument,
+      auditLog,
+      // A2: solo esta respuesta lleva el nonce; la tablet lo usa para vincular el vector biométrico
+      signNonce
+    });
+  } catch (error: unknown) {
+    return sendError(res, error, 'Conflicto al bloquear el documento.');
+  }
+};
+
+export const releaseDocument = async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const tenantId = req.tenantId;
+  const operatorId = req.operatorId;
+
+  if (!tenantId || !operatorId) {
+    return res.status(401).json({ error: 'Sesión no válida.' });
+  }
+
+  try {
+    const isIT = req.currentUser?.role === ROLES.IT;
+    const document = await DocumentService.releaseDocument(id, tenantId, operatorId, isIT);
+    return res.status(200).json({ message: 'Documento liberado.', document });
+  } catch (error: unknown) {
+    return sendError(res, error, 'No se pudo liberar el documento.');
+  }
+};
+
+export const processSignature = async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { elements, version, encryptedVector, evidenceJustification, privacyNoticeSha256, signers } = req.body;
+  const tenantId = req.tenantId;
+
+  const operatorId = req.operatorId;
+  if (!tenantId || !operatorId) return res.status(401).json({ error: 'Sesión no válida.' });
+
+  try {
+    const { updatedDocument, auditLog, signedRelPath } = await DocumentService.processSignature(
+      id,
+      tenantId,
+      elements,
+      version !== undefined ? Number(version) : undefined,
+      encryptedVector,
+      operatorId,
+      res.locals.tabletId, // requireTabletDevice (H-2)
+      evidenceJustification, // A3: solo si la plantilla admite firmar por debajo del nivel mínimo
+      privacyNoticeSha256, // F7: qué texto informativo mostró la tablet
+      signers // B1: identificación de cada firmante distinto del profesional
+    );
+
+    return res.status(200).json({
+      message: 'Documento firmado, aplanado y completado exitosamente.',
+      document: updatedDocument,
+      auditLog,
+      signedPdfPath: signedRelPath,
+    });
+  } catch (error: unknown) {
+    return sendError(res, error, 'Error interno del servidor al procesar la firma.');
+  }
+};
+
+export const deleteDocument = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const operatorId = req.operatorId || 'UNKNOWN';
+    const tenantId = req.tenantId;
+
+    if (!tenantId) return res.status(401).json({ error: 'Tenant requerido.' });
+
+    await DocumentService.deleteDocument(id, tenantId, operatorId);
+
+    return res.status(200).json({ message: 'Documento eliminado exitosamente.' });
+  } catch (error: unknown) {
+    return sendError(res, error, 'Error al eliminar el documento.');
+  }
+};
+
+export const downloadDocument = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const tenantId = req.tenantId;
+    const operatorId = req.operatorId;
+    if (!tenantId || !operatorId) return res.status(401).json({ error: 'Sesión no válida.' });
+
+    const { absolutePath, downloadName } = await DocumentService.getDownloadFile(id, tenantId);
+    await audit({ tenantId, eventType: 'DOCUMENT_DOWNLOADED', operatorId, documentId: id, description: 'Documento descargado.' });
+    // El nombre legible (con datos del paciente si la plantilla lo pide) solo va en la cabecera, nunca en disco
+    res.setHeader('Content-Disposition', FilenameUtils.contentDisposition(downloadName));
+    return res.sendFile(absolutePath);
+  } catch (error: unknown) {
+    return sendError(res, error, 'Error interno al intentar descargar el documento.');
+  }
+};
+
+export const printDocument = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const tenantId = req.tenantId;
+    const operatorId = req.operatorId;
+    if (!tenantId || !operatorId) return res.status(401).json({ error: 'Sesión no válida.' });
+
+    await DocumentService.printDocument(id, tenantId);
+    await audit({ tenantId, eventType: 'DOCUMENT_PRINTED', operatorId, documentId: id, description: 'Documento enviado a imprimir.' });
+    return res.status(200).json({ message: 'Documento enviado a imprimir exitosamente.' });
+  } catch (error: unknown) {
+    return sendError(res, error, 'Error interno al intentar imprimir el documento.');
+  }
+};

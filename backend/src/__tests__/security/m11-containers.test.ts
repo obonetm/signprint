@@ -1,0 +1,229 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { execFileSync, spawnSync } from 'child_process';
+import { loadFileSecrets } from '../../secrets';
+
+const ROOT = path.resolve(__dirname, '../../../..');
+const read = (f: string) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const SECRET_NAMES = ['JWT_SECRET', 'SUPERADMIN_JWT_SECRET', 'CRYPTO_SECRET', 'ENGINE_API_KEY', 'ENGINE_CERT_PASSWORD'];
+
+const hasDocker = (() => {
+  try { execFileSync('docker', ['compose', 'version'], { stdio: 'ignore' }); return true; } catch { return false; }
+})();
+
+/** Regresión de M11: contenedores endurecidos y secretos fuera de las variables de entorno. */
+describe('M11 · secretos por archivo', () => {
+  let dir: string;
+  beforeAll(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm11-secrets-')); });
+  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const secretFile = (name: string, content: string) => { const f = path.join(dir, name); fs.writeFileSync(f, content); return f; };
+
+  it('carga el valor del archivo y recorta el salto de línea final', () => {
+    const env: NodeJS.ProcessEnv = { JWT_SECRET_FILE: secretFile('a', 'valor-secreto\n') };
+    loadFileSecrets(env, ['JWT_SECRET']);
+    expect(env.JWT_SECRET).toBe('valor-secreto');
+  });
+
+  it('una variable de entorno explícita tiene prioridad sobre el archivo (desarrollo)', () => {
+    const env: NodeJS.ProcessEnv = { JWT_SECRET: 'desde-env', JWT_SECRET_FILE: secretFile('b', 'desde-archivo') };
+    loadFileSecrets(env, ['JWT_SECRET']);
+    expect(env.JWT_SECRET).toBe('desde-env');
+  });
+
+  it('sin NOMBRE_FILE no hace nada', () => {
+    const env: NodeJS.ProcessEnv = {};
+    loadFileSecrets(env, ['JWT_SECRET']);
+    expect(env.JWT_SECRET).toBeUndefined();
+  });
+
+  it('un archivo inexistente o vacío es un error de despliegue, no se ignora', () => {
+    expect(() => loadFileSecrets({ JWT_SECRET_FILE: path.join(dir, 'no-existe') }, ['JWT_SECRET'])).toThrow(/JWT_SECRET_FILE/);
+    expect(() => loadFileSecrets({ JWT_SECRET_FILE: secretFile('vacio', '  \n') }, ['JWT_SECRET'])).toThrow(/vacío/);
+  });
+
+  describe('arranque del backend en producción', () => {
+    // cwd vacío: así dotenv no carga backend/.env (que definiría los secretos como variables y tendrían prioridad)
+    const run = (env: Record<string, string>) => {
+      const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'm11-cwd-'));
+      try {
+        return spawnSync(process.execPath, ['-r', path.join(ROOT, 'backend/node_modules/ts-node/register/transpile-only'), '-e',
+          `require(${JSON.stringify(path.join(ROOT, 'backend/src/config'))}); console.log(['JWT_SECRET','SUPERADMIN_JWT_SECRET','ENGINE_API_KEY'].map(k => !!process.env[k]).join(','))`], {
+          cwd,
+          env: { PATH: process.env.PATH!, TS_NODE_PROJECT: path.join(ROOT, 'backend/tsconfig.json'), TS_NODE_TRANSPILE_ONLY: '1', NODE_ENV: 'production', ...env },
+          encoding: 'utf8',
+        });
+      } finally {
+        fs.rmSync(cwd, { recursive: true, force: true });
+      }
+    };
+
+    it('arranca con SOLO secretos por archivo (ninguno en el entorno)', () => {
+      const res = run({
+        JWT_SECRET_FILE: secretFile('jwt', 'j'.repeat(40)),
+        SUPERADMIN_JWT_SECRET_FILE: secretFile('sa', 's'.repeat(40)),
+        ENGINE_API_KEY_FILE: secretFile('ek', 'e'.repeat(40)),
+      });
+      expect(res.status).toBe(0);
+      expect(res.stdout.trim().split('\n').pop()).toBe('true,true,true');
+    });
+
+    it('no arranca si un archivo de secreto no existe', () => {
+      const res = run({
+        JWT_SECRET_FILE: path.join(dir, 'falta'),
+        SUPERADMIN_JWT_SECRET_FILE: secretFile('sa2', 's'.repeat(40)),
+        ENGINE_API_KEY_FILE: secretFile('ek2', 'e'.repeat(40)),
+      });
+      expect(res.status).toBe(1);
+      expect(res.stderr + res.stdout).toContain('JWT_SECRET_FILE');
+    });
+  });
+});
+
+describe('M11 · imágenes', () => {
+  const lastUser = (dockerfile: string) => [...read(dockerfile).matchAll(/^USER\s+(\S+)/gm)].map(m => m[1]).pop();
+
+  it.each([
+    ['backend/Dockerfile', 'node'],
+    ['python-pdf-engine/Dockerfile', 'engine'],
+    ['frontend-tablet/Dockerfile', '101'],
+  ])('%s termina como usuario sin privilegios (%s)', (file, user) => {
+    expect(lastUser(file)).toBe(user);
+  });
+
+  it('el frontend usa nginx sin privilegios en el puerto 8080 y el proxy apunta a ese puerto', () => {
+    expect(read('frontend-tablet/Dockerfile')).toMatch(/FROM nginxinc\/nginx-unprivileged/);
+    expect(read('frontend-tablet/nginx.conf')).toMatch(/listen 8080;/);   // el Dockerfile lo copia (ver M6)
+    expect(read('nginx-proxy.conf')).toContain('proxy_pass http://frontend:8080/;');
+    expect(read('nginx-proxy.conf')).not.toMatch(/http:\/\/frontend:80\b/);
+  });
+
+  it('el motor no incluye certificados en la imagen', () => {
+    const ignore = read('python-pdf-engine/.dockerignore');
+    expect(ignore).toContain('*.p12');
+    expect(read('python-pdf-engine/Dockerfile')).not.toMatch(/generate_cert/);
+  });
+});
+
+(hasDocker ? describe : describe.skip)('M11 · docker-compose.yml', () => {
+  type Service = Record<string, any>;
+  let services: Record<string, Service>;
+  let top: Record<string, any>;
+
+  beforeAll(() => {
+    const secretsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'm11-compose-'));
+    for (const n of ['jwt_secret', 'superadmin_jwt_secret', 'crypto_secret', 'engine_api_key', 'engine_cert_password']) fs.writeFileSync(path.join(secretsDir, n), 'x');
+    const out = execFileSync('docker', ['compose', 'config', '--format', 'json'], {
+      cwd: ROOT, env: { ...process.env, SECRETS_DIR: secretsDir }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    top = JSON.parse(out);
+    services = top.services;
+  });
+
+  it('define los cuatro servicios', () => {
+    expect(Object.keys(services).sort()).toEqual(['backend', 'frontend', 'proxy', 'python-engine']);
+  });
+
+  it.each(['backend', 'python-engine', 'frontend', 'proxy'])('%s: solo lectura, sin capacidades, sin escalada de privilegios, healthcheck y límite de procesos', (name) => {
+    const s = services[name];
+    expect(s.read_only).toBe(true);
+    expect(s.cap_drop).toEqual(['ALL']);
+    expect(s.security_opt).toContain('no-new-privileges:true');
+    expect(s.healthcheck?.test).toBeDefined();
+    expect(s.deploy?.resources?.limits?.pids).toBeGreaterThan(0);
+    expect(s.privileged).toBeFalsy();
+  });
+
+  it('solo el proxy recupera capacidades, y únicamente las cuatro que nginx necesita', () => {
+    for (const name of ['backend', 'python-engine', 'frontend']) expect(services[name].cap_add ?? []).toEqual([]);
+    expect([...services.proxy.cap_add].sort()).toEqual(['CHOWN', 'NET_BIND_SERVICE', 'SETGID', 'SETUID']);
+  });
+
+  it('los directorios escribibles son volúmenes de datos o tmpfs, nunca el código', () => {
+    expect(services.backend.tmpfs).toContain('/tmp');
+    const writable = (services.backend.volumes as any[]).filter(v => !v.read_only).map(v => v.target).sort();
+    expect(writable).toEqual(['/app/data', '/app/secrets', '/app/uploads']);
+  });
+
+  it('ningún servicio lleva secretos en variables de entorno (se verían con docker inspect)', () => {
+    for (const [name, s] of Object.entries(services)) {
+      for (const secret of SECRET_NAMES) {
+        expect({ servicio: name, variables: Object.keys(s.environment ?? {}) }).not.toEqual(
+          expect.objectContaining({ variables: expect.arrayContaining([secret]) }));
+      }
+    }
+  });
+
+  it('los secretos se montan como archivos y backend/motor los leen de /run/secrets', () => {
+    expect(Object.keys(top.secrets).sort()).toEqual(['crypto_secret', 'engine_api_key', 'engine_cert_password', 'jwt_secret', 'superadmin_jwt_secret']);
+    const b = services.backend;
+    expect(b.secrets.map((s: any) => s.source).sort()).toEqual(['crypto_secret', 'engine_api_key', 'jwt_secret', 'superadmin_jwt_secret']);
+    expect(b.environment.JWT_SECRET_FILE).toBe('/run/secrets/jwt_secret');
+    expect(b.environment.CRYPTO_SECRET_FILE).toBe('/run/secrets/crypto_secret');
+    expect(b.environment.ENGINE_API_KEY_FILE).toBe('/run/secrets/engine_api_key');
+    expect(services['python-engine'].environment.ENGINE_API_KEY_FILE).toBe('/run/secrets/engine_api_key');
+    expect(services['python-engine'].environment.ENGINE_CERT_PASSWORD_FILE).toBe('/run/secrets/engine_cert_password');
+  });
+
+  it('el backend recibe PUBLIC_BASE_URL (el instalador del agente lo exige en producción)', () => {
+    expect(Object.keys(services.backend.environment)).toContain('PUBLIC_BASE_URL');
+  });
+
+  it('solo el proxy publica puertos', () => {
+    for (const name of ['backend', 'python-engine', 'frontend']) expect(services[name].ports).toBeUndefined();
+    expect(services.proxy.ports.map((p: any) => p.target).sort()).toEqual([443, 80]);
+  });
+});
+
+describe('M11 · instalación y migración de secretos', () => {
+  it('setup-install.sh guarda los secretos como archivos y no en el .env', () => {
+    const script = read('setup-install.sh');
+    for (const f of ['jwt_secret', 'superadmin_jwt_secret', 'crypto_secret', 'engine_api_key']) expect(script).toContain(`write_secret ${f}`);
+    expect(script).not.toMatch(/^JWT_SECRET=\$JWT_SECRET/m);
+    expect(script).not.toMatch(/^CRYPTO_SECRET=\$CRYPTO_SECRET/m);
+    expect(script).not.toMatch(/^ENGINE_API_KEY=\$ENGINE_API_KEY/m);
+    expect(script).toContain('chmod 700 "$SECRETS_DIR"');
+  });
+
+  it('migrate-secrets.sh traslada los secretos del .env a archivos, conserva los existentes y es idempotente', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'm11-migrate-'));
+    try {
+      fs.writeFileSync(path.join(tmp, '.env'), 'HTTP_PORT=80\nJWT_SECRET=jwt-viejo\nSUPERADMIN_JWT_SECRET=sa-viejo\nCRYPTO_SECRET=crypto-viejo\n');
+      const run = () => spawnSync('bash', [path.join(ROOT, 'scripts/migrate-secrets.sh'), '.env'], { cwd: tmp, encoding: 'utf8' });
+
+      const first = run();
+      expect(first.status).toBe(0);
+      const sec = (n: string) => fs.readFileSync(path.join(tmp, 'secrets', n), 'utf8');
+      expect(sec('jwt_secret')).toBe('jwt-viejo');
+      expect(sec('crypto_secret')).toBe('crypto-viejo');          // CRYPTO_SECRET se conserva: cifra las contraseñas de los .p12
+      expect(sec('engine_api_key')).toMatch(/^[0-9a-f]{64}$/);    // instalaciones anteriores a H5: se genera
+      expect(sec('engine_cert_password')).toBe('');
+
+      const env = fs.readFileSync(path.join(tmp, '.env'), 'utf8');
+      expect(env).not.toMatch(/^(JWT_SECRET|SUPERADMIN_JWT_SECRET|CRYPTO_SECRET)=/m);
+      expect(env).toContain('HTTP_PORT=80');
+      expect(fs.readdirSync(tmp).some(f => f.startsWith('.env.bak.'))).toBe(true);
+      expect(fs.statSync(path.join(tmp, 'secrets')).mode & 0o777).toBe(0o700);
+
+      const key = sec('engine_api_key');
+      expect(run().status).toBe(0);
+      expect(sec('jwt_secret')).toBe('jwt-viejo');
+      expect(sec('engine_api_key')).toBe(key);                    // no se regenera
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('migrate-secrets.sh aborta si falta un secreto imprescindible', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'm11-migrate2-'));
+    try {
+      fs.writeFileSync(path.join(tmp, '.env'), 'HTTP_PORT=80\nJWT_SECRET=x\n');
+      const res = spawnSync('bash', [path.join(ROOT, 'scripts/migrate-secrets.sh'), '.env'], { cwd: tmp, encoding: 'utf8' });
+      expect(res.status).toBe(1);
+      expect(res.stdout).toContain('SUPERADMIN_JWT_SECRET');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});

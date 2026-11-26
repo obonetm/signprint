@@ -1,0 +1,35 @@
+version: '3.8'
+
+networks:
+  test_net:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+services:
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy
+    container_name: pdf_toxiproxy
+    ports:
+      - "8474:8474" # API de control
+    networks:
+      test_net:
+        ipv4_address: 172.28.0.5
+
+  pdf-engine:
+    build: 
+      context: .
+      dockerfile: Dockerfile
+    container_name: pdf_engine_test
+    ports:
+      - "8001:8000"
+    environment:
+      - DEFAULT_CERT_PASSWORD=dev123
+    networks:
+      - test_net
+    extra_hosts:
+      # Secuestramos el DNS del microservicio para que envíe el tráfico TSA al Toxiproxy
+      - "freetsa.org:172.28.0.5"
+      - "timestamp.digicert.com:172.28.0.5"
+    depends_on:
+      - toxiproxy

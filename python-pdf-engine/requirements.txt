@@ -1,0 +1,14 @@
+fastapi==0.162.0
+uvicorn[standard]==0.54.0
+PyMuPDF==2.0
+python-multipart==0.0.32
+pydantic==2.14.1
+pyhanko==0.38.0
+cryptography==50.0.2
+
+# Dependencias transitivas fijadas por seguridad (corrigen avisos de pip-audit; no las quites sin volver a auditar)
+starlette==1.10.0
+anyio==4.15.1
+requests==2.34.2
+urllib3==2.8.0
+python-dotenv==1.2.4

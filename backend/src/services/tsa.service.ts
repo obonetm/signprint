@@ -1,0 +1,228 @@
+import { promises as fsAsync } from 'fs';
+import path from 'path';
+import prisma from '../lib/prisma';
+import { CryptoError, decryptString } from '../utils/crypto';
+import { settingContext } from './settings-security';
+import { AppError } from '../errors';
+import { logger } from '../lib/logger';
+import { errorStatusCode, prop } from '../utils/unknown';
+import type { SignatureElement } from '../types/signature';
+
+export interface CertificateInfo {
+  subject: string;
+  issuer: string;
+  not_before: string;
+  not_after: string;
+  days_remaining: number;
+  self_signed: boolean;
+}
+
+/** Política ante la caída de la TSA (L7). Ver docs/IT_DEPLOYMENT_GUIDE.md. */
+export type TsaPolicy = 'strict' | 'fallback';
+export const DEFAULT_TSA_POLICY: TsaPolicy = 'fallback';
+
+/**
+ * Estado del sello de tiempo del PDF firmado (cabecera X-Timestamp-Status del motor):
+ *  - STAMPED: sello de tiempo de la TSA incluido.
+ *  - UNAVAILABLE: la TSA no respondió y, con política 'fallback', se selló sin sello de tiempo.
+ *  - DISABLED: TSA desactivada en el motor (ENABLE_TSA=false) o motor que no informa del estado.
+ */
+export type TimestampStatus = 'STAMPED' | 'UNAVAILABLE' | 'DISABLED';
+
+/** Marca que se añade a la descripción de DOCUMENT_SIGNED cuando el PDF no lleva sello de tiempo. */
+export const TSA_UNAVAILABLE_MARK = '[SIN SELLO DE TIEMPO: TSA no disponible]';
+
+export interface SignedPdf {
+  pdf: Buffer;
+  timestamp: TimestampStatus;
+}
+
+/** TSA_POLICY del entorno. Un valor desconocido se trata como 'strict' (nunca se relaja la política por error). */
+export function getTsaPolicy(env: NodeJS.ProcessEnv = process.env): TsaPolicy {
+  const raw = (env.TSA_POLICY ?? '').trim().toLowerCase();
+  if (raw === '') return DEFAULT_TSA_POLICY;
+  if (raw === 'strict' || raw === 'fallback') return raw;
+  logger.error(`[TsaService] TSA_POLICY no válida (${JSON.stringify(env.TSA_POLICY)}): se aplica 'strict'.`);
+  return 'strict';
+}
+
+function parseTimestampStatus(header: string | null): TimestampStatus {
+  switch ((header ?? '').trim().toLowerCase()) {
+    case 'stamped': return 'STAMPED';
+    case 'unavailable': return 'UNAVAILABLE';
+    default: return 'DISABLED';
+  }
+}
+
+export class TsaService {
+  /**
+   * Pide al motor que valide un PKCS#12 antes de guardarlo (contraseña, clave privada, vigencia, uso de
+   * clave y firma de prueba). Errores: 400/413/422 con el motivo; 503 si el motor no responde.
+   */
+  static async validateCertificate(p12: Buffer, password: string): Promise<CertificateInfo> {
+    const form = new FormData();
+    form.append('cert_file', new Blob([p12], { type: 'application/x-pkcs12' }), 'certificate.p12');
+    form.append('cert_pass', password);
+
+    const engineUrl = process.env.PYTHON_ENGINE_URL || 'http://localhost:8000';
+    let response: Response;
+    try {
+      response = await fetch(`${engineUrl}/api/pdf/validate-cert`, {
+        method: 'POST',
+        body: form,
+        headers: process.env.ENGINE_API_KEY ? { 'X-Engine-Key': process.env.ENGINE_API_KEY } : {},
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch {
+      throw Object.assign(new Error('El motor de firma no responde: no se puede validar el certificado ahora. Inténtelo de nuevo.'), { statusCode: 503 });
+    }
+
+    if (response.ok) return (await response.json()) as CertificateInfo;
+
+    const body: unknown = await response.json().catch(() => ({}));
+    const detail = prop(body, 'detail');
+    const message = typeof detail === 'string' ? detail : 'Certificado no válido';
+    if (response.status === 401) {
+      throw Object.assign(new Error('El motor PDF rechazó la clave de acceso (ENGINE_API_KEY distinta en backend y motor).'), { statusCode: 502 });
+    }
+    const statusCode = [400, 413, 422].includes(response.status) ? response.status : 502;
+    throw Object.assign(new Error(message), { statusCode });
+  }
+
+  static async flattenAndSignPdf(
+    pdfPath: string,
+    pdfFileName: string,
+    documentId: string,
+    elements: SignatureElement[],
+    tenantId: string,
+    encryptedVector?: string,
+    /** A4: registro de evidencias; el motor añade la hoja final y el adjunto evidence.json antes de sellar */
+    evidence?: object
+  ): Promise<SignedPdf> {
+    try {
+      logger.info(`[TsaService] Delegando aplanamiento y sellado TSA a python-engine...`);
+      const form = new FormData();
+      
+      const pdfBuffer = await fsAsync.readFile(pdfPath);
+      form.append('file', new Blob([pdfBuffer], { type: 'application/pdf' }), pdfFileName);
+      form.append('elements', JSON.stringify(elements));
+      form.append('document_id', documentId);
+      
+      if (encryptedVector) {
+        form.append('encrypted_vector', encryptedVector);
+      }
+      const tsaPolicy = getTsaPolicy();
+      form.append('tsa_policy', tsaPolicy);
+      if (evidence !== undefined) {
+        // La política de TSA aplicada también queda en la hoja de evidencias
+        form.append('evidence_json', JSON.stringify({ ...evidence, tsaPolicy }));
+      }
+
+      // Cargar certificado del tenant si existe
+      const certPath = path.join(process.cwd(), 'uploads', 'certs', `${tenantId}.p12`);
+      const exists = await fsAsync.access(certPath).then(() => true).catch(() => false);
+      if (exists) {
+        const certPassSetting = await prisma.setting.findUnique({
+          where: { tenantId_key: { tenantId, key: 'p12_password' } }
+        });
+        // Si el departamento tiene certificado propio se usa ESE o la firma falla: nunca se cae en silencio
+        // al certificado por defecto del motor.
+        if (!certPassSetting?.value) {
+          throw Object.assign(
+            new Error('El departamento tiene un certificado pero falta su contraseña. Vuelva a subir el certificado en Configuración.'),
+            { statusCode: 422 }
+          );
+        }
+        {
+          let pass: string;
+          try {
+            pass = decryptString(certPassSetting.value, settingContext('p12_password', tenantId));
+          } catch (error) {
+            if (!(error instanceof CryptoError)) throw error;
+            throw Object.assign(
+              new Error('La contraseña guardada del certificado no se puede descifrar (CRYPTO_SECRET distinto o dato dañado). Vuelva a subir el certificado en Configuración.'),
+              { statusCode: 422 }
+            );
+          }
+          const certBuffer = await fsAsync.readFile(certPath);
+          form.append('cert_file', new Blob([certBuffer], { type: 'application/x-pkcs12' }), `${tenantId}.p12`);
+          form.append('cert_pass', pass);
+          logger.info(`[TsaService] Adjuntando certificado propio del tenant para el sellado.`);
+        }
+      }
+
+      const engineUrl = process.env.PYTHON_ENGINE_URL || 'http://localhost:8000';
+      
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 seconds max
+
+      try {
+        const response = await fetch(`${engineUrl}/api/pdf/flatten`, {
+          method: 'POST',
+          body: form,
+          headers: process.env.ENGINE_API_KEY ? { 'X-Engine-Key': process.env.ENGINE_API_KEY } : {},
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          // El cuerpo solo se puede leer una vez: texto primero, JSON después
+          const rawBody = await response.text();
+          let errorDetail = rawBody;
+          let engineMessage: string | undefined;
+          try {
+            const errorJson = JSON.parse(rawBody);
+            errorDetail = JSON.stringify(errorJson);
+            if (typeof errorJson?.detail === 'string') engineMessage = errorJson.detail;
+          } catch {
+            // cuerpo no JSON: se deja el texto tal cual
+          }
+
+          // 422 = el motor rechaza el contenido (p. ej. elementos fuera de las páginas del PDF):
+          // es un error del cliente, se propaga con su mensaje para mostrarlo al usuario.
+          if (response.status === 422 && engineMessage) {
+            throw Object.assign(new Error(engineMessage), { statusCode: 422 });
+          }
+          // 503 = el motor no tiene certificado de sellado, o la TSA no responde con TSA_POLICY=strict:
+          // se informa tal cual (no se firma sin sello)
+          if (response.status === 503 && engineMessage) {
+            throw Object.assign(new Error(engineMessage), { statusCode: 503 });
+          }
+          if (response.status === 401) {
+            throw Object.assign(
+              new Error('El motor PDF rechazó la clave de acceso (ENGINE_API_KEY distinta en backend y motor).'),
+              { statusCode: 502 }
+            );
+          }
+          throw new Error(`Python engine returned ${response.status} ${response.statusText} - ${errorDetail}`);
+        }
+
+        const signedPdfBuffer = Buffer.from(await response.arrayBuffer());
+        const timestamp = parseTimestampStatus(response.headers.get('X-Timestamp-Status'));
+        // Defensa en profundidad: con 'strict' nunca se acepta un PDF sin sello de tiempo (motor antiguo o mal configurado)
+        if (timestamp === 'UNAVAILABLE' && tsaPolicy === 'strict') {
+          throw new AppError('El servicio de sellado de tiempo (TSA) no responde y la política del centro exige sello de tiempo. Inténtelo más tarde.', 503);
+        }
+        if (timestamp === 'UNAVAILABLE') {
+          logger.warn(`[TsaService] Documento ${documentId} sellado SIN sello de tiempo: la TSA no respondió (TSA_POLICY=fallback).`);
+        }
+        logger.info(`[TsaService] Aplanamiento y sellado criptográfico aplicados correctamente.`);
+        return { pdf: signedPdfBuffer, timestamp };
+      } catch (error: unknown) {
+        clearTimeout(timeoutId);
+        if (error instanceof Error && error.name === 'AbortError') {
+          throw new AppError('El motor de firma no respondió a tiempo. Inténtelo de nuevo; si persiste, contacte con IT.', 504);
+        }
+        throw error;
+      }
+    } catch (error: unknown) {
+      // Errores ya pensados para el usuario (422 contenido, 502/504 motor, 503 sin certificado): se propagan tal cual
+      if (error instanceof AppError || (error instanceof Error && [422, 502, 503, 504].includes(errorStatusCode(error) as number))) {
+        throw error;
+      }
+      // El detalle (respuesta del motor, errores de red...) queda en el log y no llega al cliente
+      logger.error({ err: error }, `[TsaService] Error aplicando el aplanamiento y sellado en Python`);
+      throw new AppError('El motor de firma no pudo procesar el documento. Inténtelo de nuevo; si persiste, contacte con IT.', 502);
+    }
+  }
+}

@@ -1,0 +1,75 @@
+import React, { useState } from 'react';
+import { SuperAdminTenantsView } from './SuperAdminTenantsView';
+import { Shield, LayoutDashboard, FileText, LogOut } from 'lucide-react';
+import { useAuth } from '../../hooks/useAuth';
+
+export const SuperAdminLayout: React.FC = () => {
+  const { handleLogout, loggedOperatorName } = useAuth();
+  const [activeTab, setActiveTab] = useState<'tenants' | 'templates'>('tenants');
+
+  return (
+    <div className="flex h-screen bg-brand-50">
+      {/* Sidebar Global */}
+      <div className="w-64 bg-surface-dark text-white flex flex-col border-r border-brand-800">
+        <div className="p-6">
+          <div className="flex items-center gap-3 text-purple-400 mb-2">
+            <Shield size={28} />
+            <span className="font-bold text-xl tracking-tight text-white">GlobalAdmin</span>
+          </div>
+          <div className="text-xs text-brand-300 font-medium">Control Central Hospitalario</div>
+        </div>
+
+        <nav className="flex-1 px-4 py-4 space-y-2">
+          <button
+            onClick={() => setActiveTab('tenants')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium ${
+              activeTab === 'tenants' ? 'bg-purple-600 text-white shadow-md' : 'text-brand-200 hover:bg-surface-dark-elevated hover:text-white'
+            }`}
+          >
+            <LayoutDashboard size={20} />
+            Departamentos
+          </button>
+          
+          <button
+            onClick={() => setActiveTab('templates')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium ${
+              activeTab === 'templates' ? 'bg-purple-600 text-white shadow-md' : 'text-brand-200 hover:bg-surface-dark-elevated hover:text-white'
+            }`}
+          >
+            <FileText size={20} />
+            Plantillas Globales
+          </button>
+        </nav>
+
+        <div className="p-4 border-t border-brand-800">
+          <div className="flex items-center gap-3 px-4 py-3 mb-2">
+            <div className="w-8 h-8 rounded-full bg-purple-500/20 text-purple-300 flex items-center justify-center font-bold text-sm">
+              S
+            </div>
+            <div className="flex-1 overflow-hidden text-left">
+              <div className="text-sm font-medium text-white truncate">{loggedOperatorName}</div>
+              <div className="text-xs text-brand-400">SuperAdministrador</div>
+            </div>
+          </div>
+          <button
+            onClick={() => handleLogout()}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2 text-sm text-red-400 hover:bg-red-500/10 rounded-lg transition-colors font-medium"
+          >
+            <LogOut size={16} />
+            Cerrar Sesión
+          </button>
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div className="flex-1 overflow-hidden">
+        {activeTab === 'tenants' && <SuperAdminTenantsView />}
+        {activeTab === 'templates' && (
+          <div className="p-8 flex items-center justify-center h-full text-text-secondary">
+            Módulo de plantillas globales en construcción...
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

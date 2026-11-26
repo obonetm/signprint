@@ -1,0 +1,193 @@
+import fs from 'fs';
+import { AppError } from '../errors';
+import prisma from '../lib/prisma';
+import { DocumentIntelligenceService } from './document-intelligence.service';
+import { appendAuditEntry, withAuditTransaction, type AuditEntry } from './audit.service';
+import { uploadDocumentSchema } from '../schemas/document.schema';
+import { logger } from '../lib/logger';
+import { DOCUMENT_STATUS } from '../constants';
+
+interface UploadParams {
+  tenantId: string;
+  originPc: string;
+  filename: string;
+  templateId?: string;
+  filePath: string;
+  fileStorageName: string;
+}
+
+export class DocumentUploadService {
+  
+  /**
+   * Valida el payload de entrada contra el schema de Zod. multer ya ha escrito el PDF en disco: si los datos
+   * no son válidos se borra (filePath) antes de propagar el error, para no dejar un PDF huérfano (L9).
+   */
+  static async validatePayload(payload: unknown, filePath?: string) {
+    try {
+      return uploadDocumentSchema.parse(payload);
+    } catch (error) {
+      if (filePath) await this.discardUpload(filePath);
+      throw error;
+    }
+  }
+
+  /** Borra el PDF subido que no llegó a registrarse. Un fallo al borrar no oculta el error original. */
+  static async discardUpload(filePath: string): Promise<void> {
+    await fs.promises.unlink(filePath).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') logger.error({ err: error }, '[Upload] No se pudo borrar el PDF descartado');
+    });
+  }
+
+  private static async validatePdfMagicNumber(filePath: string): Promise<boolean> {
+    let handle;
+    try {
+      handle = await fs.promises.open(filePath, 'r');
+      const buffer = Buffer.alloc(4);
+      const { bytesRead } = await handle.read(buffer, 0, 4, 0);
+      if (bytesRead < 4) return false;
+      
+      // Check for '%PDF'
+      return (buffer[0] === 0x25 && buffer[1] === 0x50 && buffer[2] === 0x44 && buffer[3] === 0x46);
+    } catch {
+      return false;
+    } finally {
+      if (handle) await handle.close();
+    }
+  }
+
+  /**
+   * Ejecuta el motor de reglas para asignar una plantilla si no se especificó.
+   */
+  private static async resolveTemplateByRules(tenantId: string, originPc: string, filename: string): Promise<string | null> {
+    const rules = await prisma.templateRule.findMany({
+      where: { template: { tenantId } }
+    });
+
+    for (const rule of rules) {
+      if (rule.originPc && rule.originPc === originPc) {
+        return rule.templateId;
+      }
+      if (rule.keyword && filename.toLowerCase().includes(rule.keyword.toLowerCase())) {
+        return rule.templateId;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Orquesta todo el proceso de subida, extracción e inserción
+   */
+  static async processUpload(params: UploadParams) {
+    try {
+      return await this.registerUpload(params);
+    } catch (error) {
+      // Sin documento en BD (PDF inválido, plantilla inexistente, fallo de la transacción...) no queda archivo
+      await this.discardUpload(params.filePath);
+      throw error;
+    }
+  }
+
+  private static async registerUpload(params: UploadParams) {
+    const { tenantId, originPc, filename, templateId, filePath, fileStorageName } = params;
+
+    // 1. Validar Magic Number (sin cargar todo a memoria)
+    const isValidPdf = await this.validatePdfMagicNumber(filePath);
+    if (!isValidPdf) {
+      throw new AppError('El archivo subido no es un PDF válido.', 415, 'INVALID_PDF_FORMAT');
+    }
+
+    // 2. Rule Engine (Motor de Reglas)
+    let resolvedTemplateId: string | null = templateId || null;
+    if (!resolvedTemplateId) {
+      resolvedTemplateId = await this.resolveTemplateByRules(tenantId, originPc, filename);
+    }
+
+    // 3. Document Intelligence
+    let matchReason = '';
+    let extractedMetadata: string | null = null;
+    let intelligenceFailed = false;
+    let intelligenceErrorMsg = '';
+    
+    try {
+      const fileBuffer = await fs.promises.readFile(filePath);
+      const extractedText = await DocumentIntelligenceService.parsePdfText(fileBuffer);
+
+      extractedMetadata = DocumentIntelligenceService.extractPatientData(extractedText);
+
+      if (!resolvedTemplateId) {
+        const templates = await prisma.template.findMany({
+          where: { tenantId },
+          include: { rules: true }
+        });
+        const matchResult = DocumentIntelligenceService.findMatchingTemplate(extractedText, templates);
+        
+        if (matchResult) {
+          resolvedTemplateId = matchResult.template.id;
+          matchReason = matchResult.reason;
+        }
+      }
+    } catch (error: unknown) {
+      intelligenceFailed = true;
+      if (error instanceof Error) {
+        intelligenceErrorMsg = error.message;
+      } else {
+        intelligenceErrorMsg = String(error);
+      }
+      logger.error({ err: error }, '[DocIntelligence] [CRÍTICO] Fallo en la extracción de texto/metadatos');
+    }
+
+    // 4. Device Pairing Lookup
+    const mapping = await prisma.deviceMapping.findUnique({
+      where: {
+        tenantId_originPc: { tenantId, originPc }
+      }
+    });
+    const deviceGroup = mapping?.kioskGroup || null;
+
+    // 5. Inserción en Prisma: documento y eventos de auditoría en la misma transacción (cadena M10)
+    const auditEvents: Omit<AuditEntry, 'documentId'>[] = [];
+
+    auditEvents.push({
+      tenantId,
+      eventType: 'DOCUMENT_RECEIVED',
+      operatorId: 'SYSTEM',
+      description: `Documento recibido desde ${originPc}. ${resolvedTemplateId ? (matchReason || 'Plantilla identificada automáticamente.') : 'Requiere asignación manual.'}`
+    });
+
+    if (intelligenceFailed) {
+      auditEvents.push({
+        tenantId,
+        eventType: 'INTELLIGENCE_FAILED',
+        operatorId: 'SYSTEM',
+        description: `Fallo crítico en Document Intelligence al extraer metadatos: ${intelligenceErrorMsg}`
+      });
+    }
+
+    const document = await withAuditTransaction(tenantId, async (tx) => {
+      const created = await tx.document.create({
+        data: {
+          tenantId,
+          originPc,
+          filename,
+          templateId: resolvedTemplateId,
+          pdfFilePath: fileStorageName,
+          extractedMetadata,
+          deviceGroup,
+          status: DOCUMENT_STATUS.PENDING
+        }
+      });
+      for (const event of auditEvents) {
+        await appendAuditEntry(tx, { ...event, documentId: created.id });
+      }
+      return tx.document.findUniqueOrThrow({
+        where: { id: created.id },
+        include: {
+          auditLogs: true,
+          template: true
+        }
+      });
+    });
+
+    return document;
+  }
+}

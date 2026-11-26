@@ -1,0 +1,197 @@
+#!/bin/bash
+# ==============================================================================
+# SCRIPT DE AUTOMATIZACIÓN DE DESPLIEGUE - CLINICAL-PRINT-SIGN
+# Asistente Interactivo de Instalación Profesional (Zero-Config)
+# ==============================================================================
+set -e
+
+# Permisos de los Docker secrets (B5)
+# shellcheck source=scripts/secret-perms.sh
+. "$(dirname "$0")/scripts/secret-perms.sh"
+
+# Colores
+CYAN='\033[1;36m'
+GREEN='\033[1;32m'
+YELLOW='\033[1;33m'
+RED='\033[1;31m'
+NC='\033[0m' # No Color
+
+echo -e "${CYAN}======================================================================${NC}"
+echo -e "${CYAN}🚀 CLINICAL-PRINT-SIGN - ASISTENTE DE INSTALACIÓN ON-PREMISE        ${NC}"
+echo -e "${CYAN}======================================================================${NC}"
+echo ""
+
+# 1. Comprobar requisitos previos
+if ! command -v docker &> /dev/null; then
+    echo -e "${RED}❌ ERROR: Docker no está instalado. Por favor, instálalo primero.${NC}"
+    exit 1
+fi
+
+if ! command -v openssl &> /dev/null; then
+    echo -e "${RED}❌ ERROR: OpenSSL no está instalado. Por favor, instálalo primero.${NC}"
+    exit 1
+fi
+
+# Variables por defecto
+HTTP_PORT=80
+HTTPS_PORT=443
+BASE_VOLUME_PATH="./volumes"
+ENABLE_TSA="false"
+ENGINE_DEV_CERT="false"
+GENERATE_SSL="y"
+
+# 2. Cuestionario Interactivo
+echo -e "${YELLOW}--- 1. Puertos de Red ---${NC}"
+read -p "¿Deseas usar los puertos estándar HTTP (80) y HTTPS (443)? (Y/n): " use_std_ports
+if [[ "$use_std_ports" =~ ^[Nn]$ ]]; then
+    read -p "Introduce el puerto HTTP (ej. 8080): " HTTP_PORT
+    read -p "Introduce el puerto HTTPS (ej. 8443): " HTTPS_PORT
+fi
+echo ""
+
+echo -e "${YELLOW}--- 2. Almacenamiento NAS ---${NC}"
+read -p "¿Deseas guardar los PDFs y la Base de Datos en la ruta local por defecto (./volumes) o en una ruta externa/NAS? (D/e): " use_nas
+if [[ "$use_nas" =~ ^[Ee]$ ]]; then
+    read -p "Introduce la ruta absoluta (ej. /mnt/nas_hospital/firmas): " BASE_VOLUME_PATH
+fi
+UPLOADS_VOLUME_PATH="$BASE_VOLUME_PATH/uploads"
+SSL_CERTS_PATH="$BASE_VOLUME_PATH/certs"
+DB_VOLUME_PATH="$BASE_VOLUME_PATH/db"
+KEYS_VOLUME_PATH="$BASE_VOLUME_PATH/keys"
+echo ""
+
+echo -e "${YELLOW}--- 4. Firma Legal eIDAS ---${NC}"
+read -p "¿Este servidor tiene salida a Internet para usar la Autoridad de Sellado de Tiempo externa? (y/N): " use_tsa
+if [[ "$use_tsa" =~ ^[YySs]$ ]]; then
+    ENABLE_TSA="true"
+fi
+echo ""
+
+echo -e "${YELLOW}--- 4b. Certificado de sellado de los PDF ---${NC}"
+echo "El motor NO sella documentos sin certificado (rechaza la firma en lugar de devolver un PDF sin sello)."
+echo "Cada departamento puede subir el suyo desde el panel de IT, o puedes montar el de la clínica en"
+echo "volumes/engine-cert y definir ENGINE_CERT_FILE / ENGINE_CERT_PASSWORD en el .env."
+read -p "¿Activar un certificado AUTOFIRMADO DE PRUEBAS (sin validez legal; solo demos)? (y/N): " use_dev_cert
+if [[ "$use_dev_cert" =~ ^[YySs]$ ]]; then
+    ENGINE_DEV_CERT="true"
+    echo -e "${RED}⚠️  Los PDF sellados con el certificado de pruebas NO tienen validez legal.${NC}"
+fi
+echo ""
+
+echo -e "${YELLOW}--- 5. Certificados SSL ---${NC}"
+read -p "¿Tienes tus propios certificados SSL (cert.pem y key.pem) emitidos por el hospital? (y/N): " has_certs
+if [[ "$has_certs" =~ ^[YySs]$ ]]; then
+    GENERATE_SSL="n"
+    echo -e "${CYAN}ℹ️ Por favor, asegúrate de colocar cert.pem y key.pem en la carpeta: $SSL_CERTS_PATH${NC}"
+fi
+echo ""
+
+# 3. Generación del JWT Secret Automático
+if [ -f .env ]; then
+    echo -e "${YELLOW}⚠️  Ya existe un .env. Regenerar los secretos invalida las sesiones y hace${NC}"
+    echo -e "${YELLOW}   ilegibles las contraseñas de certificados .p12 ya guardadas (CRYPTO_SECRET).${NC}"
+    read -p "¿Sobrescribirlo? (y/N): " overwrite_env
+    if [[ ! "$overwrite_env" =~ ^[YySs]$ ]]; then
+        echo -e "${RED}Instalación cancelada. El .env existente no se ha modificado.${NC}"
+        exit 1
+    fi
+fi
+
+echo -e "${GREEN}🔐 Generando secretos criptográficamente seguros...${NC}"
+JWT_SECRET=$(openssl rand -hex 32)
+SUPERADMIN_JWT_SECRET=$(openssl rand -hex 32)
+CRYPTO_SECRET=$(openssl rand -hex 32)
+ENGINE_API_KEY=$(openssl rand -hex 32)
+
+# Los secretos se guardan como ARCHIVOS (Docker secrets): no van en el .env ni aparecen en `docker inspect`.
+# El directorio es 700; cada archivo pertenece al usuario no root del contenedor que lo lee y queda en 600
+# (engine_api_key, compartido por backend y motor, en 640 con el grupo del motor). Ver scripts/secret-perms.sh.
+SECRETS_DIR="./secrets"
+mkdir -p "$SECRETS_DIR"
+chmod 700 "$SECRETS_DIR"
+write_secret() { (umask 077; printf '%s' "$2" > "$SECRETS_DIR/$1"); secure_secret "$SECRETS_DIR/$1"; }
+write_secret jwt_secret "$JWT_SECRET"
+write_secret superadmin_jwt_secret "$SUPERADMIN_JWT_SECRET"
+write_secret crypto_secret "$CRYPTO_SECRET"
+write_secret engine_api_key "$ENGINE_API_KEY"
+# Contraseña del certificado de la clínica (ENGINE_CERT_FILE): vacío salvo que se configure; no se pisa si ya existe
+if [ ! -f "$SECRETS_DIR/engine_cert_password" ]; then write_secret engine_cert_password ""; fi
+
+read -p "URL pública del servidor para el instalador del agente (ej. https://firmaclinica.hospital.local, Enter para omitir): " PUBLIC_BASE_URL
+if [ -n "$PUBLIC_BASE_URL" ] && [[ ! "$PUBLIC_BASE_URL" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
+    echo -e "${YELLOW}⚠️  URL no válida (solo http(s)://host[:puerto]); se omite. El instalador del agente no estará disponible hasta definir PUBLIC_BASE_URL en .env.${NC}"
+    PUBLIC_BASE_URL=""
+fi
+
+# 4. Crear archivo .env
+echo -e "${GREEN}📝 Creando archivo de configuración .env...${NC}"
+cat > .env <<EOF
+# Configuración generada automáticamente por setup-install.sh
+HTTP_PORT=$HTTP_PORT
+HTTPS_PORT=$HTTPS_PORT
+
+UPLOADS_VOLUME_PATH=$UPLOADS_VOLUME_PATH
+SSL_CERTS_PATH=$SSL_CERTS_PATH
+DB_VOLUME_PATH=$DB_VOLUME_PATH
+KEYS_VOLUME_PATH=$KEYS_VOLUME_PATH
+
+ENABLE_TSA=$ENABLE_TSA
+TSA_URL=https://timestamp.digicert.com
+
+# URL pública del servidor (instalador del agente Windows)
+PUBLIC_BASE_URL=$PUBLIC_BASE_URL
+
+# Secretos (JWT, cifrado, clave del motor PDF): archivos en $SECRETS_DIR montados como Docker secrets.
+# No se guardan aquí. Contraseña del certificado de la clínica: $SECRETS_DIR/engine_cert_password
+SECRETS_DIR=$SECRETS_DIR
+
+# Sellado: certificado de la clínica (opcional) o, SOLO PRUEBAS, certificado autofirmado
+ENGINE_DEV_CERT=$ENGINE_DEV_CERT
+# ENGINE_CERT_FILE=/app/cert/clinica.p12
+EOF
+chmod 600 .env
+
+if [ ! -f license.key ]; then
+    echo -e "${YELLOW}⚠️  No se encuentra license.key en $(pwd). El backend no arrancará sin ella.${NC}"
+fi
+
+# 5. Crear directorios de volúmenes persistentes
+echo -e "${GREEN}📁 Creando estructura de directorios persistentes...${NC}"
+mkdir -p "$UPLOADS_VOLUME_PATH"
+mkdir -p "$SSL_CERTS_PATH"
+mkdir -p "$DB_VOLUME_PATH"
+mkdir -p "$KEYS_VOLUME_PATH"
+mkdir -p "$BASE_VOLUME_PATH/engine-cert"
+
+# 6. Ajustar permisos para los contenedores (El usuario 'node' suele tener UID 1000)
+echo -e "${GREEN}🔐 Ajustando permisos (chown UID 1000) para el acceso seguro de Docker...${NC}"
+chown -R 1000:1000 "$UPLOADS_VOLUME_PATH" "$SSL_CERTS_PATH" "$DB_VOLUME_PATH" "$KEYS_VOLUME_PATH" 2>/dev/null || echo -e "${YELLOW}⚠️ chown falló (requiere sudo). Ejecuta: sudo chown -R 1000:1000 $BASE_VOLUME_PATH${NC}"
+chmod -R 755 "$UPLOADS_VOLUME_PATH" "$SSL_CERTS_PATH" "$DB_VOLUME_PATH"
+chmod 700 "$KEYS_VOLUME_PATH"  # clave privada del cifrado biométrico
+
+# 7. Generar certificado SSL auto-firmado
+if [ "$GENERATE_SSL" = "y" ]; then
+    echo -e "${GREEN}🔐 Generando certificado SSL auto-firmado para la Intranet...${NC}"
+    if [ ! -f "$SSL_CERTS_PATH/cert.pem" ]; then
+        openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
+            -keyout "$SSL_CERTS_PATH/key.pem" \
+            -out "$SSL_CERTS_PATH/cert.pem" \
+            -subj "/C=ES/ST=Local/L=Hospital/O=IT/CN=firmaclinica.local" > /dev/null 2>&1
+        echo -e "✅ Certificado SSL generado en $SSL_CERTS_PATH"
+    else
+        echo -e "ℹ️ Los certificados SSL ya existen. Omitiendo generación."
+    fi
+fi
+
+# 8. Finalización
+echo ""
+echo -e "${CYAN}======================================================================${NC}"
+echo -e "${GREEN}✅ INSTALACIÓN PREPARADA CON ÉXITO${NC}"
+echo -e "${CYAN}======================================================================${NC}"
+echo ""
+echo -e "La base de datos SQLite se inicializará automáticamente con el"
+echo -e "usuario Administrador IT por defecto al ejecutar Docker."
+echo ""
+echo -e "${YELLOW}Siguiente paso recomendado:${NC}"
+echo -e "   docker compose up -d --build"
+echo ""

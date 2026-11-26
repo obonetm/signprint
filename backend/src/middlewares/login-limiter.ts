@@ -1,0 +1,21 @@
+import rateLimit from 'express-rate-limit';
+
+/**
+ * Limitador por IP para los endpoints de login. Solo cuenta las peticiones fallidas
+ * (skipSuccessfulRequests), de modo que el uso normal de una tablet no lo agota.
+ * Detrás del proxy la IP real sale de X-Forwarded-For (ver 'trust proxy' en app.ts).
+ */
+export function createLoginLimiter(options: { max?: number; windowMs?: number } = {}) {
+  const max = options.max ?? Number(process.env.LOGIN_RATE_LIMIT_MAX || 30);
+  return rateLimit({
+    windowMs: options.windowMs ?? 15 * 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    // Solo cuentan las credenciales erróneas (401). Los 429 de una cuenta ya bloqueada no suman:
+    // si no, insistir sobre una cuenta bloqueada acabaría bloqueando la IP entera.
+    requestWasSuccessful: (_req, res) => res.statusCode < 400 || res.statusCode === 429,
+    message: { error: 'Demasiados intentos de inicio de sesión desde esta dirección. Inténtelo más tarde.' },
+  });
+}

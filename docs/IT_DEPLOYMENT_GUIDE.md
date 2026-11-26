@@ -1,0 +1,194 @@
+# Clinical Print Sign - IT Deployment & Security Guide
+
+Este documento está dirigido al departamento de Sistemas (IT) del hospital o centro médico. Describe las políticas de seguridad de red necesarias para desplegar el servidor On-Premise con garantías de "Zero Trust" (Confianza Cero).
+
+## 1. Topología de Red (Inbound / Tráfico Entrante)
+El servidor que aloja la aplicación **solo necesita recibir tráfico interno de la LAN del hospital** (desde las tablets clínicas o los ordenadores de los doctores).
+- **Puerto 80 (HTTP):** Solo para redirección automática a HTTPS.
+- **Puerto 443 (HTTPS):** Puerto principal por el que se sirve la aplicación web y la API.
+
+> **Regla Inbound:** `ALLOW TCP 443 FROM 192.168.0.0/16` (O el rango de la intranet hospitalaria). `DROP` todo lo demás.
+
+## 2. Políticas Egress (Tráfico Saliente) y Firma eIDAS
+El sistema Clinical Print Sign está configurado por defecto para utilizar una Autoridad de Sello de Tiempo externa (TSA) para garantizar el "No Repudio" legal de las firmas biométricas, cumpliendo con la normativa eIDAS europea.
+
+Para hacer esto de forma segura sin exponer el servidor a vulnerabilidades o descargas de malware, el Firewall perimetral del hospital debe implementar un filtrado estricto de salida (Egress Filtering).
+
+### Reglas Egress Recomendadas
+El servidor **no debe tener acceso general a Internet**. Solo debe permitirse el tráfico HTTPS hacia el proveedor criptográfico configurado en su archivo `.env` (por defecto, DigiCert).
+
+1. **Permitir tráfico TSA:**
+   `ALLOW OUTBOUND TCP 443 TO timestamp.digicert.com`
+2. **Bloquear el resto:**
+   `DROP OUTBOUND ALL`
+
+De esta forma, si el servidor sufriera un ataque interno, el malware sería incapaz de "llamar a casa" o exfiltrar datos de salud hacia servidores externos, garantizando una arquitectura hiper-segura.
+
+## 3. Backups
+El sistema no utiliza bases de datos externas. Todo el estado (incluyendo la base de datos SQLite y los PDFs físicos) se almacena en la carpeta `./volumes` del directorio de despliegue.
+Para realizar copias de seguridad de grado médico, basta con programar un `rsync` o snapshot del volumen a nivel de disco de la carpeta `./volumes` hacia el NAS principal del hospital.
+
+### Custodia de la clave biométrica
+El vector biométrico de cada firma (presión, inclinación, tiempos) se cifra en la tablet con una clave pública. Quien tenga la clave **privada** puede leer esos datos, que son de categoría especial (RGPD art. 9). Por eso la privada **no debe estar en el servidor**: se genera y se reparte entre custodios con la herramienta [`tools/biometric-escrow`](../tools/biometric-escrow/README.md), en un equipo sin red. Hacen falta 2 de las 3 partes para descifrar un vector, y siempre con acta. La custodia es **interna** (decisión del 2026-11-26): las partes las guardan tres personas distintas del centro, por ejemplo DPO, IT y dirección.
+
+**Instalación nueva (recomendado):**
+1. Con la herramienta, en un equipo sin red: `python escrow.py generate --label "Cirugía 2026" --out ./custodia`. Entregue cada `parte-*.txt` a un custodio distinto y bórrelas de ese equipo.
+2. Panel IT → Integraciones → *Custodia de la clave biométrica*: pegue `public.pem` y active la clave. Desde ese momento las tablets del departamento cifran con ella (al iniciar sesión). Cada departamento tiene su propia clave.
+3. Fije `BIOMETRIC_SERVER_KEY=false` en el backend para que el servidor no genere su propia clave.
+
+**Instalaciones anteriores (el servidor generó `biometric_private.pem` en `KEYS_VOLUME_PATH`, por defecto `./volumes/keys`):** el log y el panel avisan de que la privada sigue en el servidor. Para pasarla a custodia sin perder los vectores ya guardados:
+1. Copie `biometric_private.pem` al equipo sin red y ejecute `python escrow.py split-existing --private-key biometric_private.pem --label "Servidor (anterior)" --out ./custodia`.
+2. En el servidor: guarde `public.pem` como `biometric_legacy_public.pem` en el mismo volumen, **borre `biometric_private.pem`** (y la copia del equipo sin red, y de las copias de seguridad) y fije `BIOMETRIC_SERVER_KEY=false`. Reinicie el backend.
+3. En el panel IT importe ese mismo `public.pem` como clave de custodia (o genere una nueva con `generate`). Los vectores antiguos quedan descifrables con las partes.
+
+**Rotación:** importar otra clave retira la anterior. Las firmas que esperaban en la cola sin conexión cifradas con la anterior se aceptan durante `BIOMETRIC_KEY_GRACE_HOURS` (72 h por defecto); después la tablet debe volver a abrir el documento. Cada cambio queda en la auditoría (`BIOMETRIC_KEY_ROTATED`).
+
+**Descifrado (peritaje o requerimiento judicial):** solo con la herramienta (`decrypt`), con 2 partes, en el equipo sin red. La herramienta comprueba la firma PAdES del PDF, que el vector pertenece a ese documento, PDF original y firmas, y que el resumen de evidencia de la hoja corresponde a las muestras; exporta las muestras y levanta el acta de cadena de custodia (`acta-custodia.txt`). **El servidor ya no puede descifrar** los vectores de una clave de custodia.
+
+**Información al paciente (RGPD art. 13):** en Configuración → General → *Información al paciente antes de firmar* guarde el texto que facilite el DPO. La tablet lo muestra en el editor de firma y cada documento firmado lo recoge en su hoja de evidencias.
+
+**Copias de seguridad:** con custodia, el servidor solo guarda claves públicas: no hay nada que copiar aparte. Las partes las guarda cada custodio; perder más de una hace los vectores irrecuperables.
+
+## 4. Credenciales iniciales, agentes y bloqueo de cuentas
+
+### Primer arranque
+Ya **no existen credenciales por defecto**. En el primer arranque el servidor genera al azar la contraseña del departamento `departamento-it`, el PIN del perfil `IT-ADMIN` y la contraseña del SuperAdmin, y las muestra **una sola vez** en el log:
+
+```bash
+docker compose logs backend | grep -A8 "CREDENCIALES INICIALES"
+```
+Guárdelas: **las tres son de un solo uso** (H-1). En el primer acceso la tablet pide cambiar la contraseña del departamento (mínimo 10 caracteres) antes de entregar el token de dispositivo, el perfil IT debe cambiar su PIN antes de poder hacer nada más y el SuperAdmin su contraseña (mínimo 12). Lo mismo ocurre con cualquier PIN que IT asigne o restablezca a un profesional y con la contraseña de un departamento creada o restablecida por un administrador: quien la recibe la cambia al entrar. Mientras tanto el servidor responde 403 `MUST_CHANGE_SECRET` a todo salvo el cambio y el cierre de sesión. Las cuentas existentes al actualizar no quedan marcadas. Para fijarlas de antemano, defina en `.env`: `DEFAULT_TENANT_PASSWORD`, `INITIAL_IT_PIN` (4 a 8 dígitos), `SUPERADMIN_USERNAME`, `SUPERADMIN_INITIAL_PASSWORD`. Si el servidor detecta una instalación antigua que aún usa `admin1234` / PIN `1234`, lo avisa en el log en cada arranque.
+
+Solo para demos y pruebas E2E: `SEED_DEMO=true` (en local, `cd backend && npm run seed:demo`) crea las credenciales fijas de demostración. **No lo use en producción.**
+
+### Clave del agente de impresión
+Cada departamento tiene su propia clave (panel IT → Integraciones → *Clave del agente de impresión*). Se muestra una sola vez; el servidor solo guarda su hash. Configúrela en cada PC clínico como variable de entorno `AGENT_KEY` junto con `TENANT_ID`. Generar otra clave invalida la anterior. Ya no existe el secreto global `LOCAL_AGENT_SECRET` (se acepta como alias de `AGENT_KEY` en el agente, pero el servidor no lo reconoce).
+
+### Acceso desde las tablets
+Tras el login de departamento (código + contraseña) la tablet recibe un *token de dispositivo* (30 días, `DEVICE_TOKEN_TTL`) que necesita para listar operadores y enviar el PIN. Cambiar la contraseña del departamento lo invalida. Las tablets que ya estuvieran en uso deberán volver a hacer el login de departamento una vez.
+
+El token lleva además la **identidad de la tablet** (`TABLET-…`, la asigna el servidor en cada login de departamento). Un documento solo se puede firmar desde la tablet que lo abrió (H-2): el JWT de un profesional copiado a otro equipo no basta. Las tablets conectadas antes de esta versión verán *"La tablet debe volver a conectarse al departamento"* al firmar: cierre la sesión del departamento (panel IT → Configuración → salir) y vuelva a entrar. Las firmas que queden en la cola offline de una tablet solo se envían desde esa misma tablet.
+
+### Bloqueo por intentos fallidos
+- Un profesional o SuperAdmin se **bloquea 15 min tras 5 PIN/contraseñas erróneos** consecutivos (30 min a los 10, hasta 2 h). Restablecer su PIN lo desbloquea.
+- Además hay un límite por IP (30 fallos / 15 min en login de profesional y departamento; 10 en SuperAdmin). Configurable con `LOGIN_RATE_LIMIT_MAX` y `SUPERADMIN_LOGIN_RATE_LIMIT_MAX`.
+- Los PIN de los profesionales son solo dígitos, de 4 a 8 (se admiten 4 y 6). Un PIN antiguo que no cumpla la regla deja de valer: restablézcalo desde el panel.
+- Un documento que se queda bloqueado en firma (tablet apagada, sesión abandonada) vuelve a la bandeja automáticamente pasados `LOCK_TIMEOUT_MINUTES` minutos (30 por defecto); queda registrado en la auditoría.
+
+### Quién administra la plataforma
+Crear, editar y borrar departamentos y gestionar usuarios de **cualquier** departamento solo pueden hacerlo un SuperAdmin o un IT del departamento por defecto (`departamento-it`). Un IT de otro departamento administra únicamente el suyo.
+
+### Actualizar una instalación existente
+Con Docker las migraciones se aplican al arrancar. En desarrollo: `cd backend && npx prisma migrate deploy`.
+
+### Ajustes, firma y tiempo real
+- La contraseña del certificado y la clave del agente nunca se muestran tras guardarlas; en pantalla solo se indica que están configuradas. Para cambiarlas hay que escribir una nueva. (El envío de documentos por correo está desactivado de momento, por lo que ya no hay configuración SMTP.)
+- Un documento solo lo puede firmar el profesional que lo reclamó. Si otro debe hacerlo, el primero lo libera (o un IT lo libera) y el segundo lo reclama de nuevo.
+- Las actualizaciones en tiempo real (nuevos documentos, bloqueos) requieren sesión iniciada y solo llegan a los usuarios del mismo departamento.
+
+### Motor PDF y certificado de sellado
+- **Clave del motor:** `ENGINE_API_KEY` (la genera `setup-install.sh`) es obligatoria y debe ser la misma en el backend y en el motor. El motor no es accesible desde fuera de la red interna de Docker ni responde a peticiones sin esa clave.
+- **El sistema no sella sin certificado.** Si no hay ninguno, la firma falla con un aviso claro (503) y el documento queda disponible para reintentar; nunca se devuelve un PDF "firmado" sin sello. Opciones:
+  1. **Certificado por departamento** (recomendado): se sube desde el panel de IT.
+  2. **Certificado de la clínica:** colóquelo en `volumes/engine-cert/` y defina en `.env` `ENGINE_CERT_FILE=/app/cert/clinica.p12` y `ENGINE_CERT_PASSWORD`.
+  3. **Solo pruebas/demos:** `ENGINE_DEV_CERT=true` genera un certificado autofirmado en memoria. **Los PDF no tienen validez legal.**
+- `certificado_dev.p12` y `generate_cert.py` se eliminaron del repositorio (Q3); si queda una copia antigua de `certificado_dev.p12` en el servidor, bórrela.
+
+### Instalador del agente Windows
+- Defina `PUBLIC_BASE_URL` en `.env` (p. ej. `https://firmaclinica.hospital.local`). En producción el instalador no se genera sin ella, y no se confía en las cabeceras de la petición.
+- El `.bat` descarga el ejecutable de `/downloads/windows-agent.exe`, **comprueba su SHA-256** y cancela si no coincide. Pide el ID del departamento y la clave del agente (panel IT → Integraciones) y los guarda en `C:\ClinicalPrintSign\.env`, accesible solo para el usuario que instala. Si no existe el ejecutable en `downloads/` responde 404.
+- Para firmar el ejecutable con Authenticode (recomendado) hágalo antes de publicarlo en `windows-agent/bin`.
+
+### Requisitos de versiones (dependencias actualizadas por seguridad)
+- **Motor PDF:** Python 3.11 o superior (la imagen Docker usa 3.11). Si tiene un entorno virtual antiguo en `python-pdf-engine/.venv`, bórrelo y deje que `start_poc_*` lo recree: las dependencias parcheadas no se instalan sobre Python 3.9.
+- **Node.js:** 20.19 o superior (Vite 8). El despliegue oficial es Docker. El empaquetado standalone (solo demos) usa `@yao-pkg/pkg` con Node 20: `npm run build:exe` en `windows-agent/` genera `bin/windows-agent.exe` y en `backend/` los ejecutables de Windows y macOS (x64). Se compila sin bytecode (`--no-bytecode`), así que se puede generar el `.exe` x64 desde un Mac con Apple Silicon; el código va legible dentro del ejecutable, como en cualquier instalación con Node. El `.exe` del backend no se ha probado en Windows.
+- Revise las dependencias periódicamente: `npm audit --omit=dev` en cada carpeta y `pip-audit -r python-pdf-engine/requirements.txt`.
+
+### Estado del servicio (`/api/health`)
+- **Público** (healthcheck de Docker, monitorización externa): `GET /api/health` devuelve solo `{"status":"ok"}` (200) o `{"status":"degraded"}` (207 si el motor PDF no responde o la licencia no es válida; 503 si no hay base de datos). El healthcheck del contenedor solo considera fallo un 5xx.
+- **Detalle para IT**: `GET /api/health/details` con la sesión de un IT del departamento (cabeceras `X-Tenant-Id` y `Authorization`) devuelve el estado de la BD, el motor y la licencia (fecha de caducidad, modo solo lectura), las versiones (backend, Node, motor) y el tiempo en marcha.
+
+### Licencia
+La licencia es un control contractual, no una medida de seguridad. Se comprueba al arrancar (sin licencia válida el servidor no arranca) y después cada 6 h (`LICENSE_CHECK_INTERVAL_MS`). Si deja de ser válida (caducada, sustituida o borrada) el servidor **no se detiene**: pasa a **solo lectura**. Se pueden consultar y descargar documentos e iniciar o cerrar sesión, pero subidas, firmas, impresiones y cambios responden 503 `LICENSE_READ_ONLY` con un aviso en la tablet; las respuestas llevan la cabecera `X-License-Status: invalid` y el log lo indica. A menos de 30 días de la caducidad el log avisa en cada comprobación. Al renovar `license.key` el servicio se recupera solo en la siguiente comprobación (o al reiniciar).
+
+### Orígenes permitidos (CORS)
+En Docker (detrás del proxy) se aceptan el propio host y los orígenes de `ALLOWED_ORIGINS` (lista separada por comas). En modo standalone ya no se acepta cualquier origen: solo `ALLOWED_ORIGINS` y direcciones de la red local privada (`localhost`, `127.x`, `10.x`, `172.16–31.x`, `192.168.x`, IPv6 local). Si las tablets acceden por un nombre DNS (p. ej. `http://firma.hospital.local:3000`), añádalo a `ALLOWED_ORIGINS`. Socket.io aplica la misma regla.
+
+### Permisos de archivos
+- El backend crea todo con permisos privados (umask 077): PDF, plantillas, certificados y la clave biométrica quedan en `0600` y sus carpetas en `0700`; al arrancar corrige la carpeta y el archivo de la clave biométrica si tenían permisos más abiertos.
+- Al arrancar avisa en el log si encuentra copias `.env.bak.*` (las deja `migrate-secrets.sh` con los secretos en claro: bórrelas cuando compruebe que todo funciona) o un `.env` / `license.key` legible por otros usuarios (`chmod 600`).
+- Los volúmenes de una instalación anterior pueden conservar `755`/`644`: `sudo chmod -R go-rwx volumes/uploads volumes/keys volumes/db`.
+
+### Endurecimiento de contenedores y secretos
+- **Secretos como archivos.** `./setup-install.sh` crea `./secrets/` (permisos 700) con `jwt_secret`, `superadmin_jwt_secret`, `crypto_secret`, `engine_api_key` y `engine_cert_password`; Docker los monta en `/run/secrets`. Ya no están en el `.env` ni son visibles con `docker inspect`. **Ejecute la instalación con `sudo`**: cada archivo se asigna al usuario del contenedor que lo lee y queda en `600` (backend UID 1000; `engine_cert_password` del motor, UID 10001) y `engine_api_key`, que comparten ambos, en `640` con el grupo del motor. Sin `sudo` no se pueden asignar y quedan en `644` con un aviso (los contenedores no podrían leer un `600` ajeno). En una instalación existente: `sudo ./scripts/migrate-secrets.sh` los deja igual. **Incluya `./secrets` en las copias de seguridad** (en especial `crypto_secret`: sin él no se pueden descifrar las contraseñas de los certificados guardados) y no lo suba a ningún repositorio.
+- **Instalación existente con secretos en el `.env`:** ejecute una vez `./scripts/migrate-secrets.sh` (conserva los valores actuales, genera `engine_api_key` si no existía y guarda una copia `.env.bak.*` que debe borrar cuando todo funcione) y luego `docker compose up -d --build`.
+- **Contenedores:** sistema de archivos de solo lectura, sin capacidades de Linux, sin escalada de privilegios, límite de procesos y healthchecks. Ningún proceso de aplicación se ejecuta como root; el proxy nginx arranca como root solo para abrir los puertos 80/443 y sus procesos de trabajo pasan a un usuario sin privilegios.
+- **Comprobación tras desplegar:** `docker compose up -d && ./scripts/verify-containers.sh` (revisa solo lectura, capacidades, usuario, healthcheck y que no haya secretos en el entorno).
+- **Si un contenedor no arranca tras activar el endurecimiento**, mire `docker compose logs <servicio>`: un error "Read-only file system" indica una ruta de escritura no prevista; añádala como volumen o `tmpfs` en `docker-compose.yml` (no desactive `read_only` globalmente).
+- El frontend escucha en el puerto interno **8080** (el proxy apunta a `frontend:8080`).
+
+### Cabeceras de seguridad y puerto HTTPS
+- El proxy (`nginx-proxy.conf`) y el contenedor del frontend (`frontend-tablet/nginx.conf`) envían HSTS, `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` y `Referrer-Policy: no-referrer`, y no revelan la versión de nginx. Si cambia la CSP, cámbiela **en los dos archivos** (un test lo comprueba).
+- **HSTS:** tras la primera visita por HTTPS, el navegador se niega durante un año a usar HTTP en ese nombre de host. Use un certificado en el que las tablets confíen antes de exponerlo; no active HSTS en un nombre que también sirva otras aplicaciones solo por HTTP.
+- La fuente Inter se descarga de Google Fonts (permitido en la CSP). Sin salida a Internet la interfaz usa la fuente del sistema; para no depender de Google, sirva la fuente desde el propio frontend y quite esos dominios de la CSP.
+- **Puerto HTTPS no estándar:** `nginx-proxy.conf` es una plantilla. Al arrancar, la imagen nginx sustituye `${HTTPS_PORT}` (lo pasa `docker-compose.yml` desde el `.env`) y el redirect HTTP→HTTPS apunta a `https://<host>:<HTTPS_PORT>/`. Si cambia `HTTPS_PORT`, basta con `docker compose up -d proxy`. Si usa nginx fuera de este compose, sustituya `${HTTPS_PORT}` a mano en el archivo.
+- Comprobación: `curl -sI http://<host>:<HTTP_PORT>/` debe devolver `301` con `Location: https://<host>:<HTTPS_PORT>/`, y `curl -skI https://<host>:<HTTPS_PORT>/` las cabeceras anteriores.
+
+### Límites de subida y análisis de PDF
+- Documentos y plantillas: máximo **20 MB** por PDF (el usuario recibe `413`); certificados: 512 KB. Peticiones JSON: 1 MB, salvo la firma (10 MB).
+- El texto del PDF (para asignar plantilla y extraer DNI/NHC) se analiza en un hilo aparte, solo en las primeras **10 páginas** y durante un máximo de **15 s**. Si se supera, el documento entra igualmente en la cola **sin metadatos** (se asigna la plantilla a mano) y el log muestra `[DocumentIntelligence] Extracción de texto cancelada…`. Ajustable con `PDF_TEXT_MAX_PAGES` y `PDF_TEXT_TIMEOUT_MS` en el entorno del backend.
+
+### Nombres de los PDF firmados (sin datos personales)
+- Los PDF firmados se guardan como `uploads/<departamento>/completed/AAAA/MM/<uuid>_firmado.pdf`: ni el nombre ni la ruta llevan DNI, nombre, apellidos o NHC. El **patrón de nombre de la plantilla** (`[DNI]_[APELLIDO1]…`) ya no se usa en disco: solo da el nombre que ve el usuario al descargar (cabecera `Content-Disposition`). Los originales pendientes ya se guardaban con un nombre aleatorio. Al imprimir, el trabajo de CUPS lleva el nombre UUID.
+- **Instalaciones existentes:** los PDF firmados con versiones anteriores (`DNI_APELLIDOS_NHC…_firmado.pdf`) se renombran solos al arrancar el backend a `<id del documento>_firmado.pdf` en la misma carpeta, actualizando la ruta en la BD y en el registro de auditoría. El log muestra `[M9-a] PDF firmados: N renombrados, …`; sin nada que migrar no escribe nada. Es idempotente y seguro ante fallos: si la BD falla, el archivo recupera su nombre; si el proceso se corta entre el renombrado y la BD, el siguiente arranque lo completa (`recuperados`). Los documentos cuyo PDF no está en disco se dejan como están y se avisan por id (`sin archivo`).
+- Antes de actualizar, haga copia de `volumes/uploads` y de la BD (como en cualquier despliegue). Para ver qué haría sin cambiar nada, o relanzarlo a mano:
+
+  ```bash
+  docker compose exec backend node dist/bootstrap/rename-signed-pdfs.js --dry-run
+  docker compose exec backend node dist/bootstrap/rename-signed-pdfs.js
+  ```
+
+  En desarrollo: `cd backend && npx ts-node src/bootstrap/rename-signed-pdfs.ts [--dry-run]`. Sale con código 1 si algún documento no se pudo migrar (revise los avisos `[M9-a]`).
+- Los PDF del puesto (carpeta del agente Windows: `spooler-mock`, `procesados`, `errores`) conservan el nombre que les da el sistema que imprime; el agente no lo cambia y en sus logs solo aparece un hash. Si ese nombre lleva datos del paciente, limpie esas carpetas según la política del centro.
+
+### Sello de tiempo (TSA) y política si no responde
+- `ENABLE_TSA=true` y `TSA_URL` (HTTPS) en `.env` activan el sello de tiempo de un tercero (ver reglas de salida en la sección 2).
+- `TSA_POLICY` decide qué pasa si la TSA no responde (backend y motor leen la misma variable del `.env`):
+  - `fallback` (por defecto): se firma igualmente, **sin sello de tiempo** (la fecha la pone el servidor). Queda en la auditoría: el evento `DOCUMENT_SIGNED` lleva la marca `[SIN SELLO DE TIEMPO: TSA no disponible]` y se añade un evento `TSA_UNAVAILABLE`. Revise en Configuración → Auditoría, filtrando por ese tipo, qué documentos se firmaron así.
+  - `strict`: la firma falla con un mensaje claro (503) y el documento queda disponible para reintentar cuando la TSA vuelva.
+  - Un valor distinto impide arrancar el motor; el backend lo trata como `strict`.
+
+### Impresión (CUPS)
+- El backend imprime con `lp`, que necesita un servidor CUPS. **En Docker es obligatorio** definir en `.env` `CUPS_SERVER=<host>[:puerto]` (p. ej. `cups.hospital.local:631`): el contenedor no tiene CUPS propio ni ve las impresoras del host. Sin él, el botón Imprimir responde «La impresión no está configurada: defina CUPS_SERVER…» y no se envía nada.
+- Las impresoras (`printer_name` global o la del mapeo de cada PC) deben existir con ese nombre en el servidor CUPS. Permita el tráfico del backend al puerto 631 de ese servidor. Comprobación rápida desde el host: `docker compose exec backend lp -h "$CUPS_SERVER" -d <impresora> /etc/hostname`.
+- Instalación standalone en Linux/macOS: sin `CUPS_SERVER` se usa el CUPS local. En Windows standalone no hay `lp`: defina `CUPS_SERVER` apuntando a un CUPS de la red o imprima desde el agente de Windows.
+
+### Perfil global de la plataforma
+- El nombre y logotipo globales (Configuración → Apariencia) solo los cambia el IT del departamento por defecto o un SuperAdmin; el IT de cualquier otro departamento recibe «Acceso denegado».
+
+### Certificado de sellado del departamento
+- Se sube en Configuración (solo IT). **El servidor lo valida antes de guardarlo**: contraseña correcta, clave privada, vigencia, uso de clave y que realmente puede firmar un PDF. Si algo falla se muestra el motivo y no se guarda nada (el certificado anterior sigue vigente). Se aceptan `.p12`/`.pfx` de hasta 512 KB. Tras subirlo se muestra el titular y los días que le quedan; un certificado autofirmado se avisa pero se admite.
+- **Si el certificado del departamento caduca o su contraseña no se puede leer, las firmas de ese departamento fallan con un mensaje claro** (no se usa en silencio otro certificado). Súbalo de nuevo para restablecerlo.
+- **Aviso de caducidad:** la fecha se guarda al subir el certificado y se muestra en Configuración → Seguridad y Firma (en rojo si quedan menos de 30 días o ya caducó). Cada día a las 7:00 el backend revisa todos los departamentos y escribe en el log `[Cron] [CERTIFICADO] … caduca en N día(s)` (o `CADUCÓ`, como error). Conviene que la monitorización del centro alerte con esas líneas. Los certificados subidos con versiones anteriores se comprueban con el motor en esa revisión.
+- La contraseña se guarda cifrada con AES-GCM ligada al departamento, con la clave `crypto_secret`. Las contraseñas guardadas por versiones anteriores se migran solas al reiniciar (el log muestra `[Cifrado] N secreto(s) migrados`; si algún departamento no se pudo migrar aparece un aviso con su id — suele indicar que `crypto_secret` no es el original).
+- **Nunca cambie `crypto_secret`** con certificados ya configurados: haría ilegibles todas las contraseñas y habría que volver a subir los certificados.
+
+### Registro de auditoría
+- Configuración → **Auditoría** (solo perfiles IT; cada departamento ve únicamente sus propios eventos): tabla con filtros por fechas, tipo de evento, profesional y documento, y **Exportar CSV** (hasta 10 000 filas; la exportación queda registrada como `AUDIT_EXPORTED`).
+- **Integridad**: cada evento lleva el hash del anterior. El indicador de la pestaña (o `GET /api/audit/verify`) recorre la cadena: en verde, número de registros comprobados y el **último eslabón** (número y hash); en rojo, el primer registro alterado y el motivo (modificado, borrado, intercalado o insertado fuera del sistema). Si sale en rojo: no toque la base de datos, guarde una copia de `./volumes` y avise al responsable de seguridad.
+- **Anote el último eslabón** (por ejemplo cada semana, en el registro de cambios de IT): quien tenga acceso de escritura al fichero SQLite podría rehacer la cadena entera o borrar los últimos eventos, y solo un valor guardado fuera del sistema lo pone en evidencia.
+- **Al actualizar desde una versión anterior** se aplica la migración `audit_log_hash_chain` y, en el primer arranque, los eventos ya existentes se encadenan y se añade un evento `AUDIT_CHAIN_SEALED` (el log muestra `[Audit] Cadena de auditoría sellada: N registros…`). La integridad de los eventos anteriores a ese sellado solo se garantiza desde ese momento. Haga la copia de la BD antes de actualizar, como en cualquier migración.
+- No inserte ni edite filas de `AuditLog` a mano: la verificación lo detectará como manipulación.
+
+### Errores y soporte
+- Cuando algo falla de forma inesperada, el usuario ve un mensaje genérico con una **referencia** de 8 caracteres (también en la cabecera `X-Request-Id`). El detalle real **solo** está en el log del servidor: `docker compose logs backend | grep '"requestId":"<referencia>"'` (todas las líneas de esa petición llevan la misma referencia).
+- Los errores de configuración que el usuario puede resolver (certificado caducado o sin contraseña, impresora sin configurar, motor sin certificado) sí se muestran tal cual.
+- Los orígenes CORS no autorizados reciben `403`; las rutas `/api` inexistentes, `404`; ambos en JSON.
+
+
+
+### Logs (`LOG_LEVEL`)
+- **Formato.** En producción (Docker) el backend escribe **una línea JSON por evento** en la salida estándar (`docker compose logs backend`), con `time`, `level`, `msg` y, si ocurre durante una petición, `requestId`. Ejemplo para filtrar errores: `docker compose logs backend | grep '"level":"error"'`. En desarrollo (`npm run dev`) se ve en texto legible. El motor PDF escribe `fecha [NIVEL] pdf-engine – mensaje`.
+- **Nivel.** Variable `LOG_LEVEL` en el `.env` (Docker la pasa al backend y al motor): `trace`, `debug`, `info`, `warn`, `error`, `fatal` o `silent`; un valor no reconocido equivale a `info`, que es el valor por defecto. Con `debug` el backend añade las conexiones de sockets y los eventos emitidos; no lo deje activado de forma permanente.
+- **Sin datos personales.** Antes de escribir, el backend y el motor sustituyen por `[REDACTED]` contraseñas, PIN, tokens, cabeceras de autenticación, vectores biométricos y metadatos del paciente; en el texto, los DNI/NIE pasan a `[DNI]`, los NHC y la cadena `DNI_APELLIDOS_NHC…` se ocultan y las rutas de `uploads/` se recortan a `uploads/[REDACTED]`. Los logs pueden contener identificadores internos (documento, departamento, operador) para poder investigar incidencias. Si un recolector de logs centralizado los reenvía fuera del servidor, aplique igualmente la política de retención del centro.
+- **Excepción:** la primera vez que se inicializa la BD, el seed muestra las credenciales iniciales en el log a propósito (ver *Primer arranque*); cámbielas y, si su sistema conserva los logs, purgue esas líneas.

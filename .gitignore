@@ -1,0 +1,63 @@
+# ── Sistema / editores ──
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# ── SECRETOS Y DATOS: nunca al repositorio ──
+.env
+.env.*
+!.env.example
+secrets/
+volumes/
+# claves de pruebas locales (custodia biométrica de desarrollo)
+keys-dev/
+# ajustes personales de Claude Code
+.claude/settings.local.json
+license.key
+*.key
+*.p12
+*.pfx
+*.pem
+# clave PÚBLICA de verificación de licencias (la necesita la imagen del backend)
+!backend/keys/public_key.pem
+*.db
+*.db-journal
+*.sqlite
+# PDF de pacientes
+uploads/
+# PDF de pacientes en el agente
+spooler-mock/
+*.bak
+*.bak.*
+*.tmp
+
+# ── Dependencias y artefactos de compilación ──
+node_modules/
+dist/
+dist-seed/
+build/
+coverage/
+# ejecutables empaquetados (backend y agente): se regeneran con build:exe
+bin/
+*.exe
+
+# ── Python ──
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.coverage
+coverage_output.txt
+
+# ── Logs ──
+*.log
+# ficheros de auditoría de winston
+*-audit.json
+npm-debug.log*
+
+# ── E2E (informes y sesiones con tokens) ──
+e2e-tests/playwright-report/
+e2e-tests/test-results/
+e2e-tests/playwright/.auth/

@@ -1,0 +1,6 @@
+# Herramienta del custodio (offline). cryptography: claves, reparto y descifrado; pymupdf: leer los adjuntos del PDF;
+# pyhanko: comprobar la firma PAdES (opcional: sin él el acta indica «no comprobado»). Mismas versiones que el motor.
+cryptography>=43
+pymupdf>=1.24
+pyhanko>=0.25
+pytest>=8
