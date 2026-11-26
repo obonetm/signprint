@@ -115,6 +115,8 @@ model Template {
   filenamePattern String?
   // B3: cada firmante (salvo el profesional) debe recorrer todas las páginas antes de poder firmar
   requireFullRead Boolean        @default(false)
+  // B6: horas que un documento de esta plantilla puede esperar sin firmar antes de caducar (null = 12)
+  expirationHours Int?
 
   // Optimistic Concurrency Control (OCC)
   version         Int            @default(1)

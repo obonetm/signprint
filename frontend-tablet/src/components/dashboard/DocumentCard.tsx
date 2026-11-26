@@ -1,4 +1,5 @@
-import { FileText, Lock, Clock, X } from 'lucide-react';
+import { FileText, Lock, Clock, X, Hourglass } from 'lucide-react';
+import { describeExpiry, useMinuteClock } from '../../lib/expiration';
 import type { Document } from '../../types/index';
 import { DOCUMENT_STATUS } from '../../types';
 
@@ -38,6 +39,9 @@ export function DocumentCard({ doc, isNew, onClick, onDelete }: DocumentCardProp
  const isLocked = doc.status === DOCUMENT_STATUS.PROCESSING;
  const isCompleted = doc.status === DOCUMENT_STATUS.COMPLETED;
  const isDisabled = isLocked || isCompleted;
+ // B6: aviso antes de que caduque un documento pendiente
+ const now = useMinuteClock();
+ const expiry = doc.status === DOCUMENT_STATUS.PENDING ? describeExpiry(doc, now) : null;
 
  return (
  <article
@@ -113,6 +117,16 @@ export function DocumentCard({ doc, isNew, onClick, onDelete }: DocumentCardProp
  <span className="w-1.5 h-1.5 rounded-full bg-text-neutral"></span>
  {doc.originPc}
  </p>
+ {expiry?.warning && (
+ <p
+ data-expiry-warning
+ title={`Caduca a las ${expiry.expiresAt.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}: firme antes o se borrará`}
+ className={`text-xs font-semibold inline-flex items-center px-1.5 py-0.5 rounded-md ${expiry.remainingMs < 30 * 60_000 ? 'text-red-700 bg-red-50' : 'text-amber-700 bg-amber-50'}`}
+ >
+ <Hourglass size={10} className="mr-1"/>
+ {expiry.label}
+ </p>
+ )}
  {isLocked && doc.lockedByTabletId && (
  <p className="text-xs text-status-warning font-semibold bg-status-warning/10 inline-flex items-center px-1.5 py-0.5 rounded-md">
  <Lock size={10} className="mr-1"/>

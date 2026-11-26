@@ -8,8 +8,15 @@ import { SocketService } from './socket.service';
 import { checkCertificateExpiry } from './certificate-expiry.service';
 import { logger } from '../lib/logger';
 
-/** Horas que un documento puede esperar en PENDING antes de caducar. */
+/** Horas que un documento puede esperar en PENDING antes de caducar, si su plantilla no fija otras (B6). */
 export const PENDING_EXPIRATION_HOURS = 12;
+/** B6: límites de la caducidad por plantilla (en horas). */
+export const MIN_EXPIRATION_HOURS = 1;
+export const MAX_EXPIRATION_HOURS = 720;
+
+/** B6: horas de caducidad de un documento según su plantilla. */
+export const expirationHoursOf = (template?: { expirationHours: number | null } | null): number =>
+  template?.expirationHours ?? PENDING_EXPIRATION_HOURS;
 
 /**
  * Caduca los documentos PENDING antiguos (marca MARKING_FOR_DELETION → borra el PDF → EXPIRED).
@@ -18,16 +25,30 @@ export const PENDING_EXPIRATION_HOURS = 12;
  * Devuelve cuántos documentos han pasado a EXPIRED.
  */
 export async function expirePendingDocuments(now: Date = new Date()): Promise<number> {
-  const expirationDate = new Date(now.getTime() - PENDING_EXPIRATION_HOURS * 60 * 60 * 1000);
+  const hourMs = 60 * 60 * 1000;
 
-  // 1. Bloqueo distribuido (OCC): marcar atómicamente los documentos a borrar
-  await prisma.document.updateMany({
-    where: { status: DOCUMENT_STATUS.PENDING, createdAt: { lt: expirationDate } },
-    data: { status: DOCUMENT_STATUS.MARKING_FOR_DELETION }
+  // 1. B6: cada documento caduca a las horas de su plantilla (12 por defecto). Candidatos: los que superan el mínimo
+  const candidates = await prisma.document.findMany({
+    where: { status: DOCUMENT_STATUS.PENDING, createdAt: { lt: new Date(now.getTime() - MIN_EXPIRATION_HOURS * hourMs) } },
+    select: { id: true, createdAt: true, template: { select: { expirationHours: true } } },
   });
+  const due = candidates
+    .filter(d => d.createdAt.getTime() < now.getTime() - expirationHoursOf(d.template) * hourMs)
+    .map(d => d.id);
+
+  // Bloqueo distribuido (OCC): marcar atómicamente los documentos a borrar (solo si siguen PENDING)
+  if (due.length > 0) {
+    await prisma.document.updateMany({
+      where: { id: { in: due }, status: DOCUMENT_STATUS.PENDING },
+      data: { status: DOCUMENT_STATUS.MARKING_FOR_DELETION }
+    });
+  }
 
   // 2. Todos los marcados, recién o en una pasada anterior que no terminó
-  const expiredDocs = await prisma.document.findMany({ where: { status: DOCUMENT_STATUS.MARKING_FOR_DELETION } });
+  const expiredDocs = await prisma.document.findMany({
+    where: { status: DOCUMENT_STATUS.MARKING_FOR_DELETION },
+    include: { template: { select: { expirationHours: true } } },
+  });
 
   let expired = 0;
   for (const doc of expiredDocs) {
@@ -49,14 +70,16 @@ export async function expirePendingDocuments(now: Date = new Date()): Promise<nu
           documentId: doc.id,
           eventType: 'DOCUMENT_EXPIRED',
           operatorId: 'SYSTEM_CRON',
-          description: `El documento caducó tras ${PENDING_EXPIRATION_HOURS} horas sin ser firmado. Archivo físico eliminado automáticamente.`
+          description: `El documento caducó tras ${expirationHoursOf(doc.template)} horas sin ser firmado. Archivo físico eliminado automáticamente.`
         });
         return true;
       });
 
       if (done) {
         expired++;
-        SocketService.emitDocument(doc.tenantId, 'document:updated', { ...doc, status: DOCUMENT_STATUS.EXPIRED });
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars -- la plantilla solo hacía falta para el texto
+        const { template, ...plain } = doc;
+        SocketService.emitDocument(doc.tenantId, 'document:updated', { ...plain, status: DOCUMENT_STATUS.EXPIRED });
       }
     } catch (error) {
       // Un documento que falla no impide procesar el resto; se reintenta en la próxima pasada

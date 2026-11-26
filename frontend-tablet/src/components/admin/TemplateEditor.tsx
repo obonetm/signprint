@@ -16,6 +16,8 @@ export function TemplateEditor(props: UseTemplateEditorProps) {
     setFilenamePattern,
     requireFullRead,
     setRequireFullRead,
+    expirationHours,
+    setExpirationHours,
     elements,
     pdfSource,
     pdfFileName,
@@ -107,6 +109,27 @@ export function TemplateEditor(props: UseTemplateEditorProps) {
               />
               <p className="text-[10px] text-text-neutral mt-1">
                 Variables: <code>[DNI]</code>, <code>[APELLIDO1]</code>, <code>[APELLIDO2]</code>, <code>[NOMBRE]</code>, <code>[NHC]</code>. Se añadirá fecha al final.
+              </p>
+            </div>
+            {/* B6: caducidad por plantilla */}
+            <div>
+              <label htmlFor="template-expiration-hours" className="text-sm font-semibold text-text-primary dark:text-text-muted block mb-1.5">
+                Caducidad (horas sin firmar)
+              </label>
+              <input
+                id="template-expiration-hours"
+                type="number"
+                min={1}
+                max={720}
+                step={1}
+                inputMode="numeric"
+                placeholder="12 (por defecto)"
+                className="w-full p-2.5 bg-surface-soft dark:bg-surface-dark border border-hairline dark:border-hairline/30 rounded-lg text-sm text-ink dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition-all"
+                value={expirationHours}
+                onChange={e => setExpirationHours(e.target.value.replace(/[^\d]/g, ''))}
+              />
+              <p className="text-[10px] text-text-neutral mt-1">
+                Pasado este tiempo sin firmar, el documento caduca y se borra su PDF. La bandeja avisa antes. Entre 1 y 720 h (30 días); vacío = 12 h.
               </p>
             </div>
             {/* B3: lectura obligatoria */}

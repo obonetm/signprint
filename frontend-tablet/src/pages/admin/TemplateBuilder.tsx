@@ -45,6 +45,7 @@ export function TemplateBuilder({ onBack }: TemplateBuilderProps) {
   let initialKeywords = '';
   let initialPattern = '';
   let initialRequireFullRead = false;
+  let initialExpirationHours = '';
   let initialElements = [];
   let initialPdfSource = null;
   let initialPdfFileName = '';
@@ -55,6 +56,7 @@ export function TemplateBuilder({ onBack }: TemplateBuilderProps) {
     initialKeywords = templateToEdit.rules?.map((r) => r.keyword).join(', ') || '';
     initialPattern = templateToEdit.filenamePattern || '';
     initialRequireFullRead = templateToEdit.requireFullRead === true;
+    initialExpirationHours = templateToEdit.expirationHours ? String(templateToEdit.expirationHours) : '';
     initialElements = JSON.parse(templateToEdit.schemaJson || '[]');
     initialVersion = templateToEdit.version;
 
@@ -74,6 +76,7 @@ export function TemplateBuilder({ onBack }: TemplateBuilderProps) {
       initialKeywords={initialKeywords}
       initialPattern={initialPattern}
       initialRequireFullRead={initialRequireFullRead}
+      initialExpirationHours={initialExpirationHours}
       initialElements={initialElements}
       initialPdfSource={initialPdfSource}
       initialPdfFileName={initialPdfFileName}

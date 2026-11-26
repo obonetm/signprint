@@ -8,6 +8,7 @@ import { logger } from '../lib/logger';
 import { validateTemplatePolicies } from '../services/evidence-policy';
 import { validateTemplateSigners } from '../services/signer-slots';
 import { validateTemplateFields } from '../services/template-fields';
+import { MAX_EXPIRATION_HOURS, MIN_EXPIRATION_HOURS } from '../services/cron.service';
 
 // Helper: Extraer reglas desde una cadena de palabras clave
 const parseRules = (keywords: string) => {
@@ -19,6 +20,20 @@ const parseRules = (keywords: string) => {
 /** B3: llega como booleano (JSON) o como texto (multipart al subir el PDF base). undefined = no se cambia. */
 const parseRequireFullRead = (value: unknown): boolean | undefined =>
   value === undefined ? undefined : value === true || value === 'true';
+
+/**
+ * B6: horas de caducidad. undefined = no se cambia; '' o null = valor por defecto (12 h); si no, entero entre
+ * MIN_EXPIRATION_HOURS y MAX_EXPIRATION_HOURS. Devuelve { value } o { error }.
+ */
+const parseExpirationHours = (value: unknown): { value?: number | null; error?: string } => {
+  if (value === undefined) return {};
+  if (value === null || value === '') return { value: null };
+  const n = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : NaN;
+  if (!Number.isInteger(n) || n < MIN_EXPIRATION_HOURS || n > MAX_EXPIRATION_HOURS) {
+    return { error: `La caducidad debe ser un número entero de horas entre ${MIN_EXPIRATION_HOURS} y ${MAX_EXPIRATION_HOURS}.` };
+  }
+  return { value: n };
+};
 
 const validateTemplatePayload = (res: Response, name: unknown, schemaJson: unknown) => {
   if (!name || !schemaJson) {
@@ -57,6 +72,8 @@ export const createTemplate = async (req: Request, res: Response) => {
     const { name, schemaJson, keywords, filenamePattern, requireFullRead } = req.body;
 
     if (!validateTemplatePayload(res, name, schemaJson)) return;
+    const expiration = parseExpirationHours(req.body.expirationHours);
+    if (expiration.error) return res.status(400).json({ error: expiration.error });
 
     const tenantId = req.tenantId;
 
@@ -70,6 +87,7 @@ export const createTemplate = async (req: Request, res: Response) => {
         basePdfPath,
         filenamePattern: filenamePattern || null,
         requireFullRead: parseRequireFullRead(requireFullRead) ?? false,
+        expirationHours: expiration.value ?? null,
         // Si hay keywords (separadas por comas), creamos las reglas correspondientes
         rules: keywords ? {
           create: parseRules(keywords)
@@ -94,6 +112,8 @@ export const updateTemplate = async (req: Request, res: Response) => {
     const fullRead = parseRequireFullRead(requireFullRead);
 
     if (!validateTemplatePayload(res, name, schemaJson)) return;
+    const expiration = parseExpirationHours(req.body.expirationHours);
+    if (expiration.error) return res.status(400).json({ error: expiration.error });
 
     const tenantId = req.tenantId;
 
@@ -111,6 +131,7 @@ export const updateTemplate = async (req: Request, res: Response) => {
           schemaJson,
           filenamePattern: filenamePattern || null,
           ...(fullRead !== undefined ? { requireFullRead: fullRead } : {}),
+          ...(expiration.value !== undefined ? { expirationHours: expiration.value } : {}),
           version: { increment: 1 }
         }
       });

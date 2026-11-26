@@ -25,6 +25,8 @@ export interface UseTemplateEditorProps {
   initialPattern?: string;
   /** B3: lectura obligatoria del documento completo antes de firmar */
   initialRequireFullRead?: boolean;
+  /** B6: horas de caducidad ('' = por defecto) */
+  initialExpirationHours?: string;
   initialElements?: TemplateElement[];
   initialPdfSource?: string | null;
   initialPdfFileName?: string;
@@ -39,6 +41,7 @@ export function useTemplateEditor({
   initialKeywords = '',
   initialPattern = '',
   initialRequireFullRead = false,
+  initialExpirationHours = '',
   initialElements = [],
   initialPdfSource = null,
   initialPdfFileName = '',
@@ -49,6 +52,7 @@ export function useTemplateEditor({
   const [keywords, setKeywords] = useState(initialKeywords);
   const [filenamePattern, setFilenamePattern] = useState(initialPattern);
   const [requireFullRead, setRequireFullRead] = useState(initialRequireFullRead);
+  const [expirationHours, setExpirationHours] = useState(initialExpirationHours);
   const [elements, setElements] = useState<TemplateElement[]>(initialElements);
   
   const [pdfSource, setPdfSource] = useState<File | string | null>(initialPdfSource);
@@ -66,6 +70,7 @@ export function useTemplateEditor({
     setKeywords(initialKeywords);
     setFilenamePattern(initialPattern);
     setRequireFullRead(initialRequireFullRead);
+    setExpirationHours(initialExpirationHours);
     setElements(initialElements);
     setPdfSource(initialPdfSource);
     setPdfFileName(initialPdfFileName);
@@ -73,7 +78,7 @@ export function useTemplateEditor({
     setVersion(initialVersion);
     setSuccessMsg('');
     setErrorMsg('');
-  }, [viewMode, templateId, initialName, initialKeywords, initialPattern, initialRequireFullRead, initialElements, initialPdfSource, initialPdfFileName, initialVersion]);
+  }, [viewMode, templateId, initialName, initialKeywords, initialPattern, initialRequireFullRead, initialExpirationHours, initialElements, initialPdfSource, initialPdfFileName, initialVersion]);
 
   const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -137,6 +142,7 @@ export function useTemplateEditor({
         formData.append('filenamePattern', filenamePattern);
         formData.append('schemaJson', schemaJson);
         formData.append('requireFullRead', String(requireFullRead));
+        formData.append('expirationHours', expirationHours.trim());
         if (pdfSource instanceof File) {
           formData.append('pdf', pdfSource);
         }
@@ -150,6 +156,7 @@ export function useTemplateEditor({
           filenamePattern,
           schemaJson,
           requireFullRead,
+          expirationHours: expirationHours.trim() === '' ? null : expirationHours.trim(),
           version // OCC support
         });
       }
@@ -164,7 +171,7 @@ export function useTemplateEditor({
     } finally {
       setIsSaving(false);
     }
-  }, [templateName, elements, viewMode, keywords, filenamePattern, requireFullRead, pdfSource, templateId, version, onClose]);
+  }, [templateName, elements, viewMode, keywords, filenamePattern, requireFullRead, expirationHours, pdfSource, templateId, version, onClose]);
 
   return {
     templateName,
@@ -175,6 +182,8 @@ export function useTemplateEditor({
     setFilenamePattern,
     requireFullRead,
     setRequireFullRead,
+    expirationHours,
+    setExpirationHours,
     elements,
     pdfSource,
     pdfFileName,

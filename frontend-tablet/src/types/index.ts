@@ -59,6 +59,8 @@ export interface Template {
   basePdfPath?: string | null;
   /** B3: cada firmante (salvo el profesional) debe recorrer todas las páginas antes de firmar */
   requireFullRead?: boolean;
+  /** B6: horas sin firmar antes de caducar (null/ausente = 12) */
+  expirationHours?: number | null;
   version?: number;
   rules?: TemplateRule[];
   createdAt?: string;
