@@ -1,4 +1,7 @@
-import { ArrowLeft, ExternalLink, Loader2, FileText, Calendar, Trash2, User, Filter } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowLeft, ExternalLink, Loader2, FileText, Calendar, Trash2, User, Filter, FileX2 } from 'lucide-react';
+import { RevocationDialog } from '../../components/documents/RevocationDialog';
+import type { Document } from '../../types';
 import { PinVerification } from '../../components/auth/PinVerification';
 import { FilterBar } from '../../components/ui/FilterBar';
 import { useSignedDocuments } from '../../features/documents/hooks/useSignedDocuments';
@@ -31,9 +34,12 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
     handlePinSuccess,
     getOperatorInfo
   } = useSignedDocuments();
+  /** B5: documento cuya revocación se va a generar */
+  const [revoking, setRevoking] = useState<Document | null>(null);
 
   return (
     <div className="flex h-full bg-surface-soft dark:bg-surface-dark font-sans p-8 overflow-y-auto w-full">
+      {revoking && <RevocationDialog documentId={revoking.id} documentName={revoking.filename} onClose={() => setRevoking(null)}/>}
       <div className="max-w-7xl mx-auto w-full">
         {/* Back Button */}
         <div className="mb-6 block w-full">
@@ -136,6 +142,14 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
                         <span className="text-xs text-text-neutral ml-1">
                           #{doc.id.substring(0, 6)}
                         </span>
+                        {doc.revokedAt && (
+                          <span className="text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded" title="El paciente revocó este consentimiento">
+                            Revocado el {new Date(doc.revokedAt).toLocaleDateString('es-ES')}
+                          </span>
+                        )}
+                        {doc.revokesDocumentId && (
+                          <span className="text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">Revocación</span>
+                        )}
                         {doc.consentDecision === 'REJECTED' && (
                           <span className="text-[10px] font-semibold text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded" title="El interesado no otorgó su consentimiento">
                             Denegado
@@ -170,6 +184,15 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
                       >
                         <ExternalLink size={14} /> Ver PDF
                       </button>
+                      {!doc.revokedAt && !doc.revokesDocumentId && doc.consentDecision !== 'REJECTED' && doc.signedPdfPath && (
+                        <button
+                          onClick={() => setRevoking(doc)}
+                          className="inline-flex items-center gap-1.5 text-amber-700 font-medium text-xs bg-amber-50 hover:bg-amber-100 px-3 py-1.5 rounded-md"
+                          title="El paciente revoca por escrito su consentimiento"
+                        >
+                          <FileX2 size={14} /> Revocar
+                        </button>
+                      )}
                       <button
                         onClick={() => handleDeleteClick(doc)}
                         className="inline-flex items-center gap-1.5 text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 font-medium text-xs transition-colors bg-red-50 hover:bg-red-100 dark:bg-red-900/30 dark:hover:bg-red-900/50 px-3 py-1.5 rounded-md"

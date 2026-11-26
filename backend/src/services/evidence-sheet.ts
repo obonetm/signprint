@@ -7,6 +7,14 @@ import { maskId, SIGNER_ROLE_LABEL, type DocSignerRole, type ResolvedSlot } from
 import type { HandoffRecord } from './handoff';
 import type { ConsentDecision } from './consent-decision';
 
+export interface RevocationTarget {
+  documentId: string;
+  csv: string | null;
+  template: string | null;
+  signedAt: string | null;
+  signedPdfSha256: string | null;
+}
+
 /**
  * Registro de evidencias de una firma (plan de evolución, tarea A4).
  *
@@ -75,6 +83,8 @@ export interface EvidenceRecord {
   fullReadRequired?: boolean;
   /** B4: consentimiento denegado (el motor marca cada página «CONSENTIMIENTO DENEGADO»). Ausente = otorgado. */
   consent?: ConsentDecision;
+  /** B5: este documento revoca el consentimiento de otro. */
+  revokes?: RevocationTarget;
   /** A6: Código Seguro de Verificación (también en el pie de cada página) y URL de /verificar, si está configurada. */
   verification?: { code: string; url: string | null };
 }
@@ -111,6 +121,8 @@ export interface EvidenceInput {
   fullReadRequired?: boolean;
   /** B4: negativa del paciente o su representante */
   consent?: ConsentDecision | null;
+  /** B5: documento cuyo consentimiento revoca */
+  revokes?: RevocationTarget | null;
   now?: Date;
 }
 
@@ -179,5 +191,6 @@ export async function buildEvidenceRecord(input: EvidenceInput): Promise<Evidenc
     ...(input.handoffs ? { fullReadRequired: input.fullReadRequired === true } : {}),
     ...(input.verification ? { verification: input.verification } : {}),
     ...(input.consent ? { consent: input.consent } : {}),
+    ...(input.revokes ? { revokes: input.revokes } : {}),
   };
 }

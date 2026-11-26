@@ -98,6 +98,10 @@ export interface PublicVerification {
   status: VerificationStatus;
   /** B4: sentido de la decisión del interesado. */
   consent: 'GRANTED' | 'REJECTED';
+  /** B5: el consentimiento de este documento se revocó (su PDF no cambia). */
+  revocation: { revokedAt: string; csv: string | null } | null;
+  /** B5: este documento es la revocación de otro. */
+  revokes: { csv: string | null } | null;
   department: string;
   template: string | null;
   signedAt: string | null;
@@ -134,6 +138,9 @@ export async function findPublicVerification(code: string): Promise<PublicVerifi
       signedPdfSha256: true,
       sealJson: true,
       consentDecision: true,
+      revokedAt: true,
+      revokedByDocumentId: true,
+      revokesDocumentId: true,
       template: { select: { name: true } },
       tenant: { select: { name: true } },
       signatureSlots: {
@@ -143,11 +150,17 @@ export async function findPublicVerification(code: string): Promise<PublicVerifi
     },
   });
   if (!doc || doc.status !== DOCUMENT_STATUS.COMPLETED) return null;
+  // B5: CSV del documento enlazado (revocación ↔ original), sin más datos
+  const linkedCsv = async (id: string | null) => id
+    ? (await prisma.document.findUnique({ where: { id }, select: { verificationCode: true } }))?.verificationCode ?? null
+    : null;
 
   return {
     csv: code,
     status: doc.filename === PURGED_FILENAME ? 'PURGED' : 'VALID',
     consent: doc.consentDecision === 'REJECTED' ? 'REJECTED' : 'GRANTED',
+    revocation: doc.revokedAt ? { revokedAt: doc.revokedAt.toISOString(), csv: await linkedCsv(doc.revokedByDocumentId) } : null,
+    revokes: doc.revokesDocumentId ? { csv: await linkedCsv(doc.revokesDocumentId) } : null,
     department: doc.tenant.name,
     template: doc.template?.name ?? null,
     signedAt: doc.signedAt?.toISOString() ?? null,

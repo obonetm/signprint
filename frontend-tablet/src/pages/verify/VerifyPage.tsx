@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Ban, BadgeCheck, FileSearch, FileWarning, Loader2, ShieldCheck, ShieldOff, Upload, Archive } from 'lucide-react';
+import { Ban, BadgeCheck, FileSearch, FileX2, FileWarning, Loader2, ShieldCheck, ShieldOff, Upload, Archive } from 'lucide-react';
 import {
   canHashInBrowser, csvFromLocation, fileSha256, formatDateTime, formatDay, friendlyName, lookupCsv, normalizeCsv,
   TIMESTAMP_TEXT, type LookupOutcome, type VerificationResult,
@@ -128,6 +128,24 @@ export const VerifyPage: React.FC = () => {
               </div>
             )}
 
+            {result.revocation && (
+              <div role="note" id="verify-revoked" className="flex gap-3 items-center bg-amber-50 border-b border-amber-200 px-5 py-3 text-amber-900">
+                <FileX2 className="w-5 h-5 shrink-0" aria-hidden />
+                <p className="text-sm">
+                  <strong>Consentimiento revocado el {formatDateTime(result.revocation.revokedAt)}.</strong> El paciente lo revocó por escrito
+                  {result.revocation.csv ? <> (documento de revocación <span className="font-mono">{result.revocation.csv}</span>)</> : null}. Este PDF no se ha modificado.
+                </p>
+              </div>
+            )}
+            {result.revokes && (
+              <div role="note" className="flex gap-3 items-center bg-amber-50 border-b border-amber-200 px-5 py-3 text-amber-900">
+                <FileX2 className="w-5 h-5 shrink-0" aria-hidden />
+                <p className="text-sm">
+                  <strong>Documento de revocación.</strong> Revoca el consentimiento del documento
+                  {result.revokes.csv ? <> <span className="font-mono">{result.revokes.csv}</span></> : null}.
+                </p>
+              </div>
+            )}
             {result.consent === 'REJECTED' && (
               <div role="note" className="flex gap-3 items-center bg-red-50 border-b border-red-200 px-5 py-3 text-red-900">
                 <Ban className="w-5 h-5 shrink-0" aria-hidden />

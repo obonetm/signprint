@@ -1,5 +1,6 @@
-import { type ReactNode } from 'react';
-import { Activity, LogOut, RefreshCw, CloudOff, RefreshCcw } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import { Activity, LogOut, RefreshCw, CloudOff, RefreshCcw, FileX2 } from 'lucide-react';
+import { RevocationDialog } from '../documents/RevocationDialog';
 import { useTenant } from '../../contexts/TenantContext';
 import { useNetworkSync } from '../../hooks/useNetworkSync';
 
@@ -23,6 +24,8 @@ export function KioskLayout({ children, onLogout, onRefresh, operatorName, onAdm
  const { tenantName } = useTenant();
  const centerName = tenantName || '';
  const { isOnline, pendingCount, isSyncing } = useNetworkSync();
+ // B5: revocación de un consentimiento a partir del CSV de la copia del paciente
+ const [revocationOpen, setRevocationOpen] = useState(false);
 
  return (
  <div className="flex flex-col h-full w-full bg-white text-ink">
@@ -60,6 +63,19 @@ export function KioskLayout({ children, onLogout, onRefresh, operatorName, onAdm
  Dr/a. {operatorName}
  </span>
  </div>
+ )}
+
+ {/* B5: revocar un consentimiento firmado */}
+ {operatorName && (
+ <button
+ id="btn-open-revocation"
+ onClick={() => setRevocationOpen(true)}
+ className="flex items-center gap-2 px-4 py-2 rounded-lg text-amber-700 bg-white hover:bg-amber-50 transition-all border border-amber-300 font-semibold"
+ title="Revocar un consentimiento firmado"
+ >
+ <FileX2 size={20} />
+ <span>Revocación</span>
+ </button>
  )}
 
  {/* Botón Refrescar */}
@@ -108,6 +124,7 @@ export function KioskLayout({ children, onLogout, onRefresh, operatorName, onAdm
  <main className="flex-1 overflow-hidden bg-white">
  {children}
  </main>
+ {revocationOpen && <RevocationDialog onClose={() => setRevocationOpen(false)} onCreated={onRefresh}/>}
  </div>
  );
 }

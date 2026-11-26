@@ -47,7 +47,9 @@ export type AuditEventType =
   | 'SECRET_CHANGED'
   | 'EVIDENCE_LEVEL_OVERRIDE'   // A3: firma por debajo del nivel mínimo, con justificación
   | 'BIOMETRIC_KEY_ROTATED'     // A5: nueva clave pública de custodia del vector biométrico
-  | 'CONSENT_REJECTED';         // B4: el paciente o su representante deniega el consentimiento
+  | 'CONSENT_REJECTED'          // B4: el paciente o su representante deniega el consentimiento
+  | 'CONSENT_REVOCATION_REQUESTED' // B5: se genera el documento de revocación (pendiente de firma)
+  | 'CONSENT_REVOKED';          // B5: revocación firmada: el consentimiento del documento queda revocado
 
 export interface AuditEntry {
   tenantId: string;

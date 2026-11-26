@@ -5,6 +5,8 @@ import { audit } from '../../services/audit.service';
 import { FilenameUtils } from '../../utils/filename.utils';
 import { decodeDeviceToken } from '../../services/device-token.service';
 import { ROLES } from '../../constants';
+import * as RevocationService from '../../services/revocation.service';
+import { SocketService } from '../../services/socket.service';
 
 export const getDocuments = async (req: Request, res: Response) => {
   try {
@@ -197,5 +199,22 @@ export const printDocument = async (req: Request, res: Response) => {
     return res.status(200).json({ message: 'Documento enviado a imprimir exitosamente.' });
   } catch (error: unknown) {
     return sendError(res, error, 'Error interno al intentar imprimir el documento.');
+  }
+};
+
+/**
+ * POST /api/documents/revocations — B5: genera el documento de revocación de un consentimiento firmado.
+ * Body: { documentId } (listado de firmados) o { csv } (el código de la copia del paciente).
+ */
+export const createRevocation = async (req: Request, res: Response) => {
+  const tenantId = req.tenantId;
+  const operatorId = req.operatorId;
+  if (!tenantId || !operatorId) return res.status(401).json({ error: 'Sesión no válida.' });
+  try {
+    const document = await RevocationService.createRevocation({ tenantId, operatorId, documentId: req.body?.documentId, csv: req.body?.csv });
+    SocketService.emitDocument(tenantId, 'document:new', document);
+    return res.status(201).json({ message: 'Documento de revocación creado: está en la bandeja para que el paciente lo firme.', document });
+  } catch (error: unknown) {
+    return sendError(res, error, 'No se pudo crear la revocación.');
   }
 };

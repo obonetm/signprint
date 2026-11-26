@@ -59,6 +59,11 @@ model Document {
   sealJson           String?
   // B4: null = consentimiento otorgado; 'REJECTED' = denegado (el PDF sellado lleva la marca y el motivo)
   consentDecision    String?
+  // B5: este documento es la revocación (Ley 41/2002 art. 8.5) del consentimiento del documento indicado
+  revokesDocumentId  String?
+  // B5: el consentimiento de ESTE documento fue revocado (el PDF sellado no se toca; lo dice la verificación)
+  revokedAt          DateTime?
+  revokedByDocumentId String?
 
   // Optimistic Concurrency Control (OCC)
   version            Int        @default(1)
@@ -74,6 +79,7 @@ model Document {
   @@index([tenantId, status])
   @@index([status, createdAt])
   @@index([status, lockedAt])
+  @@index([revokesDocumentId])
 }
 
 model AuditLog {

@@ -21,6 +21,10 @@ export interface VerificationResult {
   status: 'VALID' | 'PURGED';
   /** B4: sentido de la decisión del interesado. */
   consent?: 'GRANTED' | 'REJECTED';
+  /** B5: consentimiento revocado (el PDF no cambia) y documento de revocación que lo hizo. */
+  revocation?: { revokedAt: string; csv: string | null } | null;
+  /** B5: este documento es la revocación de otro. */
+  revokes?: { csv: string | null } | null;
   department: string;
   template: string | null;
   signedAt: string | null;

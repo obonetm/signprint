@@ -493,6 +493,14 @@ def evidence_lines(ev: Dict[str, Any]) -> List[Tuple[str, str]]:
                                "registra la negativa con su sesión y PIN."))
         lines.append(("p", f"Motivo: {_txt(consent.get('reason'), 'no indicado')}"))
         lines.append(("p", "El documento se conserva sellado para dejar constancia de la negativa (Ley 41/2002)."))
+    revokes = _dict(ev.get("revokes"))
+    if revokes.get("documentId"):
+        lines.append(("h", "Revocación del consentimiento (Ley 41/2002, art. 8.5)"))
+        lines.append(("p", f"Este documento revoca el consentimiento otorgado en el documento {_txt(revokes.get('documentId'))}"
+                           f" ({_txt(revokes.get('template'), 'sin plantilla')}), firmado el {_txt(revokes.get('signedAt'))}, "
+                           f"CSV {_txt(revokes.get('csv'), 'sin CSV')}."))
+        lines.append(("p", f"SHA-256 del documento revocado: {_txt(revokes.get('signedPdfSha256'))}. Ese PDF no se modifica: "
+                           "la revocación consta en el sistema y en su verificación."))
     verification = _dict(ev.get("verification"))
     if verification.get("code"):
         lines.append(("p", f"Código seguro de verificación (CSV): {verification.get('code')}"))
@@ -1122,6 +1130,77 @@ def validate_cert(
         "days_remaining": (not_after - now).days,
         "self_signed": cert.self_signed in ("yes", "maybe"),
     }
+
+
+# ── Documento de revocación (plan de evolución, B5) ───────────────────────
+# El backend pide un PDF de una página que identifica el consentimiento revocado (tipo, fecha, CSV y huella)
+# con las cajas de los campos dibujadas donde la plantilla de revocación las coloca. Se firma después como
+# cualquier otro documento: este endpoint solo genera el PDF sin firmar.
+
+
+class RevocationField(BaseModel):
+    label: str = Field(..., min_length=1, max_length=80)
+    x: float = Field(..., ge=0, le=595)
+    y: float = Field(..., ge=0, le=842)
+    width: float = Field(..., gt=0, le=595)
+    height: float = Field(..., gt=0, le=842)
+
+
+class RevocationRequest(BaseModel):
+    department: str = Field(..., min_length=1, max_length=200)
+    template: Optional[str] = Field(None, max_length=200)
+    signedAt: str = Field(..., min_length=1, max_length=60)
+    csv: Optional[str] = Field(None, max_length=19)
+    sha256: Optional[str] = Field(None, pattern=r"^[0-9a-f]{64}$")
+    fields: List[RevocationField] = Field(default_factory=list, max_length=10)
+
+
+REVOCATION_TEXT = (
+    "De acuerdo con el artículo 8.5 de la Ley 41/2002, de autonomía del paciente, revoco libremente y por escrito "
+    "el consentimiento que otorgué en el documento identificado arriba. Entiendo que la revocación tiene efecto "
+    "desde este momento y que no afecta a lo ya realizado con anterioridad."
+)
+
+
+@app.post(
+    "/api/pdf/revocation-form",
+    dependencies=[Depends(require_engine_key)],
+    summary="Generar el documento de revocación de un consentimiento (sin firmar)",
+    response_class=Response,
+)
+def revocation_form(body: RevocationRequest) -> Response:
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    margin = 60.0
+    y = 70.0
+
+    def line(text: str, size: float = 11.0, font: str = "helv", gap: float = 6.0, width_chars: int = 95) -> None:
+        nonlocal y
+        for chunk in textwrap.wrap(text, width=width_chars) or [""]:
+            page.insert_text((margin, y), chunk, fontsize=size, fontname=font, color=(0.1, 0.1, 0.1))
+            y += size + 3
+        y += gap
+
+    line("REVOCACIÓN DEL CONSENTIMIENTO INFORMADO", size=16, font="hebo", gap=14, width_chars=60)
+    line(f"Departamento: {body.department}")
+    line("Documento cuyo consentimiento se revoca:", font="hebo", gap=2)
+    line(f"Tipo de documento: {body.template or 'sin plantilla'}", gap=2)
+    line(f"Firmado el: {body.signedAt}", gap=2)
+    if body.csv:
+        line(f"Código seguro de verificación (CSV): {body.csv}", gap=2)
+    if body.sha256:
+        line(f"SHA-256 del documento firmado: {body.sha256}", size=8, gap=2, width_chars=120)
+    y += 10
+    line(REVOCATION_TEXT, gap=12, width_chars=92)
+
+    for field in body.fields:
+        rect = fitz.Rect(field.x, field.y, field.x + field.width, field.y + field.height)
+        page.draw_rect(rect, color=(0.6, 0.6, 0.6), width=0.6, dashes="[3 2] 0")
+        page.insert_text((rect.x0, rect.y0 - 4), field.label, fontsize=8, fontname="helv", color=(0.35, 0.35, 0.35))
+
+    output = doc.tobytes(garbage=4, deflate=True)
+    doc.close()
+    return Response(content=output, media_type="application/pdf")
 
 
 # ── Health check ───────────────────────────────────────────────────────────

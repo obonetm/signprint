@@ -13,6 +13,7 @@ import {
   claimDocument,
   releaseDocument,
   processSignature,
+  createRevocation,
 } from './document.controller';
 import { checkRole, allowLocalhostOrAuth } from '../../middlewares/check-role';
 import { requireTabletDevice } from '../../middlewares/device-auth';
@@ -67,6 +68,9 @@ router.get('/', checkRole(USER_ROLES), getDocuments);
 
 // POST /api/documents/upload
 router.post('/upload', uploadLimiter, allowLocalhostOrAuth(USER_ROLES), upload.single('pdf'), uploadDocument);
+
+// POST /api/documents/revocations — B5: revocación (Ley 41/2002 art. 8.5) de un consentimiento firmado
+router.post('/revocations', checkRole([ROLES.DOCTOR, ROLES.NURSE, ROLES.IT]), createRevocation);
 
 // POST /api/documents/:id/claim
 router.post('/:id/claim', checkRole([ROLES.DOCTOR, ROLES.NURSE, ROLES.IT]), claimDocument);

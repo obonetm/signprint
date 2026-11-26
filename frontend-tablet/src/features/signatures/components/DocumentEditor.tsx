@@ -332,7 +332,7 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
                     {rejected ? <Ban size={14}/> : done ? <CheckCircle2 size={14}/> : <HandHelping size={14}/>}
                     <span className="font-semibold">{SIGNER_ROLE_LABEL[s.role]}</span>
                     <span data-signer-status={s.role}>{rejected ? (done ? 'deniega (firmado)' : 'deniega sin firmar') : done ? 'firmado' : rejection ? 'no hace falta' : s.required ? 'pendiente' : 'opcional'}</span>
-                    {!done && !rejected && !rejection && canReject(s.role) && (
+                    {!done && !rejected && !rejection && canReject(s.role) && !document.revokesDocumentId && (
                       <button data-verbal-rejection={s.role} onClick={() => registerVerbalRejection(s.role)} disabled={isSubmitting} className="px-2 py-1 rounded-full font-semibold text-red-700 hover:bg-red-50">Negativa verbal</button>
                     )}
                     <button
@@ -368,7 +368,7 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
                         : 'Firme en los recuadros con su nombre y pulse «He terminado».'}
                   </p>
                 )}
-                {signerRole && canReject(signerRole) && (rejection?.role === signerRole
+                {signerRole && canReject(signerRole) && !document.revokesDocumentId && (rejection?.role === signerRole
                   ? <button id="btn-withdraw-rejection" onClick={withdrawRejection} className="px-4 py-2.5 rounded-xl text-sm font-medium border border-hairline bg-white text-text-secondary">Sí doy mi consentimiento</button>
                   : <button id="btn-reject-consent" onClick={() => setRejectDialogOpen(true)} className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-red-300 bg-white text-red-700"><Ban size={14}/> No doy mi consentimiento</button>)}
                 <button onClick={handleClearSignature} className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border border-hairline bg-white text-text-secondary">

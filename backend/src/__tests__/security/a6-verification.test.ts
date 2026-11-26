@@ -138,6 +138,8 @@ describe('A6 · CSV en la firma y verificación pública', () => {
       csv: doc.verificationCode,
       status: 'VALID',
       consent: 'GRANTED',
+      revocation: null,
+      revokes: null,
       department: t.tenant.name,
       template: 'Consentimiento anestesia',
       signedAt: doc.signedAt!.toISOString(),

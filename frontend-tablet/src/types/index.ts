@@ -81,6 +81,10 @@ export interface Document {
   signedPdfPath?: string;
   /** B4: 'REJECTED' si el interesado denegó el consentimiento (el PDF lleva la marca). */
   consentDecision?: string | null;
+  /** B5: este documento es la revocación del consentimiento de otro. */
+  revokesDocumentId?: string | null;
+  /** B5: el consentimiento de este documento se revocó (su PDF no cambia). */
+  revokedAt?: string | null;
   auditLogs?: AuditLog[];
   /** Optimistic Concurrency Control — se incrementa en cada escritura */
   version: number;

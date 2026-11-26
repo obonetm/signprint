@@ -19,6 +19,7 @@ import type { EvidenceSummary } from './evidence-level';
 import { generateVerificationCode, verificationUrl } from './verification.service';
 import { applyHandoffPolicy, handoffAuditText, parseHandoffs } from './handoff';
 import { consentAuditText, finalizeConsentDecision, parseConsentDecision } from './consent-decision';
+import { revocationEvidence } from './revocation.service';
 
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
 
@@ -178,6 +179,12 @@ export class SignatureService {
     );
     const consent = rejection ? finalizeConsentDecision(rejection, signerSlots) : null;
 
+    // ── 2.656. B5: si es una revocación, el original al que se refiere (y que no esté ya revocado) ──
+    if (document.revokesDocumentId && consent) {
+      throw new AppError('Un documento de revocación no se puede denegar: si el paciente no quiere revocar, cancele la revocación.', 422, 'CONSENT_DECISION_INVALID');
+    }
+    const revokes = document.revokesDocumentId ? await revocationEvidence(tenantId, document.revokesDocumentId) : null;
+
     // ── 2.655. Traspaso de la tablet a cada firmante (B3) y lectura obligatoria de la plantilla ──
     const handoffs = applyHandoffPolicy(parseHandoffs(handoff), signerSlots, document.template?.requireFullRead === true);
 
@@ -217,6 +224,7 @@ export class SignatureService {
       fullReadRequired: document.template?.requireFullRead === true,
       verification,
       consent,
+      revokes,
     });
 
     // ── 3. Llamar al motor de PDFs en Python (Aplanamiento + Sello + Biometría + Evidencias) ──
@@ -291,6 +299,22 @@ export class SignatureService {
           throw conflictError();
         }
 
+        // B5: la revocación firmada marca el original como revocado (su PDF sellado no se toca)
+        if (revokes) {
+          const revoked = await tx.document.updateMany({
+            where: { id: revokes.documentId, tenantId, revokedAt: null },
+            data: { revokedAt: signedAt, revokedByDocumentId: documentId },
+          });
+          if (revoked.count === 0) throw new AppError('El consentimiento de ese documento ya estaba revocado.', 409, 'ALREADY_REVOKED');
+          await appendAuditEntry(tx, {
+            tenantId,
+            documentId: revokes.documentId,
+            eventType: 'CONSENT_REVOKED',
+            operatorId: document.lockedByOperatorId ?? 'UNKNOWN',
+            description: `Consentimiento revocado por escrito (Ley 41/2002, art. 8.5) en el documento ${documentId} (CSV ${verificationCode}). El PDF firmado original no se modifica.`,
+          });
+        }
+
         // B1: un registro por firmante (con su identificación), en la misma transacción
         for (const slot of signerSlots) {
           await tx.signatureSlot.create({
@@ -330,6 +354,7 @@ export class SignatureService {
             signersAuditText(signerSlots),
             handoffAuditText(handoffs),
             consentAuditText(consent),
+            revokes ? `Revoca el consentimiento del documento ${revokes.documentId}${revokes.csv ? ` (CSV ${revokes.csv})` : ''}.` : '',
             `SHA-256 del PDF firmado: ${signedSha256}.`,
             `CSV: ${verificationCode}.`,
             ...(timestamp === 'UNAVAILABLE' ? [TSA_UNAVAILABLE_MARK] : []),
