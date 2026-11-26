@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState, useEffect, useCallback } from 'react';
 import { Document as PdfDocument, Page, pdfjs } from 'react-pdf';
 import BiometricSignaturePad from './BiometricSignaturePad';
 import { PostSignActions } from './PostSignActions';
@@ -12,6 +12,12 @@ import {
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
+  ZoomIn,
+  Volume2,
+  VolumeX,
+  HandHelping,
+  Lock,
+  BookOpen,
 } from 'lucide-react';
 import type { Document } from '../../../types/index';
 import { useDocumentEditorPdf } from '../hooks/useDocumentEditorPdf';
@@ -19,6 +25,10 @@ import { useDocumentEditor } from '../hooks/useDocumentEditor';
 import { DocumentOverlayLayer } from './DocumentOverlayLayer';
 import { JUSTIFICATION_MAX, JUSTIFICATION_MIN, LEVEL_HINT } from '../biometrics/evidence';
 import { SignerIdentityDialog } from './SignerIdentityDialog';
+import { HandoverScreen, Magnifier, ReturnScreen } from './HandoffScreens';
+import { PinVerification } from '../../../components/auth/PinVerification';
+import { SIGNER_ROLE_LABEL } from '../signers';
+import { isSpeechSupported, speak } from '../../../lib/speech';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.mjs',
@@ -30,21 +40,28 @@ interface DocumentEditorProps {
   onClose: () => void;
 }
 
+const toolButton = 'inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold border border-hairline dark:border-hairline/30 bg-white dark:bg-surface-dark-elevated text-text-secondary dark:text-text-muted hover:bg-surface-soft disabled:opacity-40';
+
 export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
   const {
     numPages,
     currentPage,
+    setCurrentPage,
     pdfError,
     pdfBlob,
     onDocumentLoadSuccess,
     onDocumentLoadError,
     nextPage,
     prevPage,
+    pageText,
   } = useDocumentEditorPdf(document);
 
   const {
     templateElements,
     hasTemplate,
+    slots,
+    handoffSlots,
+    slotSigned,
     fieldValues,
     setFieldValues,
     sigCanvasRefs,
@@ -63,8 +80,18 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
     cancelIdentity,
     confirmIdentities,
     signerIdentities,
-    privacyNotice
-  } = useDocumentEditor(document, onClose, pdfBlob);
+    privacyNotice,
+    handoff,
+    locked,
+    requireFullRead,
+    isFieldEditable,
+    fallbackEditable,
+    startHandoff,
+    redoHandoff,
+    confirmPreparedIdentity,
+    finishTurn,
+  } = useDocumentEditor(document, onClose, pdfBlob, { numPages, currentPage });
+  const { mode } = handoff;
   const [noticeExpanded, setNoticeExpanded] = useState(false);
   const [justification, setJustification] = useState('');
   const justificationLength = justification.trim().length;
@@ -84,26 +111,85 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
     return () => observer.disconnect();
   }, []);
 
+  // ── B3: lectura en voz alta y vista ampliada ──────────────────────
+  const [speaking, setSpeaking] = useState(false);
+  const [speechInfo, setSpeechInfo] = useState('');
+  const stopSpeechRef = useRef<(() => void) | null>(null);
+  const [magnifierOpen, setMagnifierOpen] = useState(false);
+  const speechAvailable = isSpeechSupported();
+
+  const stopSpeech = useCallback(() => {
+    stopSpeechRef.current?.();
+    stopSpeechRef.current = null;
+  }, []);
+
+  // Al cambiar de página, de quién tiene la tablet o cerrar, se deja de leer
+  useEffect(() => stopSpeech, [currentPage, mode.kind, stopSpeech]);
+
+  const toggleSpeech = useCallback(async () => {
+    if (speaking) { stopSpeech(); return; }
+    setSpeechInfo('');
+    const text = await pageText(currentPage).catch(() => '');
+    if (!text.trim()) {
+      setSpeechInfo('Esta página no tiene texto que se pueda leer en voz alta (probablemente es una imagen escaneada).');
+      return;
+    }
+    handoff.note({ readAloud: true });
+    setSpeaking(true);
+    stopSpeechRef.current = speak(text, () => setSpeaking(false));
+  }, [speaking, stopSpeech, pageText, currentPage, handoff]);
+
+  const openMagnifier = () => {
+    handoff.note({ magnified: true });
+    setMagnifierOpen(true);
+  };
+
   if (submitState === 'success') {
     return <PostSignActions documentId={document.id} onClose={onClose} />;
   }
 
+  const signerRole = mode.kind === 'signer' ? mode.role : null;
+  const signerName = (role: typeof handoffSlots[number]['role']) => signerIdentities.find(i => i.role === role)?.name ?? null;
+  const readingBlocked = mode.kind === 'signer' && requireFullRead && !handoff.readingDone;
+  const professionalHasFields = slots.some(s => s.role === 'PROFESSIONAL');
+
   return (
-    <div className="relative flex flex-col h-full bg-surface-strong dark:bg-surface-dark overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-3 shrink-0 border-b" style={{ backgroundColor: 'var(--surface-card)', borderColor: 'var(--surface-border)' }}>
+    <div className={`${locked ? 'fixed inset-0 z-[80]' : 'relative h-full'} flex flex-col bg-surface-strong dark:bg-surface-dark overflow-hidden`} data-editor-mode={mode.kind}>
+      <div className="flex items-center justify-between gap-3 px-4 py-3 shrink-0 border-b" style={{ backgroundColor: 'var(--surface-card)', borderColor: 'var(--surface-border)' }}>
         <div className="flex items-center gap-2 min-w-0">
-          <PenLine size={16} className="text-brand-500 shrink-0"/>
+          {signerRole ? <Lock size={16} className="text-brand-500 shrink-0"/> : <PenLine size={16} className="text-brand-500 shrink-0"/>}
           <div className="min-w-0">
-            <p className="text-sm font-semibold truncate text-ink dark:text-white">{document.filename}</p>
-            <p className="text-xs text-text-secondary dark:text-text-neutral">{document.originPc} · {hasTemplate ? 'Plantilla detectada' : 'Firma requerida'}</p>
+            {signerRole ? (
+              <>
+                <p className="text-sm font-semibold truncate text-ink dark:text-white">Firma de {SIGNER_ROLE_LABEL[signerRole].toLowerCase()}{signerName(signerRole) ? `: ${signerName(signerRole)}` : ''}</p>
+                <p className="text-xs text-text-secondary dark:text-text-neutral truncate">{document.filename}</p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-semibold truncate text-ink dark:text-white">{document.filename}</p>
+                <p className="text-xs text-text-secondary dark:text-text-neutral">{document.originPc} · {hasTemplate ? 'Plantilla detectada' : 'Firma requerida'}</p>
+              </>
+            )}
           </div>
         </div>
-        <button
-          id="editor-close" onClick={onClose} disabled={isSubmitting} aria-label="Cerrar editor sin firmar"
-          className="flex items-center justify-center w-8 h-8 rounded-lg text-text-neutral hover:bg-surface-strong dark:hover:bg-surface-dark-elevated transition-colors disabled:opacity-50"
-        >
-          <X size={18} />
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {pdfBlob && !pdfError && (
+            <button id="btn-magnify" onClick={openMagnifier} className={toolButton} aria-label="Ver el documento ampliado"><ZoomIn size={14}/>Ampliar</button>
+          )}
+          {speechAvailable && pdfBlob && !pdfError && (
+            <button id="btn-read-aloud" onClick={() => { void toggleSpeech(); }} className={toolButton} aria-pressed={speaking}>
+              {speaking ? <><VolumeX size={14}/>Detener</> : <><Volume2 size={14}/>Leer en voz alta</>}
+            </button>
+          )}
+          {!locked && (
+            <button
+              id="editor-close" onClick={onClose} disabled={isSubmitting} aria-label="Cerrar editor sin firmar"
+              className="flex items-center justify-center w-8 h-8 rounded-lg text-text-neutral hover:bg-surface-strong dark:hover:bg-surface-dark-elevated transition-colors disabled:opacity-50"
+            >
+              <X size={18} />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* F7: información al interesado (RGPD art. 13), antes de firmar */}
@@ -120,6 +206,10 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
             {noticeExpanded ? 'Ver menos' : 'Leer todo'}
           </button>
         </div>
+      )}
+
+      {speechInfo && (
+        <p role="status" className="px-4 py-2 text-xs bg-amber-50 text-amber-800 border-b border-amber-200 shrink-0">{speechInfo}</p>
       )}
 
       <div ref={pdfContainerRef} className="relative flex-1 overflow-y-auto overflow-x-hidden flex flex-col items-center py-4">
@@ -148,6 +238,7 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
                     setFieldValues={setFieldValues}
                     sigCanvasRefs={sigCanvasRefs}
                     handleSignEnd={handleSignEnd}
+                    isEditable={isFieldEditable}
                   />
                 )}
               </div>
@@ -168,9 +259,9 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
 
         {numPages > 1 && (
           <div className="flex items-center gap-3 mt-4 mb-2">
-            <button onClick={prevPage} disabled={currentPage === 1} className="flex items-center justify-center w-8 h-8 rounded-full bg-white dark:bg-surface-dark-elevated border border-hairline dark:border-hairline/30 disabled:opacity-40 hover:bg-surface-soft dark:hover:bg-surface-dark transition-colors"><ChevronLeft size={16} className="text-text-secondary dark:text-text-muted"/></button>
+            <button onClick={prevPage} disabled={currentPage === 1} aria-label="Página anterior" className="flex items-center justify-center w-10 h-10 rounded-full bg-white dark:bg-surface-dark-elevated border border-hairline dark:border-hairline/30 disabled:opacity-40 hover:bg-surface-soft dark:hover:bg-surface-dark transition-colors"><ChevronLeft size={18} className="text-text-secondary dark:text-text-muted"/></button>
             <span className="text-xs font-medium text-text-secondary dark:text-text-neutral select-none bg-white dark:bg-surface-dark-elevated px-3 py-1.5 rounded-full border border-hairline dark:border-hairline/30">Pág. {currentPage} de {numPages}</span>
-            <button onClick={nextPage} disabled={currentPage === numPages} className="flex items-center justify-center w-8 h-8 rounded-full bg-white dark:bg-surface-dark-elevated border border-hairline dark:border-hairline/30 disabled:opacity-40 hover:bg-surface-soft dark:hover:bg-surface-dark transition-colors"><ChevronRight size={16} className="text-text-secondary dark:text-text-muted"/></button>
+            <button onClick={nextPage} disabled={currentPage === numPages} aria-label="Página siguiente" className="flex items-center justify-center w-10 h-10 rounded-full bg-white dark:bg-surface-dark-elevated border border-hairline dark:border-hairline/30 disabled:opacity-40 hover:bg-surface-soft dark:hover:bg-surface-dark transition-colors"><ChevronRight size={18} className="text-text-secondary dark:text-text-muted"/></button>
           </div>
         )}
 
@@ -182,6 +273,7 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
               'border-2 border-dashed',
               hasSigned ? 'border-blue-400/60 dark:border-blue-500/60' : 'border-hairline/70 dark:border-hairline/50/50',
               'bg-white/70 dark:bg-surface-dark-elevated/60 shadow-black/5',
+              fallbackEditable ? '' : 'opacity-60',
             ].join(' ')}
             style={{ maxWidth: Math.min(containerWidth - 32, 680) }}
           >
@@ -190,52 +282,104 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
               <p className="text-xs font-semibold text-text-secondary dark:text-text-muted">Área de firma del paciente (Sin Plantilla)</p>
               {hasSigned && <span className="ml-auto text-[10px] font-medium text-emerald-500 bg-emerald-50 dark:bg-emerald-900/30 px-2 py-0.5 rounded-full">Firmado</span>}
             </div>
-            <BiometricSignaturePad
-              ref={(ref) => { sigCanvasRefs.current['fallback'] = ref; }}
-              onEnd={handleSignEnd}
-              penColor="#1e3a8a"
-              className="w-full"
-              style={{ height: 200 }}
-              canvasProps={{ id: 'signature-canvas', 'aria-label': 'Canvas para la firma del paciente' }}
-            />
+            <div className={fallbackEditable ? '' : 'pointer-events-none'}>
+              <BiometricSignaturePad
+                ref={(ref) => { sigCanvasRefs.current['fallback'] = ref; }}
+                onEnd={handleSignEnd}
+                penColor="#1e3a8a"
+                className="w-full"
+                style={{ height: 200 }}
+                canvasProps={{ id: 'signature-canvas', 'aria-label': 'Canvas para la firma del paciente' }}
+              />
+            </div>
             {!hasSigned && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none mt-8">
-                <p className="text-sm text-text-muted dark:text-text-secondary select-none">✍️ &nbsp;Firma aquí</p>
+                <p className="text-sm text-text-muted dark:text-text-secondary select-none">
+                  {fallbackEditable ? '✍️  Firme aquí' : readingBlocked ? 'Lea todas las páginas para poder firmar' : 'Lo firma el paciente: entréguele la tablet'}
+                </p>
               </div>
             )}
             <div className="mx-4 mb-4 border-t border-hairline/50 dark:border-hairline/50/50"/>
           </div>
         )}
 
-        <div className="h-28 shrink-0"/>
+        <div className="h-40 shrink-0"/>
       </div>
 
       <div className="absolute bottom-0 left-0 right-0 px-4 pb-5 pointer-events-none">
-        <div className="pointer-events-auto flex items-center justify-between gap-3 p-3 rounded-xl bg-white/85 dark:bg-surface-dark/85 border border-white/50 dark:border-hairline/30/60 shadow-black/15">
-          {displayError && (
-            <div className="flex items-center gap-2 mr-auto min-w-0">
-              <AlertTriangle size={14} className="text-red-400 shrink-0"/>
-              <p className="text-xs text-red-500 dark:text-red-400 truncate">{displayError}</p>
+        <div className="pointer-events-auto p-3 rounded-xl bg-white/90 dark:bg-surface-dark/90 border border-white/50 dark:border-hairline/30/60 shadow-black/15 space-y-3">
+          {/* B3 · Profesional: a quién falta entregar la tablet */}
+          {mode.kind === 'professional' && handoffSlots.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2" aria-label="Firmantes">
+              {handoffSlots.map(s => {
+                const done = slotSigned[s.role] === true;
+                return (
+                  <div key={s.role} className={`flex items-center gap-2 pl-3 pr-1 py-1 rounded-full border text-xs ${done ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-hairline bg-surface-soft text-text-secondary'}`}>
+                    {done ? <CheckCircle2 size={14}/> : <HandHelping size={14}/>}
+                    <span className="font-semibold">{SIGNER_ROLE_LABEL[s.role]}</span>
+                    <span>{done ? 'firmado' : s.required ? 'pendiente' : 'opcional'}</span>
+                    <button
+                      data-handoff-role={s.role}
+                      onClick={() => (done ? redoHandoff(s.role) : startHandoff(s.role))}
+                      disabled={isSubmitting}
+                      className={`px-3 py-1 rounded-full font-semibold ${done ? 'text-text-secondary hover:bg-white' : 'bg-brand-500 text-white'}`}
+                    >
+                      {done ? 'Repetir' : 'Entregar la tablet'}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
 
-          {submitState === 'idle' && !hasSigned && !displayError && (
-            <p className="text-xs text-text-neutral dark:text-text-secondary mr-auto">{hasTemplate ? 'Firma los campos requeridos para continuar' : 'Firma en el recuadro para continuar'}</p>
-          )}
+          <div className="flex items-center justify-between gap-3">
+            {displayError && (
+              <div className="flex items-center gap-2 mr-auto min-w-0">
+                <AlertTriangle size={14} className="text-red-400 shrink-0"/>
+                <p className="text-xs text-red-500 dark:text-red-400">{displayError}</p>
+              </div>
+            )}
 
-          <button
-            id="btn-clear-signature" onClick={handleClearSignature} disabled={isSubmitting || !hasSigned} aria-label="Limpiar firmas"
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 border border-hairline dark:border-hairline/30 bg-white dark:bg-surface-dark-elevated text-text-secondary dark:text-text-muted hover:bg-surface-soft dark:hover:bg-surface-dark disabled:opacity-40 disabled:pointer-events-none"
-          >
-            <RotateCcw size={14} /> Limpiar firmas
-          </button>
-
-          <button
-            id="btn-confirm-sign" onClick={() => { void handleConfirm(); }} disabled={isSubmitting || !hasSigned} aria-label="Confirmar firma y enviar documento"
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-150 bg-gradient-to-r bg-brand-500 text-white hover:from-blue-600 hover:to-indigo-600 disabled:opacity-50 disabled:pointer-events-none"
-          >
-            {isSubmitting ? <><Loader2 size={14} className="animate-spin"/>Enviando…</> : <><CheckCircle2 size={14} />Confirmar</>}
-          </button>
+            {mode.kind === 'signer' ? (
+              <>
+                {!displayError && (
+                  <p className="text-sm text-text-secondary dark:text-text-neutral mr-auto flex items-center gap-2">
+                    {readingBlocked
+                      ? <><BookOpen size={16} className="text-brand-500"/>Lea todas las páginas antes de firmar: {handoff.pagesSeen} de {numPages}</>
+                      : 'Firme en los recuadros con su nombre y pulse «He terminado».'}
+                  </p>
+                )}
+                <button onClick={handleClearSignature} className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border border-hairline bg-white text-text-secondary">
+                  <RotateCcw size={14}/> Borrar mi firma
+                </button>
+                <button id="btn-finish-turn" onClick={finishTurn} disabled={readingBlocked} className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-brand-500 text-white disabled:opacity-50">
+                  <CheckCircle2 size={14}/> He terminado
+                </button>
+              </>
+            ) : (
+              <>
+                {submitState === 'idle' && !hasSigned && !displayError && (
+                  <p className="text-xs text-text-neutral dark:text-text-secondary mr-auto">
+                    {handoffSlots.length > 0 ? 'Entregue la tablet a cada firmante y firme sus propios campos.' : 'Firma los campos requeridos para continuar'}
+                  </p>
+                )}
+                {professionalHasFields && (
+                  <button
+                    id="btn-clear-signature" onClick={handleClearSignature} disabled={isSubmitting} aria-label="Limpiar firmas"
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 border border-hairline dark:border-hairline/30 bg-white dark:bg-surface-dark-elevated text-text-secondary dark:text-text-muted hover:bg-surface-soft dark:hover:bg-surface-dark disabled:opacity-40 disabled:pointer-events-none"
+                  >
+                    <RotateCcw size={14} /> Borrar mi firma
+                  </button>
+                )}
+                <button
+                  id="btn-confirm-sign" onClick={() => { void handleConfirm(); }} disabled={isSubmitting || !hasSigned} aria-label="Confirmar firma y enviar documento"
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-150 bg-gradient-to-r bg-brand-500 text-white hover:from-blue-600 hover:to-indigo-600 disabled:opacity-50 disabled:pointer-events-none"
+                >
+                  {isSubmitting ? <><Loader2 size={14} className="animate-spin"/>Enviando…</> : <><CheckCircle2 size={14} />Confirmar</>}
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
@@ -244,6 +388,51 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
           <div className="relative flex items-center justify-center w-16 h-16"><Loader2 size={40} className="text-blue-400 animate-spin"/><span className="absolute w-8 h-8 rounded-full bg-brand-500/10 dark:bg-brand-500/10"/></div>
           <p className="text-sm font-medium text-text-secondary dark:text-text-muted">Registrando campos…</p>
         </div>
+      )}
+
+      {/* B3 · Traspaso */}
+      {mode.kind === 'prepare' && (
+        <SignerIdentityDialog
+          slots={handoffSlots.filter(s => s.role === mode.role)}
+          initial={signerIdentities}
+          extractedMetadata={document.extractedMetadata}
+          onConfirm={confirmPreparedIdentity}
+          onCancel={handoff.cancel}
+          confirmLabel="Continuar"
+        />
+      )}
+      {mode.kind === 'handover' && (
+        <HandoverScreen
+          role={mode.role}
+          signerName={signerName(mode.role)}
+          documentName={document.filename}
+          requireFullRead={requireFullRead}
+          onBegin={() => handoff.begin(mode.role)}
+          onCancel={handoff.cancel}
+        />
+      )}
+      {mode.kind === 'return' && <ReturnScreen role={mode.role} onUnlock={handoff.askUnlock}/>}
+      {mode.kind === 'unlock' && (
+        <div className="fixed inset-0 z-[97]">
+          <PinVerification
+            title="Recuperar la tablet"
+            subtitle={<>Introduzca su PIN para volver al documento como profesional.</>}
+            onSuccess={handoff.unlocked}
+            onCancel={handoff.cancelUnlock}
+          />
+        </div>
+      )}
+      {magnifierOpen && pdfBlob && (
+        <Magnifier
+          file={pdfBlob}
+          page={currentPage}
+          numPages={numPages}
+          onPage={setCurrentPage}
+          speaking={speaking}
+          onToggleSpeech={() => { void toggleSpeech(); }}
+          speechAvailable={speechAvailable}
+          onClose={() => setMagnifierOpen(false)}
+        />
       )}
 
       {identityRequest && !isSubmitting && (
@@ -308,7 +497,9 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
           <div className="bg-white dark:bg-surface-dark-elevated rounded-xl p-8 max-w-sm w-full text-center transform animate-[slideUp_0.3s_ease-out]">
             <div className="w-20 h-20 bg-orange-100 dark:bg-orange-900/30 text-orange-500 rounded-full flex items-center justify-center mx-auto mb-6"><AlertTriangle className="w-10 h-10 animate-pulse"/></div>
             <h3 className="text-2xl font-bold text-ink dark:text-white mb-2">¿Sigues ahí?</h3>
-            <p className="text-text-secondary dark:text-text-neutral mb-6 text-lg">La sesión se cerrará por inactividad en <strong className="text-orange-500">{remainingWarningTime}</strong> segundos.</p>
+            <p className="text-text-secondary dark:text-text-neutral mb-6 text-lg">
+              {locked ? 'Si no continúa, se le pedirá que devuelva la tablet en' : 'La sesión se cerrará por inactividad en'} <strong className="text-orange-500">{remainingWarningTime}</strong> segundos.
+            </p>
             <p className="text-sm text-text-neutral">Toca la pantalla para continuar.</p>
           </div>
         </div>

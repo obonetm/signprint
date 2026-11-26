@@ -95,6 +95,22 @@ def test_la_hoja_lista_los_firmantes_con_su_identificacion():
     assert "4. Testigo: firmante opcional, no firmó." in text
 
 
+def test_la_hoja_recoge_el_traspaso_de_la_tablet():
+    ev = {**EVIDENCE, "fullReadRequired": True, "signers": [
+        {"order": 1, "roleLabel": "Paciente", "status": "SIGNED", "fields": [1], "name": "Ana García",
+         "handoff": {"pagesRead": 3, "totalPages": 3, "readAllPages": True, "readAloud": True, "magnified": False,
+                     "startedAt": "2026-11-27T09:00:00.000Z", "endedAt": "2026-11-27T09:04:00.000Z"}},
+        {"order": 2, "roleLabel": "Testigo", "status": "SIGNED", "fields": [2], "name": "Luis", "handoff": None},
+        {"order": 3, "roleLabel": "Profesional responsable", "status": "SIGNED", "fields": [3], "method": "SESION"},
+    ]}
+    text = "\n".join(t for _, t in evidence_lines(ev))
+    assert "tuvo en pantalla 3 de 3 páginas; usó la lectura en voz alta" in text
+    assert "El profesional recuperó la tablet con su PIN." in text
+    assert "Firmó sin traspaso registrado de la tablet." in text
+    assert "exigía que cada firmante leyera todas las páginas" in text
+    assert text.count("Tablet entregada") == 1  # el profesional no se traspasa
+
+
 @pytest.mark.parametrize("status,expected", [
     ("match", "La tablet confirmó que mostró este texto"),
     ("different", "mostró una versión distinta"),

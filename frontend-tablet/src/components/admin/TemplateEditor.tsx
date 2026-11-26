@@ -14,6 +14,8 @@ export function TemplateEditor(props: UseTemplateEditorProps) {
     setKeywords,
     filenamePattern,
     setFilenamePattern,
+    requireFullRead,
+    setRequireFullRead,
     elements,
     pdfSource,
     pdfFileName,
@@ -107,6 +109,14 @@ export function TemplateEditor(props: UseTemplateEditorProps) {
                 Variables: <code>[DNI]</code>, <code>[APELLIDO1]</code>, <code>[APELLIDO2]</code>, <code>[NOMBRE]</code>, <code>[NHC]</code>. Se añadirá fecha al final.
               </p>
             </div>
+            {/* B3: lectura obligatoria */}
+            <label className="flex items-start gap-2 text-sm text-text-primary dark:text-text-muted">
+              <input id="template-require-full-read" type="checkbox" className="mt-1" checked={requireFullRead} onChange={e => setRequireFullRead(e.target.checked)} />
+              <span>
+                <span className="font-semibold">Lectura obligatoria</span>
+                <span className="block text-[10px] text-text-neutral">Cada firmante (salvo el profesional) debe pasar por todas las páginas antes de poder firmar. Queda en la hoja de evidencias.</span>
+              </span>
+            </label>
           </div>
 
           {/* Herramientas */}

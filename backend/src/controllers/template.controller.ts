@@ -16,6 +16,10 @@ const parseRules = (keywords: string) => {
     .filter((k: { keyword: string }) => k.keyword.length > 0);
 };
 
+/** B3: llega como booleano (JSON) o como texto (multipart al subir el PDF base). undefined = no se cambia. */
+const parseRequireFullRead = (value: unknown): boolean | undefined =>
+  value === undefined ? undefined : value === true || value === 'true';
+
 const validateTemplatePayload = (res: Response, name: unknown, schemaJson: unknown) => {
   if (!name || !schemaJson) {
     res.status(400).json({ error: 'El nombre y el schemaJson son obligatorios' });
@@ -50,8 +54,8 @@ export const getTemplates = async (req: Request, res: Response) => {
 // POST /api/templates
 export const createTemplate = async (req: Request, res: Response) => {
   try {
-    const { name, schemaJson, keywords, filenamePattern } = req.body;
-    
+    const { name, schemaJson, keywords, filenamePattern, requireFullRead } = req.body;
+
     if (!validateTemplatePayload(res, name, schemaJson)) return;
 
     const tenantId = req.tenantId;
@@ -65,6 +69,7 @@ export const createTemplate = async (req: Request, res: Response) => {
         schemaJson,
         basePdfPath,
         filenamePattern: filenamePattern || null,
+        requireFullRead: parseRequireFullRead(requireFullRead) ?? false,
         // Si hay keywords (separadas por comas), creamos las reglas correspondientes
         rules: keywords ? {
           create: parseRules(keywords)
@@ -85,7 +90,8 @@ export const createTemplate = async (req: Request, res: Response) => {
 export const updateTemplate = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { name, schemaJson, keywords, filenamePattern, version } = req.body;
+    const { name, schemaJson, keywords, filenamePattern, version, requireFullRead } = req.body;
+    const fullRead = parseRequireFullRead(requireFullRead);
 
     if (!validateTemplatePayload(res, name, schemaJson)) return;
 
@@ -104,6 +110,7 @@ export const updateTemplate = async (req: Request, res: Response) => {
           name,
           schemaJson,
           filenamePattern: filenamePattern || null,
+          ...(fullRead !== undefined ? { requireFullRead: fullRead } : {}),
           version: { increment: 1 }
         }
       });

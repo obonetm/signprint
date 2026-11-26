@@ -22,6 +22,8 @@ export const FIELD_TYPES = ['firma', 'iniciales', 'texto', 'numero', 'fecha', 'n
 export type FieldType = typeof FIELD_TYPES[number];
 export const SIGNATURE_FIELD_TYPES: readonly FieldType[] = ['firma', 'iniciales'];
 export const isSignatureFieldType = (t: unknown): boolean => SIGNATURE_FIELD_TYPES.includes(t as FieldType);
+/** B3: campos que rellena una persona en la tablet (admiten `filledBy`). */
+export const VALUE_FIELD_TYPES: readonly FieldType[] = ['texto', 'numero', 'checkbox', 'radio', 'desplegable'];
 
 export interface TemplateField {
   id: string;
@@ -34,6 +36,8 @@ export interface TemplateField {
   label?: string;
   required?: boolean;
   signerRole?: DocSignerRole;
+  /** B3 (campos de valor): quién lo rellena en la tablet; sin él, el profesional. */
+  filledBy?: DocSignerRole;
   options?: string[];
   group?: string;
   value?: string;
@@ -85,6 +89,10 @@ export function validateTemplateFields(schemaJson: unknown): string | null {
     if (f.required !== undefined && typeof f.required !== 'boolean') return `Campo ${f.id}: «obligatorio» debe ser verdadero o falso.`;
     if (f.label !== undefined && (typeof f.label !== 'string' || f.label.length > 100)) return `Campo ${f.id}: etiqueta no válida.`;
     if (f.type === 'nombre' && !isDocSignerRole(f.signerRole)) return `Campo ${f.id}: indique de qué firmante es el nombre.`;
+    // B3: quién rellena el campo en la tablet (por defecto, el profesional)
+    if (f.filledBy !== undefined && (!VALUE_FIELD_TYPES.includes(f.type as FieldType) || !isDocSignerRole(f.filledBy))) {
+      return `Campo ${f.id}: «lo rellena» no es válido.`;
+    }
     if (f.type === 'desplegable') {
       const ok = Array.isArray(f.options) && f.options.length > 0 && f.options.length <= MAX_OPTIONS
         && f.options.every(o => typeof o === 'string' && o.trim().length > 0 && o.length <= MAX_OPTION);

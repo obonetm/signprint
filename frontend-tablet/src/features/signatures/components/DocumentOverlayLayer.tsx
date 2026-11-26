@@ -3,6 +3,7 @@ import BiometricSignaturePad, { BiometricSignaturePadRef } from './BiometricSign
 import { levelRank, type FieldEvidencePolicy } from '../biometrics/evidence';
 import { SIGNER_ROLE_LABEL, type DocSignerRole } from '../signers';
 import { isSignatureType, previewSignDate, selectRadio, type FieldType } from '../fields';
+import { isValueFieldType } from '../handoff';
 
 /** B2: todos los tipos de campo (ver ../fields.ts). */
 export type ElementType = FieldType;
@@ -19,6 +20,8 @@ export interface TemplateElement extends FieldEvidencePolicy {
   signerRole?: DocSignerRole;
   /** B1 (firma, iniciales): el firmante puede no firmar (p. ej. testigo) */
   signerOptional?: boolean;
+  /** B3 (campos de valor): quién lo rellena en la tablet; sin él, el profesional */
+  filledBy?: DocSignerRole;
   /** B2: texto que ve quien rellena el campo (y que nombra el campo en los errores) */
   label?: string;
   /** B2: obligatorio (texto, número, desplegable, casilla marcada, grupo de opciones) */
@@ -55,6 +58,8 @@ interface DocumentOverlayLayerProps {
   setFieldValues: React.Dispatch<React.SetStateAction<Record<string, string | boolean>>>;
   sigCanvasRefs: React.MutableRefObject<Record<string, BiometricSignaturePadRef | null>>;
   handleSignEnd: () => void;
+  /** B3: ¿puede tocarlo quien tiene la tablet ahora? Sin función, todo es editable. */
+  isEditable?: (el: TemplateElement) => boolean;
 }
 
 const BOX_CLASS: Record<string, string> = {
@@ -79,21 +84,31 @@ export function DocumentOverlayLayer({
   setFieldValues,
   sigCanvasRefs,
   handleSignEnd,
+  isEditable,
 }: DocumentOverlayLayerProps) {
   const setValue = (id: string, value: string | boolean) => setFieldValues(prev => ({ ...prev, [id]: value }));
   const placeholder = (el: TemplateElement, fallback: string) => `${el.label ?? fallback}${el.required ? ' *' : ''}`;
 
   return (
     <div className="absolute top-0 left-0 pointer-events-none" style={{ width: '100%', height: '100%' }}>
-      {templateElements.filter(el => el.page === currentPage).map(el => {
+      {/* Todos los campos quedan montados (los de otras páginas, ocultos): así un lienzo firmado no se borra
+          al cambiar de página, que es lo que hace quien recorre el documento antes de firmar (B3). */}
+      {templateElements.map(el => {
         const pdfWidth = containerWidth > 0 ? Math.min(containerWidth - 32, 600) : 600;
         const scale = pdfWidth / 800;
+        const onPage = el.page === currentPage;
+        const editable = isEditable ? isEditable(el) : true;
+        // Fecha y nombre los pone el servidor: no se atenúan; el resto se atenúa si ahora no es de quien tiene la tablet
+        const dim = !editable && (isSignatureType(el.type) || isValueFieldType(el.type));
 
         return (
           <div
             key={el.id}
-            className={`absolute pointer-events-auto flex items-center justify-center ${BOX_CLASS[el.type] ?? ''}`}
-            style={{ left: el.x * scale, top: el.y * scale, width: el.width * scale, height: el.height * scale }}
+            data-field-id={el.id}
+            data-editable={editable ? 'true' : 'false'}
+            aria-hidden={!onPage}
+            className={`absolute flex items-center justify-center ${BOX_CLASS[el.type] ?? ''} ${onPage && editable ? 'pointer-events-auto' : 'pointer-events-none'} ${dim ? 'opacity-60' : ''}`}
+            style={{ left: el.x * scale, top: el.y * scale, width: el.width * scale, height: el.height * scale, visibility: onPage ? 'visible' : 'hidden' }}
             title={el.label}
           >
             {isSignatureType(el.type) && (
@@ -112,15 +127,15 @@ export function DocumentOverlayLayer({
               </>
             )}
             {el.type === 'texto' && (
-              <input type="text" aria-label={el.label ?? 'Texto'} value={(fieldValues[el.id] as string) || ''}
+              <input disabled={!editable} type="text" aria-label={el.label ?? 'Texto'} value={(fieldValues[el.id] as string) || ''}
                 onChange={(e) => setValue(el.id, e.target.value)} maxLength={500} className={inputClass} placeholder={placeholder(el, 'Texto…')} />
             )}
             {el.type === 'numero' && (
-              <input type="text" inputMode="decimal" aria-label={el.label ?? 'Número'} value={(fieldValues[el.id] as string) || ''}
+              <input disabled={!editable} type="text" inputMode="decimal" aria-label={el.label ?? 'Número'} value={(fieldValues[el.id] as string) || ''}
                 onChange={(e) => setValue(el.id, e.target.value)} className={inputClass} placeholder={placeholder(el, 'Número')} />
             )}
             {el.type === 'desplegable' && (
-              <select aria-label={el.label ?? 'Opción'} value={(fieldValues[el.id] as string) || ''}
+              <select disabled={!editable} aria-label={el.label ?? 'Opción'} value={(fieldValues[el.id] as string) || ''}
                 onChange={(e) => setValue(el.id, e.target.value)} className={`${inputClass} cursor-pointer`}>
                 <option value="">{placeholder(el, 'Elija…')}</option>
                 {(el.options ?? []).map(o => <option key={o} value={o}>{o}</option>)}
@@ -135,11 +150,11 @@ export function DocumentOverlayLayer({
               </span>
             )}
             {el.type === 'checkbox' && (
-              <input type="checkbox" aria-label={el.label ?? 'Casilla'} checked={(fieldValues[el.id] as boolean) || false}
+              <input disabled={!editable} type="checkbox" aria-label={el.label ?? 'Casilla'} checked={(fieldValues[el.id] as boolean) || false}
                 onChange={(e) => setValue(el.id, e.target.checked)} className="w-full h-full cursor-pointer accent-emerald-600" style={{ margin: 0 }} />
             )}
             {el.type === 'radio' && (
-              <input type="radio" name={`grupo-${el.group}`} aria-label={el.label ?? el.value ?? 'Opción'} checked={fieldValues[el.id] === true}
+              <input disabled={!editable} type="radio" name={`grupo-${el.group}`} aria-label={el.label ?? el.value ?? 'Opción'} checked={fieldValues[el.id] === true}
                 onChange={() => setFieldValues(prev => selectRadio(templateElements, prev, el))}
                 className="w-full h-full cursor-pointer accent-emerald-600" style={{ margin: 0 }} />
             )}

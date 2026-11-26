@@ -411,6 +411,29 @@ def _dict(value: Any) -> Dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def handoff_text(h: Any) -> str:
+    """B3: cómo fue el turno de un firmante con la tablet bloqueada (lo declara la tablet)."""
+    if not isinstance(h, dict):
+        return "Firmó sin traspaso registrado de la tablet."
+
+    def when(value: Any) -> str:
+        try:
+            return datetime.fromisoformat(str(value).replace("Z", "+00:00")).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            return _txt(value)
+
+    text = (f"Tablet entregada en modo firmante (bloqueada) de {when(h.get('startedAt'))} a {when(h.get('endedAt'))} UTC; "
+            f"tuvo en pantalla {_txt(h.get('pagesRead'))} de {_txt(h.get('totalPages'))} páginas")
+    extras = []
+    if h.get("readAloud"):
+        extras.append("usó la lectura en voz alta")
+    if h.get("magnified"):
+        extras.append("usó la vista ampliada")
+    if extras:
+        text += "; " + " y ".join(extras)
+    return text + ". El profesional recuperó la tablet con su PIN."
+
+
 def evidence_lines(ev: Dict[str, Any]) -> List[Tuple[str, str]]:
     """Contenido de la hoja de evidencias como (estilo, texto). Tolerante a campos ausentes."""
     doc = _dict(ev.get("document"))
@@ -493,6 +516,10 @@ def evidence_lines(ev: Dict[str, Any]) -> List[Tuple[str, str]]:
             if s.get("evidenceLevel"):
                 text += f" · nivel {s.get('evidenceLevel')}"
             lines.append(("p", text))
+            if "handoff" in s:
+                lines.append(("p", "    " + handoff_text(s.get("handoff"))))
+        if ev.get("fullReadRequired"):
+            lines.append(("p", "La plantilla exigía que cada firmante leyera todas las páginas antes de poder firmar."))
 
     notice = _dict(ev.get("privacyNotice"))
     lines.append(("h", "Información al interesado (RGPD art. 13)"))

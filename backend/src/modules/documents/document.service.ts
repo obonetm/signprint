@@ -68,7 +68,8 @@ export class DocumentService {
     tabletId?: string,
     evidenceJustification?: unknown,
     privacyNoticeSha256?: unknown,
-    signers?: unknown
+    signers?: unknown,
+    handoff?: unknown
   ) {
     // ── Validaciones de entrada ──────────────────────────────────────
     if (!elements || !Array.isArray(elements) || elements.length === 0) {
@@ -100,7 +101,7 @@ export class DocumentService {
       BiometricKeyService.validateEnvelope(encryptedVector);
     }
 
-    const result = await SignatureService.processSignature(id, tenantId, elements, version, encryptedVector, operatorId, tabletId, evidenceJustification, privacyNoticeSha256, signers);
+    const result = await SignatureService.processSignature(id, tenantId, elements, version, encryptedVector, operatorId, tabletId, evidenceJustification, privacyNoticeSha256, signers, handoff);
     SocketService.emitDocument(tenantId, 'document:completed', result.updatedDocument);
     return result;
   }

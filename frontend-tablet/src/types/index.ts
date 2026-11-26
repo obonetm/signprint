@@ -57,6 +57,8 @@ export interface Template {
   schemaJson: string;
   filenamePattern?: string | null;
   basePdfPath?: string | null;
+  /** B3: cada firmante (salvo el profesional) debe recorrer todas las páginas antes de firmar */
+  requireFullRead?: boolean;
   version?: number;
   rules?: TemplateRule[];
   createdAt?: string;

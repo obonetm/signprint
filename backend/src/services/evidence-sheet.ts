@@ -3,7 +3,8 @@ import type { SignatureElement } from '../types/signature';
 import type { EvidenceDecision } from './evidence-policy';
 import { sha256Hex } from './biometric-binding';
 import { PRIVACY_NOTICE_SETTING } from './settings-security';
-import { maskId, SIGNER_ROLE_LABEL, type ResolvedSlot } from './signer-slots';
+import { maskId, SIGNER_ROLE_LABEL, type DocSignerRole, type ResolvedSlot } from './signer-slots';
+import type { HandoffRecord } from './handoff';
 
 /**
  * Registro de evidencias de una firma (plan de evolución, tarea A4).
@@ -66,12 +67,23 @@ export interface EvidenceRecord {
     relation: string | null;
     operatorId: string | null;
     evidenceLevel: string | null;
+    /** B3: su turno con la tablet bloqueada (null: firmó sin traspaso registrado; ausente: el profesional). */
+    handoff?: Omit<HandoffRecord, 'role'> | null;
   }>;
+  /** B3: la plantilla exigía leer el documento completo antes de firmar. */
+  fullReadRequired?: boolean;
   /** A6: Código Seguro de Verificación (también en el pie de cada página) y URL de /verificar, si está configurada. */
   verification?: { code: string; url: string | null };
 }
 
 const HEX64 = /^[0-9a-f]{64}$/;
+
+const stripRole = (h: HandoffRecord | null): Omit<HandoffRecord, 'role'> | null => {
+  if (!h) return null;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- se quita el rol: ya lo lleva el firmante
+  const { role, ...rest } = h;
+  return rest;
+};
 
 export interface EvidenceInput {
   documentId: string;
@@ -91,6 +103,9 @@ export interface EvidenceInput {
   signers?: ResolvedSlot[];
   /** A6: CSV del documento */
   verification?: { code: string; url: string | null };
+  /** B3: traspaso de cada firmante distinto del profesional (applyHandoffPolicy) */
+  handoffs?: Map<DocSignerRole, HandoffRecord | null>;
+  fullReadRequired?: boolean;
   now?: Date;
 }
 
@@ -154,7 +169,9 @@ export async function buildEvidenceRecord(input: EvidenceInput): Promise<Evidenc
       relation: s.identity?.relation ?? null,
       operatorId: s.operatorId,
       evidenceLevel: s.evidenceLevel,
+      ...(input.handoffs?.has(s.role) ? { handoff: stripRole(input.handoffs.get(s.role) ?? null) } : {}),
     })),
+    ...(input.handoffs ? { fullReadRequired: input.fullReadRequired === true } : {}),
     ...(input.verification ? { verification: input.verification } : {}),
   };
 }

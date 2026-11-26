@@ -17,6 +17,7 @@ import { deriveSlots, resolveSigners, SIGNER_ROLE_LABEL, type ResolvedSlot } fro
 import { composeEngineElements } from './template-fields';
 import type { EvidenceSummary } from './evidence-level';
 import { generateVerificationCode, verificationUrl } from './verification.service';
+import { applyHandoffPolicy, handoffAuditText, parseHandoffs } from './handoff';
 
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
 
@@ -71,7 +72,9 @@ export class SignatureService {
     /** F7: SHA-256 del texto informativo (RGPD art. 13) que la tablet mostró antes de firmar */
     privacyNoticeSha256?: unknown,
     /** B1: identificación de los firmantes distintos del profesional [{ role, name, idType, idNumber, method, relation }] */
-    signers?: unknown
+    signers?: unknown,
+    /** B3: informe de la tablet sobre cada traspaso (páginas leídas, voz alta, ampliación, horas) */
+    handoff?: unknown
   ) {
     // ── 1. Verificar que el documento existe y está en PROCESSING ──
     const document = await prisma.document.findFirst({
@@ -169,6 +172,9 @@ export class SignatureService {
       evidenceDecision.fields.map(f => f.level)
     );
 
+    // ── 2.655. Traspaso de la tablet a cada firmante (B3) y lectura obligatoria de la plantilla ──
+    const handoffs = applyHandoffPolicy(parseHandoffs(handoff), signerSlots, document.template?.requireFullRead === true);
+
     // ── 2.66. Campos de la plantilla (B2): geometría de la plantilla, valores validados, fecha y nombres del servidor ──
     const professional = await prisma.user.findFirst({ where: { tenantId, operatorId }, select: { name: true } });
     const engineElements = composeEngineElements(document.template?.schemaJson, elements, {
@@ -200,6 +206,8 @@ export class SignatureService {
       },
       shownPrivacyNoticeSha256: privacyNoticeSha256,
       signers: signerSlots,
+      handoffs,
+      fullReadRequired: document.template?.requireFullRead === true,
       verification,
     });
 
@@ -310,6 +318,7 @@ export class SignatureService {
             biometricAuditText(bindingStatus, encryptedVector),
             evidenceAuditText(evidenceDecision),
             signersAuditText(signerSlots),
+            handoffAuditText(handoffs),
             `SHA-256 del PDF firmado: ${signedSha256}.`,
             `CSV: ${verificationCode}.`,
             ...(timestamp === 'UNAVAILABLE' ? [TSA_UNAVAILABLE_MARK] : []),

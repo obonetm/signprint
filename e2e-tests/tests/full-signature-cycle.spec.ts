@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { agentKeyFor } from '../helpers/session';
+import { SignaturePage } from '../pages/Signature.page';
 import fs from 'fs';
 import path from 'path';
 
@@ -74,27 +75,20 @@ test.describe('Pilar Clínico Total: Ciclo de Firma Biométrica', () => {
   test('Paso 3: Inyección del trazo biométrico y Sellado Final', async ({ page, request }) => {
     test.skip(!documentId, 'Falta el Document ID');
 
-    // 1. (Simulación de firma en Canvas)
-    // En Playwright, dibujar arrastrando el ratón:
-    const canvas = page.locator('#signature-canvas');
-    const box = await canvas.boundingBox();
-    if (box) {
-      await page.mouse.move(box.x + 50, box.y + 50);
-      await page.mouse.down();
-      await page.mouse.move(box.x + 150, box.y + 150);
-      await page.mouse.up();
-    }
+    const signature = new SignaturePage(page);
 
-    // 2. Click en Confirmar Firma
+    // 1. B3: el profesional identifica al paciente y le entrega la tablet (modo bloqueado)
+    await signature.handOverTo('PATIENT', 'Paciente de Prueba');
+    await expect(page.locator('#editor-close')).toHaveCount(0);
+
+    // 2. El paciente firma y devuelve la tablet; el profesional la recupera con su PIN
+    await signature.drawSignature();
+    await signature.finishTurnAndUnlock('1234');
+
+    // 3. Click en Confirmar Firma
     const confirmBtn = page.locator('#btn-confirm-sign');
     await expect(confirmBtn).toBeEnabled();
     await confirmBtn.click();
-
-    // B1: el profesional identifica al firmante antes de enviar
-    await page.fill('#signer-0-name', 'Paciente de Prueba');
-    await page.selectOption('#signer-0-idtype', 'NINGUNO');
-    await page.selectOption('#signer-0-method', 'SIN_VERIFICAR');
-    await page.locator('#btn-confirm-signers').click();
 
     // 3. Esperar que vuelva al Dashboard o muestre éxito
     await expect(page.locator('#success-modal, .toast-success, #dashboard-header')).toBeVisible({ timeout: 15000 });

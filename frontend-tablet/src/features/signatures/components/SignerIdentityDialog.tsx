@@ -32,6 +32,8 @@ interface SignerIdentityDialogProps {
   extractedMetadata?: string | null;
   onConfirm: (identities: SignerIdentity[]) => void;
   onCancel: () => void;
+  /** B3: al preparar el traspaso el botón continúa hacia la entrega, no firma. */
+  confirmLabel?: string;
 }
 
 const inputClass = 'w-full px-3 py-2 bg-surface-soft dark:bg-surface-dark border border-hairline dark:border-hairline/30 rounded-lg text-sm text-ink dark:text-white outline-none focus:ring-2 focus:ring-blue-500';
@@ -40,7 +42,7 @@ const inputClass = 'w-full px-3 py-2 bg-surface-soft dark:bg-surface-dark border
  * B1 · Identificación de quienes han firmado. La rellena el profesional, que es quien comprueba la identidad;
  * los datos del paciente se proponen a partir del PDF y deben confirmarse.
  */
-export function SignerIdentityDialog({ slots, initial, extractedMetadata, onConfirm, onCancel }: SignerIdentityDialogProps) {
+export function SignerIdentityDialog({ slots, initial, extractedMetadata, onConfirm, onCancel, confirmLabel = 'Confirmar y firmar' }: SignerIdentityDialogProps) {
   const [drafts, setDrafts] = useState<Draft[]>(() => slots.map(slot => {
     const previous = initial.find(i => i.role === slot.role);
     if (previous) return { ...previous };
@@ -105,7 +107,7 @@ export function SignerIdentityDialog({ slots, initial, extractedMetadata, onConf
             Volver
           </button>
           <button id="btn-confirm-signers" onClick={handleConfirm} className="px-4 py-2 rounded-lg text-sm font-semibold bg-brand-500 text-white">
-            Confirmar y firmar
+            {confirmLabel}
           </button>
         </div>
       </div>

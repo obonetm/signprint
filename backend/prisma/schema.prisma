@@ -105,7 +105,9 @@ model Template {
   basePdfPath     String?
   createdAt       DateTime       @default(now())
   filenamePattern String?
-  
+  // B3: cada firmante (salvo el profesional) debe recorrer todas las páginas antes de poder firmar
+  requireFullRead Boolean        @default(false)
+
   // Optimistic Concurrency Control (OCC)
   version         Int            @default(1)
   

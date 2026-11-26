@@ -11,25 +11,48 @@ export class SignaturePage {
     this.confirmBtn = page.locator('#btn-confirm-sign');
   }
 
-  async drawSignature() {
-    const box = await this.signatureCanvas.boundingBox();
-    if (box) {
-      await this.page.mouse.move(box.x + 50, box.y + 50);
-      await this.page.mouse.down();
-      await this.page.mouse.move(box.x + 150, box.y + 150);
-      await this.page.mouse.up();
+  /**
+   * Trazo a ritmo humano: con movimientos instantáneos la frecuencia de muestreo saldría disparada y el
+   * servidor rechazaría el resumen biométrico (A3).
+   */
+  async drawSignature(canvas: Locator = this.signatureCanvas) {
+    const box = await canvas.boundingBox();
+    if (!box) return;
+    await this.page.mouse.move(box.x + 20, box.y + box.height / 2);
+    await this.page.mouse.down();
+    for (let i = 1; i <= 30; i++) {
+      await this.page.mouse.move(box.x + 20 + i * ((box.width - 40) / 30), box.y + box.height / 2 + Math.sin(i / 3) * (box.height / 4));
+      await this.page.waitForTimeout(16);
     }
+    await this.page.mouse.up();
   }
 
   async confirmSignature() {
     await this.confirmBtn.click();
   }
 
-  /** B1: identificación del firmante en el diálogo que aparece al confirmar. */
+  /** B1: identificación del firmante (al entregarle la tablet o al confirmar). */
   async identifySigner(index = 0, name = 'Paciente de Prueba') {
     await this.page.fill(`#signer-${index}-name`, name);
     await this.page.selectOption(`#signer-${index}-idtype`, 'NINGUNO');
     await this.page.selectOption(`#signer-${index}-method`, 'SIN_VERIFICAR');
     await this.page.locator('#btn-confirm-signers').click();
+  }
+
+  /** B3: entregar la tablet a un firmante (lo identifica y confirma la entrega). */
+  async handOverTo(role = 'PATIENT', name = 'Paciente de Prueba') {
+    await this.page.locator(`[data-handoff-role="${role}"]`).click();
+    await this.identifySigner(0, name);
+    await this.page.locator('#btn-begin-handoff').click();
+  }
+
+  /** B3: el firmante termina y el profesional recupera la tablet con su PIN. */
+  async finishTurnAndUnlock(pin = '1234') {
+    await this.page.locator('#btn-finish-turn').click();
+    await this.page.locator('#btn-unlock-handoff').click();
+    for (const digit of pin) {
+      await this.page.getByRole('button', { name: digit, exact: true }).click();
+    }
+    await this.page.getByRole('button', { name: 'Aceptar' }).click();
   }
 }

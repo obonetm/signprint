@@ -61,6 +61,13 @@ export function FieldProperties({ element: el, onChange }: FieldPropertiesProps)
       {el.type === 'fecha' && <p className="text-[10px] text-text-neutral">La fecha la pone el servidor al firmar.</p>}
 
       {canBeRequired && (
+        <select aria-label="Quién rellena el campo" value={el.filledBy ?? 'PROFESSIONAL'}
+          onChange={e => onChange({ filledBy: e.target.value === 'PROFESSIONAL' ? undefined : e.target.value as DocSignerRole })} className={inputClass}>
+          {DOC_SIGNER_ROLES.map(r => <option key={r} value={r}>Lo rellena: {SIGNER_ROLE_LABEL[r]}</option>)}
+        </select>
+      )}
+
+      {canBeRequired && (
         <label className="flex items-center gap-2 text-xs text-text-secondary dark:text-text-neutral">
           <input type="checkbox" checked={el.required === true} onChange={e => onChange({ required: e.target.checked || undefined })} />
           {el.type === 'checkbox' ? 'Debe marcarse para firmar' : el.type === 'radio' ? 'Hay que elegir una opción del grupo' : 'Obligatorio'}

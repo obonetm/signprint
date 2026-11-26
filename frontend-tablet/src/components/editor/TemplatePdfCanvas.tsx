@@ -42,6 +42,8 @@ export interface TemplateElement {
  signerRole?: DocSignerRole;
  /** B1 (solo firma): el firmante puede no firmar */
  signerOptional?: boolean;
+ /** B3 (campos de valor): quién lo rellena en la tablet; sin él, el profesional */
+ filledBy?: DocSignerRole;
 }
 
 interface TemplatePdfCanvasProps {
