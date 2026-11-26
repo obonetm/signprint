@@ -29,6 +29,7 @@ import { SignerIdentityDialog } from './SignerIdentityDialog';
 import { HandoverScreen, Magnifier, ReturnScreen } from './HandoffScreens';
 import { RejectConsentDialog, VerbalReasonDialog } from './ConsentDialogs';
 import { canReject } from '../consent';
+import { LANG_NAME, roleLabel, SIGNER_LANGS, signerTexts, type SignerLang } from '../i18n';
 import { PinVerification } from '../../../components/auth/PinVerification';
 import { SIGNER_ROLE_LABEL } from '../signers';
 import { isSpeechSupported, speak } from '../../../lib/speech';
@@ -129,6 +130,8 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
   const stopSpeechRef = useRef<(() => void) | null>(null);
   const [magnifierOpen, setMagnifierOpen] = useState(false);
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
+  /** F4: idioma de las pantallas del firmante (el profesional las ve en castellano). */
+  const [lang, setLang] = useState<SignerLang>('es');
   const speechAvailable = isSpeechSupported();
 
   const stopSpeech = useCallback(() => {
@@ -165,16 +168,18 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
   const signerName = (role: typeof handoffSlots[number]['role']) => signerIdentities.find(i => i.role === role)?.name ?? null;
   const readingBlocked = mode.kind === 'signer' && requireFullRead && !handoff.readingDone;
   const professionalHasFields = slots.some(s => s.role === 'PROFESSIONAL');
+  const signerLang: SignerLang = mode.kind === 'signer' || mode.kind === 'return' ? lang : 'es';
+  const tx = signerTexts(signerLang);
 
   return (
-    <div className={`${locked ? 'fixed inset-0 z-[80]' : 'relative h-full'} flex flex-col bg-surface-strong dark:bg-surface-dark overflow-hidden`} data-editor-mode={mode.kind}>
+    <div className={`${locked ? 'fixed inset-0 z-[80]' : 'relative h-full'} flex flex-col bg-surface-strong dark:bg-surface-dark overflow-hidden`} data-editor-mode={mode.kind} lang={signerLang}>
       <div className="flex items-center justify-between gap-3 px-4 py-3 shrink-0 border-b" style={{ backgroundColor: 'var(--surface-card)', borderColor: 'var(--surface-border)' }}>
         <div className="flex items-center gap-2 min-w-0">
           {signerRole ? <Lock size={16} className="text-brand-500 shrink-0"/> : <PenLine size={16} className="text-brand-500 shrink-0"/>}
           <div className="min-w-0">
             {signerRole ? (
               <>
-                <p className="text-sm font-semibold truncate text-ink dark:text-white">Firma de {SIGNER_ROLE_LABEL[signerRole].toLowerCase()}{signerName(signerRole) ? `: ${signerName(signerRole)}` : ''}</p>
+                <p className="text-sm font-semibold truncate text-ink dark:text-white">{tx.signatureOf(roleLabel(lang, signerRole))}{signerName(signerRole) ? `: ${signerName(signerRole)}` : ''}</p>
                 <p className="text-xs text-text-secondary dark:text-text-neutral truncate">{document.filename}</p>
               </>
             ) : (
@@ -187,12 +192,18 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {pdfBlob && !pdfError && (
-            <button id="btn-magnify" onClick={openMagnifier} className={toolButton} aria-label="Ver el documento ampliado"><ZoomIn size={14}/>Ampliar</button>
+            <button id="btn-magnify" onClick={openMagnifier} className={toolButton} aria-label="Ver el documento ampliado"><ZoomIn size={14}/>{tx.magnify}</button>
           )}
           {speechAvailable && pdfBlob && !pdfError && (
             <button id="btn-read-aloud" onClick={() => { void toggleSpeech(); }} className={toolButton} aria-pressed={speaking}>
-              {speaking ? <><VolumeX size={14}/>Detener</> : <><Volume2 size={14}/>Leer en voz alta</>}
+              {speaking ? <><VolumeX size={14}/>{tx.stop}</> : <><Volume2 size={14}/>{tx.readAloud}</>}
             </button>
+          )}
+          {signerRole && (
+            <select id="signer-lang" aria-label={tx.language} value={lang} onChange={e => setLang(e.target.value as SignerLang)}
+              className="h-9 px-2 rounded-lg text-xs font-semibold border border-hairline bg-white text-text-secondary">
+              {SIGNER_LANGS.map(l => <option key={l} value={l}>{LANG_NAME[l]}</option>)}
+            </select>
           )}
           {!locked && (
             <button
@@ -362,20 +373,20 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
                 {!displayError && (
                   <p className="text-sm text-text-secondary dark:text-text-neutral mr-auto flex items-center gap-2">
                     {rejection?.role === signerRole
-                      ? <span className="text-red-700 font-semibold flex items-center gap-2"><Ban size={16}/>No da su consentimiento: firme para dejar constancia de su negativa.</span>
+                      ? <span className="text-red-700 font-semibold flex items-center gap-2"><Ban size={16}/>{tx.rejectingHint}</span>
                       : readingBlocked
-                        ? <><BookOpen size={16} className="text-brand-500"/>Lea todas las páginas antes de firmar: {handoff.pagesSeen} de {numPages}</>
-                        : 'Firme en los recuadros con su nombre y pulse «He terminado».'}
+                        ? <><BookOpen size={16} className="text-brand-500"/><span aria-live="polite">{tx.readAll(handoff.pagesSeen, numPages)}</span></>
+                        : tx.signHint}
                   </p>
                 )}
                 {signerRole && canReject(signerRole) && !document.revokesDocumentId && (rejection?.role === signerRole
-                  ? <button id="btn-withdraw-rejection" onClick={withdrawRejection} className="px-4 py-2.5 rounded-xl text-sm font-medium border border-hairline bg-white text-text-secondary">Sí doy mi consentimiento</button>
-                  : <button id="btn-reject-consent" onClick={() => setRejectDialogOpen(true)} className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-red-300 bg-white text-red-700"><Ban size={14}/> No doy mi consentimiento</button>)}
+                  ? <button id="btn-withdraw-rejection" onClick={withdrawRejection} className="px-4 py-2.5 rounded-xl text-sm font-medium border border-hairline bg-white text-text-secondary">{tx.withdraw}</button>
+                  : <button id="btn-reject-consent" onClick={() => setRejectDialogOpen(true)} className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-red-300 bg-white text-red-700"><Ban size={14}/> {tx.reject}</button>)}
                 <button onClick={handleClearSignature} className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border border-hairline bg-white text-text-secondary">
-                  <RotateCcw size={14}/> Borrar mi firma
+                  <RotateCcw size={14}/> {tx.clearMine}
                 </button>
                 <button id="btn-finish-turn" onClick={finishTurn} disabled={readingBlocked} className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-brand-500 text-white disabled:opacity-50">
-                  <CheckCircle2 size={14}/> He terminado
+                  <CheckCircle2 size={14}/> {tx.done}
                 </button>
               </>
             ) : (
@@ -436,7 +447,7 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
           onCancel={handoff.cancel}
         />
       )}
-      {mode.kind === 'return' && <ReturnScreen role={mode.role} onUnlock={handoff.askUnlock}/>}
+      {mode.kind === 'return' && <ReturnScreen role={mode.role} onUnlock={handoff.askUnlock} title={tx.thanks} message={tx.handBack}/>}
       {mode.kind === 'unlock' && (
         <div className="fixed inset-0 z-[97]">
           <PinVerification
@@ -449,6 +460,7 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
       )}
       {rejectDialogOpen && mode.kind === 'signer' && (
         <RejectConsentDialog
+          texts={tx}
           onReject={(reason, willSign) => { setRejectDialogOpen(false); rejectConsent(reason, willSign); }}
           onCancel={() => setRejectDialogOpen(false)}
         />

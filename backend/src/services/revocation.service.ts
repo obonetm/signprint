@@ -37,7 +37,9 @@ interface LayoutField {
 
 /** Única fuente de la posición de los campos: el motor dibuja las cajas aquí y la plantilla las usa. */
 export const REVOCATION_LAYOUT: LayoutField[] = [
-  { id: 'rev-motivo', type: 'texto', label: 'Motivo (opcional)', x: 60, y: 470, width: 475, height: 40, filledBy: 'PATIENT' },
+  { id: 'rev-motivo', type: 'texto', label: 'Motivo (opcional)', x: 60, y: 440, width: 475, height: 36, filledBy: 'PATIENT' },
+  // Si revoca el representante legal, lo indica aquí (su identificación completa la registra el profesional)
+  { id: 'rev-representante', type: 'texto', label: 'Si firma el representante legal: nombre y relación con el paciente', x: 60, y: 500, width: 475, height: 30, filledBy: 'PATIENT' },
   { id: 'rev-firma-paciente', type: 'firma', label: 'Firma de quien revoca', x: 60, y: 560, width: 220, height: 80, signerRole: 'PATIENT' },
   { id: 'rev-nombre-paciente', type: 'nombre', label: 'Nombre', x: 60, y: 660, width: 220, height: 20, signerRole: 'PATIENT' },
   { id: 'rev-firma-profesional', type: 'firma', label: 'Firma del profesional', x: 315, y: 560, width: 220, height: 80, signerRole: 'PROFESSIONAL' },

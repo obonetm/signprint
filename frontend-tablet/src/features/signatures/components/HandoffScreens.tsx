@@ -47,13 +47,13 @@ export function HandoverScreen({ role, signerName, documentName, requireFullRead
 }
 
 /** El firmante ha terminado: debe devolver la tablet. Solo el profesional, con su PIN, la desbloquea. */
-export function ReturnScreen({ role, onUnlock }: { role: DocSignerRole; onUnlock: () => void }) {
+export function ReturnScreen({ role, onUnlock, title = 'Gracias', message = 'Devuelva la tablet al profesional que le atiende.' }: { role: DocSignerRole; onUnlock: () => void; title?: string; message?: string }) {
   return (
     <div className={screenClass} role="dialog" aria-modal="true" aria-labelledby="return-title">
       <div className="max-w-md w-full text-center space-y-5">
         <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center"><Undo2 size={32}/></div>
-        <h2 id="return-title" className="text-2xl font-bold text-ink dark:text-white">Gracias</h2>
-        <p className="text-lg text-text-secondary dark:text-text-neutral">Devuelva la tablet al profesional que le atiende.</p>
+        <h2 id="return-title" className="text-2xl font-bold text-ink dark:text-white">{title}</h2>
+        <p className="text-lg text-text-secondary dark:text-text-neutral">{message}</p>
         <p className="text-xs text-text-neutral">Firma de {SIGNER_ROLE_LABEL[role].toLowerCase()} registrada en la tablet; se enviará cuando el profesional confirme el documento.</p>
         <button id="btn-unlock-handoff" onClick={onUnlock} className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold border border-brand-500/40 text-brand-600 dark:text-brand-400">
           <Lock size={16}/> Soy el profesional: desbloquear
