@@ -26,7 +26,36 @@ De esta forma, si el servidor sufriera un ataque interno, el malware sería inca
 
 ## 3. Backups
 El sistema no utiliza bases de datos externas. Todo el estado (incluyendo la base de datos SQLite y los PDFs físicos) se almacena en la carpeta `./volumes` del directorio de despliegue.
-Para realizar copias de seguridad de grado médico, basta con programar un `rsync` o snapshot del volumen a nivel de disco de la carpeta `./volumes` hacia el NAS principal del hospital.
+
+No copie `./volumes` con `rsync` con el servicio en marcha: la BD SQLite puede quedar a medio escribir. Use los scripts de la instalación (tarea F1), que la copian en caliente de forma coherente (`VACUUM INTO`), cifran cada copia con AES-256 y guardan la huella de cada archivo.
+
+**Dos copias separadas, con destinos y contraseñas distintos:**
+
+| Copia | Contiene | Frecuencia | Destino |
+|---|---|---|---|
+| Datos (`backup.sh`) | BD + PDF (`uploads`) | Diaria | NAS del hospital |
+| Claves (`backup.sh --keys`) | `secrets/`, clave biométrica del servidor (si aún existe), certificado del motor, `license.key`, `.env` | Al instalar y tras cada cambio de claves o certificados | Otro soporte (p. ej. USB cifrado en caja fuerte) |
+
+Separarlas evita que quien obtenga una copia de los datos tenga también con qué descifrar la biometría o falsificar sesiones. La contraseña de cada copia va en un archivo con permisos 600 fuera del destino; guárdela también en el gestor de contraseñas de IT: sin ella la copia es irrecuperable.
+
+```bash
+# Contraseñas (una vez)
+openssl rand -base64 32 > /root/cps-backup.pass; openssl rand -base64 32 > /root/cps-claves.pass; chmod 600 /root/cps-*.pass
+
+# Copia diaria de datos (cron de root, 02:30). Conserva 30 días (BACKUP_RETENTION_DAYS)
+30 2 * * * cd /opt/clinical-print-sign && BACKUP_DEST=/mnt/nas/cps BACKUP_PASSPHRASE_FILE=/root/cps-backup.pass ./scripts/backup.sh >> /var/log/cps-backup.log 2>&1
+
+# Copia de claves (a mano, al instalar y tras cada cambio)
+BACKUP_DEST=/media/usb/cps-claves BACKUP_PASSPHRASE_FILE=/root/cps-claves.pass BACKUP_RETENTION_DAYS=0 ./scripts/backup.sh --keys
+```
+
+**Ensayo trimestral (obligatorio):** compruebe que la copia más reciente se puede restaurar, sin tocar el servicio. Descifra, comprueba las huellas y la integridad de la BD y cuenta documentos y PDF. Guarde la salida como evidencia.
+
+```bash
+BACKUP_PASSPHRASE_FILE=/root/cps-backup.pass ./scripts/restore.sh /mnt/nas/cps/cps-datos-AAAAMMDD-HHMMSS.tar.gz.enc --drill
+```
+
+**Restauración real:** igual, con `--yes` en lugar de `--drill`. Para el backend, aparta la BD y los PDF actuales (`*.pre-restore-FECHA`, no se borra nada), pone los de la copia y lo vuelve a arrancar; las migraciones pendientes se aplican solas. Para restaurar las claves en un servidor nuevo, restaure primero la copia de claves (`--yes`) y después la de datos.
 
 ### Custodia de la clave biométrica
 El vector biométrico de cada firma (presión, inclinación, tiempos) se cifra en la tablet con una clave pública. Quien tenga la clave **privada** puede leer esos datos, que son de categoría especial (RGPD art. 9). Por eso la privada **no debe estar en el servidor**: se genera y se reparte entre custodios con la herramienta [`tools/biometric-escrow`](../tools/biometric-escrow/README.md), en un equipo sin red. Hacen falta 2 de las 3 partes para descifrar un vector, y siempre con acta. La custodia es **interna** (decisión del 2026-11-26): las partes las guardan tres personas distintas del centro, por ejemplo DPO, IT y dirección.
