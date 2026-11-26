@@ -38,6 +38,7 @@ dist/
 dist-seed/
 build/
 coverage/
+*.tsbuildinfo
 # ejecutables empaquetados (backend y agente): se regeneran con build:exe
 bin/
 *.exe

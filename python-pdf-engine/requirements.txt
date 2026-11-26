@@ -5,6 +5,8 @@ python-multipart==0.0.32
 pydantic==2.14.1
 pyhanko==0.38.0
 cryptography==50.0.2
+# QR del código seguro de verificación (A6): Python puro, sin dependencias, licencia BSD
+segno==1.6.6
 
 # Dependencias transitivas fijadas por seguridad (corrigen avisos de pip-audit; no las quites sin volver a auditar)
 starlette==1.10.0

@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma';
 import { appendAuditEntry, withAuditTransaction } from './audit.service';
-import { lockTimeoutMs, DOCUMENT_STATUS } from '../constants';
+import { lockTimeoutMs, DOCUMENT_STATUS, PURGED_FILENAME } from '../constants';
 import { SocketService } from './socket.service';
 import { checkCertificateExpiry } from './certificate-expiry.service';
 import { logger } from '../lib/logger';
@@ -174,7 +174,6 @@ export const retentionYears = (): number => {
   return Number.isInteger(v) && v >= 1 ? v : 5;
 };
 
-const PURGED_FILENAME = '[PURGED].pdf';
 
 /**
  * Purga RGPD (M9-b): borra del disco el PDF original y el firmado de los documentos cuyo plazo de

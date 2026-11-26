@@ -7,6 +7,7 @@ import { AppError } from '../errors';
 import { logger } from '../lib/logger';
 import { errorStatusCode, prop } from '../utils/unknown';
 import type { SignatureElement } from '../types/signature';
+import { parseSealInfo, type SealInfo } from './verification.service';
 
 export interface CertificateInfo {
   subject: string;
@@ -35,6 +36,8 @@ export const TSA_UNAVAILABLE_MARK = '[SIN SELLO DE TIEMPO: TSA no disponible]';
 export interface SignedPdf {
   pdf: Buffer;
   timestamp: TimestampStatus;
+  /** A6: certificado con el que se selló (cabecera X-Seal-Info del motor); null si el motor no informa. */
+  seal?: SealInfo | null;
 }
 
 /** TSA_POLICY del entorno. Un valor desconocido se trata como 'strict' (nunca se relaja la política por error). */
@@ -97,7 +100,9 @@ export class TsaService {
     tenantId: string,
     encryptedVector?: string,
     /** A4: registro de evidencias; el motor añade la hoja final y el adjunto evidence.json antes de sellar */
-    evidence?: object
+    evidence?: object,
+    /** A6: CSV y URL de verificación; el motor los imprime (con QR) en el pie de cada página */
+    verification?: { code: string; url: string | null }
   ): Promise<SignedPdf> {
     try {
       logger.info(`[TsaService] Delegando aplanamiento y sellado TSA a python-engine...`);
@@ -116,6 +121,10 @@ export class TsaService {
       if (evidence !== undefined) {
         // La política de TSA aplicada también queda en la hoja de evidencias
         form.append('evidence_json', JSON.stringify({ ...evidence, tsaPolicy }));
+      }
+      if (verification) {
+        form.append('verification_code', verification.code);
+        if (verification.url) form.append('verification_url', verification.url);
       }
 
       // Cargar certificado del tenant si existe
@@ -207,7 +216,7 @@ export class TsaService {
           logger.warn(`[TsaService] Documento ${documentId} sellado SIN sello de tiempo: la TSA no respondió (TSA_POLICY=fallback).`);
         }
         logger.info(`[TsaService] Aplanamiento y sellado criptográfico aplicados correctamente.`);
-        return { pdf: signedPdfBuffer, timestamp };
+        return { pdf: signedPdfBuffer, timestamp, seal: parseSealInfo(response.headers.get('X-Seal-Info')) };
       } catch (error: unknown) {
         clearTimeout(timeoutId);
         if (error instanceof Error && error.name === 'AbortError') {

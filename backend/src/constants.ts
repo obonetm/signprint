@@ -54,6 +54,8 @@ export const DOCUMENT_STATUS = {
 export type DocumentStatus = typeof DOCUMENT_STATUS[keyof typeof DOCUMENT_STATUS];
 /** Estados en los que el documento sigue en la cola de firma. */
 export const ACTIVE_DOCUMENT_STATUSES: DocumentStatus[] = [DOCUMENT_STATUS.PENDING, DOCUMENT_STATUS.PROCESSING];
+/** Nombre que deja la purga RGPD (M9-b) en un documento purgado; la verificación (A6) lo usa para detectarlo. */
+export const PURGED_FILENAME = '[PURGED].pdf';
 
 /**
  * Roles (Q2). Los de profesional se guardan en `User.role`; SUPERADMIN solo viaja en el JWT de la

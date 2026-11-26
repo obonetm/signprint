@@ -50,6 +50,13 @@ model Document {
   signNonceHash      String?
   // A3: nivel de evidencia de cada firma, mínimo exigido y justificación (JSON). Base de la hoja de evidencias (A4)
   evidenceJson       String?
+  // A6: Código Seguro de Verificación impreso (con QR) en cada página del PDF firmado; lo consulta /verificar.
+  // Se conserva tras la purga RGPD (no es un dato personal): la verificación informa de que se purgó.
+  verificationCode   String?    @unique
+  // A6: SHA-256 del PDF firmado tal como se guardó; el navegador lo compara con el archivo que tiene el usuario
+  signedPdfSha256    String?
+  // A6: certificado de sellado (titular, emisor, vigencia) y estado del sello de tiempo, en JSON
+  sealJson           String?
 
   // Optimistic Concurrency Control (OCC)
   version            Int        @default(1)

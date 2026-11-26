@@ -16,6 +16,7 @@ import { alignPolicies, evaluateEvidence, parseFieldPolicies, type EvidenceDecis
 import { deriveSlots, resolveSigners, SIGNER_ROLE_LABEL, type ResolvedSlot } from './signer-slots';
 import { composeEngineElements } from './template-fields';
 import type { EvidenceSummary } from './evidence-level';
+import { generateVerificationCode, verificationUrl } from './verification.service';
 
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
 
@@ -176,6 +177,10 @@ export class SignatureService {
       professionalName: professional?.name ?? null,
     });
 
+    // ── 2.68. Código Seguro de Verificación (A6): pie de cada página + QR, y consulta en /verificar ──
+    const verificationCode = generateVerificationCode();
+    const verification = { code: verificationCode, url: verificationUrl(verificationCode) };
+
     // ── 2.7. Registro de evidencias (A4): hoja final y evidence.json dentro del PDF sellado ──
     const evidenceRecord = await buildEvidenceRecord({
       documentId,
@@ -195,17 +200,19 @@ export class SignatureService {
       },
       shownPrivacyNoticeSha256: privacyNoticeSha256,
       signers: signerSlots,
+      verification,
     });
 
     // ── 3. Llamar al motor de PDFs en Python (Aplanamiento + Sello + Biometría + Evidencias) ──
-    const { pdf: finalBufferToSave, timestamp } = await TsaService.flattenAndSignPdf(
+    const { pdf: finalBufferToSave, timestamp, seal } = await TsaService.flattenAndSignPdf(
       pdfFullPath,
       `${documentId}.pdf`,
       documentId,
       engineElements,
       tenantId,
       encryptedVector,
-      evidenceRecord
+      evidenceRecord,
+      verification
     );
     // A4: huella del PDF tal como queda guardado; va a la auditoría encadenada (ancla en ambos sentidos)
     const signedSha256 = sha256Hex(finalBufferToSave);
@@ -253,6 +260,10 @@ export class SignatureService {
             signNonceHash: null, // un solo uso
             // A3/A4: registro de evidencias incrustado en el PDF + huella y estado del sello de tiempo
             evidenceJson: JSON.stringify({ ...evidenceRecord, signedPdfSha256: signedSha256, timestampStatus: timestamp }),
+            // A6: lo que consulta /verificar (sobrevive a la purga RGPD: no son datos personales)
+            verificationCode,
+            signedPdfSha256: signedSha256,
+            sealJson: JSON.stringify({ certificate: seal ?? null, timestamp }),
             version: { increment: 1 },
             ...(encryptedVector ? { encryptedVector } : {}),
           },
@@ -300,6 +311,7 @@ export class SignatureService {
             evidenceAuditText(evidenceDecision),
             signersAuditText(signerSlots),
             `SHA-256 del PDF firmado: ${signedSha256}.`,
+            `CSV: ${verificationCode}.`,
             ...(timestamp === 'UNAVAILABLE' ? [TSA_UNAVAILABLE_MARK] : []),
           ].filter(Boolean).join(' '),
         });

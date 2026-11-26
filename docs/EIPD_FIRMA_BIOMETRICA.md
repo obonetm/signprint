@@ -107,6 +107,7 @@ Valoración preliminar (probabilidad × impacto) hecha por el equipo técnico, *
 | R13 | Robo del servidor o de sus discos | Permisos restrictivos; secretos fuera de la BD; biometría cifrada | Medio. Pendiente **[IT]**: cifrado de disco del servidor y de las copias |
 | R14 | Datos en la tablet (cola sin conexión) | La firma pendiente se guarda cifrada; al cerrar sesión se borra la caché (M5-a) | Bajo-medio. Pendiente **[IT]**: bloqueo y cifrado del dispositivo por MDM |
 | R15 | Indisponibilidad (TSA, servidor, red) | Cola sin conexión en la tablet y en el agente; política de TSA configurable (L7) | Bajo |
+| R16 | Divulgación por la verificación pública del CSV (A6) | La consulta `/verificar` no devuelve nombres, números de documento ni identificadores internos: solo estado, departamento, tipo de documento, fecha, roles de los firmantes, huella y certificado de sellado. El CSV tiene 80 bits aleatorios (no se puede adivinar), consultas limitadas por IP, el PDF se compara en el navegador sin enviarse. Por defecto solo en la red interna | Bajo. Si se publica fuera ([`nginx-verify-public.conf.example`](../nginx-verify-public.conf.example)) **[DPO/IT]**: anotarlo aquí; quien tenga una página del documento (con el CSV) sabe que existe y de qué tipo es |
 
 **Consulta previa (art. 36).** Si tras las medidas el DPO considera que algún riesgo residual sigue siendo alto (en particular R1 mientras no se migre la clave), procede la consulta previa a la AEPD antes de tratar. **[DPO]**
 
@@ -130,7 +131,7 @@ Conviene distinguir dos firmas distintas en cada PDF:
 | **d) Vinculada a los datos firmados de modo que cualquier modificación ulterior sea detectable** | La dinámica cifrada lleva como AAD el SHA-256 del PDF original y de la imagen de la firma (A2); el PDF final, con la hoja de evidencias y los adjuntos, va sellado PAdES (A4); su SHA-256 queda en la auditoría encadenada | La detección depende de que se conserve el certificado de sellado verificable a largo plazo (renovación del sello de archivo: tarea E5) |
 
 **Evidencias disponibles ante una impugnación.**
-1. El PDF firmado. Su firma PAdES se verifica con cualquier lector.
+1. El PDF firmado. Su firma PAdES se verifica con cualquier lector; además, con el CSV del pie (A6) cualquiera puede comprobar en `/verificar` que su copia es idéntica a la sellada.
 2. La hoja de evidencias y el adjunto `evidence.json`: hashes, nivel, tableta, profesional y eslabón de auditoría.
 3. La cadena de auditoría del departamento, que contiene el SHA-256 de ese PDF.
 4. El descifrado de la dinámica por los custodios, con acta. Así el perito recibe las muestras y la comprobación de que pertenecen a ese documento.

@@ -1,0 +1,92 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# OPCIONAL (A6): publicar SOLO la verificación de documentos con otro nombre de host.
+#
+# Por defecto /verificar solo es accesible dentro de la red del hospital, a través del proxy principal
+# (nginx-proxy.conf). Si el centro quiere que pacientes o terceros verifiquen documentos desde fuera,
+# este bloque expone ÚNICAMENTE:
+#   - la página /verificar y los archivos estáticos que necesita (/assets/, iconos),
+#   - la consulta GET /api/verify/<CSV>.
+# Todo lo demás (inicio de sesión, documentos, administración, Socket.io, descargas) responde 404.
+#
+# Cómo activarlo:
+#   1. Copie este archivo a nginx-verify-public.conf y cambie server_name por el nombre público.
+#   2. Ponga su certificado TLS en ./volumes/certs/verify-public/{cert.pem,key.pem}.
+#   3. Monte el archivo en el servicio `proxy` de docker-compose.yml:
+#        - ./nginx-verify-public.conf:/etc/nginx/templates/verify-public.conf.template:ro
+#   4. En .env: VERIFY_BASE_URL=https://<nombre público> (es la URL del QR de los PDF que se firmen
+#      a partir de ese momento; los ya firmados conservan el QR con el que se sellaron).
+#   5. Abra en el cortafuegos perimetral SOLO el 443 hacia este proxy para ese nombre.
+#   6. Anótelo en la EIPD (docs/EIPD_FIRMA_BIOMETRICA.md): la consulta no devuelve datos personales,
+#      pero el servicio pasa a ser accesible desde Internet.
+# ──────────────────────────────────────────────────────────────────────────────
+
+# Límite propio de consultas en el borde (además del del backend, VERIFY_RATE_LIMIT_MAX)
+limit_req_zone $binary_remote_addr zone=cps_verify:10m rate=30r/m;
+
+server {
+    listen 443 ssl;
+    server_name verifica.hospital.example;   # ← CAMBIAR
+
+    ssl_certificate /etc/nginx/certs/verify-public/cert.pem;
+    ssl_certificate_key /etc/nginx/certs/verify-public/key.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers HIGH:!aNULL:!MD5;
+    ssl_prefer_server_ciphers on;
+
+    # Nada que subir: la comprobación del PDF se hace en el navegador
+    client_max_body_size 1k;
+
+    proxy_hide_header Strict-Transport-Security;
+    proxy_hide_header Content-Security-Policy;
+    proxy_hide_header X-Content-Type-Options;
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header Referrer-Policy;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    # Más estricta que la de la aplicación: sin WebSockets, sin workers ni WebAssembly
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "no-referrer" always;
+
+    # La raíz lleva a la página de verificación
+    location = / {
+        return 302 /verificar;
+    }
+
+    # Página de verificación (la SPA decide por la ruta y no carga el resto de la aplicación)
+    location = /verificar {
+        proxy_pass http://frontend:8080/index.html;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+    }
+
+    # Archivos estáticos de la SPA (JavaScript, CSS, iconos)
+    location /assets/ {
+        proxy_pass http://frontend:8080/assets/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+    }
+    location ~ ^/(favicon\.svg|icons\.svg)$ {
+        proxy_pass http://frontend:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+    }
+
+    # Única ruta de la API publicada: consulta por CSV (solo GET)
+    location /api/verify/ {
+        limit_except GET { deny all; }
+        limit_req zone=cps_verify burst=10 nodelay;
+        limit_req_status 429;
+        proxy_pass http://backend:3000/api/verify/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Cualquier otra cosa no existe para este nombre
+    location / {
+        return 404;
+    }
+}

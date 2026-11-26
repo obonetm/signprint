@@ -67,6 +67,8 @@ export interface EvidenceRecord {
     operatorId: string | null;
     evidenceLevel: string | null;
   }>;
+  /** A6: Código Seguro de Verificación (también en el pie de cada página) y URL de /verificar, si está configurada. */
+  verification?: { code: string; url: string | null };
 }
 
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -87,6 +89,8 @@ export interface EvidenceInput {
   shownPrivacyNoticeSha256?: unknown;
   /** B1: firmantes resueltos (resolveSigners). */
   signers?: ResolvedSlot[];
+  /** A6: CSV del documento */
+  verification?: { code: string; url: string | null };
   now?: Date;
 }
 
@@ -151,5 +155,6 @@ export async function buildEvidenceRecord(input: EvidenceInput): Promise<Evidenc
       operatorId: s.operatorId,
       evidenceLevel: s.evidenceLevel,
     })),
+    ...(input.verification ? { verification: input.verification } : {}),
   };
 }

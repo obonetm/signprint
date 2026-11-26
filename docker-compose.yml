@@ -36,6 +36,9 @@ services:
       - IS_DOCKER=true
       # URL pública usada por el instalador del agente Windows (obligatoria en producción)
       - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-}
+      # A6: base del QR de verificación si /verificar se publica con otro nombre (vacío = PUBLIC_BASE_URL)
+      - VERIFY_BASE_URL=${VERIFY_BASE_URL:-}
+      - VERIFY_RATE_LIMIT_MAX=${VERIFY_RATE_LIMIT_MAX:-30}
       # Un salto: el backend solo es accesible a través del proxy nginx (no publica puertos)
       - TRUST_PROXY=1
       # Clave del servidor del cifrado biométrico (anterior a la custodia A5; volumen propio, fuera del repo y de la BD)

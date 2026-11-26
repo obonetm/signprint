@@ -16,6 +16,7 @@ import cryptoRoutes from './routes/crypto.routes';
 import auditRoutes from './routes/audit.routes';
 import { AppError, apiNotFoundHandler, errorHandler, requestIdMiddleware } from './errors';
 import agentRoutes from './routes/agent.routes';
+import verifyRoutes from './routes/verify.routes';
 import { agentDownloadsDir } from './services/agent-installer.service';
 import { isPrivateNetworkOrigin, isSameHostOrigin } from './lib/origin-policy';
 import { applyPrivateUmask } from './utils/secure-fs';
@@ -153,6 +154,8 @@ import { ROLES } from './constants';
 app.use('/api/tenants', tenantRoutes);
 app.use('/api/global-users', globalUserRoutes);
 app.use('/api/superadmin', superadminRoutes);
+// A6: verificación pública por CSV (sin sesión ni departamento)
+app.use('/api/verify', verifyRoutes);
 
 // Aplicar middleware de resolución de tenant a todas las rutas protegidas
 app.use('/api', resolveTenant());

@@ -1,4 +1,4 @@
-# Guía de pruebas — plan de evolución (A1–A5, F7, B1, B2)
+# Guía de pruebas — plan de evolución (A1–A6, F7, B1, B2)
 
 Fecha: 2026-11-26 · Complementa el [plan de evolución](PLAN_EVOLUCION_FIRMA.md) y el [plan de trabajo](PLAN_DE_TRABAJO.md) (Fase 0).
 
@@ -77,7 +77,7 @@ cd python-pdf-engine; python -m venv .venv; .\.venv\Scripts\pip install -r requi
 cd tools\biometric-escrow; python -m venv .venv; .\.venv\Scripts\pip install -r requirements.txt; .\.venv\Scripts\python -m pytest tests -q
 ```
 
-**En Windows** (no en Linux, CI ni Docker) es normal que fallen 13 tests de jest de 6 suites antiguas (`m1-certificate-crypto`, `l8-l9-print-profile-upload`, `f5-b3-b5-cors-permissions`, `biometric-key.service`, `m2-service-errors`, `m11-containers`): comprueban permisos POSIX 0600/0700, ejecutan scripts `bash` o simulan `lp`. Si Vitest no consigue arrancar sus procesos a tiempo (antivirus en la primera ejecución), use `npx vitest run --maxWorkers=1`.
+**En Windows** (no en Linux, CI ni Docker) es normal que fallen 13 tests de jest de 6 suites antiguas (`m1-certificate-crypto`, `l8-l9-print-profile-upload`, `f5-b3-b5-cors-permissions`, `biometric-key.service`, `m2-service-errors`, `m11-containers`): comprueban permisos POSIX 0600/0700, ejecutan scripts `bash` o simulan `lp`. Si existe `backend\.env` (el del nivel 2), fallan además 6 tests de `l7-tsa-certificate` y `h5-h7-engine-client`, porque leen ese archivo: renómbrelo mientras pasa jest. Si Vitest no consigue arrancar sus procesos a tiempo (antivirus en la primera ejecución), use `npx vitest run --maxWorkers=1`.
 
 Tests nuevos de este plan, por si hay que localizar un fallo:
 
@@ -189,6 +189,7 @@ cd e2e-tests; npm ci; npx playwright install chromium; npx playwright test
 | **A3** | En la plantilla, exigir N2 en la firma del paciente; firmar con el dedo | No se acepta (o pide justificación si se permitió). Con lápiz, la hoja dice «nivel N2» |
 | **A2** | Abrir un documento, liberarlo, volver a abrirlo y firmar | Funciona. En Configuración → Auditoría, `DOCUMENT_SIGNED` dice «vinculado al documento (sobre v2)» y lleva el SHA-256 del PDF firmado |
 | **A5** | En `tools\biometric-escrow`: `python escrow.py generate --label Prueba --out .\custodia`; importar `custodia\public.pem` en Integraciones → *Custodia de la clave biométrica*; firmar un documento y descargarlo; `python escrow.py decrypt --pdf <firmado.pdf> --share <parte-1> --share <parte-2> --out .\salida --case prueba` | El panel pasa a «custodia». `salida\acta-custodia.txt` termina en «Resultado: CORRECTO» y hay un CSV de muestras por firma. Con una sola parte, la herramienta se niega |
+| **A6** | Firmar un documento, descargarlo y abrir `/verificar` (en el nivel 2: `http://localhost:3000/verificar` con el backend en modo standalone, o `http://localhost:5173/verificar`); escribir el CSV del pie (en minúsculas o sin guiones también vale) y arrastrar el PDF descargado | Cada página lleva «CSV: XXXX-XXXX-XXXX-XXXX» y, si `PUBLIC_BASE_URL` está definida, un QR abajo a la derecha que abre esa misma página. La consulta muestra departamento, tipo de documento, fecha, firmantes y sello; con el PDF descargado dice «Coincide»; con cualquier otro PDF (o el mismo modificado), «No coincide». Un código inventado da «No hay ningún documento firmado con ese código» |
 | **Sin conexión** (nivel 3) | Desconectar la wifi de la tablet, firmar y volver a conectar | La firma se envía sola al recuperar la red |
 | **A1** (nivel 3) | Firmar con lápiz | En la hoja de evidencias: lápiz, más de 50 Hz y presión variable |
 

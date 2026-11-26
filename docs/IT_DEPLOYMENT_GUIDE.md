@@ -151,6 +151,14 @@ En Docker (detrás del proxy) se aceptan el propio host y los orígenes de `ALLO
   En desarrollo: `cd backend && npx ts-node src/bootstrap/rename-signed-pdfs.ts [--dry-run]`. Sale con código 1 si algún documento no se pudo migrar (revise los avisos `[M9-a]`).
 - Los PDF del puesto (carpeta del agente Windows: `spooler-mock`, `procesados`, `errores`) conservan el nombre que les da el sistema que imprime; el agente no lo cambia y en sus logs solo aparece un hash. Si ese nombre lleva datos del paciente, limpie esas carpetas según la política del centro.
 
+### Verificación de documentos firmados (CSV y QR)
+- Cada documento firmado lleva en el pie de **todas** sus páginas un **Código Seguro de Verificación** (`CSV: XXXX-XXXX-XXXX-XXXX`) y, en la esquina inferior derecha, un **QR** con la URL `https://<servidor>/verificar?csv=…`. Ambos se imprimen antes del sello PAdES, así que forman parte de lo firmado.
+- La URL del QR sale de `VERIFY_BASE_URL` o, si está vacía, de `PUBLIC_BASE_URL`. Sin ninguna válida (`http(s)://host[:puerto]`) el PDF lleva el CSV **sin QR** y el log lo avisa una vez. **Fije la URL antes de firmar en producción:** cada PDF conserva para siempre el QR con el que se selló.
+- La página `https://<servidor>/verificar` no pide sesión: se introduce el CSV (o se llega desde el QR) y muestra estado, departamento, tipo de documento, fecha, roles de los firmantes, certificado de sellado y si lleva sello de tiempo. Para comprobar una copia, el usuario arrastra el PDF: la huella SHA-256 se calcula **en su navegador** (requiere HTTPS) y el archivo no se envía.
+- La consulta (`GET /api/verify/<CSV>`) no devuelve nombres, números de documento ni identificadores internos. Está limitada a `VERIFY_RATE_LIMIT_MAX` consultas por minuto e IP (30 por defecto). Tras la purga RGPD responde «plazo de conservación finalizado» y conserva la huella, de modo que el paciente aún puede comprobar su copia.
+- **Por defecto solo es accesible desde la red interna** (como el resto). Para que pacientes o terceros verifiquen desde fuera, use [`nginx-verify-public.conf.example`](../nginx-verify-public.conf.example): publica con otro nombre **solo** `/verificar`, sus archivos estáticos y `GET /api/verify/`; todo lo demás responde 404. Ponga ese nombre en `VERIFY_BASE_URL`, abra solo el 443 para él y anótelo en la EIPD. La regla de entrada de la sección 1 cambia para ese nombre.
+- Los documentos firmados antes de esta versión no tienen CSV: no se pueden consultar en `/verificar` (su integridad se sigue comprobando con la huella de la auditoría).
+
 ### Sello de tiempo (TSA) y política si no responde
 - `ENABLE_TSA=true` y `TSA_URL` (HTTPS) en `.env` activan el sello de tiempo de un tercero (ver reglas de salida en la sección 2).
 - `TSA_POLICY` decide qué pasa si la TSA no responde (backend y motor leen la misma variable del `.env`):
