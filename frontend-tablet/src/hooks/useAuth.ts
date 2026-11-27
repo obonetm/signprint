@@ -3,6 +3,7 @@ import { useTenant } from '../contexts/TenantContext';
 import api from '../lib/api';
 import { db, clearSessionOfflineData } from '../lib/db';
 import { clearSecretChangePending } from '../lib/secret-change';
+import { endOperatorSession } from '../lib/session';
 import { ROLES } from '../types';
 
 /** Borra Cache Storage y los datos offline ligados a la sesión (M5-a) */
@@ -57,10 +58,7 @@ export function useAuth(onLogout?: () => void) {
     }
     await clearSessionStorage();
 
-    localStorage.removeItem('auth_token');
-    localStorage.removeItem('current_operator_id');
-    localStorage.removeItem('current_operator_role');
-    localStorage.removeItem('current_operator_name');
+    endOperatorSession();
     clearSecretChangePending();
     setLoggedOperatorId(null);
     setLoggedOperatorRole(null);

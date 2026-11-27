@@ -35,9 +35,15 @@ describe('interceptores de api.ts', () => {
     expect(sent!.headers['X-Impersonate-Tenant-Id']).toBeUndefined();
   });
 
-  // jsdom no navega: la redirección a /login solo deja el aviso «Not implemented: navigation» en la salida
-  it('401 cierra la sesión', async () => {
+  // jsdom no navega: la vuelta a / solo deja el aviso «Not implemented: navigation» en la salida
+  it('401 con sesión de profesional la cierra, pero la tablet sigue emparejada con el departamento (ROB-8)', async () => {
     await expect(api.get('/api/documents', { adapter: respondWith(401) })).rejects.toBeInstanceOf(AxiosError);
+    expect(sessionKeysLeft()).toEqual(['current_tenant_id', 'device_token']);
+  });
+
+  it('401 sin sesión de profesional (pantalla de login) desempareja la tablet', async () => {
+    localStorage.removeItem('auth_token');
+    await expect(api.get('/api/users', { adapter: respondWith(401) })).rejects.toBeInstanceOf(AxiosError);
     expect(sessionKeysLeft()).toEqual([]);
   });
 

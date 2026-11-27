@@ -3,6 +3,7 @@ import { Activity, LogOut, RefreshCw, CloudOff, RefreshCcw, FileX2 } from 'lucid
 import { RevocationDialog } from '../documents/RevocationDialog';
 import { useTenant } from '../../contexts/TenantContext';
 import { useNetworkSync } from '../../hooks/useNetworkSync';
+import { SyncConflictBanner } from './SyncConflictBanner';
 
 interface KioskLayoutProps {
  children: ReactNode;
@@ -22,7 +23,7 @@ interface KioskLayoutProps {
 export function KioskLayout({ children, onLogout, onRefresh, operatorName }: KioskLayoutProps) {
  const { tenantName } = useTenant();
  const centerName = tenantName || '';
- const { isOnline, pendingCount, isSyncing } = useNetworkSync();
+ const { isOnline, pendingCount, isSyncing, conflicts, dismissConflicts } = useNetworkSync();
  // B5: revocación de un consentimiento a partir del CSV de la copia del paciente
  const [revocationOpen, setRevocationOpen] = useState(false);
 
@@ -99,6 +100,8 @@ export function KioskLayout({ children, onLogout, onRefresh, operatorName }: Kio
  </div>
  </header>
 
+ {/* ROB-7: firmas offline rechazadas al enviarlas */}
+ <SyncConflictBanner conflicts={conflicts} onDismiss={dismissConflicts} />
  {/* ── Offline & Sync Banners ───────────────────────────────────────── */}
  {!isOnline && (
   <div className="bg-orange-500 text-white px-4 py-2 flex items-center justify-center gap-2 text-sm font-medium z-40">

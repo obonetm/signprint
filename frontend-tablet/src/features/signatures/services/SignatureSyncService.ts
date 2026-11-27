@@ -1,3 +1,4 @@
+import axios from 'axios';
 import api, { API_BASE } from '../../../lib/api';
 import { db } from '../../../lib/db';
 import { encryptBiometricData } from '../../../lib/crypto';
@@ -59,72 +60,74 @@ async function encryptRecord(documentId: string, payload: SignaturePayload): Pro
   return encryptBiometricData({ ...biometric, binding }, binding);
 }
 
+/** Resultado del envío: `sent` si el servidor la aceptó; `queued` si quedó guardada en la tablet para enviarla después. */
+export type SubmitOutcome = 'sent' | 'queued';
+
+/**
+ * ¿Merece la pena guardar la firma y reintentarla? Sí si no hubo respuesta (sin red, servidor caído, tiempo
+ * agotado) o el servidor dijo que lo intentemos más tarde (502/503/504: motor o TSA no disponibles). No si
+ * rechazó la firma (4xx): reintentarla no lo arregla y el profesional debe verlo ahora.
+ */
+export function isRetryableSubmitError(err: unknown): boolean {
+  if (!axios.isAxiosError(err)) return false;
+  if (!err.response) return true;
+  return [502, 503, 504].includes(err.response.status);
+}
+
+/**
+ * Pide al service worker que envíe las firmas pendientes (ROB-7). Con Background Sync (Chrome) lo hace también
+ * el navegador; sin él (Safari/iPadOS, Firefox) solo así se envían. Sin service worker (desarrollo) no hace nada.
+ */
+export async function requestSignatureSync(): Promise<void> {
+  if (!('serviceWorker' in navigator)) return;
+  const registration = await navigator.serviceWorker.getRegistration().catch(() => undefined);
+  if (!registration) return;
+  if ('SyncManager' in window) {
+    await (registration as ServiceWorkerRegistrationWithSync).sync.register('sync-signatures').catch((err: unknown) => {
+      console.warn('[SignatureSyncService] Background Sync no disponible:', err);
+    });
+  }
+  (registration.active ?? navigator.serviceWorker.controller)?.postMessage({ type: 'SYNC_SIGNATURES' });
+}
+
 export class SignatureSyncService {
   /**
-   * Procesa la firma y decide si enviarla por red o guardarla en IndexedDB para Background Sync.
+   * Procesa la firma y la envía al servidor o, si no está disponible, la guarda en IndexedDB para enviarla después.
    * Centraliza toda la lógica criptográfica y de persistencia.
    *
    * @param documentId ID del documento
    * @param payload Datos extraídos del canvas y la plantilla
-   * @throws Error si falla el cifrado o el guardado local/remoto
+   * @throws Error si falla el cifrado, el guardado local o el servidor rechaza la firma
    */
-  static async submitSignature(documentId: string, payload: SignaturePayload): Promise<void> {
+  static async submitSignature(documentId: string, payload: SignaturePayload): Promise<SubmitOutcome> {
     const { elements, version, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision } = payload;
     // Ciframos siempre en la tablet (también online: defensa en profundidad antes de la terminación TLS)
     const encryptedVector = await encryptRecord(documentId, payload);
+    const body = { elements, version, encryptedVector, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision };
 
-    // 1. Manejo de estado Offline
-    if (!navigator.onLine) {
-      const payloadString = JSON.stringify({
-        elements,
-        version,
-        encryptedVector,
-        evidenceJustification,
-        privacyNoticeSha256,
-        signers,
-        handoff,
-        consentDecision,
-      });
-
-      // Guardar en la cola (IndexedDB)
-      await db.pendingMutations.add({
-        documentId,
-        type: 'SIGN',
-        payload: payloadString,
-        createdAt: new Date().toISOString(),
-        retries: 0,
-        tenantId: localStorage.getItem('current_tenant_id') ?? undefined,
-        operatorId: localStorage.getItem('current_operator_id') ?? undefined,
-        authToken: localStorage.getItem('auth_token') ?? undefined,
-        deviceToken: localStorage.getItem('device_token') ?? undefined,
-      });
-
-      // Intentar registrar el evento Background Sync
-      if ('serviceWorker' in navigator && 'SyncManager' in window) {
-        try {
-          const sw = await navigator.serviceWorker.ready;
-          await (sw as ServiceWorkerRegistrationWithSync).sync.register('sync-signatures');
-        } catch (err) {
-          console.warn('[SignatureSyncService] Background sync API no disponible o falló:', err);
-        }
+    if (navigator.onLine) {
+      try {
+        await api.post(`${API_BASE}/api/documents/${documentId}/sign`, body, { timeout: 15_000 });
+        return 'sent';
+      } catch (err: unknown) {
+        // ROB-7: antes solo se guardaba si el navegador se creía sin red; con wifi pero sin servidor la firma se perdía
+        if (!isRetryableSubmitError(err)) throw err;
+        console.warn('[SignatureSyncService] El servidor no está disponible: la firma se guarda para enviarla después.', err);
       }
-      return;
     }
 
-    // 2. Flujo Online Normal
-    await api.post(
-      `${API_BASE}/api/documents/${documentId}/sign`,
-      {
-        elements,
-        version,
-        encryptedVector,
-        evidenceJustification,
-        privacyNoticeSha256,
-        signers,
-        handoff,
-        consentDecision,
-      },
-      { timeout: 15_000 }
-    );
+    await db.pendingMutations.add({
+      documentId,
+      type: 'SIGN',
+      payload: JSON.stringify(body),
+      createdAt: new Date().toISOString(),
+      retries: 0,
+      tenantId: localStorage.getItem('current_tenant_id') ?? undefined,
+      operatorId: localStorage.getItem('current_operator_id') ?? undefined,
+      authToken: localStorage.getItem('auth_token') ?? undefined,
+      deviceToken: localStorage.getItem('device_token') ?? undefined,
+    });
+    await requestSignatureSync();
+    return 'queued';
   }
 }

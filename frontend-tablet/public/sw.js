@@ -118,9 +118,26 @@ async function networkFirst(request) {
 self.addEventListener('sync', (event) => {
   if (event.tag === 'sync-signatures') {
     console.log('[SW] Sincronización en segundo plano iniciada para firmas');
-    event.waitUntil(syncSignatures());
+    event.waitUntil(runSignatureSync());
   }
 });
+
+// ROB-7: Background Sync no existe en Safari/iPadOS ni en Firefox. La página pide la misma sincronización por
+// mensaje al volver la conexión, al volver a primer plano y cada minuto mientras haya firmas pendientes.
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SYNC_SIGNATURES') {
+    event.waitUntil(runSignatureSync().catch(() => undefined)); // se reintenta en la próxima petición
+  }
+});
+
+// Una sola sincronización a la vez (evento sync y mensajes de la página): una firma nunca se envía dos veces
+let signatureSyncInFlight = null;
+function runSignatureSync() {
+  if (!signatureSyncInFlight) {
+    signatureSyncInFlight = syncSignatures().finally(() => { signatureSyncInFlight = null; });
+  }
+  return signatureSyncInFlight;
+}
 
 async function syncSignatures() {
   const db = await openIDB();
@@ -171,7 +188,6 @@ async function syncSignatures() {
       const errorData = await response.json().catch(() => ({}));
       console.warn(`[SW] Rechazada (${response.status}) para doc ${mutation.documentId}. Moviendo a conflictos.`);
       await moveToConflict(db, mutation, errorData.error || `Rechazada por el servidor (${response.status})`);
-      await deleteMutation(db, mutation.localId);
     } else {
       // 5xx: transitorio. Se sigue con las demás para que una mala no bloquee la cola.
       console.error(`[SW] Error del servidor (${response.status}) sincronizando doc: ${mutation.documentId}.`);
@@ -221,20 +237,29 @@ function deleteMutation(db, localId) {
   });
 }
 
+/**
+ * Aparta una firma rechazada (4xx) a conflictos y la quita de la cola, en UNA transacción: o pasan las dos cosas
+ * o ninguna (antes eran dos transacciones y un corte entre ambas la duplicaba o la perdía).
+ * Del conflicto solo se guarda lo necesario para avisar (documento, motivo, fechas): una firma rechazada no se
+ * puede reenviar, así que no se conservan sus imágenes, los datos de los firmantes ni los tokens (SEC-5).
+ */
 function moveToConflict(db, mutation, errorMsg) {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction('conflictMutations', 'readwrite');
-    const store = tx.objectStore('conflictMutations');
-    const conflictRecord = {
-      ...mutation,
-      error: errorMsg,
-      conflictAt: new Date().toISOString()
-    };
-    // Quitamos localId para que se auto-incremente en la nueva tabla (o lo mantenemos)
-    delete conflictRecord.localId;
-    
-    const request = store.add(conflictRecord);
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve();
+    const tx = db.transaction(['conflictMutations', 'pendingMutations'], 'readwrite');
+    tx.objectStore('conflictMutations').add({
+      documentId: mutation.documentId,
+      type: mutation.type,
+      payload: '',
+      createdAt: mutation.createdAt,
+      retries: mutation.retries,
+      tenantId: mutation.tenantId,
+      operatorId: mutation.operatorId,
+      error: String(errorMsg).slice(0, 500),
+      conflictAt: new Date().toISOString(),
+    });
+    tx.objectStore('pendingMutations').delete(mutation.localId);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
   });
 }

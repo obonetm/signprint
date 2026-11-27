@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { markSecretChangePending, MUST_CHANGE_SECRET_CODE } from './secret-change';
 import { notify } from './notify';
+import { endSessionAfter401 } from './session';
 import { ROLES } from '../types';
 
 export const API_BASE = '';
@@ -60,14 +61,12 @@ api.interceptors.response.use(
       notify.error(error.response.data.error);
     }
 
-    if (error.response?.status === 401) {
-      if (!isAuthEndpoint) {
-        localStorage.removeItem('auth_token');
-        localStorage.removeItem('current_operator_id');
-        localStorage.removeItem('current_tenant_id');
-        localStorage.removeItem('device_token');
-        window.location.href = '/login';
-      }
+    if (error.response?.status === 401 && !isAuthEndpoint) {
+      // ROB-8: si caducó la sesión del profesional, la tablet sigue emparejada (antes se borraba todo y se
+      // redirigía a /login, que no es una ruta de la aplicación). La App vuelve a la pantalla de login que toque.
+      const hadOperatorToken = typeof error.config?.headers?.Authorization === 'string';
+      endSessionAfter401(hadOperatorToken);
+      window.location.assign('/');
     }
     return Promise.reject(error);
   }

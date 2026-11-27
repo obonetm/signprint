@@ -64,6 +64,13 @@ class ClinicalPrintSignDB extends Dexie {
     // AUDITORIA fase 2: la telemetría offline no la escribía nadie (utils/logger.ts no se usaba); se elimina la
     // tabla, que además podía guardar JWT. Las tablets con la versión 4 la borran al abrir la base de datos.
     this.version(5).stores({ offline_logs: null });
+    // SEC-5: los conflictos ya guardados conservaban la firma completa (imágenes, DNI de los firmantes) y los
+    // tokens; un conflicto no se reenvía nunca, así que se quedan solo con el documento y el motivo
+    this.version(6).stores({}).upgrade(tx => tx.table('conflictMutations').toCollection().modify((m: ConflictMutation) => {
+      m.payload = '';
+      delete m.authToken;
+      delete m.deviceToken;
+    }));
   }
 }
 

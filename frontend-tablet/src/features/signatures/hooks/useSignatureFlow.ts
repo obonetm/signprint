@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import axios from 'axios';
 import { SignatureSyncService, type SignaturePayload } from '../services/SignatureSyncService';
+import { notify } from '../../../lib/notify';
 
 type SubmitState = 'idle' | 'submitting' | 'success' | 'error';
 
@@ -30,7 +31,10 @@ export function useSignatureFlow(): UseSignatureFlowResult {
     setErrorMessage('');
 
     try {
-      await SignatureSyncService.submitSignature(documentId, payload);
+      const outcome = await SignatureSyncService.submitSignature(documentId, payload);
+      if (outcome === 'queued') {
+        notify.info('Sin conexión con el servidor: la firma se ha guardado en la tablet y se enviará automáticamente.');
+      }
       setSubmitState('success');
     } catch (err: unknown) {
       console.error('[useSignatureFlow] Error al enviar:', err);

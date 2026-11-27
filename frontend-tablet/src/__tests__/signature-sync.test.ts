@@ -1,25 +1,71 @@
+import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const post = vi.fn();
+const add = vi.fn();
 vi.mock('../lib/api', () => ({ default: { post: (...args: unknown[]) => post(...args) }, API_BASE: '' }));
-vi.mock('../lib/db', () => ({ db: { pendingMutations: { add: vi.fn() } } }));
+vi.mock('../lib/db', () => ({ db: { pendingMutations: { add: (...args: unknown[]) => add(...args) } } }));
 
-import { SignatureSyncService } from '../features/signatures/services/SignatureSyncService';
+import { isRetryableSubmitError, SignatureSyncService } from '../features/signatures/services/SignatureSyncService';
+
+const PAYLOAD = { elements: [], version: 3, biometric: null, bindingContext: null };
+const httpError = (status?: number) => {
+  const config = { headers: {} } as InternalAxiosRequestConfig;
+  const response = status === undefined ? undefined : ({ status, data: {}, statusText: '', headers: {}, config } as AxiosResponse);
+  return new AxiosError(status === undefined ? 'Network Error' : `HTTP ${status}`, status === undefined ? 'ERR_NETWORK' : 'ERR_BAD_RESPONSE', config, null, response);
+};
 
 /** El envío reenvía al servidor TODOS los campos de la firma (B3: handoff, B4: consentDecision). */
 describe('SignatureSyncService', () => {
-  beforeEach(() => post.mockReset().mockResolvedValue({ data: {} }));
+  beforeEach(() => {
+    post.mockReset().mockResolvedValue({ data: {} });
+    add.mockReset().mockResolvedValue(1);
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+  });
 
   it('incluye el traspaso y la negativa en el cuerpo', async () => {
     const handoff = [{ role: 'PATIENT' as const, pagesRead: 2, totalPages: 2, readAloud: false, magnified: false, startedAt: 'a', endedAt: 'b' }];
     const consentDecision = { decision: 'REJECTED' as const, role: 'PATIENT' as const, reason: 'prefiere esperar' };
-    await SignatureSyncService.submitSignature('doc-1', {
-      elements: [], version: 3, biometric: null, bindingContext: null,
-      privacyNoticeSha256: 'f'.repeat(64), signers: [], handoff, consentDecision,
+    const outcome = await SignatureSyncService.submitSignature('doc-1', {
+      ...PAYLOAD, privacyNoticeSha256: 'f'.repeat(64), signers: [], handoff, consentDecision,
     });
+    expect(outcome).toBe('sent');
     expect(post).toHaveBeenCalledTimes(1);
     const [url, body] = post.mock.calls[0];
     expect(url).toBe('/api/documents/doc-1/sign');
     expect(body).toMatchObject({ version: 3, handoff, consentDecision, privacyNoticeSha256: 'f'.repeat(64) });
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  // ── AUDITORIA ROB-7 ──
+  it('con wifi pero sin servidor (sin respuesta) la firma se guarda en la tablet en vez de perderse', async () => {
+    post.mockRejectedValue(httpError());
+    expect(await SignatureSyncService.submitSignature('doc-2', PAYLOAD)).toBe('queued');
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ documentId: 'doc-2', type: 'SIGN' }));
+    expect(JSON.parse(add.mock.calls[0][0].payload)).toMatchObject({ version: 3 });
+  });
+
+  it('un 503 (motor o TSA no disponibles) también se guarda para reenviarla', async () => {
+    post.mockRejectedValue(httpError(503));
+    expect(await SignatureSyncService.submitSignature('doc-3', PAYLOAD)).toBe('queued');
+  });
+
+  it('un rechazo del servidor (4xx) no se guarda: el profesional debe verlo ahora', async () => {
+    post.mockRejectedValue(httpError(409));
+    await expect(SignatureSyncService.submitSignature('doc-4', PAYLOAD)).rejects.toBeInstanceOf(AxiosError);
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it('sin red según el navegador, se guarda sin intentar el envío', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    expect(await SignatureSyncService.submitSignature('doc-5', PAYLOAD)).toBe('queued');
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('isRetryableSubmitError: solo sin respuesta o 502/503/504', () => {
+    expect(isRetryableSubmitError(httpError())).toBe(true);
+    for (const s of [502, 503, 504]) expect(isRetryableSubmitError(httpError(s))).toBe(true);
+    for (const s of [400, 401, 403, 409, 422, 500]) expect(isRetryableSubmitError(httpError(s))).toBe(false);
+    expect(isRetryableSubmitError(new Error('cifrado'))).toBe(false);
   });
 });

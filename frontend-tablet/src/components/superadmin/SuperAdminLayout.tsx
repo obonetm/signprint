@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import { SuperAdminTenantsView } from './SuperAdminTenantsView';
 import { Shield, LayoutDashboard, FileText, LogOut } from 'lucide-react';
-import { useAuth } from '../../hooks/useAuth';
+interface SuperAdminLayoutProps {
+  /** El de App: con una segunda instancia de useAuth, cerrar sesión no actualizaba la App (ROB-9). */
+  onLogout: () => void;
+  loggedOperatorName: string | null;
+}
 
-export const SuperAdminLayout: React.FC = () => {
-  const { handleLogout, loggedOperatorName } = useAuth();
+export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ onLogout: handleLogout, loggedOperatorName }) => {
   const [activeTab, setActiveTab] = useState<'tenants' | 'templates'>('tenants');
 
   return (

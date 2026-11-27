@@ -5,6 +5,7 @@ import { useNetworkSync } from '../../hooks/useNetworkSync';
 import api from '../../lib/api';
 import { ROLES } from '../../types';
 import { TestCertificateBanner } from './TestCertificateBanner';
+import { SyncConflictBanner } from './SyncConflictBanner';
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -35,7 +36,7 @@ export function AppLayout({ children, socketConnected, onLogout, onRefresh, oper
       .catch(err => console.error('Error fetching global settings in AppLayout:', err));
   }, []);
   
-  const { isOnline, pendingCount, isSyncing } = useNetworkSync();
+  const { isOnline, pendingCount, isSyncing, conflicts, dismissConflicts } = useNetworkSync();
 
   return (
     <div
@@ -141,6 +142,8 @@ export function AppLayout({ children, socketConnected, onLogout, onRefresh, oper
 
       {/* SEC-9: sellado con el certificado de pruebas del motor */}
       <TestCertificateBanner />
+      {/* ROB-7: firmas offline rechazadas al enviarlas */}
+      <SyncConflictBanner conflicts={conflicts} onDismiss={dismissConflicts} />
 
       {/* ── Offline & Sync Banners ───────────────────────────────────────── */}
       {!isOnline && (

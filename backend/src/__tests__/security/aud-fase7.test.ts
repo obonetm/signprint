@@ -48,6 +48,14 @@ describe('AUDITORÍA · fase 7 (API y datos)', () => {
       expect(second.headers['x-next-cursor']).toBeUndefined();
     });
 
+    it('incluye quién firmó (columna «operador» del histórico), sin la descripción de la auditoría', async () => {
+      const doc = await prisma.document.findFirstOrThrow({ where: { tenantId: t.tenant.id, filename: 'd0.pdf' } });
+      await prisma.auditLog.create({ data: { tenantId: t.tenant.id, documentId: doc.id, eventType: 'DOCUMENT_SIGNED', operatorId: 'ENF-F7', description: 'Firmado por Ana García' } });
+      const row = (await list('?status=COMPLETED')).body.find((d: { id: string }) => d.id === doc.id);
+      expect(row.auditLogs).toEqual([expect.objectContaining({ eventType: 'DOCUMENT_SIGNED', operatorId: 'ENF-F7' })]);
+      expect(JSON.stringify(row)).not.toContain('Ana García');
+    });
+
     it('rechaza un estado o un tamaño de página no válidos (400)', async () => {
       expect((await list('?status=BORRADO')).status).toBe(400);
       expect((await list('?limit=100000')).status).toBe(400);

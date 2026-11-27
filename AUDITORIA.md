@@ -355,7 +355,7 @@ Estado correcto, comprobado:
 
 Ordenado de menor riesgo y mayor beneficio a mayor riesgo. Cada fase es un PR independiente que se verifica con la suite existente más los tests que se indican.
 
-> **Estado (2026-11-27):** fases 0 a 7 hechas, incluido SEC-9 (resuelto con un aviso visible). Detalle en el §7.
+> **Estado (2026-11-27):** fases 0 a 7 hechas y la 8 en lo principal, incluido SEC-9 (resuelto con un aviso visible). Detalle en el §7.
 
 **Fase 0: red de seguridad (solo tests, sin cambios de código).** Escribir los tests del §6.1 que cubren las zonas de las fases 3 a 6. *Verificación:* fallan donde hay fallos conocidos (ROB-1, ROB-2, ROB-3, ROB-5, ROB-11); el resto, en verde.
 
@@ -675,3 +675,26 @@ Tests: `aud-fase7.test.ts` (6).
 - CFG-4 (unificar errores con `AppError` en todo el código) y CFG-5 en el resto de endpoints.
 
 **Fallo previo detectado:** el histórico espera `auditLogs` en cada documento y el backend nunca los envía, así que la columna «operador» muestra siempre «Ninguno».
+
+### Fase 8: frontend, sesión y cola offline (2026-11-27)
+
+| ID | Cambio |
+|---|---|
+| ROB-7 | Las firmas guardadas sin conexión se envían también **sin Background Sync** (Safari/iPadOS, Firefox): la página pide al service worker la misma sincronización (`postMessage`) al volver la conexión, al volver a primer plano, al abrir la aplicación y cada minuto mientras haya pendientes. El service worker no ejecuta dos sincronizaciones a la vez, así que una firma no se envía dos veces. La firma se guarda también si hay wifi pero el servidor no responde o devuelve 502/503/504 (antes se perdía). Mover a conflictos y quitar de la cola es ahora una sola transacción. Los conflictos se muestran en un aviso (`SyncConflictBanner`, en los dos layouts), y el aviso de que el profesional debe volver a iniciar sesión ya se muestra. |
+| SEC-5 (parcial) | Los conflictos ya no guardan la firma (imágenes, DNI de los firmantes) ni los tokens: solo el documento y el motivo. La versión 6 de Dexie limpia los existentes. **No se cifra la cola de pendientes:** la clave tendría que estar en la misma IndexedDB para que el service worker reenvíe sin sesión abierta, así que no protegería frente a quien ya tiene acceso al origen. La cola es de corta duración (se vacía al enviarse o al cerrar sesión). |
+| ROB-8 | Un 401 con sesión de profesional cierra solo esa sesión: la tablet sigue emparejada (antes había que volver a introducir la contraseña del departamento) y vuelve a `/` en lugar de a `/login`, que no existía. Sin sesión de profesional, desempareja. Las claves de sesión están ahora en `lib/session.ts`. |
+| ROB-9 | `SuperAdminLayout` recibe el cierre de sesión de `App`: con su propia instancia de `useAuth`, cerrar sesión no actualizaba la aplicación. |
+| Fallo previo | La columna «operador» del histórico: el listado incluye los eventos `DOCUMENT_LOCKED/SIGNED/CANCELLED` con el tipo, el operador y la fecha, sin la descripción. |
+
+**Tests:**
+- `signature-sync.test.ts`: 5 casos nuevos (encolar sin respuesta o con 503, no encolar ante 4xx, sin red).
+- `api.test.ts`: 401 con y sin sesión de profesional.
+- `aud-fase7.test.ts`: operador sin la descripción.
+
+**No incluido** (fase 8 restante, de menor impacto):
+- DUP-10, DUP-11 y DUP-13: un solo cliente HTTP, `errorOf` copiado, teclado de PIN duplicado y `global-settings` pedido 4 veces.
+- El `AuthContext` y el `sessionStore` completos (SPA-5).
+
+**Sin verificar:** el reenvío en un iPad real. La lógica del service worker no tiene test automático.
+
+**Nota:** en esta máquina, vitest es estable con `--pool=threads`.

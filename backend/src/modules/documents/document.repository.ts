@@ -17,6 +17,13 @@ export const DOCUMENT_LIST_SELECT = {
   // B1: el editor propone con ellos la identidad del paciente
   extractedMetadata: true,
   template: { select: { id: true, name: true, schemaJson: true, requireFullRead: true, expirationHours: true, filenamePattern: true } },
+  // Quién lo reservó, firmó o canceló (columna «operador» del histórico; antes no se enviaba y salía «Ninguno").
+  // Sin la descripción, que puede llevar nombres
+  auditLogs: {
+    where: { eventType: { in: ['DOCUMENT_LOCKED', 'DOCUMENT_SIGNED', 'DOCUMENT_CANCELLED'] } },
+    select: { id: true, eventType: true, operatorId: true, timestamp: true },
+    orderBy: { timestamp: 'asc' },
+  },
 } satisfies Prisma.DocumentSelect;
 
 export class DocumentRepository {

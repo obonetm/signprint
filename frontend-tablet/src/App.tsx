@@ -136,7 +136,7 @@ export default function App() {
   // ── Render condicional para Login Global ──
   if (loggedOperatorRole === ROLES.SUPERADMIN) {
     // Sin departamento: panel global. Impersonando (con tenantId) se sigue al AppLayout de más abajo
-    if (!tenantId) return <SuperAdminLayout />;
+    if (!tenantId) return <SuperAdminLayout onLogout={() => void handleLogout()} loggedOperatorName={loggedOperatorName} />;
   }
 
   if (!tenantId) {
