@@ -17,30 +17,45 @@ export function useSignedDocuments() {
   const [pcFilter, setPcFilter] = useState('');
   const [operatorFilter, setOperatorFilter] = useState('');
 
+  // SEC-2: el servidor devuelve los documentos por páginas; el cursor de la siguiente llega en X-Next-Cursor
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+
+  const fetchPage = useCallback(async (cursor: string | null, signal?: AbortSignal) => {
+    const response = await api.get<Document[]>(`${API_BASE}/api/documents`, {
+      params: { status: DOCUMENT_STATUS.COMPLETED, ...(cursor ? { cursor } : {}) },
+      signal,
+    });
+    setNextCursor(response.headers['x-next-cursor'] ?? null);
+    return response.data;
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
-    
-    const fetchDocuments = async () => {
-      try {
-        const response = await api.get<Document[]>(`${API_BASE}/api/documents`, {
-          params: { status: DOCUMENT_STATUS.COMPLETED },
-          signal: controller.signal
-        });
-        setDocuments(response.data);
-      } catch (error: unknown) {
+    fetchPage(null, controller.signal)
+      .then(setDocuments)
+      .catch((error: unknown) => {
         if (axios.isCancel(error)) return;
         console.error('Error al cargar documentos firmados:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
+      })
+      .finally(() => setIsLoading(false));
+    return () => controller.abort();
+  }, [fetchPage]);
 
-    fetchDocuments();
-
-    return () => {
-      controller.abort();
-    };
-  }, []);
+  /** Siguiente página del histórico (botón «Cargar más»). */
+  const loadMore = useCallback(async () => {
+    if (!nextCursor || isLoadingMore) return;
+    setIsLoadingMore(true);
+    try {
+      const more = await fetchPage(nextCursor);
+      setDocuments(prev => [...prev, ...more]);
+    } catch (error: unknown) {
+      console.error('Error al cargar más documentos firmados:', error);
+      notify.error('No se pudieron cargar más documentos.');
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }, [nextCursor, isLoadingMore, fetchPage]);
 
   const executeOpenPdf = useCallback(async (docId: string) => {
     try {
@@ -148,6 +163,9 @@ export function useSignedDocuments() {
     handleOpenPdfClick,
     handleDeleteClick,
     handlePinSuccess,
-    getOperatorInfo
+    getOperatorInfo,
+    hasMore: nextCursor !== null,
+    isLoadingMore,
+    loadMore
   };
 }

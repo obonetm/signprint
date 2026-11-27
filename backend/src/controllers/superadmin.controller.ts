@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { randomUUID } from 'crypto';
 import prisma from '../lib/prisma';
-import { TenantService } from '../services/tenant.service';
+import { TENANT_PUBLIC_SELECT, TenantService } from '../services/tenant.service';
 import { JWT_AUDIENCE, JWT_ISSUER } from '../lib/auth-session';
 import { SUPERADMIN_JWT_SECRET } from '../config';
 import { burnDummyHash, lockRemainingMs, recordFailure, recordSuccess, respondLocked } from '../services/login-guard.service';
@@ -12,20 +12,9 @@ import { sendError } from '../errors';
 import { auditGlobal } from '../services/audit.service';
 import { SUPERADMIN_PASSWORD_MIN_LENGTH, ROLES } from '../constants';
 import { logger } from '../lib/logger';
-import { errorCode } from '../utils/unknown';
-import type { Prisma } from '@prisma/client';
 
-/** Campos del departamento que se devuelven al SuperAdmin: nunca el hash de la contraseña. */
-const TENANT_PUBLIC_SELECT = {
-  id: true,
-  name: true,
-  slug: true,
-  logoUrl: true,
-  plan: true,
-  isActive: true,
-  createdAt: true,
-  mustChangeSecret: true,
-} satisfies Prisma.TenantSelect;
+/** Operador de la auditoría para las acciones del SuperAdmin. */
+const superAdminOperator = (req: Request) => `SUPERADMIN:${req.currentUser?.name ?? req.currentUser?.id ?? ''}`;
 
 function signSuperAdminToken(admin: { id: string; name: string }): string {
   return jwt.sign(
@@ -185,41 +174,20 @@ export const getTenants = async (req: Request, res: Response): Promise<void> => 
 // POST /api/superadmin/tenants
 export const createTenant = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, slug, password } = req.body;
-    if (!name || !slug || !password) {
-      res.status(400).json({ error: 'Nombre, código y contraseña requeridos' });
-      return;
-    }
-    const passwordStr = await bcrypt.hash(password, 10);
-    const tenant = await prisma.tenant.create({
-      // H-1: la contraseña la fija el SuperAdmin: la primera tablet debe cambiarla
-      data: { name, slug, password: passwordStr, plan: 'pro', mustChangeSecret: true },
-      select: TENANT_PUBLIC_SELECT,
-    });
+    // DUP-2: las mismas reglas que IT global (validación, auditoría, H-1); el SuperAdmin crea con plan 'pro'
+    const { name, slug, password } = req.body ?? {};
+    const tenant = await TenantService.createTenant({ name, slug, passwordStr: password, plan: 'pro' }, superAdminOperator(req));
     res.status(201).json(tenant);
   } catch (error: unknown) {
-    if (errorCode(error) === 'P2002') res.status(409).json({ error: 'El código de departamento ya existe' });
-    else sendError(res, error, 'Error al crear departamento');
+    sendError(res, error, 'Error al crear departamento');
   }
 };
 
 // PUT /api/superadmin/tenants/:id
 export const updateTenant = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { id } = req.params;
-    const { name, slug, password, isActive } = req.body;
-    const updateData: Prisma.TenantUpdateInput = { name, slug, isActive };
-    
-    if (password) {
-      updateData.password = await bcrypt.hash(password, 10);
-      updateData.mustChangeSecret = true; // H-1: restablecida por el SuperAdmin
-    }
-    
-    const tenant = await prisma.tenant.update({
-      where: { id },
-      data: updateData,
-      select: TENANT_PUBLIC_SELECT,
-    });
+    const { name, slug, password, isActive } = req.body ?? {};
+    const tenant = await TenantService.updateTenant(req.params.id, { name, slug, passwordStr: password, isActive }, superAdminOperator(req));
     res.json(tenant);
   } catch (error) {
     sendError(res, error, 'Error al actualizar departamento');
@@ -230,7 +198,7 @@ export const updateTenant = async (req: Request, res: Response): Promise<void> =
 export const deleteTenant = async (req: Request, res: Response): Promise<void> => {
   try {
     // ROB-4: la misma baja que IT global (protege el departamento por defecto, audita y conserva los archivos)
-    await TenantService.deleteTenant(req.params.id, { operatorId: `SUPERADMIN:${req.currentUser?.name ?? req.currentUser?.id ?? ''}` });
+    await TenantService.deleteTenant(req.params.id, { operatorId: superAdminOperator(req) });
     res.json({ success: true });
   } catch (error) {
     logger.error({ err: error }, 'deleteTenant error');

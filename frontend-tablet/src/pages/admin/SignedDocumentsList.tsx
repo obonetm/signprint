@@ -16,6 +16,9 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
     documents,
     filteredDocuments,
     isLoading,
+    hasMore,
+    isLoadingMore,
+    loadMore,
     pendingAction,
     setPendingAction,
     searchTerm,
@@ -204,6 +207,19 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
                 ))}
               </tbody>
             </table>
+          )}
+          {/* SEC-2: el histórico llega por páginas */}
+          {!isLoading && hasMore && (
+            <div className="p-4 flex justify-center border-t border-hairline">
+              <button
+                onClick={() => void loadMore()}
+                disabled={isLoadingMore}
+                className="inline-flex items-center gap-2 text-brand-600 font-medium text-sm bg-brand-500/10 hover:bg-brand-500/20 px-4 py-2 rounded-md disabled:opacity-50"
+              >
+                {isLoadingMore && <Loader2 className="animate-spin" size={16} />}
+                Cargar más documentos
+              </button>
+            </div>
           )}
         </div>
       </div>

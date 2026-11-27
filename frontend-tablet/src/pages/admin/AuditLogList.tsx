@@ -23,7 +23,8 @@ export function AuditLogList({ onBack }: AuditLogListProps) {
  useEffect(() => {
  const fetchDocuments = async () => {
  try {
- const response = await api.get<Document[]>(`${API_BASE}/api/documents`);
+ // SEC-2: el servidor pagina; aquí se muestran las 500 operaciones más recientes (la auditoría completa está en Configuración)
+ const response = await api.get<Document[]>(`${API_BASE}/api/documents`, { params: { limit: 500 } });
  setDocuments(response.data);
  } catch (error) {
  console.error('Error al cargar historial de operaciones:', error);

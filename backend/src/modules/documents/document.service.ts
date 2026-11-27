@@ -13,7 +13,7 @@ import { logger } from '../../lib/logger';
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
 
 export class DocumentService {
-  static async getDocuments(tenantId: string, filters: { status?: string; deviceGroup?: string }) {
+  static async getDocuments(tenantId: string, filters: { status?: string; deviceGroup?: string; limit: number; cursor?: string }) {
     return DocumentRepository.findMany(tenantId, filters);
   }
 

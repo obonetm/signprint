@@ -4,7 +4,7 @@ import prisma from '../lib/prisma';
 import { AppError } from '../errors';
 import { logger } from '../lib/logger';
 import { ACTIVE_DOCUMENT_STATUSES, DOCUMENT_STATUS, PURGED_FILENAME } from '../constants';
-import { pdfUpload } from '../modules/documents/document.routes';
+import { documentPdfUpload as pdfUpload } from '../lib/uploads';
 import { DocumentService } from '../modules/documents/document.service';
 import { DocumentUploadService } from '../services/document-upload.service';
 import { SocketService } from '../services/socket.service';

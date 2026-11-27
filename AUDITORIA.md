@@ -355,7 +355,7 @@ Estado correcto, comprobado:
 
 Ordenado de menor riesgo y mayor beneficio a mayor riesgo. Cada fase es un PR independiente que se verifica con la suite existente más los tests que se indican.
 
-> **Estado (2026-11-27):** fases 0 a 5 hechas, incluido SEC-9 (resuelto con un aviso visible). Detalle en el §7.
+> **Estado (2026-11-27):** fases 0 a 7 hechas, incluido SEC-9 (resuelto con un aviso visible). Detalle en el §7.
 
 **Fase 0: red de seguridad (solo tests, sin cambios de código).** Escribir los tests del §6.1 que cubren las zonas de las fases 3 a 6. *Verificación:* fallan donde hay fallos conocidos (ROB-1, ROB-2, ROB-3, ROB-5, ROB-11); el resto, en verde.
 
@@ -642,3 +642,36 @@ No eliminado, por coste frente a beneficio o por necesitar `npm install`:
 - Motor: 142 tests en verde.
 
 **Nota:** en la ejecución completa, `l7-tsa-certificate` y `aud-fase3` fallaron una vez (5 tests). Comparten `backend/uploads/certs` y, en Windows, un renombrado mientras otro proceso escribe en la misma carpeta falla. En serie pasan los 17 tests. No afecta a Linux (CI).
+
+### Fase 6: autenticación unificada (2026-11-27)
+
+`lib/auth-session.ts` reúne las reglas que usan `checkRole`, `requireGlobalAdmin`, `requireSuperAdmin`, `requireDeviceOrUser` y el socket:
+- verificación de tokens (emisor y audiencia en un solo sitio);
+- `tokenVersion`;
+- secreto pendiente de cambio (H-1);
+- 2FA obligatorio (E2).
+
+Excepciones explícitas por ruta: `allowPendingSecretChange` y `allowTotpEnrollment`, ya no mezcladas.
+
+Divergencias corregidas:
+- **SEC-3:** el socket exige TOTP al SuperAdmin que impersona.
+- **Nuevo:** `requireDeviceOrUser` aceptaba un token de SuperAdmin impersonando solo por su firma; ahora la cuenta debe existir y cumplir las reglas.
+
+Tests: `aud-fase6.test.ts` (8; 3 fallaban antes). Todas las suites de autenticación existentes pasan sin cambios.
+
+### Fase 7: API y datos (2026-11-27)
+
+| ID | Cambio |
+|---|---|
+| SEC-2 / EFI-1 | `GET /api/documents`: `select` explícito, sin `encryptedVector`, `signNonceHash`, `evidenceJson` ni `sealJson`, y plantilla limitada a lo que usa el editor. Paginado: `limit` 200 por defecto y 500 como máximo, cursor por id y cabecera `X-Next-Cursor`; la respuesta sigue siendo una lista. Se valida el estado. Frontend: el histórico tiene «Cargar más»; la bandeja y el registro de operaciones piden 500. |
+| DUP-2 | IT global y SuperAdmin usan `TenantService` para crear y modificar departamentos, con las mismas reglas: nombre, código, contraseña de 10 caracteres o más, el departamento por defecto no cambia de código ni se desactiva, y auditoría global `TENANT_CHANGED`. `TENANT_PUBLIC_SELECT` se mueve al servicio. |
+| DUP-4 / DUP-5 | `lib/uploads.ts`: una sola configuración de multer para documentos, plantillas y API v1. La API v1 ya no importa de otro archivo de rutas. |
+| CFG-5 (parcial) | `PUT /api/settings/tenant-profile` valida el nombre y el logo: URL http(s) o imagen PNG/JPEG/WebP en línea; nunca SVG. Ambos se sirven sin sesión. |
+
+Tests: `aud-fase7.test.ts` (6).
+
+**No incluido:**
+- La orquestación de la subida de la API v1 sigue aparte (campos propios).
+- CFG-4 (unificar errores con `AppError` en todo el código) y CFG-5 en el resto de endpoints.
+
+**Fallo previo detectado:** el histórico espera `auditLogs` en cada documento y el backend nunca los envía, así que la columna «operador» muestra siempre «Ninguno».

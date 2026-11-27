@@ -97,14 +97,8 @@ export const getTenants = async (req: Request, res: Response): Promise<void> => 
 // POST /api/tenants
 export const createTenant = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, slug, password } = req.body;
-    
-    if (!name || !slug || !password) {
-      res.status(400).json({ error: 'Nombre, código y contraseña son requeridos' });
-      return;
-    }
-
-    const tenant = await TenantService.createTenant({ name, slug, passwordStr: password });
+    const { name, slug, password } = req.body ?? {};
+    const tenant = await TenantService.createTenant({ name, slug, passwordStr: password }, req.operatorId ?? 'ADMIN_GLOBAL');
     res.status(201).json(tenant);
   } catch (error: unknown) {
     logger.error({ err: error }, '[TenantController] Error en createTenant');
@@ -116,9 +110,9 @@ export const createTenant = async (req: Request, res: Response): Promise<void> =
 export const updateTenant = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const { name, slug, password } = req.body;
+    const { name, slug, password, isActive } = req.body ?? {};
 
-    const updated = await TenantService.updateTenant(id, { name, slug, passwordStr: password });
+    const updated = await TenantService.updateTenant(id, { name, slug, passwordStr: password, isActive }, req.operatorId ?? 'ADMIN_GLOBAL');
     res.json(updated);
   } catch (error: unknown) {
     logger.error({ err: error }, '[TenantController] Error en updateTenant');

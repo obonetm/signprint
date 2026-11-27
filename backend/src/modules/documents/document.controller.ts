@@ -7,26 +7,40 @@ import { decodeDeviceToken } from '../../services/device-token.service';
 import { ROLES } from '../../constants';
 import * as RevocationService from '../../services/revocation.service';
 import { SocketService } from '../../services/socket.service';
+import { z } from 'zod';
+import { DOCUMENT_STATUS } from '../../constants';
+
+/** Tamaño de página de GET /api/documents (SEC-2): antes se devolvía el departamento entero. */
+export const DOCUMENT_PAGE_DEFAULT = 200;
+export const DOCUMENT_PAGE_MAX = 500;
+
+const listQuerySchema = z.object({
+  status: z.enum(Object.values(DOCUMENT_STATUS) as [string, ...string[]], { message: 'Estado de documento no válido.' }).optional(),
+  deviceGroup: z.string().trim().max(100, 'Grupo de dispositivo inválido.').optional(),
+  limit: z.coerce.number().int().min(1).max(DOCUMENT_PAGE_MAX).default(DOCUMENT_PAGE_DEFAULT),
+  cursor: z.string().min(1).max(64).optional(),
+  _t: z.string().optional(), // antiguo cache-buster del frontend: se ignora
+});
 
 export const getDocuments = async (req: Request, res: Response) => {
   try {
-    const { status, deviceGroup } = req.query;
     const tenantId = req.tenantId;
-    
     if (!tenantId) {
       return res.status(401).json({ error: 'Acceso denegado. Tenant no especificado.' });
     }
 
-    // Grupo de quiosco (L1): una tablet emparejada solo recibe los documentos de su grupo
-    if (deviceGroup !== undefined && (typeof deviceGroup !== 'string' || deviceGroup.length > 100)) {
-      return res.status(400).json({ error: 'Grupo de dispositivo inválido.' });
+    // Grupo de quiosco (L1): una tablet emparejada solo recibe los documentos de su grupo.
+    // SEC-2/CFG-5: estado, tamaño de página y cursor validados
+    const query = listQuerySchema.safeParse(req.query);
+    if (!query.success) {
+      return res.status(400).json({ error: query.error.issues[0]?.message ?? 'Parámetros no válidos.' });
     }
+    const { status, deviceGroup, limit, cursor } = query.data;
 
-    const documents = await DocumentService.getDocuments(tenantId, {
-      status: status ? String(status) : undefined,
-      deviceGroup: deviceGroup?.trim() || undefined
-    });
-    return res.status(200).json(documents);
+    const page = await DocumentService.getDocuments(tenantId, { status, deviceGroup: deviceGroup || undefined, limit, cursor });
+    // La respuesta sigue siendo la lista; si hay más, el cursor de la página siguiente va en una cabecera
+    if (page.nextCursor) res.setHeader('X-Next-Cursor', page.nextCursor);
+    return res.status(200).json(page.items);
   } catch (error: unknown) {
     return sendError(res, error, 'Error interno al obtener los documentos.');
   }

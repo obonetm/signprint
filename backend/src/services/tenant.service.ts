@@ -14,6 +14,42 @@ import path from 'path';
 
 type TenantRow = { id: string; name: string; slug: string; logoUrl: string | null; password: string; mustChangeSecret: boolean };
 
+/** Campos del departamento que se devuelven a la administración: nunca el hash de la contraseña (SEC-1). */
+export const TENANT_PUBLIC_SELECT = {
+  id: true,
+  name: true,
+  slug: true,
+  logoUrl: true,
+  plan: true,
+  isActive: true,
+  createdAt: true,
+  mustChangeSecret: true,
+} satisfies Prisma.TenantSelect;
+
+// ── Validación de los datos de un departamento (CFG-5): mismas reglas en el alta y en la edición ──
+const SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/;
+
+function tenantName(value: unknown): string {
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (name.length < 1 || name.length > 120) throw new AppError('El nombre del departamento es obligatorio (máximo 120 caracteres).', 400, 'VALIDATION_ERROR');
+  return name;
+}
+
+function tenantSlug(value: unknown): string {
+  const slug = typeof value === 'string' ? value.trim() : '';
+  if (!SLUG_RE.test(slug)) {
+    throw new AppError('El código del departamento debe tener de 2 a 64 caracteres: letras, números, punto, guion o guion bajo.', 400, 'VALIDATION_ERROR');
+  }
+  return slug;
+}
+
+function tenantPassword(value: unknown): string {
+  if (typeof value !== 'string' || value.length < TENANT_PASSWORD_MIN_LENGTH) {
+    throw new AppError(`La contraseña del departamento debe tener al menos ${TENANT_PASSWORD_MIN_LENGTH} caracteres.`, 400, 'WEAK_SECRET');
+  }
+  return value;
+}
+
 /** Respuesta del login de departamento: token de dispositivo con la identidad de la tablet (H-2). */
 export interface TabletContext { deviceId?: unknown; userAgent?: string }
 
@@ -118,59 +154,88 @@ export class TenantService {
     });
   }
 
-  static async createTenant(data: { name: string; slug: string; passwordStr: string }) {
-    const exists = await prisma.tenant.findUnique({ where: { slug: data.slug } });
+  /**
+   * Alta de un departamento. La usan IT global (/api/tenants) y SuperAdmin (/api/superadmin/tenants): mismas
+   * reglas para los dos (AUDITORIA DUP-2; antes SuperAdmin no validaba nada ni auditaba).
+   */
+  static async createTenant(data: { name: unknown; slug: unknown; passwordStr: unknown; plan?: string }, operatorId: string) {
+    const name = tenantName(data.name);
+    const slug = tenantSlug(data.slug);
+    const passwordStr = tenantPassword(data.passwordStr);
+    const exists = await prisma.tenant.findUnique({ where: { slug } });
     if (exists) {
-      throw Object.assign(new Error('Ya existe un departamento con ese código'), { statusCode: 409 });
+      throw new AppError('Ya existe un departamento con ese código', 409, 'TENANT_SLUG_TAKEN');
     }
 
-    const hashedPassword = await bcrypt.hash(data.passwordStr, 10);
-
-    return prisma.tenant.create({
+    const tenant = await prisma.tenant.create({
       data: {
-        name: data.name,
-        slug: data.slug,
-        password: hashedPassword,
+        name,
+        slug,
+        password: await bcrypt.hash(passwordStr, 10),
         isActive: true,
+        ...(data.plan ? { plan: data.plan } : {}),
         // H-1: la contraseña la fijó un administrador: la primera tablet debe cambiarla
         mustChangeSecret: true,
       },
-      select: { id: true, name: true, slug: true }
+      select: TENANT_PUBLIC_SELECT,
     });
+    await auditGlobal({ eventType: 'TENANT_CHANGED', operatorId, description: `Departamento creado: ${tenant.name} (${tenant.slug}, id ${tenant.id}).` });
+    return tenant;
   }
 
-  static async updateTenant(id: string, data: { name?: string; slug?: string; passwordStr?: string }) {
+  /** Cambio de nombre, código, contraseña o estado. El departamento por defecto no cambia de código ni se desactiva. */
+  static async updateTenant(id: string, data: { name?: unknown; slug?: unknown; passwordStr?: unknown; isActive?: unknown }, operatorId: string) {
     const tenant = await prisma.tenant.findUnique({ where: { id } });
     if (!tenant) {
-      throw Object.assign(new Error('Departamento no encontrado'), { statusCode: 404 });
+      throw new AppError('Departamento no encontrado', 404, 'TENANT_NOT_FOUND');
     }
 
     const dataToUpdate: Prisma.TenantUpdateInput = {};
-    if (data.name) dataToUpdate.name = data.name;
-    
-    if (data.slug) {
-      if (tenant.slug === DEFAULT_TENANT_SLUG && data.slug !== DEFAULT_TENANT_SLUG) {
-        throw Object.assign(new Error('No se puede cambiar el código del departamento por defecto'), { statusCode: 400 });
+    const changes: string[] = [];
+    if (data.name !== undefined && data.name !== '') {
+      dataToUpdate.name = tenantName(data.name);
+      changes.push('nombre');
+    }
+
+    if (data.slug !== undefined && data.slug !== '') {
+      const slug = tenantSlug(data.slug);
+      if (tenant.slug === DEFAULT_TENANT_SLUG && slug !== DEFAULT_TENANT_SLUG) {
+        throw new AppError('No se puede cambiar el código del departamento por defecto', 400, 'DEFAULT_TENANT_PROTECTED');
       }
-      if (data.slug !== tenant.slug) {
-        const exists = await prisma.tenant.findUnique({ where: { slug: data.slug } });
+      if (slug !== tenant.slug) {
+        const exists = await prisma.tenant.findUnique({ where: { slug } });
         if (exists) {
-          throw Object.assign(new Error('El código introducido ya está en uso por otro departamento'), { statusCode: 409 });
+          throw new AppError('El código introducido ya está en uso por otro departamento', 409, 'TENANT_SLUG_TAKEN');
         }
+        changes.push('código');
       }
-      dataToUpdate.slug = data.slug;
+      dataToUpdate.slug = slug;
     }
 
-    if (data.passwordStr) {
-      dataToUpdate.password = await bcrypt.hash(data.passwordStr, 10);
+    if (data.isActive !== undefined) {
+      if (typeof data.isActive !== 'boolean') throw new AppError('isActive debe ser true o false.', 400, 'VALIDATION_ERROR');
+      if (tenant.slug === DEFAULT_TENANT_SLUG && !data.isActive) {
+        throw new AppError('No se puede desactivar el departamento por defecto', 400, 'DEFAULT_TENANT_PROTECTED');
+      }
+      if (data.isActive !== tenant.isActive) changes.push(data.isActive ? 'activado' : 'desactivado');
+      dataToUpdate.isActive = data.isActive;
+    }
+
+    if (data.passwordStr !== undefined && data.passwordStr !== '') {
+      dataToUpdate.password = await bcrypt.hash(tenantPassword(data.passwordStr), 10);
       dataToUpdate.mustChangeSecret = true; // H-1: restablecida por un administrador
+      changes.push('contraseña restablecida');
     }
 
-    return prisma.tenant.update({
+    const updated = await prisma.tenant.update({
       where: { id },
       data: dataToUpdate,
-      select: { id: true, name: true, slug: true }
+      select: TENANT_PUBLIC_SELECT,
     });
+    if (changes.length) {
+      await auditGlobal({ eventType: 'TENANT_CHANGED', operatorId, description: `Departamento ${updated.slug} (id ${id}) modificado: ${changes.join(', ')}.` });
+    }
+    return updated;
   }
 
   /**

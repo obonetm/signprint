@@ -57,7 +57,8 @@ export type AuditEventType =
   | 'WEBHOOK_CHANGED'           // D2: alta, cambio o baja de un webhook
   | 'DATA_SUBJECT_ACCESS'       // F3: búsqueda o exportación de los documentos de un paciente (derecho de acceso)
   | 'ARCHIVE_TIMESTAMP_RENEWED' // E5: nuevo sello de tiempo de archivo (PAdES B-LTA) en el PDF firmado
-  | 'TENANT_DELETED';           // ROB-4: baja de un departamento (en la auditoría global)
+  | 'TENANT_DELETED'            // ROB-4: baja de un departamento (en la auditoría global)
+  | 'TENANT_CHANGED';           // DUP-2: alta o cambio de un departamento (en la auditoría global)
 
 export interface AuditEntry {
   tenantId: string;

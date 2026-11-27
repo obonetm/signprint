@@ -8,6 +8,17 @@ import { sendError } from '../errors';
 import { audit } from '../services/audit.service';
 import { logger } from '../lib/logger';
 import { errorCode } from '../utils/unknown';
+import { z } from 'zod';
+
+/** PUT /api/settings/tenant-profile (CFG-5). `''` en logoUrl lo quita. */
+const tenantProfileSchema = z.object({
+  name: z.string().trim().min(1, 'El nombre del centro no puede estar vacío.').max(120, 'El nombre del centro admite 120 caracteres como máximo.').optional(),
+  logoUrl: z.union([
+    z.literal(''),
+    z.string().max(500).regex(/^https?:\/\/[^\s"'<>]+$/, 'El logo debe ser una URL http(s) o una imagen PNG, JPEG o WebP.'),
+    z.string().max(300_000, 'La imagen del logo es demasiado grande.').regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'El logo debe ser una URL http(s) o una imagen PNG, JPEG o WebP.'),
+  ], { message: 'El logo debe ser una URL http(s) o una imagen PNG, JPEG o WebP.' }).optional(),
+});
 
 // GET /api/settings
 export const getSettings = async (req: Request, res: Response): Promise<void> => {
@@ -113,7 +124,14 @@ export const updateSetting = async (req: Request, res: Response): Promise<void> 
 
 // PUT /api/settings/tenant-profile
 export const updateTenantProfile = async (req: Request, res: Response): Promise<void> => {
-  const { name, logoUrl } = req.body;
+  // CFG-5: el nombre y el logo se sirven sin sesión en /api/tenants/global-settings: tipo y tamaño acotados,
+  // y el logo solo como imagen en línea (PNG/JPEG/WebP; nunca SVG, que puede llevar scripts) o URL http(s)
+  const parsed = tenantProfileSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Datos no válidos.', code: 'VALIDATION_ERROR' });
+    return;
+  }
+  const { name, logoUrl } = parsed.data;
 
   try {
     const sistemasTenant = await prisma.tenant.findUnique({ where: { slug: DEFAULT_TENANT_SLUG } });

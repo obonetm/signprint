@@ -1,28 +1,47 @@
+import type { Prisma } from '@prisma/client';
 import prisma from '../../lib/prisma';
 import { AppError } from '../../errors';
 import { appendAuditEntry, withAuditTransaction } from '../../services/audit.service';
 import { DOCUMENT_STATUS } from '../../constants';
 import { newSignNonce } from '../../services/biometric-binding';
 
+/**
+ * Campos que necesitan la bandeja, el histórico y el editor (AUDITORIA SEC-2). Nunca el vector biométrico
+ * cifrado, el hash del nonce de firma, el registro de evidencias ni el sello: antes se devolvían en cada listado.
+ */
+export const DOCUMENT_LIST_SELECT = {
+  id: true, tenantId: true, filename: true, originPc: true, status: true, templateId: true,
+  deviceGroup: true, createdAt: true, signedAt: true, pdfFilePath: true, signedPdfPath: true,
+  lockedByTabletId: true, lockedByOperatorId: true, lockedAt: true, version: true,
+  consentDecision: true, revokesDocumentId: true, revokedAt: true,
+  // B1: el editor propone con ellos la identidad del paciente
+  extractedMetadata: true,
+  template: { select: { id: true, name: true, schemaJson: true, requireFullRead: true, expirationHours: true, filenamePattern: true } },
+} satisfies Prisma.DocumentSelect;
+
 export class DocumentRepository {
   /**
-   * Obtiene la lista de documentos para un tenant, con filtros opcionales.
+   * Una página de documentos del departamento (los más recientes primero). `cursor` es el id del último de la
+   * página anterior; `nextCursor` es null si no hay más.
    */
   static async findMany(
     tenantId: string,
-    filters?: { status?: string; deviceGroup?: string }
+    filters: { status?: string; deviceGroup?: string; limit: number; cursor?: string }
   ) {
-    return prisma.document.findMany({
+    const rows = await prisma.document.findMany({
       where: {
         tenantId,
-        ...(filters?.status ? { status: filters.status } : {}),
-        ...(filters?.deviceGroup ? { deviceGroup: filters.deviceGroup } : {})
+        ...(filters.status ? { status: filters.status } : {}),
+        ...(filters.deviceGroup ? { deviceGroup: filters.deviceGroup } : {})
       },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        template: true
-      }
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: DOCUMENT_LIST_SELECT,
+      take: filters.limit + 1,
+      ...(filters.cursor ? { cursor: { id: filters.cursor }, skip: 1 } : {}),
     });
+    const hasMore = rows.length > filters.limit;
+    const items = hasMore ? rows.slice(0, filters.limit) : rows;
+    return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
   }
 
   /**

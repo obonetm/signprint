@@ -63,6 +63,8 @@ export function useDocuments(tenantId: string | null, loggedOperatorId: string |
     api.get<Document[]>(`${API_BASE}/api/documents`, {
       params: {
         status: DOCUMENT_STATUS.PENDING,
+        // SEC-2: el servidor pagina (200 por defecto); la bandeja de pendientes pide el máximo
+        limit: 500,
         _t: Date.now(),
         ...(kioskGroup ? { deviceGroup: kioskGroup } : {})
       }
