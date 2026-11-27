@@ -229,7 +229,8 @@ jobs:
           npm run seed:demo
           npm run build
           nohup npm start > ../backend.log 2>&1 &
-          npx --yes wait-on@8 -t 120000 http://127.0.0.1:3000/api/health http://127.0.0.1:8000/health
+          # http-get: wait-on usa HEAD por defecto y el /health del motor (FastAPI) solo admite GET (405)
+          npx --yes wait-on@8 -t 120000 http-get://127.0.0.1:3000/api/health http-get://127.0.0.1:8000/health
       - name: Playwright
         working-directory: e2e-tests
         run: |
