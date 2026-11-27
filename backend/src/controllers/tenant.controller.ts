@@ -13,7 +13,7 @@ export const loginTenant = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    const tenantData = await TenantService.login(slug, password);
+    const tenantData = await TenantService.login(slug, password, { deviceId: req.body?.deviceId, userAgent: req.headers['user-agent'] });
     if (!tenantData) {
       res.status(401).json({ error: 'Departamento no encontrado o contraseña incorrecta' });
       return;
@@ -35,7 +35,7 @@ export const changeTenantPassword = async (req: Request, res: Response): Promise
       return;
     }
 
-    const tenantData = await TenantService.changePassword(slug, currentPassword, newPassword);
+    const tenantData = await TenantService.changePassword(slug, currentPassword, newPassword, { deviceId: req.body?.deviceId, userAgent: req.headers['user-agent'] });
     if (!tenantData) {
       res.status(401).json({ error: 'Departamento no encontrado o contraseña incorrecta' });
       return;

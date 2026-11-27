@@ -86,7 +86,7 @@ describe('C3 · modo demostración explícito', () => {
   it('SEED_DEMO=true crea los datos fijos de demo y no imprime credenciales', async () => {
     for (const clear of [
       () => prisma.auditLog.deleteMany(), () => prisma.templateRule.deleteMany(), () => prisma.template.deleteMany(), () => prisma.setting.deleteMany(),
-      () => prisma.user.deleteMany(), () => prisma.superAdmin.deleteMany(), () => prisma.tenant.deleteMany(),
+      () => prisma.user.deleteMany(), () => prisma.superAdmin.deleteMany(), () => prisma.device.deleteMany(), () => prisma.tenant.deleteMany(),
     ]) await clear();
     const generated = await seedInitialData(prisma, { env: { SEED_DEMO: 'true' } as any });
     expect(generated).toEqual([]);

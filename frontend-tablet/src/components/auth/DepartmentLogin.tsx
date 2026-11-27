@@ -68,7 +68,9 @@ export const DepartmentLogin: React.FC<DepartmentLoginProps> = ({ onGlobalAccess
       const normalizedSlug = slug.trim().toLowerCase();
       const response = await axios.post<TenantLoginResponse>(`${API_BASE}/api/tenants/login`, {
         slug: normalizedSlug,
-        password
+        password,
+        // C1: la tablet presenta la identidad que le dio el servidor para conservarla en el inventario
+        deviceId: localStorage.getItem('device_tablet_id') ?? undefined,
       });
 
       if (response.data.mustChangeSecret) {
@@ -94,7 +96,7 @@ export const DepartmentLogin: React.FC<DepartmentLoginProps> = ({ onGlobalAccess
         currentSecret={pendingChange.password}
         onSubmit={async (currentPassword, newPassword) => {
           const { data } = await axios.post<TenantLoginResponse>(`${API_BASE}/api/tenants/change-password`, {
-            slug: pendingChange.slug, currentPassword, newPassword,
+            slug: pendingChange.slug, currentPassword, newPassword, deviceId: localStorage.getItem('device_tablet_id') ?? undefined,
           });
           setPendingChange(null);
           setPassword('');

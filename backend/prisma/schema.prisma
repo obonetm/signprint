@@ -28,6 +28,32 @@ model Tenant {
   users          User[]
   apiKeys        ApiKey[]
   webhooks       Webhook[]
+  devices        Device[]
+}
+
+/// C1: inventario de dispositivos del departamento. Las tablets se dan de alta solas al conectarse (su id es
+/// el `tid` del token de dispositivo, persistente por instalación); pads y puestos los registra IT.
+model Device {
+  id            String    @id
+  tenantId      String
+  /// TABLET | PAD | STATION
+  kind          String
+  label         String?
+  manufacturer  String?
+  model         String?
+  serialNumber  String?
+  /// JSON libre: presión, frecuencia, pantalla, SDK… (lo rellenará C6)
+  capabilities  String?
+  /// Pad emparejado con un puesto (C3/C4)
+  pairedWithId  String?
+  /// ACTIVE | BLOCKED (perdida o en revisión) | RETIRED (dada de baja)
+  status        String    @default("ACTIVE")
+  registeredAt  DateTime  @default(now())
+  lastSeenAt    DateTime?
+  userAgent     String?
+  tenant        Tenant    @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
 }
 
 /// D1: clave de la API v1 de un departamento. Se muestra una sola vez; aquí solo su SHA-256.

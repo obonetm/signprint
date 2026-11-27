@@ -3,22 +3,26 @@ import type { Prisma } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { DEFAULT_TENANT_SLUG, TENANT_PASSWORD_MIN_LENGTH } from '../constants';
 import { AppError } from '../errors';
-import { newTabletId, signDeviceToken } from './device-token.service';
+import { signDeviceToken } from './device-token.service';
+import { registerTabletLogin } from './device-registry.service';
 import { audit } from './audit.service';
 
 type TenantRow = { id: string; name: string; slug: string; logoUrl: string | null; password: string; mustChangeSecret: boolean };
 
 /** Respuesta del login de departamento: token de dispositivo con la identidad de la tablet (H-2). */
-function loginPayload(tenant: TenantRow) {
+export interface TabletContext { deviceId?: unknown; userAgent?: string }
+
+async function loginPayload(tenant: TenantRow, ctx: TabletContext = {}) {
   const base = { id: tenant.id, name: tenant.name, slug: tenant.slug, logoUrl: tenant.logoUrl };
   // H-1: con la contraseña inicial pendiente de cambio no se emite token: la tablet debe cambiarla primero
   if (tenant.mustChangeSecret) return { ...base, mustChangeSecret: true };
-  const tabletId = newTabletId();
+  // C1: la tablet conserva su identidad (inventario) si presenta la suya y sigue activa
+  const tabletId = await registerTabletLogin(tenant.id, ctx.deviceId, ctx.userAgent);
   return { ...base, mustChangeSecret: false, tabletId, deviceToken: signDeviceToken(tenant, tabletId) };
 }
 
 export class TenantService {
-  static async login(slug: string, passwordStr: string) {
+  static async login(slug: string, passwordStr: string, ctx: TabletContext = {}) {
     const tenant = await prisma.tenant.findUnique({ where: { slug } });
     if (!tenant) return null;
     
@@ -29,7 +33,7 @@ export class TenantService {
     const isMatch = await bcrypt.compare(passwordStr, tenant.password);
     if (!isMatch) return null;
 
-    return loginPayload(tenant);
+    return loginPayload(tenant, ctx);
   }
 
   /**
@@ -37,7 +41,7 @@ export class TenantService {
    * Devuelve null si la contraseña actual no es correcta. Al cambiarla, los tokens de dispositivo
    * anteriores dejan de valer (llevan la huella de la contraseña).
    */
-  static async changePassword(slug: string, currentPassword: string, newPassword: string) {
+  static async changePassword(slug: string, currentPassword: string, newPassword: string, ctx: TabletContext = {}) {
     const tenant = await prisma.tenant.findUnique({ where: { slug } });
     if (!tenant) return null;
     if (!tenant.isActive) {
@@ -57,7 +61,7 @@ export class TenantService {
       data: { password: await bcrypt.hash(newPassword, 10), mustChangeSecret: false },
     });
     await audit({ tenantId: tenant.id, eventType: 'SECRET_CHANGED', operatorId: 'DEPARTAMENTO', description: 'Contraseña del departamento cambiada desde una tablet.' });
-    return loginPayload(updated);
+    return loginPayload(updated, ctx);
   }
 
   static async getDefaultTenant() {
@@ -185,6 +189,10 @@ export class TenantService {
       await tx.document.deleteMany({ where: { tenantId: id } });
       await tx.template.deleteMany({ where: { tenantId: id } });
       await tx.user.deleteMany({ where: { tenantId: id } });
+      // D1/D2/C1: claves de API, webhooks (con sus entregas, en cascada) e inventario de dispositivos
+      await tx.apiKey.deleteMany({ where: { tenantId: id } });
+      await tx.webhook.deleteMany({ where: { tenantId: id } });
+      await tx.device.deleteMany({ where: { tenantId: id } });
       await tx.tenant.delete({ where: { id } });
     });
   }

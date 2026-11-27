@@ -4,6 +4,7 @@ import prisma from '../lib/prisma';
 import { SignatureElement } from './pdf-engine.service';
 import { TsaService, TSA_UNAVAILABLE_MARK } from './tsa.service';
 import { buildEvidenceRecord, type BiometricBindingStatus } from './evidence-sheet';
+import { describeTablet } from './device-registry.service';
 import { FilenameUtils } from '../utils/filename.utils';
 import { appendAuditEntry, withAuditTransaction } from './audit.service';
 import { AppError } from '../errors';
@@ -209,7 +210,8 @@ export class SignatureService {
       templateName: document.template?.name ?? null,
       originalSha256,
       operatorId,
-      tabletId,
+      // C1: nombre y nº de serie del inventario si la tablet está registrada
+      tabletId: await describeTablet(tenantId, tabletId),
       elements: engineElements,
       signatureSha256: imageHashes,
       decision: evidenceDecision,

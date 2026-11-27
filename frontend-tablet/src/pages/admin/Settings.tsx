@@ -10,6 +10,7 @@ import { TenantProfileManagement } from '../../components/admin/TenantProfileMan
 import { GeneralSettingsTab } from '../../components/admin/GeneralSettingsTab';
 import { TwoFactorSettings } from '../../components/admin/TwoFactorSettings';
 import { DataSubjectRights } from '../../components/admin/DataSubjectRights';
+import { DeviceInventory } from '../../components/admin/DeviceInventory';
 import { AuditLogViewer } from '../../components/admin/AuditLogViewer';
 import { ROLES } from '../../types';
 
@@ -130,6 +131,7 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
           {/* Dispositivos */}
           {activeTab === 'devices' && isAdmin && (
             <div className="animate-[fadeIn_0.3s_ease-out]">
+              <DeviceInventory />
               <DeviceMappingManagement />
             </div>
           )}

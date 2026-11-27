@@ -2,7 +2,8 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { JWT_SECRET, SUPERADMIN_JWT_SECRET } from '../config';
 import prisma from '../lib/prisma';
-import { decodeDeviceToken, verifyDeviceToken } from '../services/device-token.service';
+import { decodeDeviceToken } from '../services/device-token.service';
+import { DEVICE_BLOCKED_MESSAGE, isTabletUsable } from '../services/device-registry.service';
 import { respondMustChangeSecret } from './check-role';
 import { ROLES } from '../constants';
 import { isSuperAdminTokenClaims, isUserTokenClaims } from '../types/auth';
@@ -26,7 +27,13 @@ export async function requireDeviceOrUser(req: Request, res: Response, next: Nex
   }
 
   const deviceToken = req.headers['x-device-token'];
-  const deviceOk = typeof deviceToken === 'string' && verifyDeviceToken(deviceToken, tenant);
+  const decodedDevice = typeof deviceToken === 'string' ? decodeDeviceToken(deviceToken, tenant) : null;
+  // C1: una tablet bloqueada o dada de baja en el inventario deja de contar como dispositivo del departamento
+  if (decodedDevice && !(await isTabletUsable(tenant.id, decodedDevice.tabletId).catch(() => true))) {
+    res.status(403).json({ error: DEVICE_BLOCKED_MESSAGE, code: 'DEVICE_BLOCKED' });
+    return;
+  }
+  const deviceOk = !!decodedDevice;
   // H-1: contraseña del departamento pendiente de cambio: la tablet no puede usarse todavía
   if (deviceOk && tenant.mustChangeSecret) {
     respondMustChangeSecret(res);
@@ -102,5 +109,9 @@ export function requireTabletDevice(req: Request, res: Response, next: NextFunct
     return;
   }
   res.locals.tabletId = device.tabletId;
-  next();
+  // C1: tablet bloqueada o dada de baja en el inventario
+  isTabletUsable(tenant.id, device.tabletId).then(usable => {
+    if (!usable) { res.status(403).json({ error: DEVICE_BLOCKED_MESSAGE, code: 'DEVICE_BLOCKED' }); return; }
+    next();
+  }).catch(next);
 }

@@ -111,6 +111,8 @@ Cada departamento tiene su propia clave (panel IT → Integraciones → *Clave d
 ### Acceso desde las tablets
 Tras el login de departamento (código + contraseña) la tablet recibe un *token de dispositivo* (30 días, `DEVICE_TOKEN_TTL`) que necesita para listar operadores y enviar el PIN. Cambiar la contraseña del departamento lo invalida. Las tablets que ya estuvieran en uso deberán volver a hacer el login de departamento una vez.
 
+**Inventario (C1):** Configuración → Dispositivos → *Inventario de dispositivos*. Cada tablet aparece al conectarse y conserva su identidad (`TABLET-…`) entre logins. Póngale nombre, fabricante, modelo y nº de serie: constan en la hoja de evidencias de cada firma. **Tablet perdida o robada:** *Bloquear*; su token deja de valer en menos de 30 s, sin cambiar la contraseña del departamento (cámbiela además si cree que también se conoce). Pads de firma y puestos de mostrador se registran a mano y el pad se empareja con su puesto.
+
 El token lleva además la **identidad de la tablet** (`TABLET-…`, la asigna el servidor en cada login de departamento). Un documento solo se puede firmar desde la tablet que lo abrió (H-2): el JWT de un profesional copiado a otro equipo no basta. Las tablets conectadas antes de esta versión verán *"La tablet debe volver a conectarse al departamento"* al firmar: cierre la sesión del departamento (panel IT → Configuración → salir) y vuelva a entrar. Las firmas que queden en la cola offline de una tablet solo se envían desde esa misma tablet.
 
 ### Bloqueo por intentos fallidos

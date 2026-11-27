@@ -224,6 +224,10 @@ export const deleteTenant = async (req: Request, res: Response): Promise<void> =
       await tx.user.deleteMany({ where: { tenantId: id } });
       await tx.deviceMapping.deleteMany({ where: { tenantId: id } });
       await tx.setting.deleteMany({ where: { tenantId: id } });
+      // D1/D2/C1: claves de API, webhooks (con sus entregas, en cascada) e inventario de dispositivos
+      await tx.apiKey.deleteMany({ where: { tenantId: id } });
+      await tx.webhook.deleteMany({ where: { tenantId: id } });
+      await tx.device.deleteMany({ where: { tenantId: id } });
       await tx.tenant.delete({ where: { id } });
     });
     res.json({ success: true });
