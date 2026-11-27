@@ -230,7 +230,7 @@ export class SignatureService {
     });
 
     // ── 3. Llamar al motor de PDFs en Python (Aplanamiento + Sello + Biometría + Evidencias) ──
-    const { pdf: finalBufferToSave, timestamp, seal } = await TsaService.flattenAndSignPdf(
+    const { pdf: finalBufferToSave, timestamp, seal, padesLevel, archiveExpiresAt } = await TsaService.flattenAndSignPdf(
       pdfFullPath,
       `${documentId}.pdf`,
       documentId,
@@ -290,6 +290,8 @@ export class SignatureService {
             verificationCode,
             signedPdfSha256: signedSha256,
             sealJson: JSON.stringify({ certificate: seal ?? null, timestamp }),
+            padesLevel: padesLevel ?? null,
+            archiveExpiresAt: archiveExpiresAt ?? null,
             // B4: la negativa se sella igual que el consentimiento; aquí queda el sentido de la decisión
             consentDecision: consent ? consent.decision : null,
             version: { increment: 1 },

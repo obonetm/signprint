@@ -38,6 +38,19 @@ export interface SignedPdf {
   timestamp: TimestampStatus;
   /** A6: certificado con el que se selló (cabecera X-Seal-Info del motor); null si el motor no informa. */
   seal?: SealInfo | null;
+  /** E5: nivel PAdES alcanzado (X-Pades-Level) y caducidad del sello de archivo (X-Archive-Expires) */
+  padesLevel?: string | null;
+  archiveExpiresAt?: Date | null;
+}
+
+/** E5: cabeceras de nivel PAdES y caducidad del sello de archivo del motor. */
+export function parsePadesHeaders(headers: Headers): { padesLevel: string | null; archiveExpiresAt: Date | null } {
+  const level = (headers.get('X-Pades-Level') ?? '').trim().toUpperCase();
+  const expires = new Date((headers.get('X-Archive-Expires') ?? '').trim());
+  return {
+    padesLevel: ['B-B', 'B-T', 'B-LTA'].includes(level) ? level : null,
+    archiveExpiresAt: Number.isNaN(expires.getTime()) ? null : expires,
+  };
 }
 
 /** TSA_POLICY del entorno. Un valor desconocido se trata como 'strict' (nunca se relaja la política por error). */
@@ -216,7 +229,7 @@ export class TsaService {
           logger.warn(`[TsaService] Documento ${documentId} sellado SIN sello de tiempo: la TSA no respondió (TSA_POLICY=fallback).`);
         }
         logger.info(`[TsaService] Aplanamiento y sellado criptográfico aplicados correctamente.`);
-        return { pdf: signedPdfBuffer, timestamp, seal: parseSealInfo(response.headers.get('X-Seal-Info')) };
+        return { pdf: signedPdfBuffer, timestamp, seal: parseSealInfo(response.headers.get('X-Seal-Info')), ...parsePadesHeaders(response.headers) };
       } catch (error: unknown) {
         clearTimeout(timeoutId);
         if (error instanceof Error && error.name === 'AbortError') {

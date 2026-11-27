@@ -50,6 +50,8 @@ services:
       - SIEM_SYSLOG_PORT=${SIEM_SYSLOG_PORT:-514}
       - SIEM_SYSLOG_PROTOCOL=${SIEM_SYSLOG_PROTOCOL:-udp}
       - SIEM_INCLUDE_DESCRIPTION=${SIEM_INCLUDE_DESCRIPTION:-false}
+      # E5: antelación de la renovación del sello de archivo (días)
+      - PADES_RENEW_BEFORE_DAYS=${PADES_RENEW_BEFORE_DAYS:-180}
       # Un salto: el backend solo es accesible a través del proxy nginx (no publica puertos)
       - TRUST_PROXY=1
       # Clave del servidor del cifrado biométrico (anterior a la custodia A5; volumen propio, fuera del repo y de la BD)
@@ -128,6 +130,10 @@ services:
       - ENGINE_CERT_PASSWORD_FILE=/run/secrets/engine_cert_password
       # SOLO PRUEBAS: certificado autofirmado en memoria, sin validez legal
       - ENGINE_DEV_CERT=${ENGINE_DEV_CERT:-false}
+      # E5: PAdES B-LTA (validación + sello de archivo). Raíces extra en el volumen del certificado (/app/cert)
+      - PADES_LEVEL=${PADES_LEVEL:-B-T}
+      - PADES_ALLOW_FETCHING=${PADES_ALLOW_FETCHING:-true}
+      - PADES_TRUST_ROOTS_FILE=${PADES_TRUST_ROOTS_FILE:-}
     secrets:
       - engine_api_key
       - engine_cert_password

@@ -7,6 +7,7 @@ import { lockTimeoutMs, DOCUMENT_STATUS, PURGED_FILENAME } from '../constants';
 import { SocketService } from './socket.service';
 import { checkCertificateExpiry } from './certificate-expiry.service';
 import { logger } from '../lib/logger';
+import { renewDueArchiveTimestamps } from './archive-renewal.service';
 
 /** Horas que un documento puede esperar en PENDING antes de caducar, si su plantilla no fija otras (B6). */
 export const PENDING_EXPIRATION_HOURS = 12;
@@ -183,6 +184,15 @@ export const startCronJobs = () => {
       if (purged > 0 || failed > 0) logger.info(`[Cron] Purga RGPD: ${purged} documentos purgados, ${failed} con error.`);
     } catch (error) {
       logger.error({ err: error }, '[Cron] [CRÍTICO] Fallo en la purga RGPD');
+    }
+  });
+
+  // E5: renovar los sellos de tiempo de archivo (PAdES B-LTA) que caducan pronto - a las 4:30 diariamente
+  cron.schedule('30 4 * * *', async () => {
+    try {
+      await renewDueArchiveTimestamps();
+    } catch (error) {
+      logger.error({ err: error }, '[Cron] Fallo al renovar los sellos de tiempo de archivo');
     }
   });
 };

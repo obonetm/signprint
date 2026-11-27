@@ -700,15 +700,82 @@ def effective_tsa_policy(requested: Optional[str]) -> str:
     return policy
 
 
-def _sign(pdf_bytes: bytes, signer: signers.SimpleSigner, timestamper: Optional[HTTPTimeStamper]) -> bytes:
+# ── E5 · PAdES B-LTA ─────────────────────────────────────────────────────────
+# Con PADES_LEVEL=B-LTA y la TSA activa, la firma incluye la información de validación (cadenas de
+# certificados y, si se pueden obtener, OCSP/CRL) en el DSS del PDF y un sello de tiempo de archivo
+# (documento). Así el PDF sigue siendo verificable cuando caduquen los certificados, renovando el sello
+# de archivo antes de que caduque el de la TSA (/api/pdf/renew-archive-timestamp).
+PADES_LEVELS = ("B-T", "B-LTA")
+
+
+def pades_level() -> str:
+    level = os.getenv("PADES_LEVEL", "B-T").strip().upper()
+    return level if level in PADES_LEVELS else "B-T"
+
+
+def _load_extra_trust_roots() -> list:
+    """Raíces de confianza adicionales (PEM) para validar la cadena del sello y de la TSA: PADES_TRUST_ROOTS_FILE."""
+    path = os.getenv("PADES_TRUST_ROOTS_FILE", "").strip()
+    if not path:
+        return []
+    from asn1crypto import pem, x509 as asn1_x509
+    roots = []
+    with open(path, "rb") as fh:
+        data = fh.read()
+    if pem.detect(data):
+        for _, _, der in pem.unarmor(data, multiple=True):
+            roots.append(asn1_x509.Certificate.load(der))
+    else:
+        roots.append(asn1_x509.Certificate.load(data))
+    return roots
+
+
+def build_validation_context(signer: Optional[signers.SimpleSigner] = None, extra_certs: Optional[list] = None):
+    """Contexto para recoger la información de validación: confía en la raíz de la cadena del sello y en
+    PADES_TRUST_ROOTS_FILE; descarga OCSP/CRL salvo PADES_ALLOW_FETCHING=false; revocación 'soft-fail'."""
+    from pyhanko_certvalidator import ValidationContext
+    other = list(extra_certs or [])
+    roots = _load_extra_trust_roots()
+    if signer is not None:
+        chain = [signer.signing_cert, *list(signer.cert_registry)]
+        other.extend(chain)
+        roots.extend(c for c in chain if c.self_signed in ("yes", "maybe"))
+    return ValidationContext(
+        trust_roots=roots or None,
+        other_certs=other,
+        allow_fetching=os.getenv("PADES_ALLOW_FETCHING", "true").lower() != "false",
+        revocation_mode="soft-fail",
+    )
+
+
+def archive_expiry(pdf_bytes: bytes) -> Optional[str]:
+    """Caducidad (ISO) del certificado de la TSA del último sello de tiempo de documento, o None."""
+    try:
+        from pyhanko.pdf_utils.reader import PdfFileReader
+        reader = PdfFileReader(io.BytesIO(pdf_bytes))
+        doc_ts = [s for s in reader.embedded_signatures if s.sig_object_type == "/DocTimeStamp"]
+        if not doc_ts:
+            return None
+        cert = doc_ts[-1].signer_cert
+        return cert["tbs_certificate"]["validity"]["not_after"].native.isoformat()
+    except Exception as exc:  # informativo: no debe impedir entregar el PDF
+        logger.warning("No se pudo leer la caducidad del sello de archivo: %s", exc)
+        return None
+
+
+def _sign(pdf_bytes: bytes, signer: signers.SimpleSigner, timestamper: Optional[HTTPTimeStamper], validation_context: Any = None) -> bytes:
     pdf_io = io.BytesIO(pdf_bytes)
     writer = IncrementalPdfFileWriter(pdf_io)
     append_signature_field(writer, SigFieldSpec("FirmaCriptografica"))
+    lta = validation_context is not None and timestamper is not None
     meta = signers.PdfSignatureMetadata(
         field_name="FirmaCriptografica",
         reason="Consentimiento Clínico Capturado",
         location="Plataforma Central",
         subfilter=SigSeedSubFilter.PADES,
+        embed_validation_info=lta,
+        use_pades_lta=lta,
+        validation_context=validation_context if lta else None,
     )
     signers.sign_pdf(writer, signature_meta=meta, signer=signer, timestamper=timestamper, in_place=True)
     return pdf_io.getvalue()
@@ -719,6 +786,7 @@ def seal_pdf_with_status(
     signer: signers.SimpleSigner,
     use_tsa: bool = True,
     tsa_policy: Optional[str] = None,
+    level_report: Optional[Dict[str, Any]] = None,
 ) -> Tuple[bytes, str]:
     """Aplica la firma PAdES (+TSA opcional) y comprueba que el resultado la contiene.
 
@@ -729,9 +797,23 @@ def seal_pdf_with_status(
     original = pdf_io.getvalue()  # sign_pdf escribe en el buffer: copia para poder reintentar sin TSA
     timestamper = build_timestamper() if use_tsa else None
     status = TIMESTAMP_STAMPED if timestamper is not None else TIMESTAMP_DISABLED
+    report = level_report if level_report is not None else {}
+    report["level"] = "B-T" if timestamper is not None else "B-B"
     try:
         try:
-            output = _sign(original, signer, timestamper)
+            output = None
+            # E5: primero B-LTA; si no se puede reunir la información de validación, B-T (y se informa)
+            if timestamper is not None and pades_level() == "B-LTA":
+                try:
+                    output = _sign(original, signer, timestamper, build_validation_context(signer))
+                    report["level"] = "B-LTA"
+                except Exception as exc:
+                    if is_tsa_failure(exc):
+                        raise
+                    logger.warning("No se pudo sellar en PAdES B-LTA; se sella en B-T. %s", exc)
+                    report["ltaError"] = str(exc)[:200]
+            if output is None:
+                output = _sign(original, signer, timestamper)
         except Exception as exc:
             if timestamper is None or not is_tsa_failure(exc):
                 raise
@@ -747,6 +829,7 @@ def seal_pdf_with_status(
             logger.warning("La TSA no responde: se sella SIN sello de tiempo (TSA_POLICY=fallback). %s", exc)
             output = _sign(original, signer, None)
             status = TIMESTAMP_UNAVAILABLE
+            report["level"] = "B-B"
     except HTTPException:
         raise
     except Exception as exc:
@@ -756,6 +839,8 @@ def seal_pdf_with_status(
     if output is None or b"/ByteRange" not in output:
         logger.error("El PDF sellado no contiene /ByteRange: se descarta.")
         raise HTTPException(status_code=500, detail="El PDF resultante no contiene la firma criptográfica; se descarta.")
+    if report.get("level") == "B-LTA":
+        report["archiveExpires"] = archive_expiry(output)
     return output, status
 
 
@@ -1011,7 +1096,8 @@ def flatten_pdf(
         ) from exc
 
     # ── 7. Sellado Criptográfico PAdES (pyHanko) ─────────────────────
-    output_bytes, timestamp_status = seal_pdf_with_status(visual_buffer, signer, tsa_policy=policy)
+    level: Dict[str, Any] = {}
+    output_bytes, timestamp_status = seal_pdf_with_status(visual_buffer, signer, tsa_policy=policy, level_report=level)
 
     logger.info(
         "PDF aplanado y sellado exitosamente | documento_id=%s | tamaño_output=%d bytes | sello de tiempo=%s",
@@ -1032,6 +1118,9 @@ def flatten_pdf(
             "X-Evidence-Pages": str(evidence_pages),
             # A6: con qué certificado se selló (lo muestra la página de verificación)
             "X-Seal-Info": seal_info_header(signer),
+            # E5: nivel PAdES alcanzado y caducidad del sello de archivo (para renovarlo a tiempo)
+            "X-Pades-Level": level.get("level", "B-B"),
+            "X-Archive-Expires": level.get("archiveExpires") or "",
         },
     )
 
@@ -1066,6 +1155,54 @@ def sign_only_pdf(
             "Content-Disposition": 'attachment; filename="signed_document.pdf"',
             "X-Timestamp-Status": timestamp_status,
         },
+    )
+
+
+@app.post(
+    "/api/pdf/renew-archive-timestamp",
+    dependencies=[Depends(require_engine_key)],
+    summary="Renovar el sello de tiempo de archivo (PAdES B-LTA)",
+    description=(
+        "Añade al PDF la información de validación actual y un nuevo sello de tiempo de documento, en una "
+        "revisión incremental (las firmas anteriores no cambian). Requiere la TSA activa."
+    ),
+    response_class=Response,
+)
+def renew_archive_timestamp(file: UploadFile = File(...)) -> Response:
+    from pyhanko.pdf_utils.reader import PdfFileReader
+
+    timestamper = build_timestamper()
+    if timestamper is None:
+        raise HTTPException(status_code=409, detail="La TSA está desactivada (ENABLE_TSA=false): no se puede renovar el sello de archivo.")
+    data = file.file.read()
+    if len(data) > 30 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Payload Too Large")
+    try:
+        reader = PdfFileReader(io.BytesIO(data))
+        if not reader.embedded_signatures:
+            raise HTTPException(status_code=422, detail="El PDF no tiene firmas: no hay nada que renovar.")
+        extra = []
+        for sig in reader.embedded_signatures:
+            extra.extend(sig.other_embedded_certs)
+            extra.append(sig.signer_cert)
+        output = io.BytesIO()
+        signers.PdfTimeStamper(timestamper).update_archival_timestamp_chain(
+            reader, build_validation_context(extra_certs=extra), in_place=False, output=output,
+        )
+        result = output.getvalue()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        if is_tsa_failure(exc):
+            raise HTTPException(status_code=503, detail="La TSA no responde: inténtelo más tarde.") from exc
+        logger.error("No se pudo renovar el sello de archivo: %s", exc)
+        raise HTTPException(status_code=500, detail=f"No se pudo renovar el sello de archivo: {exc}") from exc
+    if len(result) <= len(data) or result[:len(data)] != data:
+        raise HTTPException(status_code=500, detail="La renovación no produjo una revisión incremental válida; se descarta.")
+    return Response(
+        content=result,
+        media_type="application/pdf",
+        headers={"X-Pades-Level": "B-LTA", "X-Archive-Expires": archive_expiry(result) or ""},
     )
 
 

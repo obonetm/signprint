@@ -218,6 +218,13 @@ En Docker (detrás del proxy) se aceptan el propio host y los orígenes de `ALLO
   - `strict`: la firma falla con un mensaje claro (503) y el documento queda disponible para reintentar cuando la TSA vuelva.
   - Un valor distinto impide arrancar el motor; el backend lo trata como `strict`.
 
+### Conservación a largo plazo: PAdES B-LTA (E5)
+- Con la TSA activa, `PADES_LEVEL=B-LTA` (en el motor) añade al PDF sellado la información de validación (cadenas de certificados y, si se pueden obtener, respuestas OCSP/CRL) y un **sello de tiempo de archivo**. Así el documento sigue siendo verificable cuando caduquen el certificado de sellado y el de la TSA, durante todo el plazo de conservación. Por defecto `B-T` (solo sello de tiempo).
+- **Salida de red:** para obtener OCSP/CRL el motor debe poder llegar a las URL de revocación de la CA del certificado de sellado y de la TSA (abra solo esas en el cortafuegos), o fije `PADES_ALLOW_FETCHING=false` (se incluyen las cadenas, sin revocación).
+- **Confianza:** el motor confía en la raíz de la cadena del certificado de sellado; añada en `PADES_TRUST_ROOTS_FILE` (PEM, p. ej. `/app/cert/raices.pem` en el volumen del certificado) las raíces de la TSA y de la CA si no vienen en el .p12.
+- Si no se puede reunir la información de validación, el documento se sella igualmente en **B-T** y el log del motor lo avisa (`No se pudo sellar en PAdES B-LTA`). El nivel de cada documento queda guardado y se muestra en `/verificar`.
+- **Renovación automática:** cada día a las 4:30 el backend renueva, en una revisión incremental, el sello de archivo de los documentos cuyo certificado de TSA caduca en menos de `PADES_RENEW_BEFORE_DAYS` días (180). La firma original no cambia; la huella anterior del PDF se conserva y `/verificar` sigue aceptando las copias ya entregadas. Cada renovación queda en la auditoría (`ARCHIVE_TIMESTAMP_RENEWED`). Si la TSA está desactivada, el log avisa de los pendientes.
+
 ### Impresión (CUPS)
 - El backend imprime con `lp`, que necesita un servidor CUPS. **En Docker es obligatorio** definir en `.env` `CUPS_SERVER=<host>[:puerto]` (p. ej. `cups.hospital.local:631`): el contenedor no tiene CUPS propio ni ve las impresoras del host. Sin él, el botón Imprimir responde «La impresión no está configurada: defina CUPS_SERVER…» y no se envía nada.
 - Las impresoras (`printer_name` global o la del mapeo de cada PC) deben existir con ese nombre en el servidor CUPS. Permita el tráfico del backend al puerto 631 de ese servidor. Comprobación rápida desde el host: `docker compose exec backend lp -h "$CUPS_SERVER" -d <impresora> /etc/hostname`.

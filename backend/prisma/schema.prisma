@@ -153,6 +153,12 @@ model Document {
   revokedByDocumentId String?
   // D1: identificador del documento en el sistema que lo creó por la API (HIS); único por departamento
   externalId         String?
+  // E5: nivel PAdES del PDF sellado (B-B, B-T, B-LTA) y caducidad del último sello de archivo (renovación)
+  padesLevel         String?
+  archiveExpiresAt   DateTime?
+  // E5: huellas SHA-256 de versiones anteriores del PDF firmado (antes de renovar el sello de archivo), JSON;
+  // la verificación (A6) sigue aceptando esas copias
+  previousPdfSha256s String?
 
   // Optimistic Concurrency Control (OCC)
   version            Int        @default(1)

@@ -29,6 +29,11 @@ export interface VerificationResult {
   template: string | null;
   signedAt: string | null;
   signedPdfSha256: string | null;
+  /** E5: huellas de copias anteriores a una renovación del sello de archivo (también válidas). */
+  previousPdfSha256s?: string[];
+  /** E5: nivel PAdES y caducidad del sello de archivo. */
+  padesLevel?: string | null;
+  archiveExpiresAt?: string | null;
   seal: {
     subject: string;
     issuer: string;
@@ -106,4 +111,10 @@ export function friendlyName(dn: string): string {
 /** Lee ?csv= de la URL del QR. */
 export function csvFromLocation(search: string): string {
   return new URLSearchParams(search).get('csv') ?? '';
+}
+
+/** E5: ¿la huella del archivo corresponde al PDF firmado (versión actual o anterior a una renovación)? */
+export function hashMatch(result: Pick<VerificationResult, 'signedPdfSha256' | 'previousPdfSha256s'>, sha256: string): 'current' | 'previous' | null {
+  if (sha256 === result.signedPdfSha256) return 'current';
+  return result.previousPdfSha256s?.includes(sha256) ? 'previous' : null;
 }

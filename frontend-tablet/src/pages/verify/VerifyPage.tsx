@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Ban, BadgeCheck, FileSearch, FileX2, FileWarning, Loader2, ShieldCheck, ShieldOff, Upload, Archive } from 'lucide-react';
 import {
-  canHashInBrowser, csvFromLocation, fileSha256, formatDateTime, formatDay, friendlyName, lookupCsv, normalizeCsv,
+  canHashInBrowser, csvFromLocation, fileSha256, hashMatch, formatDateTime, formatDay, friendlyName, lookupCsv, normalizeCsv,
   TIMESTAMP_TEXT, type LookupOutcome, type VerificationResult,
 } from '../../lib/verification';
 
 type FileCheck =
   | { state: 'idle' }
   | { state: 'hashing'; name: string }
-  | { state: 'done'; name: string; sha256: string; match: boolean }
+  | { state: 'done'; name: string; sha256: string; match: boolean; previous?: boolean }
   | { state: 'error'; message: string };
 
 /**
@@ -55,7 +55,7 @@ export const VerifyPage: React.FC = () => {
     setFileCheck({ state: 'hashing', name: file.name });
     try {
       const sha256 = await fileSha256(file);
-      setFileCheck({ state: 'done', name: file.name, sha256, match: sha256 === result.signedPdfSha256 });
+      setFileCheck({ state: 'done', name: file.name, sha256, match: hashMatch(result, sha256) !== null, previous: hashMatch(result, sha256) === 'previous' });
     } catch {
       setFileCheck({ state: 'error', message: 'No se pudo leer el archivo.' });
     }
@@ -187,6 +187,11 @@ export const VerifyPage: React.FC = () => {
                   </div>
                 ) : 'Sin datos del certificado'}
                 {result.seal?.timestamp && <p className="text-slate-500 mt-1">{TIMESTAMP_TEXT[result.seal.timestamp]}</p>}
+                {result.padesLevel === 'B-LTA' && (
+                  <p className="text-slate-500 mt-1">
+                    Firma de conservación a largo plazo (PAdES B-LTA){result.archiveExpiresAt ? `: sello de archivo vigente hasta el ${formatDay(result.archiveExpiresAt)}, se renueva automáticamente.` : '.'}
+                  </p>
+                )}
               </dd>
             </dl>
 
@@ -215,7 +220,7 @@ export const VerifyPage: React.FC = () => {
                   {fileCheck.state === 'done' && (fileCheck.match ? (
                     <div role="status" className="flex gap-3 rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-emerald-900 text-sm">
                       <ShieldCheck className="w-5 h-5 shrink-0" aria-hidden />
-                      <p><strong>Coincide.</strong> «{fileCheck.name}» es exactamente el documento que se selló: no se ha modificado ni un byte.</p>
+                      <p><strong>Coincide.</strong> «{fileCheck.name}» es exactamente el documento que se selló: no se ha modificado ni un byte.{fileCheck.previous && ' Es una copia anterior a la última renovación del sello de tiempo de archivo; el contenido firmado es el mismo.'}</p>
                     </div>
                   ) : (
                     <div role="alert" className="flex gap-3 rounded-lg bg-red-50 border border-red-200 p-3 text-red-900 text-sm">

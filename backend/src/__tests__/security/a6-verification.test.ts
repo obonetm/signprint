@@ -144,6 +144,10 @@ describe('A6 · CSV en la firma y verificación pública', () => {
       template: 'Consentimiento anestesia',
       signedAt: doc.signedAt!.toISOString(),
       signedPdfSha256: sha256Hex(SIGNED_PDF),
+      // E5: sin renovaciones ni nivel informado por el motor simulado
+      previousPdfSha256s: [],
+      padesLevel: null,
+      archiveExpiresAt: null,
       seal: { ...SEAL, timestamp: 'STAMPED' },
       signers: [{ order: 1, role: 'PATIENT', roleLabel: 'Paciente', status: 'SIGNED', required: true, evidenceLevel: 'N2' }],
     });

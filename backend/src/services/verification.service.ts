@@ -107,8 +107,24 @@ export interface PublicVerification {
   signedAt: string | null;
   /** Huella del PDF tal como se guardó al firmar: el navegador la compara con el archivo del usuario. */
   signedPdfSha256: string | null;
+  /** E5: huellas de versiones anteriores del mismo PDF (antes de renovar el sello de archivo): también son copias válidas. */
+  previousPdfSha256s: string[];
+  /** E5: nivel PAdES (B-B, B-T, B-LTA) y caducidad del sello de archivo vigente. */
+  padesLevel: string | null;
+  archiveExpiresAt: string | null;
   seal: (SealInfo & { timestamp: TimestampStatus | null }) | null;
   signers: Array<{ order: number; role: string; roleLabel: string; status: string; required: boolean; evidenceLevel: string | null }>;
+}
+
+/** E5: lista JSON de huellas SHA-256 (hex). Ignora lo que no tenga ese formato. */
+export function parseHashList(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const list = JSON.parse(raw) as unknown;
+    return Array.isArray(list) ? list.filter((h): h is string => typeof h === 'string' && /^[0-9a-f]{64}$/.test(h)) : [];
+  } catch {
+    return [];
+  }
 }
 
 function parseSealJson(raw: string | null): PublicVerification['seal'] {
@@ -136,6 +152,9 @@ export async function findPublicVerification(code: string): Promise<PublicVerifi
       filename: true,
       signedAt: true,
       signedPdfSha256: true,
+      previousPdfSha256s: true,
+      padesLevel: true,
+      archiveExpiresAt: true,
       sealJson: true,
       consentDecision: true,
       revokedAt: true,
@@ -165,6 +184,9 @@ export async function findPublicVerification(code: string): Promise<PublicVerifi
     template: doc.template?.name ?? null,
     signedAt: doc.signedAt?.toISOString() ?? null,
     signedPdfSha256: doc.signedPdfSha256,
+    previousPdfSha256s: parseHashList(doc.previousPdfSha256s),
+    padesLevel: doc.padesLevel,
+    archiveExpiresAt: doc.archiveExpiresAt?.toISOString() ?? null,
     seal: parseSealJson(doc.sealJson),
     signers: doc.signatureSlots.map(s => ({
       order: s.order,
