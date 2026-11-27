@@ -145,6 +145,22 @@ describe('B2 · licencia', () => {
   });
   afterEach(() => setLicenseStatusForTests({ valid: true }));
 
+  it('AUDITORIA CI-1: LICENSE_PUBLIC_KEY_PATH (licencia efímera del CI) vale fuera de producción y se ignora en producción', async () => {
+    const prev = { key: process.env.LICENSE_PUBLIC_KEY_PATH, env: process.env.NODE_ENV };
+    // Igual que el job E2E: licencia firmada con una clave de usar y tirar, sin indicar la clave pública
+    const licensePath = writeLicense('ci.key', signed(new Date(Date.now() + 86400000).toISOString()));
+    try {
+      process.env.LICENSE_PUBLIC_KEY_PATH = publicKeyPath;
+      process.env.NODE_ENV = 'test';
+      expect(await evaluateLicense({ licensePath })).toMatchObject({ valid: true });
+      process.env.NODE_ENV = 'production';
+      expect((await evaluateLicense({ licensePath })).reason).toMatch(/manipulada/); // se usa la clave del producto
+    } finally {
+      if (prev.key === undefined) delete process.env.LICENSE_PUBLIC_KEY_PATH; else process.env.LICENSE_PUBLIC_KEY_PATH = prev.key;
+      process.env.NODE_ENV = prev.env;
+    }
+  });
+
   it('evaluateLicense: válida, caducada, manipulada, ausente o corrupta — sin terminar el proceso', async () => {
     const exit = jest.spyOn(process, 'exit').mockImplementation((() => { throw new Error('process.exit'); }) as any);
     try {

@@ -1,0 +1,10 @@
+# AUDITORIA CFG-14: el contexto de la imagen no debe llevar las dependencias ni la compilación del equipo local
+# (node_modules de Windows/macOS pisaría los instalados en la imagen con binarios de otra plataforma)
+node_modules
+dist
+coverage
+.env
+.env.*
+*.log
+.vscode
+.idea

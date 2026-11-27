@@ -36,5 +36,5 @@ Pendiente: exportación binaria ISO/IEC 19794-7 (requiere validar contra el text
 ## Tests
 
 ```bash
-python -m pytest tests -q
+pip install -r requirements-dev.txt && python -m pytest tests -q
 ```

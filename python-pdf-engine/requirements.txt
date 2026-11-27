@@ -7,6 +7,9 @@ pyhanko==0.38.0
 cryptography==50.0.2
 # QR del código seguro de verificación (A6): Python puro, sin dependencias, licencia BSD
 segno==1.6.6
+# Importadas directamente en main.py (llegan con pyhanko, pero se declaran: AUDITORIA CFG-12)
+asn1crypto==1.5.1
+pyhanko-certvalidator==0.33.0
 
 # Dependencias transitivas fijadas por seguridad (corrigen avisos de pip-audit; no las quites sin volver a auditar)
 starlette==1.10.0

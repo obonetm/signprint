@@ -140,6 +140,8 @@ UPLOADS_VOLUME_PATH=$UPLOADS_VOLUME_PATH
 SSL_CERTS_PATH=$SSL_CERTS_PATH
 DB_VOLUME_PATH=$DB_VOLUME_PATH
 KEYS_VOLUME_PATH=$KEYS_VOLUME_PATH
+# Certificado de sellado de la clínica (se monta en /app/cert del motor); en la NAS si se eligió
+ENGINE_CERT_DIR=$BASE_VOLUME_PATH/engine-cert
 
 ENABLE_TSA=$ENABLE_TSA
 TSA_URL=https://timestamp.digicert.com

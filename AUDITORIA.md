@@ -355,7 +355,7 @@ Estado correcto, comprobado:
 
 Ordenado de menor riesgo y mayor beneficio a mayor riesgo. Cada fase es un PR independiente que se verifica con la suite existente más los tests que se indican.
 
-> **Estado (2026-11-27):** fases 0, 1 y 3 hechas, incluido SEC-9 (resuelto con un aviso visible). Detalle en el §7.
+> **Estado (2026-11-27):** fases 0, 1 y 3 hechas, incluido SEC-9 (resuelto con un aviso visible). Fase 4 parcial: quedan CFG-3, INT-5, CFG-10 y CI-2. Detalle en el §7.
 
 **Fase 0: red de seguridad (solo tests, sin cambios de código).** Escribir los tests del §6.1 que cubren las zonas de las fases 3 a 6. *Verificación:* fallan donde hay fallos conocidos (ROB-1, ROB-2, ROB-3, ROB-5, ROB-11); el resto, en verde.
 
@@ -565,3 +565,27 @@ El motor sigue aceptando `ENGINE_DEV_CERT=true` en producción (lo usa el modo d
 **Pendiente:**
 - `uploads/_deleted/` no se purga sola: IT debe vaciarla cuando venzan los plazos de conservación.
 - La cuarentena no está documentada todavía en la guía de IT.
+
+### Fase 4 (parcial): configuración y despliegue (2026-11-27)
+
+| ID | Cambio |
+|---|---|
+| CFG-1 | `docker-compose.yml` pasa al backend `RETENTION_YEARS`, `DISPLAY_TIMEZONE`, `DEVICE_TOKEN_TTL`, los tres límites de peticiones, `PDF_TEXT_*` y `SIEM_APP_NAME`, con los valores por defecto del código. Test nuevo en `m11-containers.test.ts`: toda `process.env.X` del backend tiene que aparecer en el compose, salvo una lista explícita de variables internas. Falla con el compose anterior. |
+| CFG-2 | `.env.example`: `ENABLE_TSA=false` (como el compose y el instalador), `TSA_POLICY`, `ENGINE_CERT_DIR`, la contraseña del certificado como secreto y no en el `.env`, y las secciones de conservación, límites, impresión, log y credenciales iniciales. `setup-install.sh` escribe `ENGINE_CERT_DIR` (con NAS apuntaba a la carpeta local). |
+| CI-1 | Job E2E: `DATABASE_URL=file:./dev.db` (la que usa el modo standalone) y una licencia efímera firmada en el runner. El backend acepta `LICENSE_PUBLIC_KEY_PATH` **solo** si `NODE_ENV` no es `production` (la imagen Docker lo es). Test en `f5-b1-b2-health-license.test.ts`. |
+| CI-3 | `python-pdf-engine/docker-compose.test.yml`: `ENGINE_API_KEY`, certificado de pruebas, TSA DigiCert por toxiproxy con `TSA_POLICY=strict`; sin `DEFAULT_CERT_PASSWORD` ni `version`. `tests/integration`: cabecera `X-Engine-Key`, `document_id`, y la latencia en el proxy de la TSA que se usa, esperando 503. |
+| CFG-12 | Custodio: versiones exactas iguales a las del motor y `pytest` en `requirements-dev.txt` (CI y README actualizados). Motor: `asn1crypto` y `pyhanko-certvalidator` declarados. |
+| CFG-14 / SEC-16 | `frontend-tablet/.dockerignore` nuevo; `npm ci` en los Dockerfiles del frontend (con `--legacy-peer-deps`, como el CI) y del backend; `backend/.dockerignore` excluye `keys-dev`, `downloads`, `license.key` y `coverage`. |
+
+**Verificación local:**
+- Los tests de backend afectados pasan, salvo los 3 de `bash` ya conocidos.
+- Custodio: 25 tests en verde con las versiones fijadas.
+- Los tres YAML editados se parsean correctamente.
+
+**Sin verificar** (requieren Docker o GitHub Actions): el job E2E, `docker compose build` con los Dockerfiles nuevos y la integración con toxiproxy.
+
+**Quedan de la fase 4:**
+- CFG-3: `config.ts` validado con zod.
+- INT-5: `EngineSettings` del motor.
+- CFG-10: Node 22.
+- CI-2: jobs para el agente, el SDK, shellcheck y `docker build`.

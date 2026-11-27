@@ -106,6 +106,33 @@ describe('M11 · imágenes', () => {
   });
 });
 
+describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
+  /** Variables que no deben ir en docker-compose.yml: internas, del sistema o solo de desarrollo/standalone. */
+  const NOT_FOR_DOCKER = new Set([
+    'PATH', 'SystemRoot',                         // entorno mínimo del proceso que analiza los PDF
+    'CPS_PDF_PARSE_PATH', 'CPS_PDF_MAX_PAGES',    // se las pasa el backend a ese proceso
+    'STANDALONE_MODE',                            // modo sin Docker (demo)
+    'AGENT_DOWNLOADS_DIR',                        // el valor por defecto es el de la imagen
+    'LICENSE_CHECK_INTERVAL_MS',                  // ajuste de pruebas
+    'LICENSE_PUBLIC_KEY_PATH',                    // solo CI/desarrollo: se ignora con NODE_ENV=production
+  ]);
+
+  it('toda variable que lee el backend llega al contenedor (docker-compose.yml), salvo las internas', () => {
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) { if (e.name !== '__tests__') walk(p); } else if (p.endsWith('.ts')) files.push(p);
+      }
+    };
+    walk(path.join(ROOT, 'backend/src'));
+    const used = new Set(files.flatMap(f => [...fs.readFileSync(f, 'utf8').matchAll(/process\.env\.([A-Za-z0-9_]+)/g)].map(m => m[1])));
+    const compose = read('docker-compose.yml');
+    const missing = [...used].filter(v => !NOT_FOR_DOCKER.has(v) && !new RegExp(`\\b${v}(_FILE)?\\b`).test(compose));
+    expect(missing).toEqual([]);
+  });
+});
+
 (hasDocker ? describe : describe.skip)('M11 · docker-compose.yml', () => {
   type Service = Record<string, any>;
   let services: Record<string, Service>;

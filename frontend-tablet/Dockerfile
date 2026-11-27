@@ -4,7 +4,8 @@ FROM node:20-alpine AS builder
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm install
+# Instalación reproducible desde package-lock.json, con las mismas opciones que el CI
+RUN npm ci --legacy-peer-deps
 
 COPY . .
 RUN npm run build

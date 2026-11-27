@@ -72,6 +72,20 @@ services:
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - SUPERADMIN_USERNAME=${SUPERADMIN_USERNAME:-}
       - SUPERADMIN_INITIAL_PASSWORD=${SUPERADMIN_INITIAL_PASSWORD:-}
+      # AUDITORIA CFG-1: variables que el backend lee y antes no llegaban al contenedor (valores por defecto = los del código)
+      # Años de conservación de los documentos antes de la purga RGPD (mínimo legal: 5, Ley 41/2002 art. 17.1)
+      - RETENTION_YEARS=${RETENTION_YEARS:-5}
+      # Zona horaria de las fechas que se escriben en los PDF (firma, revocación)
+      - DISPLAY_TIMEZONE=${DISPLAY_TIMEZONE:-Europe/Madrid}
+      # Validez del token de dispositivo de las tablets (formato de jsonwebtoken: 30d, 12h…)
+      - DEVICE_TOKEN_TTL=${DEVICE_TOKEN_TTL:-30d}
+      - LOGIN_RATE_LIMIT_MAX=${LOGIN_RATE_LIMIT_MAX:-30}
+      - SUPERADMIN_LOGIN_RATE_LIMIT_MAX=${SUPERADMIN_LOGIN_RATE_LIMIT_MAX:-10}
+      - TELEMETRY_RATE_LIMIT_MAX=${TELEMETRY_RATE_LIMIT_MAX:-60}
+      # Análisis de los PDF entrantes (tiempo máximo y páginas leídas)
+      - PDF_TEXT_TIMEOUT_MS=${PDF_TEXT_TIMEOUT_MS:-15000}
+      - PDF_TEXT_MAX_PAGES=${PDF_TEXT_MAX_PAGES:-10}
+      - SIEM_APP_NAME=${SIEM_APP_NAME:-clinical-print-sign}
     secrets:
       - jwt_secret
       - superadmin_jwt_secret

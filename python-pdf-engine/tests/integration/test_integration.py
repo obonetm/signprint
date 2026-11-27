@@ -7,6 +7,8 @@ import os
 
 API_URL = "http://localhost:8001/api/pdf"
 TOXIPROXY_URL = "http://localhost:8474/proxies"
+# Misma clave que docker-compose.test.yml
+HEADERS = {"X-Engine-Key": os.environ.get("INTEGRATION_ENGINE_KEY", "integration-test-engine-key-0123456789abcdef")}
 
 # Obtener IPs reales para configurar los upstreams del proxy
 # (Asumimos que Toxiproxy resolverá estos DNS reales)
@@ -103,10 +105,10 @@ def test_flatten_e2e_happy_path():
     }
     data = {
         "elements": json.dumps(elements),
-        "documentId": "E2E-TEST-100"
+        "document_id": "E2E-TEST-100"
     }
     
-    response = requests.post(f"{API_URL}/flatten", files=files, data=data)
+    response = requests.post(f"{API_URL}/flatten", files=files, data=data, headers=HEADERS)
     
     # Comprobar que completó con éxito (200 OK)
     assert response.status_code == 200
@@ -120,11 +122,13 @@ def test_flatten_e2e_happy_path():
 def test_flatten_tsa_timeout():
     """
     Caos en la Red: Toxiproxy añade un retraso masivo simulando que el TSA está caído o sobrecargado.
-    El microservicio debe manejar el Timeout (que programamos a 5s) sin quedarse colgado y devolver un 500.
+    El microservicio debe manejar el Timeout (5 s) sin quedarse colgado. Con TSA_POLICY=strict (compose de
+    pruebas) no sella sin sello de tiempo: responde 503 y el documento puede firmarse más tarde.
     """
-    reset_toxics("freetsa_proxy")
+    # La TSA configurada es DigiCert (TSA_URL en docker-compose.test.yml)
+    reset_toxics("digicert_proxy")
     # Añadimos 10 segundos de latencia, pero la API tiene timeout=5, debería abortar rápido.
-    add_latency("freetsa_proxy", latency_ms=10000)
+    add_latency("digicert_proxy", latency_ms=10000)
     
     elements = [{
         "tipo": "checkbox",
@@ -138,19 +142,18 @@ def test_flatten_tsa_timeout():
     }
     data = {
         "elements": json.dumps(elements),
-        "documentId": "E2E-TEST-TIMEOUT"
+        "document_id": "E2E-TEST-TIMEOUT"
     }
     
     start_time = time.time()
-    response = requests.post(f"{API_URL}/flatten", files=files, data=data)
+    response = requests.post(f"{API_URL}/flatten", files=files, data=data, headers=HEADERS)
     elapsed_time = time.time() - start_time
     
     # El sistema no debió quedarse colgado 10 segundos, sino fallar al alcanzar el timeout interno (~5s)
     assert elapsed_time < 8.0, "La API se quedó bloqueada en el TSA (Timeout Mitigation falló)"
-    assert response.status_code == 500
-    assert "Error al sellar" in response.json().get("detail", "")
-    
-    reset_toxics("freetsa_proxy")
+    assert response.status_code == 503
+
+    reset_toxics("digicert_proxy")
 
 # -----------------------------------------------------------------------------
 # Integración: I/O Catastrófico
@@ -166,10 +169,10 @@ def test_sign_io_catastrophic_corrupt_pdf():
     }
     data = {
         "elements": "[]",
-        "documentId": "E2E-TEST-CORRUPT"
+        "document_id": "E2E-TEST-CORRUPT"
     }
     
-    response = requests.post(f"{API_URL}/flatten", files=files, data=data)
+    response = requests.post(f"{API_URL}/flatten", files=files, data=data, headers=HEADERS)
     
     # La API debe responder 422 Unprocessable Entity
     assert response.status_code == 422
@@ -185,10 +188,10 @@ def test_flatten_io_catastrophic_payload_too_large():
     }
     data = {
         "elements": "[]",
-        "documentId": "E2E-TEST-HUGE"
+        "document_id": "E2E-TEST-HUGE"
     }
     
-    response = requests.post(f"{API_URL}/flatten", files=files, data=data)
+    response = requests.post(f"{API_URL}/flatten", files=files, data=data, headers=HEADERS)
     
     # Debe abortar con 413 Payload Too Large
     assert response.status_code == 413

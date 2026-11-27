@@ -107,8 +107,8 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: tools/biometric-escrow/requirements.txt
-      - run: pip install -r requirements.txt pip-audit
+          cache-dependency-path: tools/biometric-escrow/requirements*.txt
+      - run: pip install -r requirements-dev.txt pip-audit
       - name: Tests (reparto, descifrado, comprobaciones y acta)
         run: python -m pytest tests -q
       - name: Auditoría de dependencias
@@ -125,7 +125,8 @@ jobs:
       STANDALONE_MODE: 'true'
       SEED_DEMO: 'true'
       PORT: '3000'
-      DATABASE_URL: file:./e2e.db
+      # En standalone el backend usa siempre prisma/dev.db (lib/prisma.ts): migración y datos deben ir ahí (CI-1)
+      DATABASE_URL: file:./dev.db
       PYTHON_ENGINE_URL: http://127.0.0.1:8000
       ENGINE_DEV_CERT: 'true'
       ENABLE_TSA: 'false'
@@ -156,6 +157,17 @@ jobs:
         working-directory: backend
         run: |
           npm ci
+          # Licencia efímera para este runner (CI-1): par de claves de usar y tirar; el backend acepta la clave
+          # pública de LICENSE_PUBLIC_KEY_PATH solo fuera de producción
+          openssl genrsa -out "$RUNNER_TEMP/ci_license_priv.pem" 2048
+          openssl rsa -in "$RUNNER_TEMP/ci_license_priv.pem" -pubout -out "$RUNNER_TEMP/ci_license_pub.pem"
+          export LICENSE_PUBLIC_KEY_PATH="$RUNNER_TEMP/ci_license_pub.pem"
+          node -e "
+            const crypto = require('crypto'), fs = require('fs');
+            const payload = { machineId: require('node-machine-id').machineIdSync(), expirationDate: new Date(Date.now() + 86400000).toISOString() };
+            const signature = crypto.sign('sha256', Buffer.from(JSON.stringify(payload)), fs.readFileSync(process.env.RUNNER_TEMP + '/ci_license_priv.pem'));
+            fs.writeFileSync('license.key', JSON.stringify({ ...payload, signature: signature.toString('base64') }));
+          "
           npx prisma migrate deploy
           npm run seed:demo
           npm run build

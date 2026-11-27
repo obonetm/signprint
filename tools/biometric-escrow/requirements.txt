@@ -1,6 +1,8 @@
 # Herramienta del custodio (offline). cryptography: claves, reparto y descifrado; pymupdf: leer los adjuntos del PDF;
-# pyhanko: comprobar la firma PAdES (opcional: sin él el acta indica «no comprobado»). Mismas versiones que el motor.
-cryptography>=43
-pymupdf>=1.24
-pyhanko>=0.25
-pytest>=8
+# pyhanko: comprobar la firma PAdES (opcional: sin él el acta indica «no comprobado»).
+# Mismas versiones exactas que python-pdf-engine/requirements.txt: la herramienta es forense y debe validar los PDF
+# con la misma pila que los selló. Al actualizar una, actualice la otra.
+cryptography==50.0.2
+PyMuPDF==2.0
+pyhanko==0.38.0
+pyhanko-certvalidator==0.33.0

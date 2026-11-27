@@ -39,10 +39,19 @@ async function defaultLicensePath(): Promise<string> {
   return (await exists(local)) ? local : path.join(process.cwd(), '../license.key');
 }
 
+/**
+ * Clave pública alternativa (LICENSE_PUBLIC_KEY_PATH) SOLO fuera de producción: la usa el job E2E del CI con
+ * una licencia efímera que firma él mismo (AUDITORIA CI-1). Con NODE_ENV=production (la imagen Docker) se ignora.
+ */
+function nonProductionPublicKey(): string | undefined {
+  if (process.env.NODE_ENV === 'production') return undefined;
+  return process.env.LICENSE_PUBLIC_KEY_PATH || undefined;
+}
+
 /** Comprueba firma, hardware (fuera de Docker) y caducidad. Nunca termina el proceso. */
 export async function evaluateLicense(paths: LicensePaths = {}, now: Date = new Date()): Promise<LicenseCheckResult> {
   const licensePath = paths.licensePath ?? await defaultLicensePath();
-  const publicKeyPath = paths.publicKeyPath ?? path.join(__dirname, '../../keys/public_key.pem');
+  const publicKeyPath = paths.publicKeyPath ?? nonProductionPublicKey() ?? path.join(__dirname, '../../keys/public_key.pem');
 
   if (!(await exists(publicKeyPath))) {
     return { valid: false, reason: 'El sistema ha sido manipulado (falta la llave pública).' };

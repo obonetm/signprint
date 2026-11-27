@@ -7,7 +7,8 @@ WORKDIR /app
 
 COPY package*.json ./
 COPY prisma ./prisma/
-RUN npm install
+# Instalación reproducible desde package-lock.json
+RUN npm ci
 
 COPY . .
 RUN npx prisma generate
