@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import type { PrismaClient } from '@prisma/client';
-import { isValidPin, PIN_RULE_MESSAGE, ROLES } from '../constants';
+import { DEFAULT_TENANT_SLUG, isValidPin, PIN_RULE_MESSAGE, ROLES } from '../constants';
 
 /**
  * Datos iniciales de la instalación (departamento por defecto, perfil IT y SuperAdmin).
@@ -18,7 +18,6 @@ import { isValidPin, PIN_RULE_MESSAGE, ROLES } from '../constants';
 export const DEMO_TENANT_PASSWORD = 'admin1234';
 export const DEMO_PIN = '1234';
 export const DEMO_SUPERADMIN_PASSWORD = 'admin1234';
-const DEFAULT_SLUG = 'departamento-it';
 
 export interface GeneratedCredential {
   label: string;
@@ -42,22 +41,22 @@ export async function seedInitialData(prisma: PrismaClient, options: SeedOptions
   const generated: GeneratedCredential[] = [];
 
   // ── Departamento por defecto ──
-  let tenant = await prisma.tenant.findUnique({ where: { slug: DEFAULT_SLUG } });
+  let tenant = await prisma.tenant.findUnique({ where: { slug: DEFAULT_TENANT_SLUG } });
   if (!tenant) {
     const fixed = clean(env.DEFAULT_TENANT_PASSWORD);
     const password = fixed ?? (demo ? DEMO_TENANT_PASSWORD : randomPassword(12));
     tenant = await prisma.tenant.create({
       data: {
         name: 'Departamento de IT',
-        slug: DEFAULT_SLUG,
+        slug: DEFAULT_TENANT_SLUG,
         password: await bcrypt.hash(password, 10),
         plan: 'pro',
         isActive: true,
         mustChangeSecret: !demo,
       },
     });
-    if (!fixed && !demo) generated.push({ label: `Contraseña del departamento '${DEFAULT_SLUG}'`, username: DEFAULT_SLUG, secret: password });
-    log(`Departamento creado: ${DEFAULT_SLUG}`);
+    if (!fixed && !demo) generated.push({ label: `Contraseña del departamento '${DEFAULT_TENANT_SLUG}'`, username: DEFAULT_TENANT_SLUG, secret: password });
+    log(`Departamento creado: ${DEFAULT_TENANT_SLUG}`);
   }
 
   // ── Perfil IT inicial: solo si el departamento no tiene ninguno (no se "resucita" una cuenta borrada) ──

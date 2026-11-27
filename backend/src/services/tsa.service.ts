@@ -8,6 +8,7 @@ import { logger } from '../lib/logger';
 import { errorStatusCode, prop } from '../utils/unknown';
 import type { SignatureElement } from '../types/signature';
 import { parseSealInfo, type SealInfo } from './verification.service';
+import { ENGINE_KEY_REJECTED_MESSAGE, EngineUnreachableError, engineFetch, looksLikePdf } from '../lib/engine-client';
 
 export interface CertificateInfo {
   subject: string;
@@ -16,6 +17,19 @@ export interface CertificateInfo {
   not_after: string;
   days_remaining: number;
   self_signed: boolean;
+}
+
+/** INT-3: respuesta de /api/pdf/validate-cert con la forma esperada, o null. */
+export function parseCertificateInfo(raw: unknown): CertificateInfo | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  const str = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 2000;
+  if (!str(o.subject) || !str(o.issuer) || !str(o.not_before) || !str(o.not_after)) return null;
+  if (typeof o.days_remaining !== 'number' || !Number.isFinite(o.days_remaining) || typeof o.self_signed !== 'boolean') return null;
+  return {
+    subject: o.subject as string, issuer: o.issuer as string, not_before: o.not_before as string,
+    not_after: o.not_after as string, days_remaining: o.days_remaining, self_signed: o.self_signed,
+  };
 }
 
 /** Política ante la caída de la TSA (L7). Ver docs/IT_DEPLOYMENT_GUIDE.md. */
@@ -83,26 +97,28 @@ export class TsaService {
     form.append('cert_file', new Blob([p12], { type: 'application/x-pkcs12' }), 'certificate.p12');
     form.append('cert_pass', password);
 
-    const engineUrl = process.env.PYTHON_ENGINE_URL || 'http://localhost:8000';
     let response: Response;
     try {
-      response = await fetch(`${engineUrl}/api/pdf/validate-cert`, {
-        method: 'POST',
-        body: form,
-        headers: process.env.ENGINE_API_KEY ? { 'X-Engine-Key': process.env.ENGINE_API_KEY } : {},
-        signal: AbortSignal.timeout(15000),
-      });
+      response = await engineFetch('/api/pdf/validate-cert', { body: form });
     } catch {
       throw Object.assign(new Error('El motor de firma no responde: no se puede validar el certificado ahora. Inténtelo de nuevo.'), { statusCode: 503 });
     }
 
-    if (response.ok) return (await response.json()) as CertificateInfo;
+    if (response.ok) {
+      // INT-3: no se guarda un certificado a partir de una respuesta que no tiene la forma esperada
+      const info = parseCertificateInfo(await response.json().catch(() => null));
+      if (!info) {
+        logger.error('[TsaService] El motor devolvió una validación de certificado con un formato inesperado');
+        throw new AppError('El motor de firma devolvió una respuesta no válida al validar el certificado.', 502);
+      }
+      return info;
+    }
 
     const body: unknown = await response.json().catch(() => ({}));
     const detail = prop(body, 'detail');
     const message = typeof detail === 'string' ? detail : 'Certificado no válido';
     if (response.status === 401) {
-      throw Object.assign(new Error('El motor PDF rechazó la clave de acceso (ENGINE_API_KEY distinta en backend y motor).'), { statusCode: 502 });
+      throw Object.assign(new Error(ENGINE_KEY_REJECTED_MESSAGE), { statusCode: 502 });
     }
     const statusCode = [400, 413, 422].includes(response.status) ? response.status : 502;
     throw Object.assign(new Error(message), { statusCode });
@@ -176,20 +192,16 @@ export class TsaService {
         }
       }
 
-      const engineUrl = process.env.PYTHON_ENGINE_URL || 'http://localhost:8000';
-      
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 seconds max
-
+      let response: Response;
       try {
-        const response = await fetch(`${engineUrl}/api/pdf/flatten`, {
-          method: 'POST',
-          body: form,
-          headers: process.env.ENGINE_API_KEY ? { 'X-Engine-Key': process.env.ENGINE_API_KEY } : {},
-          signal: controller.signal
-        });
-        clearTimeout(timeoutId);
-
+        response = await engineFetch('/api/pdf/flatten', { body: form });
+      } catch (error: unknown) {
+        if (error instanceof EngineUnreachableError && error.kind === 'timeout') {
+          throw new AppError('El motor de firma no respondió a tiempo. Inténtelo de nuevo; si persiste, contacte con IT.', 504);
+        }
+        throw error; // sin conexión: lo traduce a 502 el catch exterior (con el detalle en el log)
+      }
+      {
         if (!response.ok) {
           // El cuerpo solo se puede leer una vez: texto primero, JSON después
           const rawBody = await response.text();
@@ -214,15 +226,16 @@ export class TsaService {
             throw Object.assign(new Error(engineMessage), { statusCode: 503 });
           }
           if (response.status === 401) {
-            throw Object.assign(
-              new Error('El motor PDF rechazó la clave de acceso (ENGINE_API_KEY distinta en backend y motor).'),
-              { statusCode: 502 }
-            );
+            throw Object.assign(new Error(ENGINE_KEY_REJECTED_MESSAGE), { statusCode: 502 });
           }
-          throw new Error(`Python engine returned ${response.status} ${response.statusText} - ${errorDetail}`);
+          throw new Error(`El motor PDF respondió ${response.status} ${response.statusText} - ${errorDetail}`);
         }
 
         const signedPdfBuffer = Buffer.from(await response.arrayBuffer());
+        // INT-3: lo que se guarda como documento firmado tiene que ser un PDF
+        if (!looksLikePdf(signedPdfBuffer)) {
+          throw new Error(`El motor PDF devolvió 200 sin un PDF (${signedPdfBuffer.length} bytes, ${response.headers.get('Content-Type') ?? 'sin Content-Type'})`);
+        }
         const timestamp = parseTimestampStatus(response.headers.get('X-Timestamp-Status'));
         // Defensa en profundidad: con 'strict' nunca se acepta un PDF sin sello de tiempo (motor antiguo o mal configurado)
         if (timestamp === 'UNAVAILABLE' && tsaPolicy === 'strict') {
@@ -233,12 +246,6 @@ export class TsaService {
         }
         logger.info(`[TsaService] Aplanamiento y sellado criptográfico aplicados correctamente.`);
         return { pdf: signedPdfBuffer, timestamp, seal: parseSealInfo(response.headers.get('X-Seal-Info')), ...parsePadesHeaders(response.headers) };
-      } catch (error: unknown) {
-        clearTimeout(timeoutId);
-        if (error instanceof Error && error.name === 'AbortError') {
-          throw new AppError('El motor de firma no respondió a tiempo. Inténtelo de nuevo; si persiste, contacte con IT.', 504);
-        }
-        throw error;
       }
     } catch (error: unknown) {
       // Errores ya pensados para el usuario (422 contenido, 502/504 motor, 503 sin certificado): se propagan tal cual

@@ -37,7 +37,7 @@ Firma de documentos clínicos en tablet, **on-premise**. Los PC de la clínica �
 | [`windows-agent/`](windows-agent) | Agente de los PC clínicos: vigila la carpeta de impresión y sube los PDF | Node, chokidar | — |
 | [`e2e-tests/`](e2e-tests) | Pruebas de punta a punta en navegador | Playwright | — |
 | [`tools/biometric-escrow/`](tools/biometric-escrow) | Herramienta offline del custodio: genera y reparte (Shamir 2 de 3) la clave biométrica, descifra con acta | Python, cryptography, PyMuPDF | pytest |
-| [`scripts/`](scripts) | Alta de departamentos, migración de secretos, verificación de contenedores | bash / Node | — |
+| [`scripts/`](scripts) | Copias de seguridad y restauración, migración de secretos, verificación de contenedores | bash / Node | — |
 
 El backend es el único que habla con el motor PDF (red interna de Docker, clave compartida `X-Engine-Key`); el motor no publica puertos.
 

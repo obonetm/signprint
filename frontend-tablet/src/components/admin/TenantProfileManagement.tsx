@@ -36,7 +36,6 @@ export function TenantProfileManagement() {
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
       if (tenantId) setTenant(tenantId, name);
-      window.dispatchEvent(new CustomEvent('tenant-changed'));
     } catch (err: unknown) {
       console.error(err);
       setErrorMsg(apiErrorMessage(err, 'Error al guardar personalización'));

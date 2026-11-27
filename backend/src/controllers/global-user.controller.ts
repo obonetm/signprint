@@ -4,8 +4,6 @@ import { sendError } from '../errors';
 import { logger } from '../lib/logger';
 
 // Helper para manejo de errores
-const handleError = (res: Response, error: unknown, defaultMsg: string) => sendError(res, error, defaultMsg);
-
 // GET /api/global-users
 export async function getGlobalUsers(req: Request, res: Response): Promise<void> {
   try {
@@ -31,7 +29,7 @@ export async function createGlobalUser(req: Request, res: Response): Promise<voi
     const user = await UserService.createUser({ tenantId, operatorId, name, role, pin });
     res.status(201).json(user);
   } catch (error: unknown) {
-    handleError(res, error, 'Error al crear el profesional global');
+    sendError(res, error, 'Error al crear el profesional global');
   }
 }
 
@@ -44,7 +42,7 @@ export async function updateGlobalUser(req: Request, res: Response): Promise<voi
     const user = await UserService.updateUser(id, { tenantId, name, role, pin });
     res.json(user);
   } catch (error: unknown) {
-    handleError(res, error, 'Error al actualizar el profesional global');
+    sendError(res, error, 'Error al actualizar el profesional global');
   }
 }
 
@@ -56,6 +54,6 @@ export async function deleteGlobalUser(req: Request, res: Response): Promise<voi
     await UserService.deleteUser(id);
     res.status(204).send();
   } catch (error: unknown) {
-    handleError(res, error, 'Error al eliminar el profesional global');
+    sendError(res, error, 'Error al eliminar el profesional global');
   }
 }

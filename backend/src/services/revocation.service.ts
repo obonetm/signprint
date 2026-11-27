@@ -8,6 +8,7 @@ import { DOCUMENT_STATUS, PURGED_FILENAME } from '../constants';
 import { appendAuditEntry, withAuditTransaction } from './audit.service';
 import { normalizeVerificationCode } from './verification.service';
 import { ensurePrivateDirSync } from '../utils/secure-fs';
+import { ENGINE_KEY_REJECTED_MESSAGE, engineFetch, looksLikePdf } from '../lib/engine-client';
 
 /**
  * Revocación del consentimiento (plan de evolución, tarea B5; Ley 41/2002, art. 8.5: «El paciente puede
@@ -77,23 +78,24 @@ const DATE_FMT = new Intl.DateTimeFormat('es-ES', {
 });
 
 async function renderRevocationPdf(body: object): Promise<Buffer> {
-  const engineUrl = process.env.PYTHON_ENGINE_URL || 'http://localhost:8000';
   let response: Response;
   try {
-    response = await fetch(`${engineUrl}/api/pdf/revocation-form`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(process.env.ENGINE_API_KEY ? { 'X-Engine-Key': process.env.ENGINE_API_KEY } : {}) },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(15000),
-    });
+    response = await engineFetch('/api/pdf/revocation-form', { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
   } catch {
     throw new AppError('El motor de documentos no responde: no se puede generar la revocación ahora. Inténtelo de nuevo.', 503);
   }
   if (!response.ok) {
-    logger.error({ status: response.status, body: await response.text().catch(() => '') }, '[Revocación] El motor no generó el PDF');
+    const reason = response.status === 401 ? ENGINE_KEY_REJECTED_MESSAGE : await response.text().catch(() => '');
+    logger.error({ status: response.status, body: reason }, '[Revocación] El motor no generó el PDF');
     throw new AppError('No se pudo generar el documento de revocación.', 502);
   }
-  return Buffer.from(await response.arrayBuffer());
+  const pdf = Buffer.from(await response.arrayBuffer());
+  // INT-3: el formulario de revocación se guarda como documento pendiente de firma: tiene que ser un PDF
+  if (!looksLikePdf(pdf)) {
+    logger.error({ bytes: pdf.length }, '[Revocación] El motor devolvió 200 sin un PDF');
+    throw new AppError('No se pudo generar el documento de revocación.', 502);
+  }
+  return pdf;
 }
 
 export interface CreateRevocationInput {

@@ -102,8 +102,7 @@ export default function App() {
     try {
       const { data } = await api.post<{ document: Document; signNonce?: string }>(
         `${API_BASE}/api/documents/${id}/claim`,
-        { tabletId, operatorId: finalOperatorId },
-        { headers: { 'X-Operator-Id': finalOperatorId } }
+        { tabletId, operatorId: finalOperatorId }
       );
       setDocToVerify(null);
       // A2: el nonce del reclamo acompaña al documento hasta la firma (vincula el vector biométrico)
@@ -136,13 +135,8 @@ export default function App() {
 
   // ── Render condicional para Login Global ──
   if (loggedOperatorRole === ROLES.SUPERADMIN) {
-    // Si está impersonando, tenantId no estará vacío (se seteará desde el dashboard global)
-    if (tenantId) {
-      // Flujo normal impersonando, pero el token ya está en localStorage.
-      // Se renderizará AppLayout más abajo.
-    } else {
-      return <SuperAdminLayout />;
-    }
+    // Sin departamento: panel global. Impersonando (con tenantId) se sigue al AppLayout de más abajo
+    if (!tenantId) return <SuperAdminLayout />;
   }
 
   if (!tenantId) {
@@ -286,7 +280,6 @@ export default function App() {
         onLogout={loggedOperatorId ? () => handleLogout() : undefined} 
         onRefresh={handleRefresh} 
         operatorName={loggedOperatorName}
-        onAdminUnlock={undefined}
       >
         {renderKioskView()}
       </KioskLayout>

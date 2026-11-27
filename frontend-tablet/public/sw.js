@@ -119,9 +119,6 @@ self.addEventListener('sync', (event) => {
   if (event.tag === 'sync-signatures') {
     console.log('[SW] Sincronización en segundo plano iniciada para firmas');
     event.waitUntil(syncSignatures());
-  } else if (event.tag === 'sync-telemetry') {
-    console.log('[SW] Sincronización en segundo plano iniciada para telemetría');
-    event.waitUntil(syncTelemetry());
   }
 });
 
@@ -193,66 +190,6 @@ async function syncSignatures() {
   clients.forEach(client => client.postMessage({ type: 'SYNC_COMPLETE' }));
 }
 
-const TELEMETRY_BATCH = 100; // máximo que acepta el servidor por envío (M3)
-
-async function syncTelemetry() {
-  const db = await openIDB();
-  const logs = await getAllOfflineLogs(db);
-
-  if (logs.length === 0) {
-    return;
-  }
-
-  console.log(`[SW] Sincronizando ${logs.length} logs de telemetría...`);
-
-  // Cada log se envía con las credenciales con que se guardó (el SW no puede leer localStorage)
-  const groups = new Map();
-  for (const log of logs) {
-    const key = [log.tenantId, log.deviceToken, log.authToken].join('|');
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(log);
-  }
-
-  let retryable = false;
-  for (const group of groups.values()) {
-    const { tenantId, deviceToken, authToken } = group[0];
-    if (!tenantId || (!deviceToken && !authToken)) {
-      // Sin credenciales el servidor lo rechazaría siempre: se descarta
-      await deleteOfflineLogs(db, group.map(l => l.id));
-      continue;
-    }
-    const headers = { 'Content-Type': 'application/json', 'X-Tenant-Id': tenantId };
-    if (deviceToken) headers['X-Device-Token'] = deviceToken;
-    if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
-
-    for (let i = 0; i < group.length; i += TELEMETRY_BATCH) {
-      const batch = group.slice(i, i + TELEMETRY_BATCH);
-      // Solo los campos que registra el servidor; los tokens van en cabeceras
-      const body = batch.map(({ level, message, context, timestamp, deviceId }) => ({ level, message, context, timestamp, deviceId }));
-      let response;
-      try {
-        response = await fetch('/api/telemetry', { method: 'POST', headers, body: JSON.stringify(body) });
-      } catch (err) {
-        console.error(`[SW] Falla de red al sincronizar telemetría:`, err);
-        throw err;
-      }
-      if (response.status >= 500 || response.status === 429) {
-        console.error(`[SW] Error del servidor (${response.status}) sincronizando telemetría.`);
-        retryable = true;
-        continue;
-      }
-      if (!response.ok) {
-        // 401/413…: reintentar no lo arregla
-        console.warn(`[SW] Telemetría rechazada (${response.status}); se descarta el lote.`);
-      }
-      await deleteOfflineLogs(db, batch.map(l => l.id));
-    }
-  }
-
-  if (retryable) throw new Error('Server error during telemetry sync');
-  console.log(`[SW] Telemetría sincronizada.`);
-}
-
 // ── Raw IndexedDB Helpers (to interact with Dexie DB) ────────────────────
 
 function openIDB() {
@@ -299,25 +236,5 @@ function moveToConflict(db, mutation, errorMsg) {
     const request = store.add(conflictRecord);
     request.onerror = () => reject(request.error);
     request.onsuccess = () => resolve();
-  });
-}
-
-function getAllOfflineLogs(db) {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('offline_logs', 'readonly');
-    const store = tx.objectStore('offline_logs');
-    const request = store.getAll();
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve(request.result);
-  });
-}
-
-function deleteOfflineLogs(db, ids) {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('offline_logs', 'readwrite');
-    const store = tx.objectStore('offline_logs');
-    ids.forEach((id) => store.delete(id));
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
   });
 }

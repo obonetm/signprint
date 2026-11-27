@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma';
-import { SignatureElement } from './pdf-engine.service';
+import type { SignatureElement } from '../types/signature';
 import { TsaService, TSA_UNAVAILABLE_MARK, TEST_CERTIFICATE_MARK } from './tsa.service';
 import { buildEvidenceRecord, type BiometricBindingStatus } from './evidence-sheet';
 import { describeTablet } from './device-registry.service';

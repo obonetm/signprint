@@ -32,9 +32,10 @@ const router = Router();
 // Configuración de almacenamiento de Multer en disco para evitar OOM con concurrencia alta
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    // El frontend siempre debería enviar request a /api/documents (gestionado por su JWT local)
-    // Pero como precaución usamos el tenantId del middleware.
-    const tenantId = req.tenantId || 'sistemas';
+    // El departamento lo fija siempre un middleware previo (resolveTenant o, en la API v1, la clave). Sin él no se
+    // guarda nada: antes el archivo acababa en una carpeta 'sistemas' que ningún departamento veía.
+    const tenantId = req.tenantId;
+    if (!tenantId) return cb(new Error('Subida sin departamento'), '');
     const destDir = path.join(process.cwd(), 'uploads', tenantId, 'pending');
     
     fs.mkdir(destDir, { recursive: true, mode: 0o700 }, (err) => {

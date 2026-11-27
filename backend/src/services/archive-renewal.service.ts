@@ -7,6 +7,7 @@ import { DOCUMENT_STATUS, PURGED_FILENAME } from '../constants';
 import { appendAuditEntry, withAuditTransaction } from './audit.service';
 import { parsePadesHeaders } from './tsa.service';
 import { parseHashList } from './verification.service';
+import { ENGINE_KEY_REJECTED_MESSAGE, ENGINE_TIMEOUTS, engineFetch } from '../lib/engine-client';
 
 /**
  * E5 · Renovación del sello de tiempo de archivo (PAdES B-LTA).
@@ -34,12 +35,7 @@ const MAX_CONSECUTIVE_ENGINE_FAILURES = 3;
 async function callEngine(pdf: Buffer): Promise<Response> {
   const form = new FormData();
   form.append('file', new Blob([pdf], { type: 'application/pdf' }), 'document.pdf');
-  return fetch(`${process.env.PYTHON_ENGINE_URL || 'http://localhost:8000'}/api/pdf/renew-archive-timestamp`, {
-    method: 'POST',
-    body: form,
-    headers: process.env.ENGINE_API_KEY ? { 'X-Engine-Key': process.env.ENGINE_API_KEY } : {},
-    signal: AbortSignal.timeout(60_000),
-  });
+  return engineFetch('/api/pdf/renew-archive-timestamp', { body: form, timeoutMs: ENGINE_TIMEOUTS.renewal });
 }
 
 export async function renewArchiveTimestamp(documentId: string): Promise<RenewOutcome> {
@@ -70,7 +66,8 @@ export async function renewArchiveTimestamp(documentId: string): Promise<RenewOu
   }
   if (res.status === 409) return 'tsa-disabled';
   if (!res.ok) {
-    logger.warn({ documentId, status: res.status, body: (await res.text().catch(() => '')).slice(0, 300) }, '[E5] El motor no renovó el sello de archivo');
+    const body = res.status === 401 ? ENGINE_KEY_REJECTED_MESSAGE : (await res.text().catch(() => '')).slice(0, 300);
+    logger.warn({ documentId, status: res.status, body }, '[E5] El motor no renovó el sello de archivo');
     return res.status >= 500 ? 'engine-unavailable' : 'failed';
   }
   const renewed = Buffer.from(await res.arrayBuffer());

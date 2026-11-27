@@ -120,13 +120,6 @@ export interface DocumentEventPayload {
   deviceGroup: string | null;
 }
 
-export interface Tenant {
-  id: string;
-  name: string;
-  slug: string;
-  logoUrl: string | null;
-}
-
 /** Departamento tal como lo lista la administración global (`GET /api/superadmin/tenants`). */
 export interface SuperAdminTenant {
   id: string;
@@ -144,8 +137,6 @@ export interface User {
   role: string;
   pin: string;
 }
-
-export type QueueItem = { type: 'document', item: Document };
 
 /** Background Sync (aún no está en lib.dom de TypeScript): registro de la sincronización diferida de firmas. */
 export interface ServiceWorkerRegistrationWithSync extends ServiceWorkerRegistration {

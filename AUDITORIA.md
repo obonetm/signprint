@@ -355,7 +355,7 @@ Estado correcto, comprobado:
 
 Ordenado de menor riesgo y mayor beneficio a mayor riesgo. Cada fase es un PR independiente que se verifica con la suite existente más los tests que se indican.
 
-> **Estado (2026-11-27):** fases 0, 1 y 3 hechas, incluido SEC-9 (resuelto con un aviso visible). Fase 4 completa. Detalle en el §7.
+> **Estado (2026-11-27):** fases 0 a 5 hechas, incluido SEC-9 (resuelto con un aviso visible). Detalle en el §7.
 
 **Fase 0: red de seguridad (solo tests, sin cambios de código).** Escribir los tests del §6.1 que cubren las zonas de las fases 3 a 6. *Verificación:* fallan donde hay fallos conocidos (ROB-1, ROB-2, ROB-3, ROB-5, ROB-11); el resto, en verde.
 
@@ -608,3 +608,37 @@ El motor sigue aceptando `ENGINE_DEV_CERT=true` en producción (lo usa el modo d
 **Sin verificar aquí:**
 - Node 22: las pruebas locales se ejecutaron con Node 20.19.
 - shellcheck, `dotnet build`, `docker compose build` y el job E2E. Se verán en el primer CI.
+
+### Fase 5: cliente único del motor (2026-11-27)
+
+| ID | Cambio |
+|---|---|
+| INT-1 | `lib/engine-client.ts`: `engineUrl()` (una sola URL por defecto, sin barra final), `engineFetch()` (clave `X-Engine-Key`, tiempo máximo con `AbortSignal.timeout`, `EngineUnreachableError` de tipo `timeout` o `network`) y `ENGINE_TIMEOUTS` (15 s, 3 s para health y 60 s para renovación). Las cinco llamadas (`tsa.service` ×2, `revocation`, `archive-renewal`, `health`) lo usan, y no queda ningún `fetch` al motor fuera de él. Cada servicio conserva su traducción de errores. El health envía ahora también la clave y usa la misma URL por defecto (`localhost:8000`; en Docker la fija el compose). |
+| INT-2 (parcial) | El stub `pdf-engine.service.ts` se ha eliminado (fase 2). `TsaService` conserva su nombre: renombrarlo afecta a unos 12 `jest.mock` y no aporta comportamiento. |
+| INT-3 | Se valida lo que devuelve el motor: el PDF sellado y el formulario de revocación tienen que empezar por `%PDF` (si no, 502 y no se guarda), y la respuesta de `validate-cert` tiene que tener la forma de `CertificateInfo` (`parseCertificateInfo`). |
+
+Tests: `aud-fase5.test.ts` (5).
+
+### Fase 2: código muerto (2026-11-27)
+
+Eliminado:
+- **Backend:** `services/pdf-engine.service.ts`; `verifyDeviceToken`; `DEVICE_KINDS`; `SocketService.getIO`; `app.set('io')`; los envoltorios `handleError`; el import duplicado de `user.service`; `DEFAULT_SLUG` (sustituido por `DEFAULT_TENANT_SLUG`). El fallback `'sistemas'` de los dos multer ahora rechaza la subida si falta el departamento, en lugar de guardarla en una carpeta que nadie veía.
+- **Frontend:** `utils/logger.ts`, la tabla `offline_logs` (Dexie versión 5 la borra en las tablets existentes) y la sincronización de telemetría de `sw.js`; `public/icons.svg` y `assets/vite.svg` (`index.html` apunta a `/favicon.svg`, antes daba 404); los tipos `Tenant` y `QueueItem`; la cabecera `X-Operator-Id`; el evento `tenant-changed`; `onAdminUnlock`; el `if` vacío de `App.tsx`.
+- **Motor:** `seal_pdf` y las cabeceras `X-Document-Id` y `X-Processed-At`.
+- **Scripts:** `setup-tenant.js`, `simulate_windows_agent.js` y su `package.json` y lockfile (README actualizado).
+
+No eliminado, por coste frente a beneficio o por necesitar `npm install`:
+- `@types/bcryptjs`, `@types/node-cron` y `@types/pdf-parse`.
+- Los `export` innecesarios.
+- Los fallbacks `?? 'UNKNOWN'` de `processSignature` (fase 10).
+- Los proxies del nginx del frontend.
+- Los restos de los E2E.
+- El botón «Carpeta Local».
+- `User.pin`.
+
+**Verificación:**
+- Backend: `tsc` y lint sin errores; jest con 567 tests en verde y los 15 fallos previos de Windows.
+- Frontend: `tsc`, lint y `vite build` correctos; vitest 104 de 105 (el fallo previo de `verification.test.ts`).
+- Motor: 142 tests en verde.
+
+**Nota:** en la ejecución completa, `l7-tsa-certificate` y `aud-fase3` fallaron una vez (5 tests). Comparten `backend/uploads/certs` y, en Windows, un renombrado mientras otro proceso escribe en la misma carpeta falla. En serie pasan los 17 tests. No afecta a Linux (CI).

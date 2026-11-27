@@ -6,9 +6,8 @@ import { ROLES } from '../types';
 export const API_BASE = '';
 
 /**
- * Instancia de Axios preconfigurada.
- * Añade automáticamente la cabecera X-Operator-Id desde localStorage
- * en todas las peticiones que lo requieran.
+ * Instancia de Axios preconfigurada: añade la sesión (Authorization), el token de la tablet y el departamento
+ * guardados en localStorage. El operador sale siempre del token en el servidor, nunca de una cabecera.
  */
 const api = axios.create({
   baseURL: API_BASE,
@@ -16,19 +15,13 @@ const api = axios.create({
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('auth_token');
-  const operatorId = localStorage.getItem('current_operator_id');
   const tenantId = localStorage.getItem('current_tenant_id');
   const deviceToken = localStorage.getItem('device_token');
 
   if (token) {
     config.headers['Authorization'] = `Bearer ${token}`;
   }
-  
-  // Legacy: Keep sending X-Operator-Id for routes not yet using JWT
-  if (operatorId) {
-    config.headers['X-Operator-Id'] = operatorId;
-  }
-  
+
   if (deviceToken) {
     config.headers['X-Device-Token'] = deviceToken;
   }

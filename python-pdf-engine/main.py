@@ -867,11 +867,6 @@ def seal_info_header(signer: signers.SimpleSigner) -> str:
     return base64.b64encode(json.dumps(summary, ensure_ascii=False).encode("utf-8")).decode("ascii")
 
 
-def seal_pdf(pdf_io: io.BytesIO, signer: signers.SimpleSigner, use_tsa: bool = True) -> bytes:
-    """Como seal_pdf_with_status, sin el estado del sello de tiempo."""
-    return seal_pdf_with_status(pdf_io, signer, use_tsa=use_tsa)[0]
-
-
 # ── Endpoint ───────────────────────────────────────────────────────────────
 
 
@@ -1112,8 +1107,6 @@ def flatten_pdf(
         media_type="application/pdf",
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',
-            "X-Document-Id": document_id,
-            "X-Processed-At": timestamp_str,
             "X-Timestamp-Status": timestamp_status,
             "X-Evidence-Pages": str(evidence_pages),
             # A6: con qué certificado se selló (lo muestra la página de verificación)
@@ -1254,7 +1247,7 @@ def validate_cert(
     try:
         probe = fitz.open()
         probe.new_page()
-        seal_pdf(io.BytesIO(probe.write()), signer, use_tsa=False)
+        seal_pdf_with_status(io.BytesIO(probe.write()), signer, use_tsa=False)
         probe.close()
     except HTTPException:
         raise HTTPException(status_code=422, detail="La clave del certificado no permite firmar documentos PDF.")

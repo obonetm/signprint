@@ -43,40 +43,27 @@ export interface ConflictMutation extends PendingMutation {
   conflictAt: string;
 }
 
-// ── Telemetry / Logs ───────────────────────────────────────────────────────
-export interface LogEntry {
-  id?: number;
-  timestamp: string;
-  level: 'INFO' | 'WARN' | 'ERROR';
-  context: string;
-  deviceId: string;
-  message: string;
-  payload?: unknown;
-  /** Credenciales para que el Service Worker reenvíe el log (no puede leer localStorage); no se envían en el cuerpo */
-  tenantId?: string;
-  deviceToken?: string;
-  authToken?: string;
-}
-
 // ── Dexie database definition ──────────────────────────────────────────────
 
 class ClinicalPrintSignDB extends Dexie {
   pendingMutations!: Table<PendingMutation, number>;
   conflictMutations!: Table<ConflictMutation, number>;
-  offline_logs!: Table<LogEntry, number>;
 
   constructor() {
     super('ClinicalPrintSignDB');
 
     this.version(4).stores({
       documents: null, // Borrar tabla antigua
-      
+
       // Auto-incremented localId, indexed by documentId for lookup
       pendingMutations: '++localId, documentId, type',
       conflictMutations: '++localId, documentId, type',
-      
+
       offline_logs: '++id, level, context',
     });
+    // AUDITORIA fase 2: la telemetría offline no la escribía nadie (utils/logger.ts no se usaba); se elimina la
+    // tabla, que además podía guardar JWT. Las tablets con la versión 4 la borran al abrir la base de datos.
+    this.version(5).stores({ offline_logs: null });
   }
 }
 
@@ -85,13 +72,12 @@ export const db = new ClinicalPrintSignDB();
 
 /**
  * Al cerrar sesión (M5-a): vacía la cola de firmas pendientes (llevan el JWT del profesional) y
- * quita los JWT guardados en conflictos y logs offline. El token de dispositivo se conserva: es del
- * departamento, no de la persona.
+ * quita los JWT guardados en conflictos. El token de dispositivo se conserva: es del departamento,
+ * no de la persona.
  */
 export async function clearSessionOfflineData(): Promise<void> {
-  await db.transaction('rw', db.pendingMutations, db.conflictMutations, db.offline_logs, async () => {
+  await db.transaction('rw', db.pendingMutations, db.conflictMutations, async () => {
     await db.pendingMutations.clear();
     await db.conflictMutations.toCollection().modify(m => { delete m.authToken; });
-    await db.offline_logs.toCollection().modify(l => { delete l.authToken; });
   });
 }

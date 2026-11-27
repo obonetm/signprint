@@ -29,7 +29,6 @@ const io = new Server(server, {
 });
 
 // Adjuntar la instancia de Socket.io al app de Express para evitar dependencias circulares
-app.set('io', io);
 
 // Inicializar SocketService
 SocketService.init(io);

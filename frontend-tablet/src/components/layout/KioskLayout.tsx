@@ -9,7 +9,6 @@ interface KioskLayoutProps {
  onLogout?: () => void;
  onRefresh?: () => void;
  operatorName?: string | null;
- onAdminUnlock?: () => void;
 }
 
 /**
@@ -20,7 +19,7 @@ interface KioskLayoutProps {
  * - Forzar un diseño"Paciente-Céntrico", limpio y muy claro.
  * - Cabecera enfocada únicamente en identificar la clínica, el doctor y permitir el cierre seguro de sesión.
  */
-export function KioskLayout({ children, onLogout, onRefresh, operatorName, onAdminUnlock }: KioskLayoutProps) {
+export function KioskLayout({ children, onLogout, onRefresh, operatorName }: KioskLayoutProps) {
  const { tenantName } = useTenant();
  const centerName = tenantName || '';
  const { isOnline, pendingCount, isSyncing } = useNetworkSync();
@@ -33,10 +32,7 @@ export function KioskLayout({ children, onLogout, onRefresh, operatorName, onAdm
  <header className="flex items-center justify-between px-6 h-[72px] shrink-0 border-b border-hairline bg-surface-soft z-50">
  
  {/* Branding Clínico */}
- <div 
-  className="flex items-center gap-4 cursor-pointer"
-  onDoubleClick={() => onAdminUnlock && onAdminUnlock()}
- >
+ <div className="flex items-center gap-4">
  <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-brand-600">
  <Activity size={24} className="text-white"/>
  </div>

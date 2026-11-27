@@ -12,7 +12,9 @@ const router = Router();
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const tenantId = req.tenantId || 'sistemas';
+    // resolveTenant ya lo garantiza; sin departamento no se guarda nada (antes iba a una carpeta 'sistemas')
+    const tenantId = req.tenantId;
+    if (!tenantId) return cb(new Error('Subida sin departamento'), '');
     const dir = path.join(process.cwd(), 'uploads', tenantId, 'templates');
     fs.mkdir(dir, { recursive: true, mode: 0o700 }, (err) => {
       if (err) return cb(err, '');

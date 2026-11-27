@@ -60,7 +60,3 @@ export function decodeDeviceToken(token: string | undefined, tenant: { id: strin
     return null;
   }
 }
-
-export function verifyDeviceToken(token: string | undefined, tenant: { id: string; password: string }): boolean {
-  return decodeDeviceToken(token, tenant) !== null;
-}

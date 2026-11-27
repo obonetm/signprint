@@ -26,13 +26,6 @@ class SocketServiceClass {
     this.io = ioInstance;
   }
 
-  getIO(): Server {
-    if (!this.io) {
-      throw new Error('SocketService no ha sido inicializado.');
-    }
-    return this.io;
-  }
-
   emitToTenant(tenantId: string, event: string, payload: unknown) {
     if (!this.io) {
       logger.warn(`[SocketService] Intento de emitir evento ${event} sin inicializar.`);

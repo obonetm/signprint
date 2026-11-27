@@ -16,7 +16,6 @@ import { newTabletId } from './device-token.service';
  * - Tablets con tokens anteriores a C1 (tid sin registro) siguen funcionando.
  */
 
-export const DEVICE_KINDS = ['TABLET', 'PAD', 'STATION'] as const;
 export const DEVICE_STATUSES = ['ACTIVE', 'BLOCKED', 'RETIRED'] as const;
 const TABLET_ID_RE = /^TABLET-[0-9A-F]{10}$/;
 const LAST_SEEN_RESOLUTION_MS = 5 * 60_000;

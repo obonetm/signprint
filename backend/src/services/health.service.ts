@@ -5,6 +5,7 @@ import { getLicenseStatus } from './license.service';
 import { logger } from '../lib/logger';
 import { prop } from '../utils/unknown';
 import { TEST_CERTIFICATE_SEAL_MARK } from './verification.service';
+import { ENGINE_TIMEOUTS, engineFetch } from '../lib/engine-client';
 
 /**
  * Estado del servicio (auditoría B1). El endpoint público solo devuelve `{ status }`; el detalle
@@ -37,7 +38,6 @@ export interface HealthReport {
   };
 }
 
-const ENGINE_TIMEOUT_MS = 3000;
 
 let backendVersion: string | undefined;
 function readBackendVersion(): string {
@@ -52,9 +52,9 @@ function readBackendVersion(): string {
 }
 
 async function checkEngine(): Promise<{ up: boolean; version?: string; devCert: boolean }> {
-  const pythonUrl = process.env.PYTHON_ENGINE_URL || 'http://python-engine:8000';
   try {
-    const res = await fetch(`${pythonUrl}/health`, { signal: AbortSignal.timeout(ENGINE_TIMEOUT_MS) });
+    // Misma URL y clave que el resto de llamadas al motor (antes la URL por defecto era distinta: INT-1)
+    const res = await engineFetch('/health', { method: 'GET', timeoutMs: ENGINE_TIMEOUTS.health });
     if (!res.ok) return { up: false, devCert: false };
     const body: unknown = await res.json().catch(() => ({}));
     const version = prop(body, 'pymupdf_version');

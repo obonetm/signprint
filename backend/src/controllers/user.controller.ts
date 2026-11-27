@@ -37,8 +37,6 @@ function signUserToken(user: { id: string; operatorId: string; role: string; tok
 }
 
 // Helper para evitar duplicidad en manejo de errores
-const handleError = (res: Response, error: unknown, defaultMsg: string) => sendError(res, error, defaultMsg);
-
 // GET /api/users
 export async function getUsers(req: Request, res: Response): Promise<void> {
   try {
@@ -157,7 +155,7 @@ export async function logoutUser(req: Request, res: Response): Promise<void> {
     }
     res.status(204).send();
   } catch (error: unknown) {
-    handleError(res, error, 'Error al cerrar la sesión');
+    sendError(res, error, 'Error al cerrar la sesión');
   }
 }
 
@@ -218,7 +216,7 @@ export async function changeOwnPin(req: Request, res: Response): Promise<void> {
       mustChangeSecret: false,
     });
   } catch (error: unknown) {
-    handleError(res, error, 'Error al cambiar el PIN');
+    sendError(res, error, 'Error al cambiar el PIN');
   }
 }
 
@@ -236,7 +234,7 @@ export async function createUser(req: Request, res: Response): Promise<void> {
     const user = await UserService.createUser({ tenantId, operatorId, name, role, pin });
     res.status(201).json(user);
   } catch (error: unknown) {
-    handleError(res, error, 'Error al crear el profesional');
+    sendError(res, error, 'Error al crear el profesional');
   }
 }
 
@@ -249,7 +247,7 @@ export async function updateUser(req: Request, res: Response): Promise<void> {
     const user = await UserService.updateUser(id, { name, role, pin }, req.tenantId);
     res.json(user);
   } catch (error: unknown) {
-    handleError(res, error, 'Error al actualizar el profesional');
+    sendError(res, error, 'Error al actualizar el profesional');
   }
 }
 
@@ -261,6 +259,6 @@ export async function deleteUser(req: Request, res: Response): Promise<void> {
     await UserService.deleteUser(id, req.tenantId);
     res.status(204).send();
   } catch (error: unknown) {
-    handleError(res, error, 'Error al eliminar el profesional');
+    sendError(res, error, 'Error al eliminar el profesional');
   }
 }
