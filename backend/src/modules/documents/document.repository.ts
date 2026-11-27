@@ -205,7 +205,8 @@ export class DocumentRepository {
   static async softDelete(
     id: string,
     tenantId: string,
-    operatorId: string
+    operatorId: string,
+    description = 'Documento cancelado sin ser firmado (borrado por usuario).'
   ) {
     return withAuditTransaction(tenantId, async (tx) => {
       const countResult = await tx.document.updateMany({
@@ -234,7 +235,7 @@ export class DocumentRepository {
         documentId: id,
         eventType: 'DOCUMENT_CANCELLED',
         operatorId,
-        description: 'Documento cancelado sin ser firmado (borrado por usuario).'
+        description
       });
 
       return document;

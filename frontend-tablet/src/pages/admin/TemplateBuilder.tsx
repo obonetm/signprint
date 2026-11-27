@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { TemplateList } from '../../components/admin/TemplateList';
 import { TemplateEditor } from '../../components/admin/TemplateEditor';
+import type { TemplateElement } from '../../components/editor/TemplatePdfCanvas';
 import type { Template } from '../../types';
 import { API_BASE } from '../../lib/api';
 
@@ -30,6 +31,11 @@ export function TemplateBuilder({ onBack }: TemplateBuilderProps) {
     setTemplateToEdit(null);
   };
 
+  // Datos iniciales del editor, calculados solo al cambiar de plantilla o de modo. Si se recalcularan en cada
+  // render (App se vuelve a renderizar con cada evento de socket), `initialElements` sería un array nuevo y el
+  // editor resetearía el formulario, perdiendo las ediciones sin guardar.
+  const initial = useMemo(() => initialEditorData(viewMode, templateToEdit), [viewMode, templateToEdit]);
+
   if (viewMode === 'list') {
     return (
       <TemplateList
@@ -40,48 +46,53 @@ export function TemplateBuilder({ onBack }: TemplateBuilderProps) {
     );
   }
 
-  // Pre-procesar datos iniciales si estamos en modo edición
-  let initialName = '';
-  let initialKeywords = '';
-  let initialPattern = '';
-  let initialRequireFullRead = false;
-  let initialExpirationHours = '';
-  let initialElements = [];
-  let initialPdfSource = null;
-  let initialPdfFileName = '';
-  let initialVersion: number | undefined = undefined;
-
-  if (viewMode === 'edit' && templateToEdit) {
-    initialName = templateToEdit.name || '';
-    initialKeywords = templateToEdit.rules?.map((r) => r.keyword).join(', ') || '';
-    initialPattern = templateToEdit.filenamePattern || '';
-    initialRequireFullRead = templateToEdit.requireFullRead === true;
-    initialExpirationHours = templateToEdit.expirationHours ? String(templateToEdit.expirationHours) : '';
-    initialElements = JSON.parse(templateToEdit.schemaJson || '[]');
-    initialVersion = templateToEdit.version;
-
-    if (templateToEdit.basePdfPath) {
-      initialPdfSource = `${API_BASE}/api/templates/${templateToEdit.id}/download`;
-      initialPdfFileName = templateToEdit.basePdfPath;
-    } else {
-      initialPdfFileName = 'Sin PDF base';
-    }
-  }
-
   return (
     <TemplateEditor
       viewMode={viewMode}
       templateId={templateToEdit?.id}
-      initialName={initialName}
-      initialKeywords={initialKeywords}
-      initialPattern={initialPattern}
-      initialRequireFullRead={initialRequireFullRead}
-      initialExpirationHours={initialExpirationHours}
-      initialElements={initialElements}
-      initialPdfSource={initialPdfSource}
-      initialPdfFileName={initialPdfFileName}
-      initialVersion={initialVersion}
+      {...initial}
       onClose={handleCloseEditor}
     />
   );
+}
+
+/** Valores iniciales del editor: vacíos al crear; los de la plantilla al editar. */
+export function initialEditorData(viewMode: ViewMode, template: Template | null) {
+  const data = {
+    initialName: '',
+    initialKeywords: '',
+    initialPattern: '',
+    initialRequireFullRead: false,
+    initialExpirationHours: '',
+    initialElements: [] as TemplateElement[],
+    initialPdfSource: null as string | null,
+    initialPdfFileName: '',
+    initialVersion: undefined as number | undefined,
+  };
+  if (viewMode !== 'edit' || !template) return data;
+
+  data.initialName = template.name || '';
+  data.initialKeywords = template.rules?.map((r) => r.keyword).join(', ') || '';
+  data.initialPattern = template.filenamePattern || '';
+  data.initialRequireFullRead = template.requireFullRead === true;
+  data.initialExpirationHours = template.expirationHours ? String(template.expirationHours) : '';
+  data.initialElements = parseSchema(template.schemaJson);
+  data.initialVersion = template.version;
+  if (template.basePdfPath) {
+    data.initialPdfSource = `${API_BASE}/api/templates/${template.id}/download`;
+    data.initialPdfFileName = template.basePdfPath;
+  } else {
+    data.initialPdfFileName = 'Sin PDF base';
+  }
+  return data;
+}
+
+/** Un schemaJson dañado no debe tumbar la aplicación: se abre la plantilla sin campos. */
+function parseSchema(schemaJson: string | null | undefined): TemplateElement[] {
+  try {
+    const parsed: unknown = JSON.parse(schemaJson || '[]');
+    return Array.isArray(parsed) ? (parsed as TemplateElement[]) : [];
+  } catch {
+    return [];
+  }
 }

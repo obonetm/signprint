@@ -77,12 +77,12 @@ cd python-pdf-engine && python3.11 -m venv .venv && . .venv/bin/activate && pip 
 ```
 
 ```bash
-ENGINE_API_KEY=dev-engine-key ENGINE_DEV_CERT=true uvicorn main:app --host 127.0.0.1 --port 8000
+ENGINE_API_KEY=dev-engine-key-local-0123456789abcdef0123 ENGINE_DEV_CERT=true uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-`ENGINE_DEV_CERT=true` genera un certificado autofirmado en memoria: **los PDF no tienen validez legal**.
+`ENGINE_DEV_CERT=true` genera un certificado autofirmado en memoria: **los PDF no tienen validez legal**. `ENGINE_API_KEY` debe tener al menos 32 caracteres (el motor no arranca con una más corta) y ser la misma en el backend.
 
-**Backend** (puerto 3000). Cree `backend/.env` (no se versiona) con al menos `DATABASE_URL="file:./dev.db"`, `JWT_SECRET`, `SUPERADMIN_JWT_SECRET`, `CRYPTO_SECRET` (valores largos aleatorios, p. ej. `openssl rand -hex 32`), `ENGINE_API_KEY=dev-engine-key` y `PYTHON_ENGINE_URL=http://localhost:8000`:
+**Backend** (puerto 3000). Cree `backend/.env` (no se versiona) con al menos `DATABASE_URL="file:./dev.db"`, `JWT_SECRET`, `SUPERADMIN_JWT_SECRET`, `CRYPTO_SECRET` (valores largos aleatorios, p. ej. `openssl rand -hex 32`), `ENGINE_API_KEY=dev-engine-key-local-0123456789abcdef0123` (la misma que el motor) y `PYTHON_ENGINE_URL=http://localhost:8000`:
 
 ```bash
 cd backend && npm install && npx prisma migrate deploy && npm run dev

@@ -88,8 +88,8 @@ echo ""
 
 # 3. Generación del JWT Secret Automático
 if [ -f .env ]; then
-    echo -e "${YELLOW}⚠️  Ya existe un .env. Regenerar los secretos invalida las sesiones y hace${NC}"
-    echo -e "${YELLOW}   ilegibles las contraseñas de certificados .p12 ya guardadas (CRYPTO_SECRET).${NC}"
+    echo -e "${YELLOW}⚠️  Ya existe un .env: se sustituirá por la configuración de este asistente.${NC}"
+    echo -e "${YELLOW}   Los secretos de ./secrets que ya existan se conservan (no se regeneran).${NC}"
     read -p "¿Sobrescribirlo? (y/N): " overwrite_env
     if [[ ! "$overwrite_env" =~ ^[YySs]$ ]]; then
         echo -e "${RED}Instalación cancelada. El .env existente no se ha modificado.${NC}"
@@ -97,23 +97,28 @@ if [ -f .env ]; then
     fi
 fi
 
-echo -e "${GREEN}🔐 Generando secretos criptográficamente seguros...${NC}"
-JWT_SECRET=$(openssl rand -hex 32)
-SUPERADMIN_JWT_SECRET=$(openssl rand -hex 32)
-CRYPTO_SECRET=$(openssl rand -hex 32)
-ENGINE_API_KEY=$(openssl rand -hex 32)
-
 # Los secretos se guardan como ARCHIVOS (Docker secrets): no van en el .env ni aparecen en `docker inspect`.
 # El directorio es 700; cada archivo pertenece al usuario no root del contenedor que lo lee y queda en 600
 # (engine_api_key, compartido por backend y motor, en 640 con el grupo del motor). Ver scripts/secret-perms.sh.
+# Un secreto que ya existe NUNCA se regenera: cambiar CRYPTO_SECRET haría ilegibles las contraseñas de los .p12
+# ya guardadas, y cambiar los de JWT cerraría todas las sesiones.
 SECRETS_DIR="./secrets"
 mkdir -p "$SECRETS_DIR"
 chmod 700 "$SECRETS_DIR"
 write_secret() { (umask 077; printf '%s' "$2" > "$SECRETS_DIR/$1"); secure_secret "$SECRETS_DIR/$1"; }
-write_secret jwt_secret "$JWT_SECRET"
-write_secret superadmin_jwt_secret "$SUPERADMIN_JWT_SECRET"
-write_secret crypto_secret "$CRYPTO_SECRET"
-write_secret engine_api_key "$ENGINE_API_KEY"
+write_secret_once() {
+    if [ -s "$SECRETS_DIR/$1" ]; then
+        echo -e "ℹ️  $SECRETS_DIR/$1 ya existe: se conserva."
+        secure_secret "$SECRETS_DIR/$1"
+    else
+        write_secret "$1" "$(openssl rand -hex 32)"
+    fi
+}
+echo -e "${GREEN}🔐 Generando los secretos que falten (criptográficamente seguros)...${NC}"
+write_secret_once jwt_secret
+write_secret_once superadmin_jwt_secret
+write_secret_once crypto_secret
+write_secret_once engine_api_key
 # Contraseña del certificado de la clínica (ENGINE_CERT_FILE): vacío salvo que se configure; no se pisa si ya existe
 if [ ! -f "$SECRETS_DIR/engine_cert_password" ]; then write_secret engine_cert_password ""; fi
 
@@ -172,7 +177,9 @@ mkdir -p "$BASE_VOLUME_PATH/engine-cert"
 # 6. Ajustar permisos para los contenedores (El usuario 'node' suele tener UID 1000)
 echo -e "${GREEN}🔐 Ajustando permisos (chown UID 1000) para el acceso seguro de Docker...${NC}"
 chown -R 1000:1000 "$UPLOADS_VOLUME_PATH" "$SSL_CERTS_PATH" "$DB_VOLUME_PATH" "$KEYS_VOLUME_PATH" 2>/dev/null || echo -e "${YELLOW}⚠️ chown falló (requiere sudo). Ejecuta: sudo chown -R 1000:1000 $BASE_VOLUME_PATH${NC}"
-chmod -R 755 "$UPLOADS_VOLUME_PATH" "$SSL_CERTS_PATH" "$DB_VOLUME_PATH"
+# Solo las carpetas (755, para que el contenedor las recorra). Los archivos no se tocan: los PDF de pacientes,
+# la BD y key.pem deben seguir sin permiso de lectura para otros si el script se vuelve a ejecutar (B5).
+find "$UPLOADS_VOLUME_PATH" "$SSL_CERTS_PATH" "$DB_VOLUME_PATH" -type d -exec chmod 755 {} +
 chmod 700 "$KEYS_VOLUME_PATH"  # clave privada del cifrado biométrico
 
 # 7. Generar certificado SSL auto-firmado

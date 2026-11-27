@@ -1,4 +1,5 @@
-import { useState, useRef, type SVGProps } from 'react';
+import { useEffect, useState, useRef, type SVGProps } from 'react';
+import api from '../../lib/api';
 import { Rnd } from 'react-rnd';
 import { Document, Page, pdfjs } from 'react-pdf';
 import { Loader2, PenTool, Type, CheckSquare, X } from 'lucide-react';
@@ -46,6 +47,48 @@ export interface TemplateElement {
  filledBy?: DocSignerRole;
 }
 
+/**
+ * PDF que se entrega a react-pdf. Un archivo local se usa tal cual; una URL del servidor se descarga con el
+ * cliente `api` (lleva la sesión y el departamento): la ruta de descarga exige `Authorization`, que react-pdf
+ * no envía por su cuenta. `undefined` mientras descarga; `null` si la descarga falla.
+ */
+function usePdfFile(source: string | File | null): File | Blob | null | undefined {
+ const [blob, setBlob] = useState<{ url: string; data: Blob | null } | null>(null);
+ const url = typeof source === 'string' ? source : null;
+
+ useEffect(() => {
+ if (!url) return;
+ let active = true;
+ api.get<Blob>(url, { responseType: 'blob' })
+ .then(res => { if (active) setBlob({ url, data: res.data }); })
+ .catch((err: unknown) => {
+ console.error('[TemplatePdfCanvas] Error descargando el PDF de la plantilla:', err);
+ if (active) setBlob({ url, data: null });
+ });
+ return () => { active = false; };
+ }, [url]);
+
+ if (source === null || source instanceof File) return source;
+ return blob?.url === url ? blob.data : undefined;
+}
+
+function PdfLoading() {
+ return (
+ <div className="flex justify-center items-center h-[1131px] w-[800px] text-text-neutral bg-white">
+ <Loader2 size={32} className="animate-spin"/>
+ </div>
+ );
+}
+
+function PdfError() {
+ return (
+ <div className="flex flex-col justify-center items-center h-[1131px] w-[800px] text-red-500 bg-red-50">
+ <p className="font-semibold">Error al cargar el PDF.</p>
+ <p className="text-sm mt-1 text-red-400">Es posible que el archivo ya no exista en el servidor.</p>
+ </div>
+ );
+}
+
 interface TemplatePdfCanvasProps {
  pdfSource: string | File | null;
  elements: TemplateElement[];
@@ -65,6 +108,7 @@ export function TemplatePdfCanvas({
 }: TemplatePdfCanvasProps) {
  const [numPages, setNumPages] = useState<number>(0);
  const containerRef = useRef<HTMLDivElement>(null);
+ const pdfFile = usePdfFile(pdfSource);
 
  const currentPageElements = elements.filter(el => el.page === currentPage);
 
@@ -137,21 +181,12 @@ export function TemplatePdfCanvas({
  ) : (
  <div className="relative shadow-black/10 ring-1 ring-black/5 bg-white mx-auto"ref={containerRef}>
  <Document
- file={pdfSource}
- options={{ httpHeaders: { 'X-Tenant-Id': localStorage.getItem('current_tenant_id') || '' } }}
+ file={pdfFile}
  onLoadSuccess={({ numPages }) => setNumPages(numPages)}
  className="flex justify-center"
- loading={
- <div className="flex justify-center items-center h-[1131px] w-[800px] text-text-neutral bg-white">
- <Loader2 size={32} className="animate-spin"/>
- </div>
- }
- error={
- <div className="flex flex-col justify-center items-center h-[1131px] w-[800px] text-red-500 bg-red-50">
- <p className="font-semibold">Error al cargar el PDF.</p>
- <p className="text-sm mt-1 text-red-400">Es posible que el archivo ya no exista en el servidor.</p>
- </div>
- }
+ loading={<PdfLoading />}
+ noData={pdfFile === null ? <PdfError /> : <PdfLoading />}
+ error={<PdfError />}
  >
  <Page
  pageNumber={currentPage}

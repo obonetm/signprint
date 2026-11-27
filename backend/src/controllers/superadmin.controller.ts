@@ -13,6 +13,18 @@ import { logger } from '../lib/logger';
 import { errorCode } from '../utils/unknown';
 import type { Prisma } from '@prisma/client';
 
+/** Campos del departamento que se devuelven al SuperAdmin: nunca el hash de la contraseña. */
+const TENANT_PUBLIC_SELECT = {
+  id: true,
+  name: true,
+  slug: true,
+  logoUrl: true,
+  plan: true,
+  isActive: true,
+  createdAt: true,
+  mustChangeSecret: true,
+} satisfies Prisma.TenantSelect;
+
 function signSuperAdminToken(admin: { id: string; name: string }): string {
   return jwt.sign(
     { userId: admin.id, role: ROLES.SUPERADMIN, name: admin.name },
@@ -154,7 +166,8 @@ export const getTenants = async (req: Request, res: Response): Promise<void> => 
   try {
     const tenants = await prisma.tenant.findMany({
       orderBy: { name: 'asc' },
-      include: {
+      select: {
+        ...TENANT_PUBLIC_SELECT,
         _count: {
           select: { documents: true, users: true }
         }
@@ -178,7 +191,8 @@ export const createTenant = async (req: Request, res: Response): Promise<void> =
     const passwordStr = await bcrypt.hash(password, 10);
     const tenant = await prisma.tenant.create({
       // H-1: la contraseña la fija el SuperAdmin: la primera tablet debe cambiarla
-      data: { name, slug, password: passwordStr, plan: 'pro', mustChangeSecret: true }
+      data: { name, slug, password: passwordStr, plan: 'pro', mustChangeSecret: true },
+      select: TENANT_PUBLIC_SELECT,
     });
     res.status(201).json(tenant);
   } catch (error: unknown) {
@@ -201,7 +215,8 @@ export const updateTenant = async (req: Request, res: Response): Promise<void> =
     
     const tenant = await prisma.tenant.update({
       where: { id },
-      data: updateData
+      data: updateData,
+      select: TENANT_PUBLIC_SELECT,
     });
     res.json(tenant);
   } catch (error) {

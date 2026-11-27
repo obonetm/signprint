@@ -28,10 +28,21 @@ export async function requireDeviceOrUser(req: Request, res: Response, next: Nex
 
   const deviceToken = req.headers['x-device-token'];
   const decodedDevice = typeof deviceToken === 'string' ? decodeDeviceToken(deviceToken, tenant) : null;
-  // C1: una tablet bloqueada o dada de baja en el inventario deja de contar como dispositivo del departamento
-  if (decodedDevice && !(await isTabletUsable(tenant.id, decodedDevice.tabletId).catch(() => true))) {
-    res.status(403).json({ error: DEVICE_BLOCKED_MESSAGE, code: 'DEVICE_BLOCKED' });
-    return;
+  // C1: una tablet bloqueada o dada de baja en el inventario deja de contar como dispositivo del departamento.
+  // Si no se puede consultar el inventario se falla en cerrado (como requireTabletDevice): nunca se deja pasar
+  // una tablet que podría estar bloqueada.
+  if (decodedDevice) {
+    let usable: boolean;
+    try {
+      usable = await isTabletUsable(tenant.id, decodedDevice.tabletId);
+    } catch {
+      res.status(503).json({ error: 'No se pudo comprobar el estado de la tablet. Inténtelo de nuevo.', code: 'DEVICE_CHECK_UNAVAILABLE' });
+      return;
+    }
+    if (!usable) {
+      res.status(403).json({ error: DEVICE_BLOCKED_MESSAGE, code: 'DEVICE_BLOCKED' });
+      return;
+    }
   }
   const deviceOk = !!decodedDevice;
   // H-1: contraseña del departamento pendiente de cambio: la tablet no puede usarse todavía

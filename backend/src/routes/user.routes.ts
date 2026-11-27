@@ -28,7 +28,8 @@ router.get('/me/totp', itEnrolling, async (req, res, next) => {
 });
 router.post('/me/totp/setup', itEnrolling, async (req, res, next) => {
   try {
-    const label = `@`;
+    // Nombre de la cuenta en la app de autenticación: distinto para cada IT y departamento
+    const label = `${req.currentUser!.operatorId ?? req.currentUser!.id}@${req.tenant?.name ?? req.tenantId}`;
     res.json(await setupTwoFactor('user', req.currentUser!.id, label));
   } catch (e) { next(e); }
 });

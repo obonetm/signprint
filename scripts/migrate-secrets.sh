@@ -25,7 +25,13 @@ chmod 600 "$BACKUP"
 for pair in JWT_SECRET:jwt_secret SUPERADMIN_JWT_SECRET:superadmin_jwt_secret CRYPTO_SECRET:crypto_secret ENGINE_API_KEY:engine_api_key ENGINE_CERT_PASSWORD:engine_cert_password; do
     var="${pair%%:*}"
     file="${pair##*:}"
-    value="$(grep -E "^${var}=" "$ENV_FILE" | head -1 | cut -d= -f2-)"
+    value="$(grep -E "^${var}=" "$ENV_FILE" | head -1 | cut -d= -f2- | tr -d '\r')"
+    # Como Docker Compose, un valor entre comillas ("…" o '…') se guarda sin ellas: si se copiaran, el secreto
+    # cambiaría y, con CRYPTO_SECRET, las contraseñas de los .p12 ya cifradas quedarían ilegibles
+    case "$value" in
+        \"*\") value="${value#\"}"; value="${value%\"}" ;;
+        \'*\') value="${value#\'}"; value="${value%\'}" ;;
+    esac
 
     if [ -n "$value" ]; then
         printf '%s' "$value" > "$SECRETS_DIR/$file"

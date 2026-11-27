@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import api, { API_BASE } from '../../../lib/api';
 import { TemplateElement, ElementType } from '../../../components/editor/TemplatePdfCanvas';
 import { apiErrorMessage } from '../../../lib/api-error';
@@ -64,21 +64,29 @@ export function useTemplateEditor({
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Sincronizar props iniciales al cambiar de template
+  // Valores iniciales más recientes, para el reseteo de abajo (se actualiza antes porque los efectos corren en orden)
+  const initialRef = useRef({ initialName, initialKeywords, initialPattern, initialRequireFullRead, initialExpirationHours, initialElements, initialPdfSource, initialPdfFileName, initialVersion });
   useEffect(() => {
-    setTemplateName(initialName);
-    setKeywords(initialKeywords);
-    setFilenamePattern(initialPattern);
-    setRequireFullRead(initialRequireFullRead);
-    setExpirationHours(initialExpirationHours);
-    setElements(initialElements);
-    setPdfSource(initialPdfSource);
-    setPdfFileName(initialPdfFileName);
+    initialRef.current = { initialName, initialKeywords, initialPattern, initialRequireFullRead, initialExpirationHours, initialElements, initialPdfSource, initialPdfFileName, initialVersion };
+  });
+
+  // Sincronizar los valores iniciales SOLO al cambiar de plantilla o de modo. Si dependiera de los propios
+  // valores, un array `initialElements` nuevo en cada render del padre borraría las ediciones sin guardar.
+  useEffect(() => {
+    const init = initialRef.current;
+    setTemplateName(init.initialName);
+    setKeywords(init.initialKeywords);
+    setFilenamePattern(init.initialPattern);
+    setRequireFullRead(init.initialRequireFullRead);
+    setExpirationHours(init.initialExpirationHours);
+    setElements(init.initialElements);
+    setPdfSource(init.initialPdfSource);
+    setPdfFileName(init.initialPdfFileName);
     setCurrentPage(1);
-    setVersion(initialVersion);
+    setVersion(init.initialVersion);
     setSuccessMsg('');
     setErrorMsg('');
-  }, [viewMode, templateId, initialName, initialKeywords, initialPattern, initialRequireFullRead, initialExpirationHours, initialElements, initialPdfSource, initialPdfFileName, initialVersion]);
+  }, [viewMode, templateId]);
 
   const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {

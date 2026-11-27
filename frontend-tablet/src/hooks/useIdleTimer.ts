@@ -13,6 +13,10 @@ export function useIdleTimer({ timeoutSeconds, warningSeconds, onTimeout }: UseI
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const warningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const warningIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // El último onTimeout se guarda en un ref: si fuera dependencia de resetTimer, cada render del componente
+  // (incluido el que provoca el propio aviso) reiniciaría la cuenta y el tiempo de inactividad nunca vencería
+  const onTimeoutRef = useRef(onTimeout);
+  useEffect(() => { onTimeoutRef.current = onTimeout; }, [onTimeout]);
 
   const resetTimer = useCallback(() => {
     if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
@@ -40,11 +44,11 @@ export function useIdleTimer({ timeoutSeconds, warningSeconds, onTimeout }: UseI
       // Setup warning timer that triggers final timeout
       warningTimerRef.current = setTimeout(() => {
         if (warningIntervalRef.current) clearInterval(warningIntervalRef.current);
-        onTimeout();
+        onTimeoutRef.current();
       }, warningSeconds * 1000);
 
     }, timeoutSeconds * 1000);
-  }, [timeoutSeconds, warningSeconds, onTimeout]);
+  }, [timeoutSeconds, warningSeconds]);
 
   useEffect(() => {
     // Events to listen for user activity

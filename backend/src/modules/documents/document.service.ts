@@ -108,13 +108,14 @@ export class DocumentService {
     return result;
   }
 
-  static async deleteDocument(id: string, tenantId: string, operatorId: string) {
+  /** Cancela un documento pendiente. `auditDescription` sustituye el texto de auditoría por defecto (p. ej. la API v1). */
+  static async deleteDocument(id: string, tenantId: string, operatorId: string, auditDescription?: string) {
     const document = await DocumentRepository.findById(id, tenantId);
     if (!document) {
       throw Object.assign(new Error('Documento no encontrado o no pertenece a su departamento.'), { statusCode: 404 });
     }
 
-    const deletedDoc = await DocumentRepository.softDelete(id, document.tenantId, operatorId);
+    const deletedDoc = await DocumentRepository.softDelete(id, document.tenantId, operatorId, auditDescription);
 
     SocketService.emitDocument(document.tenantId, 'document:updated', deletedDoc);
 

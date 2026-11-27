@@ -179,7 +179,7 @@ describe('M11 · imágenes', () => {
 describe('M11 · instalación y migración de secretos', () => {
   it('setup-install.sh guarda los secretos como archivos y no en el .env', () => {
     const script = read('setup-install.sh');
-    for (const f of ['jwt_secret', 'superadmin_jwt_secret', 'crypto_secret', 'engine_api_key']) expect(script).toContain(`write_secret ${f}`);
+    for (const f of ['jwt_secret', 'superadmin_jwt_secret', 'crypto_secret', 'engine_api_key']) expect(script).toMatch(new RegExp(`write_secret(_once)? ${f}\\b`));
     expect(script).not.toMatch(/^JWT_SECRET=\$JWT_SECRET/m);
     expect(script).not.toMatch(/^CRYPTO_SECRET=\$CRYPTO_SECRET/m);
     expect(script).not.toMatch(/^ENGINE_API_KEY=\$ENGINE_API_KEY/m);
@@ -212,6 +212,29 @@ describe('M11 · instalación y migración de secretos', () => {
       expect(sec('engine_api_key')).toBe(key);                    // no se regenera
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('migrate-secrets.sh guarda los valores entre comillas o con fin de línea CRLF sin las comillas ni el \\r (AUDITORIA SEC-14)', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'm11-migrate3-'));
+    try {
+      fs.writeFileSync(path.join(tmp, '.env'), 'JWT_SECRET="jwt con comillas"\r\nSUPERADMIN_JWT_SECRET=\'sa-simple\'\r\nCRYPTO_SECRET=crypto"interno"\r\n');
+      const res = spawnSync('bash', [path.join(ROOT, 'scripts/migrate-secrets.sh'), '.env'], { cwd: tmp, encoding: 'utf8' });
+      expect(res.status).toBe(0);
+      const sec = (n: string) => fs.readFileSync(path.join(tmp, 'secrets', n), 'utf8');
+      expect(sec('jwt_secret')).toBe('jwt con comillas');
+      expect(sec('superadmin_jwt_secret')).toBe('sa-simple');
+      expect(sec('crypto_secret')).toBe('crypto"interno"'); // solo se quitan las comillas que envuelven el valor
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('setup-install.sh no pisa secretos existentes ni abre los permisos de los PDF (AUDITORIA SEC-13)', () => {
+    const script = read('setup-install.sh');
+    expect(script).not.toMatch(/chmod -R 755/);
+    for (const f of ['jwt_secret', 'superadmin_jwt_secret', 'crypto_secret', 'engine_api_key']) {
+      expect(script).toMatch(new RegExp(`write_secret_once ${f}\\b`));
     }
   });
 

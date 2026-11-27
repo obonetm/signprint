@@ -186,8 +186,8 @@ router.post('/documents/:id/cancel', requireScope('documents:create'), async (re
       const why = (ACTIVE_DOCUMENT_STATUSES as string[]).includes(doc.status) ? 'se está firmando ahora mismo' : `su estado es ${doc.status}`;
       return apiError(res, 409, 'NOT_CANCELLABLE', `No se puede cancelar: ${why}.`);
     }
-    await DocumentService.deleteDocument(doc.id, req.tenantId, req.operatorId!);
-    await audit({ tenantId: req.tenantId, eventType: 'DOCUMENT_CANCELLED', operatorId: req.operatorId!, documentId: doc.id, description: 'Documento pendiente cancelado por la API v1.' });
+    // La cancelación ya registra DOCUMENT_CANCELLED (una sola entrada en la cadena de auditoría)
+    await DocumentService.deleteDocument(doc.id, req.tenantId, req.operatorId!, 'Documento pendiente cancelado por la API v1.');
     const updated = await prisma.document.findUniqueOrThrow({ where: { id: doc.id }, select: DOC_SELECT });
     res.json(toApiDocument(updated));
   } catch (error) {

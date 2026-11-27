@@ -56,7 +56,9 @@ export async function expirePendingDocuments(now: Date = new Date()): Promise<nu
     try {
       if (doc.pdfFilePath && !doc.pdfFilePath.includes('..')) {
         const filePath = path.join(process.cwd(), 'uploads', doc.pdfFilePath);
-        await fs.promises.unlink(filePath).catch(() => {});
+        // Solo se ignora que el archivo ya no exista: con cualquier otro error (permisos, disco) el documento
+        // se queda en MARKING_FOR_DELETION y se reintenta en la próxima pasada, sin auditar un borrado que no ocurrió
+        await fs.promises.unlink(filePath).catch((e: NodeJS.ErrnoException) => { if (e.code !== 'ENOENT') throw e; });
       }
 
       const done = await withAuditTransaction(doc.tenantId, async (tx) => {
