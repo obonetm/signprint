@@ -140,7 +140,7 @@ export class ClinicalPrintSignClient {
   }
 
   /** Recorre todas las páginas. */
-  async *iterateDocuments(q: Omit<ListDocumentsQuery, 'cursor'> = {}): AsyncGenerator<CpsDocument> {
+  async *iterateDocuments(q: Omit<ListDocumentsQuery, 'cursor'> = {}): AsyncGenerator<CpsDocument, void, undefined> {
     let cursor: string | undefined;
     do {
       const page = await this.listDocuments({ ...q, cursor });

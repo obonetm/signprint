@@ -32,8 +32,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -58,8 +58,8 @@ jobs:
       run:
         working-directory: frontend-tablet
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -83,8 +83,8 @@ jobs:
       run:
         working-directory: python-pdf-engine
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -102,8 +102,8 @@ jobs:
       run:
         working-directory: tools/biometric-escrow
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -123,8 +123,8 @@ jobs:
       run:
         working-directory: windows-agent
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -139,13 +139,13 @@ jobs:
     name: SDK de la API v1 (TypeScript y .NET)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: TypeScript (tipos)
-        run: npx --yes -p typescript@5.4.5 tsc -p sdk/typescript --noEmit
-      - uses: actions/setup-dotnet@v4
+        run: npx --yes -p typescript@5.9.3 tsc -p sdk/typescript --noEmit
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '8.0.x'
       - name: .NET (compilación)
@@ -155,7 +155,7 @@ jobs:
     name: Scripts de instalación (shellcheck)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # Solo errores por ahora: los avisos de estilo de los scripts existentes se corregirán aparte
       - run: shellcheck --severity=error setup-install.sh start_poc_mac.sh scripts/*.sh
 
@@ -163,7 +163,7 @@ jobs:
     name: Imágenes Docker (build)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Secretos de prueba (compose los exige aunque solo se construya)
         run: |
           mkdir -p "$RUNNER_TEMP/secrets"
@@ -188,11 +188,11 @@ jobs:
       ENGINE_DEV_CERT: 'true'
       ENABLE_TSA: 'false'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Secretos efímeros
@@ -241,7 +241,7 @@ jobs:
       - name: Logs de los servicios
         if: failure()
         run: tail -n 200 engine.log backend.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: playwright-report
