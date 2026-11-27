@@ -748,3 +748,14 @@ Tests: `aud-fase7.test.ts` (6).
 **Verificación:**
 - Backend: 608 tests en verde; fallan los 15 previos de Windows. h6-sockets falló una vez con la suite completa (temporización) y pasa ejecutado solo.
 - Frontend: 135 de 136 (el fallo previo); tsc, lint y compilación correctos.
+
+### Fase 10a: motor PDF (2026-11-27)
+
+- `python-pdf-engine/main.py` pasa de 1365 a unas 800 líneas:
+  - `pdf_stamps.py` (dibujo de campos, pie de auditoría y código de verificación con QR);
+  - `pdf_evidence.py` (hoja de evidencias y marca de consentimiento denegado).
+- `main.py` reexporta sus nombres, así que los tests y el resto del código no cambian.
+- `flatten_pdf` queda como una secuencia de pasos con nombre: `parse_elements`, `read_pdf_upload`, `check_pages`, `inject_elements`, `stamp_pages`, `embed_attachment` y `serialize_visual`. Mismo orden de validaciones y mismos códigos de error. Test: `test_flatten_steps.py` (4).
+- **No incluido:** el sellado PAdES sigue en `main.py`. Los tests sustituyen `main.pades_signer`, `main._sign` y `main.build_timestamper`; moverlo obligaría a cambiar esos tests.
+
+**Verificación:** motor 147 tests (los 143 de antes sin tocar).

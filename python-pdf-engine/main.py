@@ -17,20 +17,16 @@ import hmac
 import io
 import json
 import logging
-import math
 import os
-import re
 import textwrap
 from datetime import datetime, timezone
-from enum import Enum
 from typing import Any, Dict, List, Optional, Tuple
 
 import pymupdf as fitz  # PyMuPDF (la API `fitz` está obsoleta)
-import segno  # códigos QR sin dependencias (A6)
 import uvicorn
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 # ── PyHanko (Firma PAdES) ──────────────────────────────────────────────────
 from pyhanko.sign import signers
@@ -88,565 +84,16 @@ app = FastAPI(
 
 # Sin CORS: el motor solo lo llama el backend (servidor a servidor); ningún navegador debe poder usarlo.
 
-# ── Constantes de auditoría ────────────────────────────────────────────────
-
-AUDIT_FONT_SIZE: float = 7.0
-AUDIT_MARGIN_X: float = 10.0
-AUDIT_MARGIN_Y: float = 10.0   # desde la esquina inferior izquierda
-AUDIT_COLOR: tuple[float, float, float] = (0.45, 0.45, 0.45)  # gris medio
-
-CHECKBOX_TICK_COLOR: tuple[float, float, float] = (0.10, 0.45, 0.87)  # azul brand
-CHECKBOX_BOX_COLOR: tuple[float, float, float] = (0.10, 0.45, 0.87)
-
-# ── Modelos Pydantic ───────────────────────────────────────────────────────
-
-
-class ElementType(str, Enum):
-    firma = "firma"
-    texto = "texto"
-    checkbox = "checkbox"
-
-
-class DrawElement(BaseModel):
-    """
-    Un elemento a inyectar en el PDF.
-
-    - tipo:   'firma' | 'texto' | 'checkbox'
-    - valor:  Para 'firma': data URL base64 (data:image/png;base64,...).
-              Para 'texto': el string a renderizar.
-              Para 'checkbox': 'true' | 'false' | '1' | '0'.
-    - x, y:   Coordenadas en puntos PDF desde la esquina superior izquierda.
-    - width, height: Dimensiones de la región de destino (obligatorio para firma/checkbox).
-    - pagina: Índice de página basado en 1.
-    """
-
-    tipo: ElementType
-    valor: str = Field(..., min_length=1)
-    x: float = Field(..., ge=0, le=5000)
-    y: float = Field(..., ge=0, le=5000)
-    width: float = Field(default=100.0, ge=1, le=5000)
-    height: float = Field(default=40.0, ge=1, le=5000)
-    pagina: int = Field(default=1, ge=1)
-
-    @field_validator("valor")
-    @classmethod
-    def valor_not_empty(cls, v: str) -> str:
-        if not v.strip():
-            raise ValueError("El campo 'valor' no puede estar vacío.")
-        return v
-
-
-# ── Helpers ────────────────────────────────────────────────────────────────
-
-
-def decode_base64_image(data_url: str) -> bytes:
-    """
-    Decodifica un data URL base64 de imagen.
-    Acepta tanto 'data:image/png;base64,<datos>' como '<datos>' directamente.
-    """
-    if data_url.startswith("data:"):
-        # Formato: data:<mimetype>;base64,<datos>
-        try:
-            header, encoded = data_url.split(",", 1)
-        except ValueError as exc:
-            raise ValueError("Formato de data URL inválido.") from exc
-    else:
-        encoded = data_url
-
-    try:
-        return base64.b64decode(encoded)
-    except Exception as exc:
-        raise ValueError(f"Error al decodificar base64: {exc}") from exc
-
-
-# Ancho de referencia (px) de las coordenadas de los campos: el mismo que la tablet
-# (frontend-tablet/src/features/signatures/geometry.ts). Contrato en shared/contract-vectors.json.
-TEMPLATE_CANVAS_WIDTH = 800.0
-
-
-def get_scaled_coords(element: DrawElement, page: fitz.Page) -> tuple[float, float, float, float]:
-    """
-    El frontend (TemplateBuilder) genera las coordenadas relativas a un lienzo
-    de 800 píxeles de ancho fijos. Tenemos que escalar esas coordenadas a los 
-    puntos (pt) reales del documento PDF.
-    """
-    scale = page.rect.width / TEMPLATE_CANVAS_WIDTH
-    return (
-        element.x * scale,
-        element.y * scale,
-        element.width * scale,
-        element.height * scale
-    )
-
-
-def inject_firma(page: fitz.Page, element: DrawElement) -> None:
-    """Inyecta una imagen de firma en el área especificada de la página."""
-    try:
-        image_bytes = decode_base64_image(element.valor)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=f"Firma inválida: {exc}") from exc
-
-    x, y, w, h = get_scaled_coords(element, page)
-    rect = fitz.Rect(x, y, x + w, y + h)
-
-    # keep_proportion=False para que la firma llene exactamente el recuadro
-    page.insert_image(rect, stream=image_bytes, keep_proportion=False)
-    logger.debug(
-        "Firma inyectada en página %d, rect=%s", element.pagina, rect
-    )
-
-
-def inject_texto(page: fitz.Page, element: DrawElement) -> None:
-    """Inserta texto en las coordenadas especificadas."""
-    x, y, w, h = get_scaled_coords(element, page)
-    # PyMuPDF insert_text usa el punto como la línea base (bottom-left) de la fuente.
-    # El frontend pasa la 'y' del top-left de la caja. Le sumamos la altura de la caja (o fontsize aproximado).
-    scale = page.rect.width / TEMPLATE_CANVAS_WIDTH
-    fontsize = 12 * scale
-    
-    page.insert_text(
-        (x, y + (h * 0.7)), # Ajuste para que caiga dentro de la caja visible
-        element.valor,
-        fontsize=fontsize,
-        color=(0.05, 0.05, 0.05),  # casi negro
-        fontname="helv",            # Helvetica embebida en PyMuPDF
-    )
-    # Sin el texto: puede contener datos del paciente (B6)
-    logger.debug(
-        "Texto de %d caracteres inyectado en página %d, pos=(%s, %s)",
-        len(element.valor),
-        element.pagina,
-        element.x,
-        element.y,
-    )
-
-
-def inject_checkbox(page: fitz.Page, element: DrawElement) -> None:
-    """
-    Dibuja un checkbox (cuadrado con borde) y, si el valor es truthy,
-    un símbolo ✓ dentro del mismo.
-    """
-    x, y, w, h = get_scaled_coords(element, page)
-    rect = fitz.Rect(x, y, x + w, y + h)
-
-    # Dibujar el cuadrado del checkbox
-    page.draw_rect(rect, color=CHECKBOX_BOX_COLOR, width=1.2)
-
-    # Dibujar la marca (X) si el valor es verdadero
-    is_checked = element.valor.lower() in ("true", "1", "yes", "sí", "si", "x")
-    if is_checked:
-        margin_x = w * 0.2
-        margin_y = h * 0.2
-        
-        p1 = fitz.Point(x + margin_x, y + margin_y)
-        p2 = fitz.Point(x + w - margin_x, y + h - margin_y)
-        
-        p3 = fitz.Point(x + w - margin_x, y + margin_y)
-        p4 = fitz.Point(x + margin_x, y + h - margin_y)
-        
-        page.draw_line(p1, p2, color=CHECKBOX_TICK_COLOR, width=2.5)
-        page.draw_line(p3, p4, color=CHECKBOX_TICK_COLOR, width=2.5)
-    logger.debug(
-        "Checkbox inyectado en página %d (checked=%s)", element.pagina, is_checked
-    )
-
-
-def stamp_audit_footer(page: fitz.Page, document_id: str, timestamp_str: str) -> None:
-    """
-    Añade el sello de auditoría inmutable en la esquina inferior izquierda de la página.
-    El texto incluye la fecha/hora UTC y el ID del documento.
-    """
-    page_height = page.rect.height
-    text = (
-        f"Generado y firmado el {timestamp_str} UTC  ·  "
-        f"Documento ID: {document_id}  ·  "
-        f"Plataforma de Firma Digital Clínica"
-    )
-
-    page.insert_text(
-        (AUDIT_MARGIN_X, page_height - AUDIT_MARGIN_Y),
-        text,
-        fontsize=AUDIT_FONT_SIZE,
-        color=AUDIT_COLOR,
-        fontname="cour",    # Courier — monoespaciado para aspecto de sello técnico
-    )
-
-
-# ── Código Seguro de Verificación (plan de evolución, A6) ──────────────────
-# El backend genera el CSV (4 grupos de 4 caracteres en base32 de Crockford) y la URL de la página de
-# verificación. El motor los imprime en el pie de TODAS las páginas, con un QR de la URL en la esquina
-# inferior derecha, antes del sellado PAdES: el sello los cubre.
-
-VERIFY_CODE_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{4}(?:-[0-9A-HJKMNP-TV-Z]{4}){3}$")
-VERIFY_URL_MAX = 300
-VERIFY_URL_RE = re.compile(r"^https?://[^\s\x00-\x1f\x7f]+$")
-QR_SIZE: float = 42.0      # puntos (≈ 15 mm): legible con la cámara de un móvil una vez impreso
-QR_MARGIN: float = 6.0
-QR_QUIET_MODULES = 2       # margen blanco alrededor del QR, en módulos
-VERIFY_FONT_SIZE: float = 7.0
-VERIFY_LINE_GAP: float = 9.0  # la línea del CSV va justo encima del pie de auditoría
-# El QR se apoya ENCIMA de la línea del pie de auditoría (que ocupa todo el ancho) y a la derecha de la del CSV
-QR_BOTTOM_OFFSET: float = AUDIT_MARGIN_Y + AUDIT_FONT_SIZE + 3.0
-
-
-def parse_verification(code: Optional[str], url: Optional[str]) -> Optional[Tuple[str, Optional[str]]]:
-    """Valida el CSV y la URL de verificación. None si no llega CSV; 422 si no son válidos."""
-    code = (code or "").strip()
-    url = (url or "").strip()
-    if not code:
-        if url:
-            raise HTTPException(status_code=422, detail="Se recibió una URL de verificación sin código CSV.")
-        return None
-    if not VERIFY_CODE_RE.match(code):
-        raise HTTPException(status_code=422, detail="El código seguro de verificación no tiene el formato esperado.")
-    if url:
-        if len(url) > VERIFY_URL_MAX or not VERIFY_URL_RE.match(url) or code not in url:
-            raise HTTPException(status_code=422, detail="La URL de verificación no es válida (http(s) y debe incluir el CSV).")
-        return code, url
-    return code, None
-
-
-def draw_qr(page: fitz.Page, data: str, rect: fitz.Rect) -> None:
-    """Dibuja un QR vectorial (fondo blanco + módulos negros) dentro de rect. Vectorial: nítido al imprimir."""
-    qr = segno.make(data, error="m", micro=False)
-    rows = [list(row) for row in qr.matrix]
-    n = len(rows)
-    module = rect.width / (n + 2 * QR_QUIET_MODULES)
-    shape = page.new_shape()
-    shape.draw_rect(rect)
-    shape.finish(color=None, fill=(1, 1, 1), width=0)
-    origin_x = rect.x0 + QR_QUIET_MODULES * module
-    origin_y = rect.y0 + QR_QUIET_MODULES * module
-    for r, row in enumerate(rows):
-        c = 0
-        while c < n:
-            if not row[c]:
-                c += 1
-                continue
-            start = c
-            while c < n and row[c]:
-                c += 1
-            # un rectángulo por tramo horizontal de módulos oscuros (menos objetos que uno por módulo)
-            shape.draw_rect(fitz.Rect(origin_x + start * module, origin_y + r * module,
-                                      origin_x + c * module, origin_y + (r + 1) * module))
-    shape.finish(color=None, fill=(0, 0, 0), width=0)
-    shape.commit()
-
-
-def verification_text(code: str, url: Optional[str], max_width: float) -> str:
-    """Línea del pie: el CSV siempre; la URL (sin el parámetro) solo si cabe."""
-    base = f"CSV: {code}"
-    if url:
-        shown = url.split("?", 1)[0]
-        options = [f"{base}  ·  Verifique este documento en {shown} o con el código QR",
-                   f"{base}  ·  Verifique este documento con el código QR",
-                   f"{base}  ·  Verifique con el QR"]
-    else:
-        options = [f"{base}  ·  Verificable con este código en la página /verificar del servicio de firma",
-                   f"{base}  ·  Verificable en /verificar"]
-    for text in options:
-        if fitz.get_text_length(text, fontname="cour", fontsize=VERIFY_FONT_SIZE) <= max_width:
-            return text
-    return base
-
-
-def stamp_verification(page: fitz.Page, code: str, url: Optional[str]) -> None:
-    """CSV en el pie (encima del pie de auditoría) y QR con la URL de verificación en la esquina inferior derecha."""
-    width, height = page.rect.width, page.rect.height
-    reserved = QR_SIZE + QR_MARGIN + 4.0 if url else 0.0
-    text = verification_text(code, url, max_width=width - AUDIT_MARGIN_X - reserved)
-    page.insert_text(
-        (AUDIT_MARGIN_X, height - AUDIT_MARGIN_Y - VERIFY_LINE_GAP),
-        text,
-        fontsize=VERIFY_FONT_SIZE,
-        color=AUDIT_COLOR,
-        fontname="cour",
-    )
-    if url:
-        draw_qr(page, url, fitz.Rect(width - QR_MARGIN - QR_SIZE, height - QR_BOTTOM_OFFSET - QR_SIZE,
-                                     width - QR_MARGIN, height - QR_BOTTOM_OFFSET))
-
-
-# ── Hoja de evidencias (plan de evolución, A4) ─────────────────────────────
-# El backend envía un registro `cps-evidence` (evidence-sheet.ts). El motor lo muestra como páginas finales
-# y lo incrusta tal cual como adjunto `evidence.json`, ANTES del sellado PAdES: el sello cubre ambos.
-
-EVIDENCE_FORMAT = "cps-evidence"
-EVIDENCE_MAX_BYTES = 64 * 1024
-EVIDENCE_ATTACHMENT = "evidence"
-EVIDENCE_MARGIN = 40.0
-EVIDENCE_COLOR: tuple[float, float, float] = (0.1, 0.1, 0.1)
-# estilo → (tamaño de letra, fuente, espacio tras el bloque, caracteres por línea en A4)
-EVIDENCE_STYLES: Dict[str, Tuple[float, str, float, int]] = {
-    "title": (15.0, "hebo", 8.0, 55),
-    "h": (10.5, "hebo", 3.0, 80),
-    "p": (8.5, "helv", 2.0, 105),
-}
-
-POINTER_TEXT = {"pen": "lápiz", "touch": "dedo", "mouse": "ratón", "unknown": "puntero desconocido"}
-BIOMETRIC_TEXT = {
-    "bound": "Vector biométrico cifrado y vinculado a este documento (sobre v2): documento, PDF original, sesión de firma e imágenes de firma.",
-    "legacy": "Vector biométrico cifrado SIN vinculación al documento (sobre v1, documento abierto antes de la actualización).",
-    "none": "Sin vector biométrico.",
-}
-
-
-ID_METHOD_TEXT = {
-    "DOCUMENTO": "identificado con el documento presentado",
-    "CONOCIDO": "conocido por el profesional",
-    "SIN_VERIFICAR": "identidad declarada, sin verificar",
-}
-
-NOTICE_STATUS_TEXT = {
-    "match": "La tablet confirmó que mostró este texto antes de la firma.",
-    "different": "ATENCIÓN: la tablet mostró una versión distinta del texto (el departamento lo cambió mientras el documento estaba abierto).",
-    "not-reported": "La tablet no informó de qué texto mostró.",
-}
-
-
-def parse_evidence(raw: Optional[str]) -> Optional[Dict[str, Any]]:
-    """Valida el registro de evidencias recibido. None si no llega; 413 si es demasiado grande; 422 si no es válido."""
-    if raw is None or raw == "":
-        return None
-    if len(raw.encode("utf-8")) > EVIDENCE_MAX_BYTES:
-        raise HTTPException(status_code=413, detail="El registro de evidencias es demasiado grande.")
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise HTTPException(status_code=422, detail=f"El registro de evidencias no es un JSON válido: {exc}") from exc
-    if not isinstance(data, dict) or data.get("format") != EVIDENCE_FORMAT:
-        raise HTTPException(status_code=422, detail="El registro de evidencias no tiene el formato esperado.")
-    return data
-
-
-def _txt(value: Any, default: str = "—") -> str:
-    if value is None or value == "":
-        return default
-    return str(value)
-
-
-def _dict(value: Any) -> Dict[str, Any]:
-    return value if isinstance(value, dict) else {}
-
-
-REJECTED_MARK = "CONSENTIMIENTO DENEGADO"
-REJECTED_COLOR: tuple[float, float, float] = (0.80, 0.08, 0.08)
-
-
-def consent_rejected(ev: Optional[Dict[str, Any]]) -> bool:
-    """B4: el registro de evidencias dice que el interesado denegó el consentimiento."""
-    return isinstance(ev, dict) and _dict(ev.get("consent")).get("decision") == "REJECTED"
-
-
-def stamp_rejected(page: fitz.Page) -> None:
-    """B4: marca de agua diagonal y franja superior «CONSENTIMIENTO DENEGADO» (antes del sello: queda cubierta)."""
-    rect = page.rect
-    font = fitz.Font("helv")
-    # A lo largo de la diagonal (de abajo a la izquierda a arriba a la derecha), ocupando el 70 % sin salirse
-    diagonal = math.hypot(rect.width, rect.height)
-    angle = math.degrees(math.atan2(rect.height, rect.width))
-    fontsize = 0.70 * diagonal / font.text_length(REJECTED_MARK, fontsize=1.0)
-    width = font.text_length(REJECTED_MARK, fontsize=fontsize)
-    center = fitz.Point(rect.width / 2, rect.height / 2)
-    writer = fitz.TextWriter(rect, opacity=0.22, color=REJECTED_COLOR)
-    writer.append(fitz.Point(center.x - width / 2, center.y + fontsize / 3), REJECTED_MARK, font=font, fontsize=fontsize)
-    writer.write_text(page, morph=(center, fitz.Matrix(angle)))
-    banner = fitz.Rect(0, 0, rect.width, 18)
-    page.draw_rect(banner, color=None, fill=REJECTED_COLOR, fill_opacity=0.9, overlay=True)
-    page.insert_text((8, 13), f"{REJECTED_MARK}: el interesado no otorga su consentimiento (ver hoja de evidencias)",
-                     fontsize=8, fontname="hebo", color=(1, 1, 1))
-
-
-def handoff_text(h: Any) -> str:
-    """B3: cómo fue el turno de un firmante con la tablet bloqueada (lo declara la tablet)."""
-    if not isinstance(h, dict):
-        return "Firmó sin traspaso registrado de la tablet."
-
-    def when(value: Any) -> str:
-        try:
-            return datetime.fromisoformat(str(value).replace("Z", "+00:00")).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-        except ValueError:
-            return _txt(value)
-
-    text = (f"Tablet entregada en modo firmante (bloqueada) de {when(h.get('startedAt'))} a {when(h.get('endedAt'))} UTC; "
-            f"tuvo en pantalla {_txt(h.get('pagesRead'))} de {_txt(h.get('totalPages'))} páginas")
-    extras = []
-    if h.get("readAloud"):
-        extras.append("usó la lectura en voz alta")
-    if h.get("magnified"):
-        extras.append("usó la vista ampliada")
-    if extras:
-        text += "; " + " y ".join(extras)
-    return text + ". El profesional recuperó la tablet con su PIN."
-
-
-def evidence_lines(ev: Dict[str, Any]) -> List[Tuple[str, str]]:
-    """Contenido de la hoja de evidencias como (estilo, texto). Tolerante a campos ausentes."""
-    doc = _dict(ev.get("document"))
-    prof = _dict(ev.get("professional"))
-    bio = _dict(ev.get("biometric"))
-    chain = ev.get("auditChain")
-    override = ev.get("override")
-
-    lines: List[Tuple[str, str]] = [
-        ("title", "Hoja de evidencias de firma"),
-        ("p", "Anexo generado por Clinical Print Sign antes del sellado. Forma parte del documento firmado: "
-              "cualquier modificación de este anexo o del documento invalida la firma electrónica (PAdES)."),
-        ("h", "Documento"),
-        ("p", f"Identificador: {_txt(doc.get('id'))}"),
-        ("p", f"Departamento: {_txt(doc.get('department'))}"),
-        ("p", f"Plantilla: {_txt(doc.get('template'), 'sin plantilla')}"),
-        ("p", f"Equipo de origen: {_txt(doc.get('originPc'))}"),
-        ("p", f"SHA-256 del PDF original: {_txt(doc.get('originalSha256'))}"),
-    ]
-    consent = _dict(ev.get("consent"))
-    if consent.get("decision") == "REJECTED":
-        lines.append(("h", "CONSENTIMIENTO DENEGADO"))
-        who = _txt(consent.get("roleLabel"), "El interesado")
-        if consent.get("signedByRejecter"):
-            lines.append(("p", f"{who} no otorga su consentimiento y firma para dejar constancia de su negativa."))
-        else:
-            lines.append(("p", f"{who} no otorga su consentimiento y no ha querido firmar; el profesional responsable "
-                               "registra la negativa con su sesión y PIN."))
-        lines.append(("p", f"Motivo: {_txt(consent.get('reason'), 'no indicado')}"))
-        lines.append(("p", "El documento se conserva sellado para dejar constancia de la negativa (Ley 41/2002)."))
-    revokes = _dict(ev.get("revokes"))
-    if revokes.get("documentId"):
-        lines.append(("h", "Revocación del consentimiento (Ley 41/2002, art. 8.5)"))
-        lines.append(("p", f"Este documento revoca el consentimiento otorgado en el documento {_txt(revokes.get('documentId'))}"
-                           f" ({_txt(revokes.get('template'), 'sin plantilla')}), firmado el {_txt(revokes.get('signedAt'))}, "
-                           f"CSV {_txt(revokes.get('csv'), 'sin CSV')}."))
-        lines.append(("p", f"SHA-256 del documento revocado: {_txt(revokes.get('signedPdfSha256'))}. Ese PDF no se modifica: "
-                           "la revocación consta en el sistema y en su verificación."))
-    verification = _dict(ev.get("verification"))
-    if verification.get("code"):
-        lines.append(("p", f"Código seguro de verificación (CSV): {verification.get('code')}"))
-        if verification.get("url"):
-            lines.append(("p", f"Verificación: {verification.get('url')} (el archivo se comprueba en el navegador, sin enviarlo)"))
-    lines += [
-        ("h", "Firma"),
-        ("p", f"Hora del servidor (UTC): {_txt(ev.get('serverTime'))}"),
-        ("p", f"Sello de tiempo: política «{_txt(ev.get('tsaPolicy'))}». El sello de tiempo de la TSA, si se obtuvo, "
-              "está dentro de la firma PAdES de este PDF."),
-        ("p", f"Profesional responsable: {_txt(prof.get('name'))} ({_txt(prof.get('operatorId'))}, {_txt(prof.get('role'))})"),
-        ("p", f"Tableta: {_txt(ev.get('tablet'))}"),
-        ("h", "Firmas manuscritas"),
-    ]
-
-    fields = ev.get("fields") if isinstance(ev.get("fields"), list) else []
-    if not fields:
-        lines.append(("p", "El documento no contiene firmas manuscritas."))
-    for f in fields:
-        f = _dict(f)
-        summary = _dict(f.get("summary"))
-        text = f"Firma {_txt(f.get('field'))} · página {_txt(f.get('page'))} · nivel {_txt(f.get('level'), 'sin datos biométricos')}"
-        if f.get("required"):
-            text += f" (mínimo exigido {f.get('required')})"
-        if summary:
-            pointers = summary.get("pointerTypes") if isinstance(summary.get("pointerTypes"), list) else []
-            text += " · " + " y ".join(POINTER_TEXT.get(str(p), str(p)) for p in pointers)
-            text += f" · {_txt(summary.get('sampleCount'))} muestras"
-            if summary.get("sampleRateHz"):
-                text += f" a {summary.get('sampleRateHz')} Hz"
-            text += " · presión variable" if summary.get("pressureVaries") else " · sin presión variable"
-        lines.append(("p", text))
-        lines.append(("p", f"    SHA-256 de la imagen: {_txt(f.get('imageSha256'))}"))
-
-    if isinstance(override, dict):
-        firmas = ", ".join(str(x) for x in override.get("fields", []))
-        lines.append(("h", "Firma por debajo del nivel exigido"))
-        lines.append(("p", f"Firma(s) {firmas}. Justificación del profesional: {_txt(override.get('reason'))}"))
-
-    signers = ev.get("signers") if isinstance(ev.get("signers"), list) else []
-    if signers:
-        lines.append(("h", "Firmantes"))
-        for s in signers:
-            s = _dict(s)
-            label = _txt(s.get("roleLabel"), _txt(s.get("role")))
-            if s.get("status") == "NOT_SIGNED":
-                lines.append(("p", f"{_txt(s.get('order'))}. {label}: firmante opcional, no firmó."))
-                continue
-            fields = ", ".join(str(n) for n in s.get("fields", [])) if isinstance(s.get("fields"), list) else ""
-            text = f"{_txt(s.get('order'))}. {label}: {_txt(s.get('name'), 'identidad no registrada')}"
-            if s.get("method") == "SESION":
-                text += f" ({_txt(s.get('operatorId'))}), autenticado con su sesión y PIN"
-            else:
-                if s.get("idType") and s.get("idType") != "NINGUNO":
-                    text += f" · {s.get('idType')} {_txt(s.get('idNumberMasked'))}"
-                if s.get("relation"):
-                    text += f" · relación con el paciente: {s.get('relation')}"
-                if s.get("method"):
-                    text += f" · {ID_METHOD_TEXT.get(str(s.get('method')), str(s.get('method')))}"
-            text += f" · firma(s) {fields}" if fields else ""
-            if s.get("evidenceLevel"):
-                text += f" · nivel {s.get('evidenceLevel')}"
-            lines.append(("p", text))
-            if "handoff" in s:
-                lines.append(("p", "    " + handoff_text(s.get("handoff"))))
-        if ev.get("fullReadRequired"):
-            lines.append(("p", "La plantilla exigía que cada firmante leyera todas las páginas antes de poder firmar."))
-
-    notice = _dict(ev.get("privacyNotice"))
-    lines.append(("h", "Información al interesado (RGPD art. 13)"))
-    if notice.get("text"):
-        lines.append(("p", NOTICE_STATUS_TEXT.get(str(notice.get("shownOnTablet")), NOTICE_STATUS_TEXT["not-reported"])))
-        lines.append(("p", f"Texto vigente al firmar (SHA-256 {_txt(notice.get('sha256'))}):"))
-        lines.append(("p", f"«{notice.get('text')}»"))
-    else:
-        lines.append(("p", "El departamento no tenía configurado el texto informativo al firmar."))
-
-    lines.append(("h", "Datos biométricos"))
-    lines.append(("p", BIOMETRIC_TEXT.get(str(bio.get("status")), BIOMETRIC_TEXT["none"])))
-    if bio.get("envelopeSha256"):
-        lines.append(("p", f"SHA-256 del sobre cifrado: {bio.get('envelopeSha256')} (adjunto biometric_data)."))
-    if bio.get("keyId"):
-        lines.append(("p", f"Clave de cifrado: {bio.get('keyId')}. Solo el custodio de la clave privada puede descifrarlo."))
-
-    lines.append(("h", "Registro de auditoría"))
-    if isinstance(chain, dict):
-        lines.append(("p", f"Último eslabón de la cadena del departamento antes de la firma: nº {_txt(chain.get('seq'))}, "
-                           f"hash {_txt(chain.get('hash'))}."))
-    else:
-        lines.append(("p", "Sin registros previos en la cadena de auditoría del departamento."))
-    lines.append(("p", "El evento DOCUMENT_SIGNED de la auditoría guarda el SHA-256 de este PDF firmado."))
-    lines.append(("p", f"Registro legible por máquina: adjunto {EVIDENCE_ATTACHMENT}.json."))
-    return lines
-
-
-def append_evidence_pages(doc: fitz.Document, ev: Dict[str, Any]) -> int:
-    """Añade la hoja de evidencias al final del documento (con el tamaño de la última página). Devuelve las páginas añadidas."""
-    ref = doc[-1].rect if doc.page_count else fitz.paper_rect("a4")
-    width, height = ref.width, ref.height
-    usable = max(width - 2 * EVIDENCE_MARGIN, 100.0)
-    bottom = height - 30.0  # deja sitio al pie de auditoría
-    a4_usable = fitz.paper_rect("a4").width - 2 * EVIDENCE_MARGIN
-
-    added = 0
-    page: Optional[fitz.Page] = None
-    y = 0.0
-
-    def new_page() -> None:
-        nonlocal page, y, added
-        page = doc.new_page(width=width, height=height)
-        added += 1
-        y = EVIDENCE_MARGIN
-
-    new_page()
-    for kind, text in evidence_lines(ev):
-        size, font, gap, chars = EVIDENCE_STYLES[kind]
-        wrap = max(int(chars * usable / a4_usable), 20)
-        chunks = textwrap.wrap(text, width=wrap, break_long_words=True, break_on_hyphens=False) or [""]
-        if kind == "h":
-            y += 6.0
-        for chunk in chunks:
-            if y + size > bottom:
-                new_page()
-            y += size + 1.5
-            assert page is not None
-            page.insert_text((EVIDENCE_MARGIN, y), chunk, fontsize=size, fontname=font, color=EVIDENCE_COLOR)
-        y += gap
-    return added
-
+# ── Dibujo y hoja de evidencias (módulos propios desde la fase 10a de la auditoría) ──
+
+from pdf_stamps import (  # noqa: F401  (reexportados: los usan los endpoints y los tests)
+    DrawElement, ElementType, TEMPLATE_CANVAS_WIDTH, decode_base64_image, get_scaled_coords, inject_checkbox,
+    inject_firma, inject_texto, parse_verification, stamp_audit_footer, stamp_verification,
+)
+from pdf_evidence import (  # noqa: F401  (reexportados: los usan los endpoints y los tests)
+    EVIDENCE_ATTACHMENT, EVIDENCE_MAX_BYTES, append_evidence_pages, consent_rejected, evidence_lines, parse_evidence,
+    stamp_rejected,
+)
 
 # ── Sellado PAdES ──────────────────────────────────────────────────────────
 
@@ -872,6 +319,105 @@ def seal_info_header(signer: signers.SimpleSigner) -> str:
     return base64.b64encode(json.dumps(summary, ensure_ascii=False).encode("utf-8")).decode("ascii")
 
 
+# ── Pasos del aplanamiento (AUDITORIA fase 10a: antes, todo dentro de flatten_pdf) ──
+
+MAX_FILE_SIZE = 15 * 1024 * 1024
+
+
+def parse_elements(elements: str) -> List[DrawElement]:
+    """El campo `elements`: un array JSON de DrawElement; si no lo es, 422."""
+    try:
+        raw_elements = json.loads(elements)
+        if not isinstance(raw_elements, list):
+            raise ValueError("Se espera un array JSON.")
+        return [DrawElement(**e) for e in raw_elements]
+    except (json.JSONDecodeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=f"El campo 'elements' no es un JSON válido: {exc}",
+        ) from exc
+
+
+def read_pdf_upload(file: UploadFile) -> bytes:
+    """Los bytes del PDF subido: 413 si supera MAX_FILE_SIZE, 422 si está vacío."""
+    file.file.seek(0, 2)
+    file_size = file.file.tell()
+    file.file.seek(0)
+    if file_size > MAX_FILE_SIZE:
+        raise HTTPException(status_code=413, detail="Payload Too Large")
+    pdf_bytes = file.file.read()
+    if not pdf_bytes:
+        raise HTTPException(status_code=422, detail="El archivo PDF está vacío.")
+    return pdf_bytes
+
+
+def check_pages(draw_elements: List[DrawElement], total_pages: int, document_id: str) -> None:
+    """Todos los elementos tienen que caer en una página real. Ignorar en silencio un elemento (p. ej. una firma)
+    produciría un documento sellado como firmado al que le falta contenido."""
+    out_of_range = [(idx, el) for idx, el in enumerate(draw_elements) if el.pagina > total_pages]
+    if not out_of_range:
+        return
+    detalle = "; ".join(f"elemento {idx} ({el.tipo.value}) apunta a la página {el.pagina}" for idx, el in out_of_range)
+    logger.warning("Documento %s rechazado: %s (total páginas=%d)", document_id, detalle, total_pages)
+    raise HTTPException(
+        status_code=422,
+        detail=(
+            f"El documento tiene {total_pages} página(s) pero hay elementos fuera de rango: "
+            f"{detalle}. La plantilla no coincide con el documento."
+        ),
+    )
+
+
+def inject_elements(doc: fitz.Document, draw_elements: List[DrawElement]) -> None:
+    """Dibuja cada elemento en su página; un fallo inesperado es un 500 que nombra el elemento."""
+    for idx, element in enumerate(draw_elements):
+        page: fitz.Page = doc[element.pagina - 1]  # pagina >= 1 garantizado por el modelo
+        try:
+            if element.tipo == ElementType.firma:
+                inject_firma(page, element)
+            elif element.tipo == ElementType.texto:
+                inject_texto(page, element)
+            elif element.tipo == ElementType.checkbox:
+                inject_checkbox(page, element)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.error("Error inyectando elemento %d (tipo=%s) en página %d: %s", idx, element.tipo, element.pagina, exc)
+            raise HTTPException(
+                status_code=500,
+                detail=f"Error interno al procesar el elemento {idx} ({element.tipo}): {exc}",
+            ) from exc
+
+
+def stamp_pages(doc: fitz.Document, document_id: str, verification: Optional[Tuple[str, Optional[str]]]) -> None:
+    """Pie de auditoría (y código de verificación, si lo hay) en TODAS las páginas, también las de evidencias."""
+    timestamp_str = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    for page in doc:
+        stamp_audit_footer(page, document_id=document_id, timestamp_str=timestamp_str)
+        if verification is not None:
+            stamp_verification(page, *verification)
+
+
+def embed_attachment(doc: fitz.Document, name: str, data: bytes, filename: str, desc: str, what: str) -> None:
+    """Adjunto que forma parte de la evidencia: si no se puede incrustar, la operación falla (nunca un PDF sin él)."""
+    try:
+        doc.embfile_add(name, data, filename=filename, desc=desc)
+    except Exception as exc:
+        logger.error("No se pudo adjuntar %s: %s", what, exc)
+        raise HTTPException(status_code=500, detail=f"No se pudo incrustar {what} en el PDF: {exc}") from exc
+
+
+def serialize_visual(doc: fitz.Document) -> io.BytesIO:
+    """El PDF ya dibujado, compactado, listo para el sellado PAdES."""
+    try:
+        visual_buffer = io.BytesIO()
+        doc.save(visual_buffer, garbage=4, deflate=True, clean=True)
+        visual_buffer.seek(0)
+        return visual_buffer
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Error al serializar el PDF visual: {exc}") from exc
+
+
 # ── Endpoint ───────────────────────────────────────────────────────────────
 
 
@@ -934,22 +480,8 @@ def flatten_pdf(
         )
 
     # ── 2. Parsear elementos ─────────────────────────────────────────
-    try:
-        raw_elements = json.loads(elements)
-        if not isinstance(raw_elements, list):
-            raise ValueError("Se espera un array JSON.")
-        draw_elements: List[DrawElement] = [DrawElement(**e) for e in raw_elements]
-    except (json.JSONDecodeError, ValueError) as exc:
-        raise HTTPException(
-            status_code=422,
-            detail=f"El campo 'elements' no es un JSON válido: {exc}",
-        ) from exc
-
-    logger.info(
-        "Procesando documento_id=%s | elementos=%d",
-        document_id,
-        len(draw_elements),
-    )
+    draw_elements = parse_elements(elements)
+    logger.info("Procesando documento_id=%s | elementos=%d", document_id, len(draw_elements))
 
     # ── 2.5. Certificado de sellado (falla pronto si no hay ninguno) y política TSA ──
     signer = resolve_signer(cert_file, cert_pass)
@@ -958,135 +490,32 @@ def flatten_pdf(
     verification = parse_verification(verification_code, verification_url)
 
     # ── 3. Leer PDF en memoria ───────────────────────────────────────
-    MAX_FILE_SIZE = 15 * 1024 * 1024
-    file.file.seek(0, 2)
-    file_size = file.file.tell()
-    file.file.seek(0)
-    
-    if file_size > MAX_FILE_SIZE:
-        raise HTTPException(status_code=413, detail="Payload Too Large")
-
-    pdf_bytes = file.file.read()
-    if not pdf_bytes:
-        raise HTTPException(status_code=422, detail="El archivo PDF está vacío.")
+    pdf_bytes = read_pdf_upload(file)
 
     try:
         with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
-            total_pages = doc.page_count
+            check_pages(draw_elements, doc.page_count, document_id)
+            inject_elements(doc, draw_elements)
 
-            # ── 3.5. Validar que TODOS los elementos caen en una página real ──
-            # Ignorar en silencio un elemento (p. ej. una firma) produciría un
-            # documento sellado como firmado al que le falta contenido.
-            out_of_range = [
-                (idx, el) for idx, el in enumerate(draw_elements) if el.pagina > total_pages
-            ]
-            if out_of_range:
-                detalle = "; ".join(
-                    f"elemento {idx} ({el.tipo.value}) apunta a la página {el.pagina}"
-                    for idx, el in out_of_range
-                )
-                logger.warning("Documento %s rechazado: %s (total páginas=%d)", document_id, detalle, total_pages)
-                raise HTTPException(
-                    status_code=422,
-                    detail=(
-                        f"El documento tiene {total_pages} página(s) pero hay elementos fuera de rango: "
-                        f"{detalle}. La plantilla no coincide con el documento."
-                    ),
-                )
-
-            # ── 4. Inyectar elementos ────────────────────────────────────────
-            for idx, element in enumerate(draw_elements):
-                page: fitz.Page = doc[element.pagina - 1]  # pagina >= 1 garantizado por el modelo
-
-                try:
-                    if element.tipo == ElementType.firma:
-                        inject_firma(page, element)
-                    elif element.tipo == ElementType.texto:
-                        inject_texto(page, element)
-                    elif element.tipo == ElementType.checkbox:
-                        inject_checkbox(page, element)
-                except HTTPException:
-                    raise
-                except Exception as exc:
-                    logger.error(
-                        "Error inyectando elemento %d (tipo=%s) en página %d: %s",
-                        idx,
-                        element.tipo,
-                        element.pagina,
-                        exc,
-                    )
-                    raise HTTPException(
-                        status_code=500,
-                        detail=f"Error interno al procesar el elemento {idx} ({element.tipo}): {exc}",
-                    ) from exc
-
-            # ── 4.4. B4: negativa del interesado → marca en cada página del documento ──
+            # B4: negativa del interesado → marca en cada página del documento
             if consent_rejected(evidence):
                 for original_page in doc:
                     stamp_rejected(original_page)
 
-            # ── 4.5. Hoja de evidencias al final (A4) ────────────────────────
+            # A4: hoja de evidencias al final
             evidence_pages = append_evidence_pages(doc, evidence) if evidence is not None else 0
+            stamp_pages(doc, document_id, verification)
 
-            # ── 5. Sello de auditoría en TODAS las páginas (también las de evidencias) ──
-            timestamp_str = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-
-            for page_idx in range(doc.page_count):
-                page = doc[page_idx]
-                stamp_audit_footer(page, document_id=document_id, timestamp_str=timestamp_str)
-                if verification is not None:
-                    stamp_verification(page, *verification)
-
-            # ── 5.5. Incrustar Vector Biométrico (Opcional) ──────────────────
             if encrypted_vector:
-                # Es parte de la evidencia de la firma: si no se puede adjuntar, la operación falla
-                # (antes se registraba un aviso y el PDF salía sin el vector, sin que nadie lo notara).
-                try:
-                    logger.info("Incrustando vector biométrico cifrado como adjunto (ISO 19794-7).")
-                    doc.embfile_add(
-                        "biometric_data",
-                        encrypted_vector.encode("utf-8"),
-                        filename="biometric_data.b64",
-                        desc="ISO 19794-7 Encrypted Biometric Signature Data",
-                    )
-                except Exception as exc:
-                    logger.error("No se pudo adjuntar el vector biométrico: %s", exc)
-                    raise HTTPException(
-                        status_code=500,
-                        detail=f"No se pudo incrustar el vector biométrico en el PDF: {exc}",
-                    ) from exc
-
-            # ── 5.6. Registro de evidencias legible por máquina (A4): los bytes recibidos, sin reserializar ──
+                logger.info("Incrustando vector biométrico cifrado como adjunto (ISO 19794-7).")
+                embed_attachment(doc, "biometric_data", encrypted_vector.encode("utf-8"), "biometric_data.b64",
+                                 "ISO 19794-7 Encrypted Biometric Signature Data", "el vector biométrico")
+            # A4: registro de evidencias legible por máquina: los bytes recibidos, sin reserializar
             if evidence is not None:
-                try:
-                    doc.embfile_add(
-                        EVIDENCE_ATTACHMENT,
-                        evidence_json.encode("utf-8"),
-                        filename=f"{EVIDENCE_ATTACHMENT}.json",
-                        desc="Registro de evidencias de firma (Clinical Print Sign)",
-                    )
-                except Exception as exc:
-                    logger.error("No se pudo adjuntar el registro de evidencias: %s", exc)
-                    raise HTTPException(
-                        status_code=500,
-                        detail=f"No se pudo incrustar el registro de evidencias en el PDF: {exc}",
-                    ) from exc
+                embed_attachment(doc, EVIDENCE_ATTACHMENT, evidence_json.encode("utf-8"), f"{EVIDENCE_ATTACHMENT}.json",
+                                 "Registro de evidencias de firma (Clinical Print Sign)", "el registro de evidencias")
 
-            # ── 6. Serializar PDF aplanado visualmente (PyMuPDF) ─────────────
-            try:
-                visual_buffer = io.BytesIO()
-                doc.save(
-                    visual_buffer,
-                    garbage=4,          # Máxima limpieza de objetos huérfanos
-                    deflate=True,       # Comprimir streams para reducir tamaño
-                    clean=True,         # Limpiar objetos internos
-                )
-                visual_buffer.seek(0)
-            except Exception as exc:
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"Error al serializar el PDF visual: {exc}",
-                ) from exc
+            visual_buffer = serialize_visual(doc)
     except HTTPException:
         raise
     except Exception as exc:
