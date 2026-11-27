@@ -17,7 +17,7 @@ Todos los comandos son de PowerShell y se ejecutan **desde la raíz del proyecto
 
 ## 0. Preparación (una vez)
 
-Requisitos: Node ≥ 20.19, Python ≥ 3.11, Git y, para el nivel 3, Docker Desktop.
+Requisitos: Node 22 LTS (≥ 22.12), Python ≥ 3.11, Git y, para el nivel 3, Docker Desktop.
 
 ```powershell
 winget install OpenJS.NodeJS.LTS

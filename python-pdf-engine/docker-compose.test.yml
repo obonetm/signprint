@@ -30,13 +30,13 @@ services:
       - ENGINE_DEV_CERT=true
       # La TSA pasa por toxiproxy (ver extra_hosts); strict: si no responde, 503 en vez de sellar sin sello de tiempo
       - ENABLE_TSA=true
-      - TSA_URL=http://timestamp.digicert.com
+      # HTTPS obligatorio (el motor no arranca con http); toxiproxy reenvía el TCP de 443 sin tocar el TLS
+      - TSA_URL=https://timestamp.digicert.com
       - TSA_POLICY=strict
     networks:
       - test_net
     extra_hosts:
       # Secuestramos el DNS del microservicio para que envíe el tráfico TSA al Toxiproxy
-      - "freetsa.org:172.28.0.5"
       - "timestamp.digicert.com:172.28.0.5"
     depends_on:
       - toxiproxy

@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: '20'
+  NODE_VERSION: '22'
   PYTHON_VERSION: '3.11'
 
 jobs:
@@ -113,6 +113,63 @@ jobs:
         run: python -m pytest tests -q
       - name: Auditoría de dependencias
         run: pip-audit -r requirements.txt
+
+  # ── CI-2 (AUDITORIA): componentes que antes no se comprobaban ──────────────
+
+  windows-agent:
+    name: Agente Windows (sintaxis, audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: windows-agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: windows-agent/package-lock.json
+      - run: npm ci
+      - name: Sintaxis (no hay tests del agente todavía)
+        run: npm test
+      - name: Auditoría de dependencias de producción
+        run: npm audit --omit=dev
+
+  sdk:
+    name: SDK de la API v1 (TypeScript y .NET)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: TypeScript (tipos)
+        run: npx --yes -p typescript@5.4.5 tsc -p sdk/typescript --noEmit
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: .NET (compilación)
+        run: dotnet build sdk/dotnet/ClinicalPrintSign.Client -c Release
+
+  shell-scripts:
+    name: Scripts de instalación (shellcheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Solo errores por ahora: los avisos de estilo de los scripts existentes se corregirán aparte
+      - run: shellcheck --severity=error setup-install.sh start_poc_mac.sh scripts/*.sh
+
+  docker-images:
+    name: Imágenes Docker (build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secretos de prueba (compose los exige aunque solo se construya)
+        run: |
+          mkdir -p "$RUNNER_TEMP/secrets"
+          for n in jwt_secret superadmin_jwt_secret crypto_secret engine_api_key engine_cert_password; do printf 'x' > "$RUNNER_TEMP/secrets/$n"; done
+          echo "SECRETS_DIR=$RUNNER_TEMP/secrets" >> "$GITHUB_ENV"
+      - run: docker compose build
 
   e2e:
     name: E2E (Playwright)

@@ -39,7 +39,10 @@ from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.sign.timestamps import HTTPTimeStamper, TimestampRequestError
 
 from engine_logging import configure_logging
-from engine_config import load_default_signer, parse_tsa_policy, resolve_api_key, resolve_tsa_policy, uses_dev_cert
+from engine_config import (
+    EngineSettings, load_default_signer, load_settings, load_trust_roots, parse_tsa_policy, resolve_api_key,
+    resolve_tsa_policy, uses_dev_cert,
+)
 
 # ── Logging ────────────────────────────────────────────────────────────────
 
@@ -54,6 +57,13 @@ pades_signer = load_default_signer(os.environ)
 DEV_CERT_ACTIVE = pades_signer is not None and uses_dev_cert(os.environ)
 # Qué hacer si la TSA no responde: 'strict' (503) o 'fallback' (sellar sin sello de tiempo y avisar)
 TSA_POLICY = resolve_tsa_policy(os.environ)
+# INT-5: TSA y PAdES validados al arrancar (un valor inválido aborta aquí, no en cada petición)
+load_settings(os.environ)
+
+
+def current_settings() -> EngineSettings:
+    """Configuración de TSA y PAdES vigente (validada; las raíces de confianza se cachean por archivo)."""
+    return load_settings(os.environ)
 
 
 def require_engine_key(x_engine_key: Optional[str] = Header(default=None)) -> None:
@@ -661,17 +671,12 @@ def resolve_signer(cert_file: Optional[UploadFile], cert_pass: Optional[str]) ->
 
 
 def build_timestamper() -> Optional[HTTPTimeStamper]:
-    """Cliente TSA opcional (entornos On-Premise aislados de Internet pueden desactivarlo)."""
-    if os.getenv("ENABLE_TSA", "false").lower() != "true":
+    """Cliente TSA opcional (entornos On-Premise aislados de Internet pueden desactivarlo).
+    La URL ya se validó al arrancar (engine_config.load_settings: solo HTTPS)."""
+    s = current_settings()
+    if not s.enable_tsa:
         return None
-    tsa_url = os.getenv("TSA_URL", "https://timestamp.digicert.com")
-    if not tsa_url.startswith("https://"):
-        logger.error("TSA_URL insegura configurada: %s", tsa_url)
-        raise HTTPException(
-            status_code=500,
-            detail="Configuración insegura: TSA_URL debe usar HTTPS para evitar ataques Man-in-the-Middle.",
-        )
-    return HTTPTimeStamper(tsa_url, timeout=5, headers={"User-Agent": "Clinical-Print-Sign-Engine/1.0"})
+    return HTTPTimeStamper(s.tsa_url, timeout=5, headers={"User-Agent": "Clinical-Print-Sign-Engine/1.0"})
 
 
 # Valores de la cabecera X-Timestamp-Status (el backend los traslada a la auditoría)
@@ -707,29 +712,15 @@ def effective_tsa_policy(requested: Optional[str]) -> str:
 # certificados y, si se pueden obtener, OCSP/CRL) en el DSS del PDF y un sello de tiempo de archivo
 # (documento). Así el PDF sigue siendo verificable cuando caduquen los certificados, renovando el sello
 # de archivo antes de que caduque el de la TSA (/api/pdf/renew-archive-timestamp).
-PADES_LEVELS = ("B-T", "B-LTA")
-
-
 def pades_level() -> str:
-    level = os.getenv("PADES_LEVEL", "B-T").strip().upper()
-    return level if level in PADES_LEVELS else "B-T"
+    return current_settings().pades_level
 
 
 def _load_extra_trust_roots() -> list:
-    """Raíces de confianza adicionales (PEM) para validar la cadena del sello y de la TSA: PADES_TRUST_ROOTS_FILE."""
-    path = os.getenv("PADES_TRUST_ROOTS_FILE", "").strip()
-    if not path:
-        return []
-    from asn1crypto import pem, x509 as asn1_x509
-    roots = []
-    with open(path, "rb") as fh:
-        data = fh.read()
-    if pem.detect(data):
-        for _, _, der in pem.unarmor(data, multiple=True):
-            roots.append(asn1_x509.Certificate.load(der))
-    else:
-        roots.append(asn1_x509.Certificate.load(data))
-    return roots
+    """Raíces de confianza adicionales (PEM o DER) para validar la cadena del sello y de la TSA:
+    PADES_TRUST_ROOTS_FILE. Se leen una vez por versión del archivo, no en cada sellado."""
+    path = current_settings().trust_roots_file
+    return load_trust_roots(path) if path else []
 
 
 def build_validation_context(signer: Optional[signers.SimpleSigner] = None, extra_certs: Optional[list] = None):
@@ -745,7 +736,7 @@ def build_validation_context(signer: Optional[signers.SimpleSigner] = None, extr
     return ValidationContext(
         trust_roots=roots or None,
         other_certs=other,
-        allow_fetching=os.getenv("PADES_ALLOW_FETCHING", "true").lower() != "false",
+        allow_fetching=current_settings().pades_allow_fetching,
         revocation_mode="soft-fail",
     )
 

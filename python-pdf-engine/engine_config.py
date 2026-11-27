@@ -12,8 +12,11 @@ Configuración de seguridad del motor PDF:
 from __future__ import annotations
 
 import datetime
+import functools
 import logging
+import os
 import secrets
+from dataclasses import dataclass
 from typing import Mapping, Optional, Tuple
 
 from pyhanko.sign import signers
@@ -124,6 +127,79 @@ def load_default_signer(environ: Mapping[str, str]) -> Optional[signers.SimpleSi
         "Solo se podrá sellar con certificados de departamento."
     )
     return None
+
+
+# ── Configuración de sellado: TSA y PAdES (AUDITORIA INT-5) ───────────────────
+# Se valida al arrancar: un valor inválido aborta el motor en lugar de fallar en cada petición (TSA_URL sin
+# https → 500) o degradarse sin avisar (PADES_LEVEL desconocido → B-T; raíces ilegibles → B-T con un aviso).
+
+PADES_LEVELS = ("B-T", "B-LTA")
+DEFAULT_TSA_URL = "https://timestamp.digicert.com"
+
+
+@dataclass(frozen=True)
+class EngineSettings:
+    enable_tsa: bool
+    tsa_url: str
+    pades_level: str
+    pades_allow_fetching: bool
+    trust_roots_file: str
+
+
+def _bool_env(environ: Mapping[str, str], name: str, default: bool) -> bool:
+    raw = (environ.get(name) or "").strip().lower()
+    if not raw:
+        return default
+    if raw not in ("true", "false"):
+        raise RuntimeError(f"{name} no válida ({raw!r}): use true o false.")
+    return raw == "true"
+
+
+def load_settings(environ: Mapping[str, str]) -> EngineSettings:
+    """Configuración de TSA y PAdES, validada. RuntimeError si algún valor no es válido."""
+    enable_tsa = _bool_env(environ, "ENABLE_TSA", False)
+    tsa_url = (environ.get("TSA_URL") or "").strip() or DEFAULT_TSA_URL
+    if enable_tsa and not tsa_url.startswith("https://"):
+        raise RuntimeError(f"TSA_URL debe usar HTTPS para evitar ataques Man-in-the-Middle ({tsa_url!r}).")
+    level = (environ.get("PADES_LEVEL") or "").strip().upper() or "B-T"
+    if level not in PADES_LEVELS:
+        raise RuntimeError(f"PADES_LEVEL no válido ({level!r}): use {' o '.join(PADES_LEVELS)}.")
+    roots_file = (environ.get("PADES_TRUST_ROOTS_FILE") or "").strip()
+    if roots_file:
+        load_trust_roots(roots_file)  # aborta ya si no existe o no se puede leer
+    return EngineSettings(
+        enable_tsa=enable_tsa,
+        tsa_url=tsa_url,
+        pades_level=level,
+        pades_allow_fetching=_bool_env(environ, "PADES_ALLOW_FETCHING", True),
+        trust_roots_file=roots_file,
+    )
+
+
+def load_trust_roots(path: str) -> list:
+    """Certificados (PEM o DER) de PADES_TRUST_ROOTS_FILE. Se leen una vez por versión del archivo."""
+    try:
+        mtime = os.stat(path).st_mtime_ns
+    except OSError as exc:
+        raise RuntimeError(f"No se puede leer PADES_TRUST_ROOTS_FILE ({path}): {exc}") from exc
+    return list(_parse_trust_roots(path, mtime))
+
+
+@functools.lru_cache(maxsize=8)
+def _parse_trust_roots(path: str, _mtime: int) -> tuple:
+    from asn1crypto import pem, x509 as asn1_x509
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+        ders = [der for _, _, der in pem.unarmor(data, multiple=True)] if pem.detect(data) else [data]
+        certs = tuple(asn1_x509.Certificate.load(der) for der in ders)
+        for cert in certs:
+            cert.subject.human_friendly  # asn1crypto analiza de forma perezosa: se fuerza aquí
+        if not certs:
+            raise ValueError("el archivo no contiene certificados")
+        return certs
+    except Exception as exc:
+        raise RuntimeError(f"PADES_TRUST_ROOTS_FILE ({path}) no contiene certificados válidos: {exc}") from exc
 
 
 # ── Política ante la caída de la TSA (L7) ──────────────────────────────────

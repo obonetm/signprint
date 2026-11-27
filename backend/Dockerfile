@@ -1,5 +1,5 @@
 # Etapa 1: Builder (Usamos Debian-slim, que es 100% compatible con Prisma)
-FROM node:20-slim AS builder
+FROM node:22-slim AS builder
 
 RUN apt-get update && apt-get install -y openssl cups-client && rm -rf /var/lib/apt/lists/*
 
@@ -20,7 +20,7 @@ RUN npx tsc prisma/seed.ts --outDir dist-seed \
 RUN npm prune --production
 
 # Etapa 2: Imagen final para producción (También slim)
-FROM node:20-slim
+FROM node:22-slim
 
 RUN apt-get update && apt-get install -y openssl cups-client && rm -rf /var/lib/apt/lists/*
 

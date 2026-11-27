@@ -12,25 +12,19 @@ HEADERS = {"X-Engine-Key": os.environ.get("INTEGRATION_ENGINE_KEY", "integration
 
 # Obtener IPs reales para configurar los upstreams del proxy
 # (Asumimos que Toxiproxy resolverá estos DNS reales)
-FREETSA_UPSTREAM = "freetsa.org:443"
-DIGICERT_UPSTREAM = "timestamp.digicert.com:80"
+# La TSA del motor de pruebas es https://timestamp.digicert.com (docker-compose.test.yml). Toxiproxy reenvía el
+# TCP de 443 sin descifrarlo, así que el TLS sigue siendo de extremo a extremo con la TSA real.
+DIGICERT_UPSTREAM = "timestamp.digicert.com:443"
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_toxiproxy():
     """
-    Configura Toxiproxy dinámicamente antes de correr los tests.
-    Crea los proxies para FreeTSA (443) y DigiCert (80).
+    Configura Toxiproxy dinámicamente antes de correr los tests: proxy hacia la TSA de DigiCert (443).
     """
     proxies = [
         {
-            "name": "freetsa_proxy",
-            "listen": "0.0.0.0:443",
-            "upstream": FREETSA_UPSTREAM,
-            "enabled": True
-        },
-        {
             "name": "digicert_proxy",
-            "listen": "0.0.0.0:80",
+            "listen": "0.0.0.0:443",
             "upstream": DIGICERT_UPSTREAM,
             "enabled": True
         }
@@ -91,7 +85,7 @@ def test_flatten_e2e_happy_path():
     E2E Happy Path: Envío de payload JSON real con PDF.
     Verifica procesamiento exitoso y conexión al TSA.
     """
-    reset_toxics("freetsa_proxy")
+    reset_toxics("digicert_proxy")
     
     elements = [{
         "tipo": "texto",

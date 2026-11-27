@@ -12,7 +12,9 @@ import pytest
 from pyhanko.sign import signers
 
 import engine_config
-from engine_config import generate_dev_p12, load_default_signer, read_secret, resolve_api_key, uses_dev_cert
+from engine_config import (
+    generate_dev_p12, load_default_signer, load_settings, load_trust_roots, read_secret, resolve_api_key, uses_dev_cert,
+)
 
 ELEMENTS = json.dumps([{"tipo": "texto", "valor": "ok", "x": 10, "y": 10, "pagina": 1}])
 
@@ -127,6 +129,41 @@ class TestSealingRequired:
             res = flatten(test_client, valid_pdf_bytes)
         assert res.status_code == 500
         assert "firma criptográfica" in res.json()["detail"]
+
+
+class TestEngineSettings:
+    """AUDITORIA INT-5: TSA y PAdES se validan al arrancar; un valor inválido aborta en vez de fallar luego."""
+
+    def test_valores_por_defecto(self):
+        s = load_settings({})
+        assert (s.enable_tsa, s.tsa_url, s.pades_level, s.pades_allow_fetching, s.trust_roots_file) == (
+            False, "https://timestamp.digicert.com", "B-T", True, "")
+
+    def test_tsa_sin_https_aborta_solo_si_esta_activada(self):
+        with pytest.raises(RuntimeError, match="HTTPS"):
+            load_settings({"ENABLE_TSA": "true", "TSA_URL": "http://timestamp.digicert.com"})
+        assert load_settings({"ENABLE_TSA": "false", "TSA_URL": "http://x"}).enable_tsa is False
+
+    @pytest.mark.parametrize("env,name", [
+        ({"PADES_LEVEL": "B-LT"}, "PADES_LEVEL"),          # antes se convertía en B-T sin avisar
+        ({"ENABLE_TSA": "si"}, "ENABLE_TSA"),
+        ({"PADES_ALLOW_FETCHING": "no"}, "PADES_ALLOW_FETCHING"),
+    ])
+    def test_valores_no_validos_abortan(self, env, name):
+        with pytest.raises(RuntimeError, match=name):
+            load_settings(env)
+
+    def test_raices_de_confianza_ilegibles_abortan_y_las_validas_se_cachean(self, tmp_path, dev_signer):
+        with pytest.raises(RuntimeError, match="PADES_TRUST_ROOTS_FILE"):
+            load_settings({"PADES_TRUST_ROOTS_FILE": str(tmp_path / "no-existe.pem")})
+        basura = tmp_path / "basura.pem"
+        basura.write_bytes(b"esto no es un certificado")
+        with pytest.raises(RuntimeError, match="PADES_TRUST_ROOTS_FILE"):
+            load_settings({"PADES_TRUST_ROOTS_FILE": str(basura)})
+        buena = tmp_path / "raiz.der"
+        buena.write_bytes(dev_signer.signing_cert.dump())
+        assert load_settings({"PADES_TRUST_ROOTS_FILE": str(buena)}).trust_roots_file == str(buena)
+        assert load_trust_roots(str(buena))[0] is load_trust_roots(str(buena))[0]  # misma versión: no se relee
 
 
 class TestDefaultSigner:

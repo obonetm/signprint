@@ -355,7 +355,7 @@ Estado correcto, comprobado:
 
 Ordenado de menor riesgo y mayor beneficio a mayor riesgo. Cada fase es un PR independiente que se verifica con la suite existente más los tests que se indican.
 
-> **Estado (2026-11-27):** fases 0, 1 y 3 hechas, incluido SEC-9 (resuelto con un aviso visible). Fase 4 parcial: quedan CFG-3, INT-5, CFG-10 y CI-2. Detalle en el §7.
+> **Estado (2026-11-27):** fases 0, 1 y 3 hechas, incluido SEC-9 (resuelto con un aviso visible). Fase 4 completa. Detalle en el §7.
 
 **Fase 0: red de seguridad (solo tests, sin cambios de código).** Escribir los tests del §6.1 que cubren las zonas de las fases 3 a 6. *Verificación:* fallan donde hay fallos conocidos (ROB-1, ROB-2, ROB-3, ROB-5, ROB-11); el resto, en verde.
 
@@ -589,3 +589,22 @@ El motor sigue aceptando `ENGINE_DEV_CERT=true` en producción (lo usa el modo d
 - INT-5: `EngineSettings` del motor.
 - CFG-10: Node 22.
 - CI-2: jobs para el agente, el SDK, shellcheck y `docker build`.
+
+### Fase 4 (resto): validación al arrancar, Node 22 y CI (2026-11-27)
+
+| ID | Cambio |
+|---|---|
+| INT-5 | Motor: `engine_config.load_settings()` valida `ENABLE_TSA`, `TSA_URL` (solo HTTPS), `PADES_LEVEL`, `PADES_ALLOW_FETCHING` y `PADES_TRUST_ROOTS_FILE` al arrancar; un valor inválido aborta. Antes: 500 en cada petición, o paso a B-T sin avisar. Las raíces de confianza se cachean por archivo y fecha de modificación (antes se releían en cada sellado). 6 tests en `test_security.py`. |
+| CI-3 (corrección) | El compose de integración usaba `TSA_URL=http://…`, que el motor rechaza (error del commit anterior). Ahora usa https, y toxiproxy reenvía el puerto 443 sin tocar el TLS. |
+| CFG-3 | Backend: `lib/env-schema.ts` (zod) valida al arrancar las variables opcionales: enteros y rangos, booleanos `true`/`false`, enumerados, URL del motor, zona horaria IANA y formato de `DEVICE_TOKEN_TTL`. `config.ts` aborta listando cada variable mal escrita. Antes, por ejemplo, `ADMIN_2FA_REQUIRED=True` dejaba el 2FA desactivado sin avisar. `cfg3-env-schema.test.ts` (13 tests, incluido que los valores por defecto del compose son válidos). La lectura de las variables sigue repartida por el código; centralizarla queda para la fase 11. |
+| CFG-10 | Node 22: Dockerfiles, CI (`NODE_VERSION`), targets de pkg (`node22-*`), `engines` (`>=22.12`) en backend, frontend, agente y e2e, `.nvmrc`, README y guías. `@types/node` del backend sigue en la 20. |
+| CI-2 | Jobs nuevos: agente Windows (`npm test` = comprobación de sintaxis, y `npm audit`), SDK (tipos TypeScript y `dotnet build`), shellcheck (solo errores) y `docker compose build`. |
+
+**Verificación local:**
+- Backend: 567 tests en verde; solo fallan los 15 propios de Windows. Lint sin errores.
+- Motor: 142 tests en verde.
+- Tipos del SDK TypeScript y sintaxis del agente, correctos. El YAML del CI se parsea (9 jobs).
+
+**Sin verificar aquí:**
+- Node 22: las pruebas locales se ejecutaron con Node 20.19.
+- shellcheck, `dotnet build`, `docker compose build` y el job E2E. Se verán en el primer CI.

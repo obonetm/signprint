@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import { loadFileSecrets } from './secrets';
 import { logger } from './lib/logger';
+import { validateEnv } from './lib/env-schema';
 dotenv.config({ quiet: true });
 
 // Secretos montados como archivos (Docker secrets): NOMBRE_FILE=/run/secrets/...
@@ -8,6 +9,13 @@ try {
   loadFileSecrets();
 } catch (error) {
   logger.fatal(`❌ ERROR FATAL: ${error instanceof Error ? error.message : String(error)}`);
+  process.exit(1);
+}
+
+// CFG-3: las variables opcionales con un valor no válido abortan el arranque (antes se ignoraban en silencio)
+const envErrors = validateEnv(process.env);
+if (envErrors.length > 0) {
+  for (const e of envErrors) logger.fatal(`❌ ERROR FATAL: configuración no válida: ${e}`);
   process.exit(1);
 }
 

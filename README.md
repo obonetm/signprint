@@ -17,7 +17,7 @@ Firma de documentos clínicos en tablet, **on-premise**. Los PC de la clínica �
  │ vigila una carpeta   │   (AGENT_KEY)       │    │                         │                   │
  └──────────────────────┘                     │    ▼ /                       ▼ /api, /socket.io  │
                                               │  frontend                  backend               │
- Tablet (navegador / PWA)                     │  (nginx sin root,          (Node 20 + Express    │
+ Tablet (navegador / PWA)                     │  (nginx sin root,          (Node 22 + Express    │
  ┌──────────────────────┐   HTTPS + WebSocket │   SPA React)                + Prisma + Socket.io)│
  │ frontend-tablet      │ ◀─────────────────▶ │                              │        │          │
  │ React + Vite         │                     │                    SQLite ◀──┘        │ X-Engine-Key
@@ -31,7 +31,7 @@ Firma de documentos clínicos en tablet, **on-premise**. Los PC de la clínica �
 
 | Carpeta | Qué es | Tecnología | Tests |
 |---|---|---|---|
-| [`backend/`](backend) | API, colas de documentos, usuarios, auditoría, tiempo real | Node 20, Express, TypeScript, Prisma (SQLite), Socket.io | jest |
+| [`backend/`](backend) | API, colas de documentos, usuarios, auditoría, tiempo real | Node 22, Express, TypeScript, Prisma (SQLite), Socket.io | jest |
 | [`frontend-tablet/`](frontend-tablet) | Bandeja, firma, panel de IT y de SuperAdmin; PWA con cola offline | React 19, Vite, Tailwind, Dexie | Vitest |
 | [`python-pdf-engine/`](python-pdf-engine) | Aplanado de firmas, sellado PAdES, TSA, validación de certificados | Python 3.11+, FastAPI, PyMuPDF, pyHanko | pytest |
 | [`windows-agent/`](windows-agent) | Agente de los PC clínicos: vigila la carpeta de impresión y sube los PDF | Node, chokidar | — |
@@ -68,7 +68,7 @@ Todo lo de operación (red, egress, copias, agentes, certificados, auditoría, a
 
 ## Desarrollo local
 
-Requisitos: Node ≥ 20.19, Python ≥ 3.11.
+Requisitos: Node 22 LTS (≥ 22.12), Python ≥ 3.11.
 
 **Motor PDF** (puerto 8000):
 

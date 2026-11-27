@@ -158,7 +158,7 @@ Con Docker las migraciones se aplican al arrancar. En desarrollo: `cd backend &&
 
 ### Requisitos de versiones (dependencias actualizadas por seguridad)
 - **Motor PDF:** Python 3.11 o superior (la imagen Docker usa 3.11). Si tiene un entorno virtual antiguo en `python-pdf-engine/.venv`, bórrelo y deje que `start_poc_*` lo recree: las dependencias parcheadas no se instalan sobre Python 3.9.
-- **Node.js:** 20.19 o superior (Vite 8). El despliegue oficial es Docker. El empaquetado standalone (solo demos) usa `@yao-pkg/pkg` con Node 20: `npm run build:exe` en `windows-agent/` genera `bin/windows-agent.exe` y en `backend/` los ejecutables de Windows y macOS (x64). Se compila sin bytecode (`--no-bytecode`), así que se puede generar el `.exe` x64 desde un Mac con Apple Silicon; el código va legible dentro del ejecutable, como en cualquier instalación con Node. El `.exe` del backend no se ha probado en Windows.
+- **Node.js:** 22 LTS, 22.12 o superior (Node 20 dejó de tener soporte el 30-04-2026). El despliegue oficial es Docker. El empaquetado standalone (solo demos) usa `@yao-pkg/pkg` con Node 22: `npm run build:exe` en `windows-agent/` genera `bin/windows-agent.exe` y en `backend/` los ejecutables de Windows y macOS (x64). Se compila sin bytecode (`--no-bytecode`), así que se puede generar el `.exe` x64 desde un Mac con Apple Silicon; el código va legible dentro del ejecutable, como en cualquier instalación con Node. El `.exe` del backend no se ha probado en Windows.
 - Revise las dependencias periódicamente: `npm audit --omit=dev` en cada carpeta y `pip-audit -r python-pdf-engine/requirements.txt`.
 
 ### Estado del servicio (`/api/health`)
