@@ -9,6 +9,7 @@ import { IntegrationManagement } from '../../components/admin/IntegrationManagem
 import { TenantProfileManagement } from '../../components/admin/TenantProfileManagement';
 import { GeneralSettingsTab } from '../../components/admin/GeneralSettingsTab';
 import { TwoFactorSettings } from '../../components/admin/TwoFactorSettings';
+import { DataSubjectRights } from '../../components/admin/DataSubjectRights';
 import { AuditLogViewer } from '../../components/admin/AuditLogViewer';
 import { ROLES } from '../../types';
 
@@ -144,6 +145,8 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
           {activeTab === 'audit' && isIT && (
             <div className="animate-[fadeIn_0.3s_ease-out]">
               <AuditLogViewer />
+              {/* F3: derechos del paciente (acceso; la supresión espera al plazo de conservación) */}
+              <DataSubjectRights />
             </div>
           )}
 

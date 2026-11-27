@@ -18,6 +18,7 @@ import { AppError, apiNotFoundHandler, errorHandler, requestIdMiddleware } from 
 import agentRoutes from './routes/agent.routes';
 import verifyRoutes from './routes/verify.routes';
 import apiV1Routes from './routes/api-v1.routes';
+import dataSubjectRoutes from './routes/data-subject.routes';
 import { agentDownloadsDir } from './services/agent-installer.service';
 import { isPrivateNetworkOrigin, isSameHostOrigin } from './lib/origin-policy';
 import { applyPrivateUmask } from './utils/secure-fs';
@@ -172,6 +173,7 @@ app.use('/api/certificate', certificateRoutes);
 app.use('/api/telemetry', telemetryRoutes);
 app.use('/api/crypto', cryptoRoutes);
 app.use('/api/audit', auditRoutes);
+app.use('/api/data-subject', dataSubjectRoutes);
 
 // ── Estado del servicio (B1) ──
 // Público (healthcheck de Docker, monitorización): solo { status }. 200 ok · 207 degradado · 503 sin BD.
