@@ -62,3 +62,6 @@ npm-debug.log*
 e2e-tests/playwright-report/
 e2e-tests/test-results/
 e2e-tests/playwright/.auth/
+
+# Resultados de Playwright fuera de e2e-tests
+test-results/
