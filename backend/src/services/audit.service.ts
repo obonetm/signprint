@@ -4,6 +4,7 @@ import type { AuditLog, Prisma } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { DEFAULT_TENANT_SLUG } from '../constants';
 import { logger } from '../lib/logger';
+import { forwardAuditToSiem } from './siem.service';
 
 /**
  * Registro de auditoría (M10-base + M10-integridad).
@@ -121,8 +122,13 @@ export function withAuditLock<T>(tenantId: string, fn: () => Promise<T>): Promis
  * transacción que llame a `appendAuditEntry`. Dentro no llamar a `audit()` del mismo departamento (abriría
  * otra transacción de escritura mientras esta sigue abierta).
  */
+// F2: registros escritos en la transacción en curso; se envían al SIEM solo tras el commit
+const committedForSiem = new AsyncLocalStorage<AuditLog[]>();
+
 export function withAuditTransaction<T>(tenantId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-  return withAuditLock(tenantId, () => prisma.$transaction(fn));
+  const written: AuditLog[] = [];
+  return withAuditLock(tenantId, () => committedForSiem.run(written, () => prisma.$transaction(fn)))
+    .then(result => { forwardAuditToSiem(written); return result; });
 }
 
 /** Añade un registro al final de la cadena del departamento. Exige estar dentro de `withAuditTransaction`. Lanza. */
@@ -148,7 +154,9 @@ export async function appendAuditEntry(tx: Prisma.TransactionClient, entry: Audi
     chainSeq: (last?.chainSeq ?? 0) + 1,
     prevHash: last?.hash ?? GENESIS_HASH,
   };
-  return tx.auditLog.create({ data: { ...row, hash: computeAuditHash(row) } });
+  const created = await tx.auditLog.create({ data: { ...row, hash: computeAuditHash(row) } });
+  committedForSiem.getStore()?.push(created);
+  return created;
 }
 
 export async function audit(entry: AuditEntry): Promise<void> {
