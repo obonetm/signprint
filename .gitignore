@@ -65,3 +65,8 @@ e2e-tests/playwright/.auth/
 
 # Resultados de Playwright fuera de e2e-tests
 test-results/
+
+# SDK compilado
+sdk/typescript/dist/
+sdk/dotnet/**/bin/
+sdk/dotnet/**/obj/
