@@ -1,0 +1,102 @@
+import jwt from 'jsonwebtoken';
+import type { Response } from 'express';
+import prisma from './prisma';
+import { JWT_SECRET, SUPERADMIN_JWT_SECRET } from '../config';
+import { MUST_CHANGE_SECRET_CODE, MUST_CHANGE_SECRET_MESSAGE, ROLES } from '../constants';
+import { isAdmin2faRequired } from '../services/two-factor.service';
+import { isSuperAdminTokenClaims, isUserTokenClaims, type SuperAdminTokenClaims, type UserTokenClaims } from '../types/auth';
+
+/**
+ * Reglas de sesión comunes a todos los puntos de entrada (AUDITORIA fase 6, DUP-1): checkRole,
+ * requireGlobalAdmin, requireSuperAdmin, requireDeviceOrUser y el socket. Antes cada uno las repetía y ya
+ * divergían (el socket no exigía TOTP al SuperAdmin; requireDeviceOrUser no comprobaba su cuenta en la BD).
+ */
+
+export const JWT_ISSUER = 'clinical-print-sign-auth';
+export const JWT_AUDIENCE = 'clinical-print-sign-tablet';
+const VERIFY_OPTS: jwt.VerifyOptions = { algorithms: ['HS256'], issuer: JWT_ISSUER, audience: JWT_AUDIENCE };
+
+/** Claims de un token de profesional válido (firma, emisor, audiencia y forma), o null. */
+export function verifyUserToken(token: string): (UserTokenClaims & jwt.JwtPayload) | null {
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET, VERIFY_OPTS);
+    return isUserTokenClaims(decoded) ? decoded : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Claims de un token de SuperAdmin válido (firmado con su secreto y con rol SUPERADMIN), o null. */
+export function verifySuperAdminToken(token: string): (SuperAdminTokenClaims & jwt.JwtPayload) | null {
+  try {
+    const decoded = jwt.verify(token, SUPERADMIN_JWT_SECRET, VERIFY_OPTS);
+    return isSuperAdminTokenClaims(decoded) && decoded.role === ROLES.SUPERADMIN ? decoded : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Token del encabezado `Authorization: Bearer …`, o null. */
+export function bearerToken(header: string | undefined): string | null {
+  return header?.startsWith('Bearer ') ? header.slice(7) || null : null;
+}
+
+/** Excepciones a las reglas que solo admiten las rutas que sirven para resolver la situación. */
+export interface GateOptions {
+  /** H-1: la cuenta tiene pendiente el cambio del secreto inicial (rutas para cambiarlo y cerrar sesión). */
+  allowPendingSecretChange?: boolean;
+  /** E2: el 2FA es obligatorio y la cuenta aún no lo tiene (rutas para activarlo y cerrar sesión). */
+  allowTotpEnrollment?: boolean;
+}
+
+/** Motivo por el que una sesión no puede usarse. `code` es el que reconoce el frontend. */
+export interface GateFailure {
+  status: 401 | 403;
+  error: string;
+  code?: string;
+}
+
+const TOTP_REQUIRED_CODE = 'TOTP_ENROLLMENT_REQUIRED';
+
+/** Cambio de secreto pendiente y 2FA obligatorio sin activar: mismas reglas para profesionales IT y SuperAdmin. */
+function accountGates(
+  account: { mustChangeSecret: boolean; totpEnabledAt: Date | null },
+  subjectToTotp: boolean,
+  totpMessage: string,
+  opts: GateOptions,
+): GateFailure | null {
+  if (account.mustChangeSecret && !opts.allowPendingSecretChange) {
+    return { status: 403, error: MUST_CHANGE_SECRET_MESSAGE, code: MUST_CHANGE_SECRET_CODE };
+  }
+  if (subjectToTotp && !account.totpEnabledAt && isAdmin2faRequired() && !opts.allowTotpEnrollment) {
+    return { status: 403, error: totpMessage, code: TOTP_REQUIRED_CODE };
+  }
+  return null;
+}
+
+/** Reglas de la cuenta de un profesional ya cargada de la BD (el 2FA obligatorio solo afecta a IT). */
+export function userGates(user: { role: string; mustChangeSecret: boolean; totpEnabledAt: Date | null }, opts: GateOptions = {}): GateFailure | null {
+  return accountGates(user, user.role === ROLES.IT, 'Active la verificación en dos pasos (Configuración → Seguridad) para continuar.', opts);
+}
+
+/** La sesión no se cerró en el servidor después de emitir el token (logout o cambio de PIN, M5-b). */
+export function sessionStillOpen(claims: UserTokenClaims, user: { tokenVersion: number }): boolean {
+  return claims.tv === user.tokenVersion;
+}
+
+/**
+ * Comprueba en la BD la cuenta de un token de SuperAdmin: que siga existiendo (el token dura 8 h) y sus reglas.
+ * Un fallo de la BD se trata como no autorizado (Express 4 no captura rechazos de middlewares async).
+ */
+export async function checkSuperAdminAccount(claims: SuperAdminTokenClaims, opts: GateOptions = {}): Promise<GateFailure | null> {
+  const admin = await prisma.superAdmin.findUnique({
+    where: { id: claims.userId },
+    select: { mustChangeSecret: true, totpEnabledAt: true },
+  }).catch(() => null);
+  if (!admin) return { status: 401, error: 'SuperAdministrador no encontrado.' };
+  return accountGates(admin, true, 'Active la verificación en dos pasos para continuar.', opts);
+}
+
+export function sendGateFailure(res: Response, failure: GateFailure): void {
+  res.status(failure.status).json({ error: failure.error, ...(failure.code ? { code: failure.code } : {}) });
+}

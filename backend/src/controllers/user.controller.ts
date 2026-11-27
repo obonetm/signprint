@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { JWT_AUDIENCE, JWT_ISSUER } from '../lib/auth-session';
 import jwt from 'jsonwebtoken';
 import { randomUUID } from 'crypto';
 import { JWT_SECRET } from '../config';
@@ -15,7 +16,7 @@ function isSameUserSession(req: Request, user: { id: string; tokenVersion: numbe
   const auth = req.headers.authorization;
   if (!auth?.startsWith('Bearer ')) return false;
   try {
-    const decoded = jwt.verify(auth.slice(7), JWT_SECRET, { algorithms: ['HS256'], issuer: 'clinical-print-sign-auth', audience: 'clinical-print-sign-tablet' }) as { userId?: string; tenantId?: string; tv?: number };
+    const decoded = jwt.verify(auth.slice(7), JWT_SECRET, { algorithms: ['HS256'], issuer: JWT_ISSUER, audience: JWT_AUDIENCE }) as { userId?: string; tenantId?: string; tv?: number };
     return decoded.userId === user.id && decoded.tenantId === tenantId && decoded.tv === user.tokenVersion;
   } catch {
     return false;
@@ -30,8 +31,8 @@ function signUserToken(user: { id: string; operatorId: string; role: string; tok
     {
       expiresIn: '4h',
       jwtid: randomUUID(),
-      issuer: 'clinical-print-sign-auth',
-      audience: 'clinical-print-sign-tablet'
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE
     }
   );
 }

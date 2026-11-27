@@ -1,20 +1,16 @@
-import { isAdmin2faRequired } from '../services/two-factor.service';
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
 import prisma from '../lib/prisma';
-import { JWT_SECRET, SUPERADMIN_JWT_SECRET } from '../config';
 import { verifyAgentKey } from '../services/agent-key.service';
 import { audit } from '../services/audit.service';
 import { MUST_CHANGE_SECRET_CODE, MUST_CHANGE_SECRET_MESSAGE, ROLES } from '../constants';
 import { logger } from '../lib/logger';
-import { isSuperAdminTokenClaims, isUserTokenClaims } from '../types/auth';
+import {
+  bearerToken, checkSuperAdminAccount, sendGateFailure, sessionStillOpen, userGates, verifySuperAdminToken, verifyUserToken,
+  type GateOptions,
+} from '../lib/auth-session';
 
-export interface CheckRoleOptions {
-  /** H-1: la ruta sigue disponible aunque la cuenta tenga pendiente el cambio de secreto (cambiarlo, cerrar sesión). */
-  allowPendingSecretChange?: boolean;
-  /** E2: la ruta sigue disponible aunque la cuenta deba activar antes la verificación en dos pasos. */
-  allowTotpEnrollment?: boolean;
-}
+/** allowPendingSecretChange (H-1) y allowTotpEnrollment (E2): ver GateOptions en lib/auth-session. */
+export type CheckRoleOptions = GateOptions;
 
 export function respondMustChangeSecret(res: Response): void {
   res.status(403).json({ error: MUST_CHANGE_SECRET_MESSAGE, code: MUST_CHANGE_SECRET_CODE });
@@ -22,75 +18,48 @@ export function respondMustChangeSecret(res: Response): void {
 
 export function checkRole(roles: readonly string[], options: CheckRoleOptions = {}) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const authHeader = req.headers.authorization;
-
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    const token = bearerToken(req.headers.authorization);
+    if (!token) {
       res.status(401).json({ error: 'No autorizado: falta el token Bearer' });
       return;
     }
-
-    const token = authHeader.split(' ')[1];
 
     try {
       // ── Impersonación de SuperAdmin ──
       // El token del SuperAdmin se firma con otro secreto, así que no pasaría la verificación normal.
       // Si trae X-Impersonate-Tenant-Id y es un token de SuperAdmin válido, actúa como IT de ese departamento.
       const impersonateTenantId = req.headers['x-impersonate-tenant-id'];
-      if (impersonateTenantId) {
-        let superAdmin: unknown = null;
-        try {
-          superAdmin = jwt.verify(token, SUPERADMIN_JWT_SECRET, {
-            algorithms: ['HS256'],
-            issuer: 'clinical-print-sign-auth',
-            audience: 'clinical-print-sign-tablet'
-          });
-        } catch {
-          // No es un token de SuperAdmin: se evalúa como token de profesional más abajo
-        }
-
-        if (isSuperAdminTokenClaims(superAdmin) && superAdmin.role === ROLES.SUPERADMIN) {
-          if (!req.tenantId || impersonateTenantId !== req.tenantId) {
-            res.status(403).json({ error: 'El departamento impersonado no coincide con la petición.' });
-            return;
-          }
-          // El SuperAdmin debe seguir existiendo (el token dura 8 h)
-          const stillExists = await prisma.superAdmin.findUnique({ where: { id: superAdmin.userId }, select: { id: true, mustChangeSecret: true, totpEnabledAt: true } });
-          if (!stillExists) {
-            res.status(401).json({ error: 'SuperAdministrador no encontrado.' });
-            return;
-          }
-          // Con la contraseña inicial pendiente de cambio no se impersona ningún departamento (H-1)
-          if (stillExists.mustChangeSecret) {
-            respondMustChangeSecret(res);
-            return;
-          }
-          if (!stillExists.totpEnabledAt && isAdmin2faRequired()) {
-            res.status(403).json({ error: 'Active la verificación en dos pasos para continuar.', code: 'TOTP_ENROLLMENT_REQUIRED' });
-            return;
-          }
-          if (!roles.includes(ROLES.IT)) {
-            res.status(403).json({ error: 'La impersonación solo concede privilegios IT; esta acción requiere otro rol.' });
-            return;
-          }
-          req.currentUser = { id: 'superadmin', role: ROLES.IT, name: `SuperAdmin - ${superAdmin.name}` };
-          req.operatorId = `SUPERADMIN:${superAdmin.name}`;
-          await audit({
-            tenantId: req.tenantId,
-            eventType: 'IMPERSONATION',
-            operatorId: req.operatorId,
-            description: `Acceso de SuperAdmin como IT: ${req.method} ${req.originalUrl.split('?')[0]}`,
-          });
-          next();
+      const superAdmin = impersonateTenantId ? verifySuperAdminToken(token) : null;
+      if (superAdmin) {
+        if (!req.tenantId || impersonateTenantId !== req.tenantId) {
+          res.status(403).json({ error: 'El departamento impersonado no coincide con la petición.' });
           return;
         }
+        // Debe seguir existiendo, sin la contraseña inicial pendiente (H-1) y con TOTP si es obligatorio (E2):
+        // impersonar nunca admite las excepciones de las rutas de alta
+        const failure = await checkSuperAdminAccount(superAdmin);
+        if (failure) {
+          sendGateFailure(res, failure);
+          return;
+        }
+        if (!roles.includes(ROLES.IT)) {
+          res.status(403).json({ error: 'La impersonación solo concede privilegios IT; esta acción requiere otro rol.' });
+          return;
+        }
+        req.currentUser = { id: 'superadmin', role: ROLES.IT, name: `SuperAdmin - ${superAdmin.name}` };
+        req.operatorId = `SUPERADMIN:${superAdmin.name}`;
+        await audit({
+          tenantId: req.tenantId,
+          eventType: 'IMPERSONATION',
+          operatorId: req.operatorId,
+          description: `Acceso de SuperAdmin como IT: ${req.method} ${req.originalUrl.split('?')[0]}`,
+        });
+        next();
+        return;
       }
 
-      const decoded = jwt.verify(token, JWT_SECRET, {
-        algorithms: ['HS256'],
-        issuer: 'clinical-print-sign-auth',
-        audience: 'clinical-print-sign-tablet'
-      });
-      if (!isUserTokenClaims(decoded)) {
+      const decoded = verifyUserToken(token);
+      if (!decoded) {
         res.status(401).json({ error: 'Token inválido o expirado' });
         return;
       }
@@ -123,20 +92,15 @@ export function checkRole(roles: readonly string[], options: CheckRoleOptions = 
       }
 
       // Sesión cerrada en el servidor (logout o cambio de PIN) después de emitir el token
-      if (decoded.tv !== user.tokenVersion) {
+      if (!sessionStillOpen(decoded, user)) {
         res.status(401).json({ error: 'La sesión ha finalizado. Inicie sesión de nuevo.' });
         return;
       }
 
-      // H-1: PIN inicial o asignado por IT: solo puede cambiarlo o cerrar sesión
-      if (user.mustChangeSecret && !options.allowPendingSecretChange) {
-        respondMustChangeSecret(res);
-        return;
-      }
-
-      // E2: con ADMIN_2FA_REQUIRED, IT sin verificación en dos pasos solo puede activarla (o cerrar sesión)
-      if (user.role === ROLES.IT && !user.totpEnabledAt && isAdmin2faRequired() && !options.allowTotpEnrollment) {
-        res.status(403).json({ error: 'Active la verificación en dos pasos (Configuración → Seguridad) para continuar.', code: 'TOTP_ENROLLMENT_REQUIRED' });
+      // H-1: PIN pendiente de cambio · E2: IT sin el 2FA obligatorio (cada ruta indica qué excepción admite)
+      const failure = userGates(user, options);
+      if (failure) {
+        sendGateFailure(res, failure);
         return;
       }
 

@@ -1,18 +1,21 @@
-import jwt from 'jsonwebtoken';
 import type { Server, Socket } from 'socket.io';
-import { JWT_SECRET, SUPERADMIN_JWT_SECRET } from '../config';
-import { tenantRoom, ROLES } from '../constants';
+import { MUST_CHANGE_SECRET_CODE, tenantRoom } from '../constants';
 import prisma from '../lib/prisma';
 import { logger } from '../lib/logger';
-import { isSuperAdminTokenClaims, isUserTokenClaims } from '../types/auth';
+import { checkSuperAdminAccount, sessionStillOpen, userGates, verifySuperAdminToken, verifyUserToken, type GateFailure } from '../lib/auth-session';
 
-const ISSUER = 'clinical-print-sign-auth';
-const AUDIENCE = 'clinical-print-sign-tablet';
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
 /** Los mensajes empiezan por AUTH_: el cliente los reconoce y no reintenta en bucle. */
 function authError(code: string, message: string): Error {
   return Object.assign(new Error(`${code}: ${message}`), { data: { code } });
+}
+
+/** Regla de cuenta incumplida (lib/auth-session) → error del handshake con el código AUTH_ equivalente. */
+function socketGateError(failure: GateFailure, mustChangeMessage: string): Error {
+  return failure.code === MUST_CHANGE_SECRET_CODE
+    ? authError('AUTH_MUST_CHANGE_SECRET', mustChangeMessage)
+    : authError(`AUTH_${failure.code ?? 'INVALID'}`, failure.error);
 }
 
 /**
@@ -31,42 +34,38 @@ export async function authenticateSocket(socket: Socket, next: (err?: Error) => 
     let tenantId: string | undefined;
     let exp: number | undefined;
 
-    // 1. Token de profesional
-    try {
-      const decoded = jwt.verify(auth.token, JWT_SECRET, { algorithms: ['HS256'], issuer: ISSUER, audience: AUDIENCE });
-      if (!isUserTokenClaims(decoded)) throw new Error('No es un token de profesional');
-
-      // Se re-valida contra la BD: el usuario sigue existiendo y su departamento está activo
+    const decoded = verifyUserToken(auth.token);
+    if (decoded) {
+      // 1. Token de profesional. Se re-valida contra la BD: el usuario sigue existiendo y su departamento está activo
       const user = await prisma.user.findFirst({
         where: { id: decoded.userId, tenantId: decoded.tenantId },
-        select: { id: true, tokenVersion: true, mustChangeSecret: true, tenant: { select: { isActive: true } } },
+        select: { id: true, role: true, tokenVersion: true, mustChangeSecret: true, totpEnabledAt: true, tenant: { select: { isActive: true } } },
       });
       // tv distinta: la sesión se cerró en el servidor (logout o cambio de PIN)
-      if (!user || !user.tenant.isActive || decoded.tv !== user.tokenVersion) {
+      if (!user || !user.tenant.isActive || !sessionStillOpen(decoded, user)) {
         return next(authError('AUTH_INVALID', 'Sesión no válida.'));
       }
-      // H-1: con el PIN pendiente de cambio no se reciben eventos del departamento
-      if (user.mustChangeSecret) {
-        return next(authError('AUTH_MUST_CHANGE_SECRET', 'Debe cambiar su PIN antes de continuar.'));
-      }
+      // H-1: con el PIN pendiente de cambio no se reciben eventos del departamento. El 2FA pendiente de IT no
+      // impide el socket: los eventos no llevan datos (L4) y el panel lo bloquea por HTTP mientras lo activa.
+      const failure = userGates(user, { allowTotpEnrollment: true });
+      if (failure) return next(socketGateError(failure, 'Debe cambiar su PIN antes de continuar.'));
       tenantId = decoded.tenantId;
       exp = decoded.exp;
-    } catch {
-      // 2. Token de SuperAdmin impersonando un departamento
-      const sa = jwt.verify(auth.token, SUPERADMIN_JWT_SECRET, { algorithms: ['HS256'], issuer: ISSUER, audience: AUDIENCE });
-      if (!isSuperAdminTokenClaims(sa) || sa.role !== ROLES.SUPERADMIN || typeof auth.impersonateTenantId !== 'string') {
+    } else {
+      // 2. Token de SuperAdmin impersonando un departamento: mismas reglas que checkRole al impersonar,
+      // incluido el TOTP obligatorio (SEC-3: antes el socket no lo comprobaba)
+      const sa = verifySuperAdminToken(auth.token);
+      if (!sa || typeof auth.impersonateTenantId !== 'string') {
         return next(authError('AUTH_INVALID', 'Sesión no válida.'));
       }
-      const [admin, tenant] = await Promise.all([
-        prisma.superAdmin.findUnique({ where: { id: sa.userId }, select: { id: true, mustChangeSecret: true } }),
+      const [failure, tenant] = await Promise.all([
+        checkSuperAdminAccount(sa),
         prisma.tenant.findUnique({ where: { id: auth.impersonateTenantId }, select: { id: true, isActive: true } }),
       ]);
-      if (!admin || !tenant?.isActive) {
+      if (failure?.status === 401 || !tenant?.isActive) {
         return next(authError('AUTH_INVALID', 'Sesión no válida.'));
       }
-      if (admin.mustChangeSecret) {
-        return next(authError('AUTH_MUST_CHANGE_SECRET', 'Debe cambiar su contraseña antes de continuar.'));
-      }
+      if (failure) return next(socketGateError(failure, 'Debe cambiar su contraseña antes de continuar.'));
       tenantId = tenant.id;
       exp = sa.exp;
     }

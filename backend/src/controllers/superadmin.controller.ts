@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import { randomUUID } from 'crypto';
 import prisma from '../lib/prisma';
 import { TenantService } from '../services/tenant.service';
+import { JWT_AUDIENCE, JWT_ISSUER } from '../lib/auth-session';
 import { SUPERADMIN_JWT_SECRET } from '../config';
 import { burnDummyHash, lockRemainingMs, recordFailure, recordSuccess, respondLocked } from '../services/login-guard.service';
 import { sendError } from '../errors';
@@ -33,8 +34,8 @@ function signSuperAdminToken(admin: { id: string; name: string }): string {
     {
       expiresIn: '8h',
       jwtid: randomUUID(),
-      issuer: 'clinical-print-sign-auth',
-      audience: 'clinical-print-sign-tablet'
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE
     }
   );
 }

@@ -1,15 +1,11 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
-import { JWT_SECRET, SUPERADMIN_JWT_SECRET } from '../config';
 import prisma from '../lib/prisma';
 import { decodeDeviceToken } from '../services/device-token.service';
 import { DEVICE_BLOCKED_MESSAGE, isTabletUsable } from '../services/device-registry.service';
 import { respondMustChangeSecret } from './check-role';
-import { ROLES } from '../constants';
-import { isSuperAdminTokenClaims, isUserTokenClaims } from '../types/auth';
-
-const ISSUER = 'clinical-print-sign-auth';
-const AUDIENCE = 'clinical-print-sign-tablet';
+import {
+  bearerToken, checkSuperAdminAccount, sendGateFailure, sessionStillOpen, verifySuperAdminToken, verifyUserToken,
+} from '../lib/auth-session';
 
 /**
  * Para endpoints previos al login de profesional (listar operadores, enviar el PIN):
@@ -57,20 +53,15 @@ export async function requireDeviceOrUser(req: Request, res: Response, next: Nex
     next();
   };
 
-  const authHeader = req.headers.authorization;
-  if (authHeader?.startsWith('Bearer ')) {
-    const token = authHeader.split(' ')[1];
-    let decoded: unknown = null;
-    try {
-      decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'], issuer: ISSUER, audience: AUDIENCE });
-    } catch {
-      // no es un token de profesional: puede ser de SuperAdmin
-    }
-    if (isUserTokenClaims(decoded) && decoded.tenantId === tenant.id) {
-      // Una sesión cerrada en el servidor (logout o cambio de PIN) ya no cuenta (M5-b)
+  const token = bearerToken(req.headers.authorization);
+  if (token) {
+    const decoded = verifyUserToken(token);
+    if (decoded && decoded.tenantId === tenant.id) {
+      // Una sesión cerrada en el servidor (logout o cambio de PIN) ya no cuenta (M5-b). Aquí no se aplican las
+      // reglas de PIN pendiente o 2FA: estas rutas (listar operadores, login) son las que permiten resolverlas.
       // Express 4 no captura rechazos de middlewares async: un fallo de BD se trata como no autorizado
       const user = await prisma.user.findFirst({ where: { id: decoded.userId, tenantId: tenant.id }, select: { tokenVersion: true } }).catch(() => null);
-      if (user && decoded.tv === user.tokenVersion) {
+      if (user && sessionStillOpen(decoded, user)) {
         res.locals.authKind = 'user';
         next();
         return;
@@ -78,15 +69,17 @@ export async function requireDeviceOrUser(req: Request, res: Response, next: Nex
     }
 
     if (req.headers['x-impersonate-tenant-id'] === tenant.id) {
-      try {
-        const sa = jwt.verify(token, SUPERADMIN_JWT_SECRET, { algorithms: ['HS256'], issuer: ISSUER, audience: AUDIENCE });
-        if (isSuperAdminTokenClaims(sa) && sa.role === ROLES.SUPERADMIN) {
-          res.locals.authKind = 'user';
-          next();
+      const sa = verifySuperAdminToken(token);
+      if (sa) {
+        // Fase 6: antes bastaba la firma; ahora la cuenta debe existir y cumplir las mismas reglas que al impersonar
+        const failure = await checkSuperAdminAccount(sa);
+        if (failure) {
+          sendGateFailure(res, failure);
           return;
         }
-      } catch {
-        // token inválido
+        res.locals.authKind = 'user';
+        next();
+        return;
       }
     }
   }
