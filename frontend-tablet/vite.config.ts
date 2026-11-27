@@ -12,7 +12,13 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:3000',
         changeOrigin: true,
-      }
+      },
+      // Tiempo real (documentos nuevos): sin esto, en desarrollo el socket nunca conectaba («Sin conexión»)
+      '/socket.io': {
+        target: 'http://localhost:3000',
+        changeOrigin: true,
+        ws: true,
+      },
     }
   }
 })

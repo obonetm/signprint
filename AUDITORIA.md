@@ -783,3 +783,25 @@ No cambian el orden de las comprobaciones, los mensajes, los códigos ni lo que 
 | Carga diferida | Plantillas, firmados, registro, configuración y panel de superadmin se descargan al abrirlos (`lib/lazy-view.tsx`). Sin red muestran un aviso en lugar de romper la aplicación. **El editor de firma se sigue cargando al inicio**: el service worker solo guarda lo ya descargado, y la firma tiene que funcionar sin conexión. Tests: `aud-fase10c.test.tsx` (5). |
 
 **Verificación:** frontend 158 de 159 (el fallo previo); tsc, lint y compilación correctos.
+
+### Prueba local tras la fase 10 (2026-11-27)
+
+Prueba manual en el entorno de desarrollo (Vite, backend y motor reiniciado con el código de la 10a), en el navegador integrado.
+
+**Funciona:**
+- logins de departamento, IT y profesional, con PIN incorrecto y correcto;
+- el `PinPad` en sus dos variantes;
+- las pantallas de administración se cargan al abrirlas;
+- Configuración ve el rol desde `useSession`;
+- editor de plantillas con PDF base, a 800 px (ROB-10);
+- firma completa en línea: traspaso al paciente, identificación, devolución con PIN y firma del profesional. El PDF sellado tiene la hoja de evidencias, los adjuntos, el CSV en el pie y las firmas donde marca la geometría compartida (60 px × 595/800 = 45 pt);
+- firma sin conexión: queda en la cola y el servidor la acepta al reenviarla, con el vector biométrico vinculado.
+
+**Fallos encontrados (ya existían antes de la refactorización) y corregidos:**
+
+| ID | Fallo | Corrección |
+|---|---|---|
+| ROB-11 | En la pantalla «Documento Firmado» seguía activo el temporizador de inactividad: a los 65 s liberaba la reserva. Con una firma en la cola sin conexión, el servidor la rechazaba (409) al reenviarla y había que repetirla. | `useEditorIdle(…, submitted)`: con la firma enviada o encolada, la inactividad cierra el editor sin liberar la reserva. Test: `editor-idle.test.ts` (2). Comprobado: tras 75 s sin actividad, la firma de la cola se acepta. |
+| DEV-1 | En desarrollo, Vite no reenviaba `/socket.io` al backend: el tiempo real nunca conectaba y se veía «Sin conexión». | Proxy `/socket.io` con `ws` en `vite.config.ts`. |
+
+**Sin verificar:** el reenvío automático por el service worker. El navegador integrado no permite registrar service workers y ningún E2E lo cubre; queda para la prueba en el iPad.

@@ -53,7 +53,7 @@ export function useDocumentEditor(document: Document, onClose: () => void, pdfBl
   const { mode, readingDone } = handoff;
   const locked = isLockedMode(mode);
 
-  const { isWarning, remainingWarningTime } = useEditorIdle(document.id, onClose, handoff, locked);
+  const { isWarning, remainingWarningTime } = useEditorIdle(document.id, onClose, handoff, locked, submitState === 'success');
 
   // ── B4: denegación del consentimiento ─────────────────────────────
   const consent = useConsentRejection({ handoff, templateElements, setFieldValues, clearFields, fieldsOf, setValidationError });
