@@ -1,3 +1,4 @@
+import { isAdmin2faRequired } from '../services/two-factor.service';
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { JWT_SECRET, SUPERADMIN_JWT_SECRET } from '../config';
@@ -29,13 +30,17 @@ export const requireGlobalAdmin = async (req: Request, res: Response, next: Next
     try {
       const sa = jwt.verify(token, SUPERADMIN_JWT_SECRET, { algorithms: ['HS256'], issuer: ISSUER, audience: AUDIENCE });
       if (isSuperAdminTokenClaims(sa) && sa.role === ROLES.SUPERADMIN) {
-        const exists = await prisma.superAdmin.findUnique({ where: { id: sa.userId }, select: { id: true, mustChangeSecret: true } });
+        const exists = await prisma.superAdmin.findUnique({ where: { id: sa.userId }, select: { id: true, mustChangeSecret: true, totpEnabledAt: true } });
         if (!exists) {
           res.status(401).json({ error: 'SuperAdministrador no encontrado.' });
           return;
         }
         if (exists.mustChangeSecret) {
           respondMustChangeSecret(res);
+          return;
+        }
+        if (!exists.totpEnabledAt && isAdmin2faRequired()) {
+          res.status(403).json({ error: 'Active la verificación en dos pasos para continuar.', code: 'TOTP_ENROLLMENT_REQUIRED' });
           return;
         }
         req.currentUser = { id: sa.userId, role: ROLES.SUPERADMIN, name: sa.name };
@@ -71,6 +76,10 @@ export const requireGlobalAdmin = async (req: Request, res: Response, next: Next
     }
     if (user.mustChangeSecret) {
       respondMustChangeSecret(res);
+      return;
+    }
+    if (!user.totpEnabledAt && isAdmin2faRequired()) {
+      res.status(403).json({ error: 'Active la verificación en dos pasos (Configuración → Seguridad) para continuar.', code: 'TOTP_ENROLLMENT_REQUIRED' });
       return;
     }
 

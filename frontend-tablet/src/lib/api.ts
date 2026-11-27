@@ -58,6 +58,10 @@ api.interceptors.response.use(
     if (error.response?.status === 403 && error.response?.data?.code === MUST_CHANGE_SECRET_CODE) {
       markSecretChangePending();
     }
+    // E2: la instalación exige verificación en dos pasos a IT y esta cuenta aún no la tiene
+    if (error.response?.status === 403 && error.response?.data?.code === 'TOTP_ENROLLMENT_REQUIRED') {
+      notify.info('Active la verificación en dos pasos en Configuración → Seguridad y Firma para seguir administrando.');
+    }
     // B2: licencia no válida → el servidor está en solo lectura; se avisa sin cerrar la sesión
     if (error.response?.status === 503 && error.response?.data?.code === 'LICENSE_READ_ONLY') {
       notify.error(error.response.data.error);

@@ -119,6 +119,12 @@ El token lleva además la **identidad de la tablet** (`TABLET-…`, la asigna el
 - Los PIN de los profesionales son solo dígitos, de 4 a 8 (se admiten 4 y 6). Un PIN antiguo que no cumpla la regla deja de valer: restablézcalo desde el panel.
 - Un documento que se queda bloqueado en firma (tablet apagada, sesión abandonada) vuelve a la bandeja automáticamente pasados `LOCK_TIMEOUT_MINUTES` minutos (30 por defecto); queda registrado en la auditoría.
 
+### Verificación en dos pasos (IT y SuperAdmin, E2)
+- Cada cuenta de IT la activa en Configuración → Seguridad y Firma → *Verificación en dos pasos*: se añade la clave a una app de autenticación (Microsoft o Google Authenticator, FreeOTP, Aegis…), se confirma con un código y se guardan los 10 **códigos de respaldo** (un solo uso). El SuperAdmin, con `POST /api/superadmin/me/totp/setup` y `/enable` (mismo procedimiento).
+- Con ella activada, el login pide el código además del PIN o la contraseña. Volver a confirmar el PIN dentro de una sesión abierta (abrir un documento, recuperar la tablet tras un traspaso) no lo pide. Los códigos fallidos cuentan para el bloqueo por intentos.
+- **`ADMIN_2FA_REQUIRED=true` (recomendado en producción)** la hace obligatoria: IT y SuperAdmin sin ella solo pueden activarla. Los profesionales sanitarios no se ven afectados.
+- **Pérdida del móvil:** use un código de respaldo para entrar y desactívela/actívela con el móvil nuevo. Si tampoco tiene códigos, otro IT puede restablecer la cuenta borrándola y creándola de nuevo, o, en el servidor, poniendo a `NULL` los campos `totp*` del usuario (quede constancia en el registro de incidencias).
+
 ### Quién administra la plataforma
 Crear, editar y borrar departamentos y gestionar usuarios de **cualquier** departamento solo pueden hacerlo un SuperAdmin o un IT del departamento por defecto (`departamento-it`). Un IT de otro departamento administra únicamente el suyo.
 

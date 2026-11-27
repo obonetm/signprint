@@ -3,6 +3,7 @@ import axios from 'axios';
 import { API_BASE } from '../../lib/api';
 import { Shield, Loader2, ArrowLeft } from 'lucide-react';
 import { ForcedSecretChange } from './ForcedSecretChange';
+import { TotpPrompt } from './TotpPrompt';
 import { apiErrorMessage } from '../../lib/api-error';
 
 /** Igual que SUPERADMIN_PASSWORD_MIN_LENGTH del servidor (backend/src/constants.ts) */
@@ -21,8 +22,12 @@ export const SuperAdminLogin: React.FC<SuperAdminLoginProps> = ({ onBack, onLogi
   // H-1: contraseña inicial pendiente de cambio: el token solo sirve para cambiarla
   const [pending, setPending] = useState<{ token: string; password: string } | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // E2: segundo paso (código de la app) si la cuenta tiene la verificación en dos pasos
+  const [askTotp, setAskTotp] = useState(false);
+  const [totpError, setTotpError] = useState('');
+
+  const handleSubmit = async (e: React.FormEvent | null, totp?: string) => {
+    e?.preventDefault();
     if (!username || !password) {
       setError('Por favor, completa todos los campos.');
       return;
@@ -32,7 +37,8 @@ export const SuperAdminLogin: React.FC<SuperAdminLoginProps> = ({ onBack, onLogi
     setIsLoading(true);
 
     try {
-      const response = await axios.post(`${API_BASE}/api/superadmin/login`, { username, password });
+      const response = await axios.post(`${API_BASE}/api/superadmin/login`, { username, password, ...(totp ? { totp } : {}) });
+      setAskTotp(false);
       
       const { token, user, mustChangeSecret } = response.data;
       if (mustChangeSecret) {
@@ -46,11 +52,22 @@ export const SuperAdminLogin: React.FC<SuperAdminLoginProps> = ({ onBack, onLogi
       onLogin('superadmin', user.role, user.name);
       
     } catch (err: unknown) {
+      const code = (err as { response?: { data?: { code?: string } } })?.response?.data?.code;
+      if (code === 'TOTP_REQUIRED' || (code === 'TOTP_INVALID' && totp)) {
+        setAskTotp(true);
+        setTotpError(code === 'TOTP_INVALID' ? 'El código no es correcto.' : '');
+        return;
+      }
+      setAskTotp(false);
       setError(apiErrorMessage(err, 'Error al conectar con el servidor.'));
     } finally {
       setIsLoading(false);
     }
   };
+
+  if (askTotp) {
+    return <TotpPrompt error={totpError} busy={isLoading} onSubmit={code => { void handleSubmit(null, code); }} onCancel={() => setAskTotp(false)} />;
+  }
 
   if (pending) {
     return (

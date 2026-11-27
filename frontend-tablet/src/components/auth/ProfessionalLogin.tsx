@@ -5,6 +5,7 @@ import { isValidPin, PIN_MAX_LENGTH, PIN_MIN_LENGTH } from '../../lib/pin';
 import type { User } from '../../types/index';
 import { useTenant } from '../../contexts/TenantContext';
 import { clearSecretChangePending, markSecretChangePending } from '../../lib/secret-change';
+import { TotpPrompt } from './TotpPrompt';
 
 interface ProfessionalLoginProps {
   onLogin: (operatorId: string, role: string, name: string) => void;
@@ -52,11 +53,16 @@ export function ProfessionalLogin({ onLogin }: ProfessionalLoginProps) {
 
   const [submitting, setSubmitting] = useState(false);
 
-  const submit = (candidate: string) => {
-    if (submitting || !selectedOpId || !isValidPin(candidate)) return;
+  // E2: IT con verificación en dos pasos: tras el PIN se pide el código de la app
+  const [totpPin, setTotpPin] = useState<string | null>(null);
+  const [totpError, setTotpError] = useState('');
+
+  const submit = (candidate: string, totp?: string) => {
+    if ((submitting && !totp) || !selectedOpId || !isValidPin(candidate)) return;
     setSubmitting(true);
-    api.post('/api/users/login', { operatorId: selectedOpId, pin: candidate })
+    api.post('/api/users/login', { operatorId: selectedOpId, pin: candidate, ...(totp ? { totp } : {}) })
       .then(res => {
+        setTotpPin(null);
         localStorage.setItem('auth_token', res.data.token);
         // H-1: PIN asignado por IT → antes de nada, pantalla de cambio obligatorio
         if (res.data.mustChangeSecret) markSecretChangePending();
@@ -64,6 +70,14 @@ export function ProfessionalLogin({ onLogin }: ProfessionalLoginProps) {
         onLogin(res.data.user.operatorId, res.data.user.role, res.data.user.name);
       })
       .catch(err => {
+        const code = err?.response?.data?.code;
+        if (code === 'TOTP_REQUIRED' || (code === 'TOTP_INVALID' && totp)) {
+          setTotpPin(candidate);
+          setTotpError(code === 'TOTP_INVALID' ? 'El código no es correcto.' : '');
+          setSubmitting(false);
+          return;
+        }
+        setTotpPin(null);
         console.error('[ProfessionalLogin] Error en login:', err);
         setErrorShake(true);
         // 429 = cuenta bloqueada temporalmente por demasiados intentos: se muestra el aviso del servidor
@@ -100,6 +114,10 @@ export function ProfessionalLogin({ onLogin }: ProfessionalLoginProps) {
 
   return (
     <div className="h-screen w-screen flex items-center justify-center bg-canvas dark:bg-surface-dark p-4">
+      {totpPin && (
+        <TotpPrompt error={totpError} busy={submitting} onSubmit={code => submit(totpPin, code)}
+          onCancel={() => { setTotpPin(null); setPin(''); setSubmitting(false); }} />
+      )}
 
       <div className="w-full max-w-md bg-surface-card dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/20 p-8 sm:p-10 z-10 animate-[slideIn_0.4s_ease-out]">
 

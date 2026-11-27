@@ -1,3 +1,4 @@
+import { checkSecondFactor } from '../services/two-factor.service';
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -66,6 +67,23 @@ export const loginSuperAdmin = async (req: Request, res: Response): Promise<void
         return;
       }
       res.status(401).json({ error: 'Credenciales inválidas' });
+      return;
+    }
+
+    // E2: segundo factor (TOTP o código de respaldo) si la cuenta lo tiene activado
+    const second = await checkSecondFactor('superAdmin', admin, req.body.totp);
+    if (second === 'missing') {
+      res.status(401).json({ error: 'Introduzca el código de su app de autenticación.', code: 'TOTP_REQUIRED' });
+      return;
+    }
+    if (second === 'invalid') {
+      const lockMs = await recordFailure('superAdmin', admin.id);
+      await auditGlobal({ eventType: 'LOGIN_FAILED', operatorId: attempted, description: 'Login de SuperAdmin fallido: código de verificación en dos pasos incorrecto.' });
+      if (lockMs > 0) {
+        respondLocked(res, lockMs);
+        return;
+      }
+      res.status(401).json({ error: 'El código de verificación no es correcto.', code: 'TOTP_INVALID' });
       return;
     }
 

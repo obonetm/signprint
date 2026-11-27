@@ -8,6 +8,19 @@ import { audit } from '../services/audit.service';
 import { isValidPin, PIN_RULE_MESSAGE } from '../constants';
 import { burnDummyHash, lockRemainingMs, recordFailure, recordSuccess, respondLocked } from '../services/login-guard.service';
 import { logger } from '../lib/logger';
+import { checkSecondFactor } from '../services/two-factor.service';
+
+/** E2: la petición trae la sesión vigente de este mismo profesional (reconfirmación del PIN, no un login nuevo). */
+function isSameUserSession(req: Request, user: { id: string; tokenVersion: number }, tenantId: string): boolean {
+  const auth = req.headers.authorization;
+  if (!auth?.startsWith('Bearer ')) return false;
+  try {
+    const decoded = jwt.verify(auth.slice(7), JWT_SECRET, { algorithms: ['HS256'], issuer: 'clinical-print-sign-auth', audience: 'clinical-print-sign-tablet' }) as { userId?: string; tenantId?: string; tv?: number };
+    return decoded.userId === user.id && decoded.tenantId === tenantId && decoded.tv === user.tokenVersion;
+  } catch {
+    return false;
+  }
+}
 
 /** JWT de sesión del profesional. `tv`: versión de sesión; al cerrar sesión o cambiar el PIN deja de coincidir (M5-b). */
 function signUserToken(user: { id: string; operatorId: string; role: string; tokenVersion: number }, tenantId: string): string {
@@ -96,8 +109,33 @@ export async function loginUser(req: Request, res: Response): Promise<void> {
       return;
     }
 
+    // E2: segundo factor (TOTP) de las cuentas que lo tienen activado. No se pide al volver a confirmar el
+    // PIN dentro de una sesión ya abierta en esta tablet (desbloqueo del traspaso, abrir un documento).
+    let usedBackupCode = false;
+    if (!isSameUserSession(req, user, tenantId!)) {
+      const second = await checkSecondFactor('user', user, req.body.totp);
+      if (second === 'missing') {
+        res.status(401).json({ error: 'Introduzca el código de su app de autenticación.', code: 'TOTP_REQUIRED' });
+        return;
+      }
+      if (second === 'invalid') {
+        const lockMs = await recordFailure('user', user.id);
+        await audit({ tenantId: tenantId!, eventType: 'LOGIN_FAILED', operatorId: user.operatorId, description: 'Login fallido: código de verificación en dos pasos incorrecto.' });
+        if (lockMs > 0) {
+          respondLocked(res, lockMs);
+          return;
+        }
+        res.status(401).json({ error: 'El código de verificación no es correcto.', code: 'TOTP_INVALID' });
+        return;
+      }
+      usedBackupCode = second === 'ok-backup';
+    }
+
     await recordSuccess('user', user);
     await audit({ tenantId: tenantId!, eventType: 'LOGIN_OK', operatorId: user.operatorId, description: `Inicio de sesión (rol ${user.role}).` });
+    if (usedBackupCode) {
+      await audit({ tenantId: tenantId!, eventType: 'LOGIN_OK', operatorId: user.operatorId, description: 'Se ha usado un código de respaldo de la verificación en dos pasos.' });
+    }
 
     const token = signUserToken(user, tenantId!);
 

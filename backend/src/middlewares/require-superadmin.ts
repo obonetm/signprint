@@ -1,3 +1,4 @@
+import { isAdmin2faRequired } from '../services/two-factor.service';
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { SUPERADMIN_JWT_SECRET } from '../config';
@@ -39,13 +40,19 @@ function superAdminGuard(allowPendingSecretChange: boolean) {
     }
 
     // Express 4 no captura rechazos de middlewares async: un fallo de BD se trata como no autorizado
-    const admin = await prisma.superAdmin.findUnique({ where: { id: decoded.userId }, select: { id: true, mustChangeSecret: true } }).catch(() => null);
+    const admin = await prisma.superAdmin.findUnique({ where: { id: decoded.userId }, select: { id: true, mustChangeSecret: true, totpEnabledAt: true } }).catch(() => null);
     if (!admin) {
       res.status(401).json({ error: 'SuperAdministrador no encontrado.' });
       return;
     }
     if (admin.mustChangeSecret && !allowPendingSecretChange) {
       respondMustChangeSecret(res);
+      return;
+    }
+
+    // E2: con ADMIN_2FA_REQUIRED, sin verificación en dos pasos solo puede activarla (rutas de alta)
+    if (!admin.totpEnabledAt && isAdmin2faRequired() && !allowPendingSecretChange) {
+      res.status(403).json({ error: 'Active la verificación en dos pasos para continuar.', code: 'TOTP_ENROLLMENT_REQUIRED' });
       return;
     }
 

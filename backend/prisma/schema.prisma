@@ -218,6 +218,12 @@ model User {
 
   // H-1: PIN inicial o asignado por IT; mientras sea true solo se puede cambiar el PIN o cerrar sesión
   mustChangeSecret Boolean @default(false)
+  // E2: verificación en dos pasos (TOTP). Secreto cifrado con CRYPTO_SECRET; códigos de respaldo como hashes
+  totpSecretEnc   String?
+  totpPendingEnc  String?
+  totpEnabledAt   DateTime?
+  totpLastStep    Int?
+  totpBackupCodes String?
   tenant     Tenant   @relation(fields: [tenantId], references: [id])
 
   @@unique([tenantId, operatorId])
@@ -316,6 +322,12 @@ model SuperAdmin {
 
   // H-1: contraseña inicial; el token emitido solo permite cambiarla
   mustChangeSecret Boolean  @default(false)
+  // E2: verificación en dos pasos (TOTP). Secreto cifrado con CRYPTO_SECRET; códigos de respaldo como hashes
+  totpSecretEnc   String?
+  totpPendingEnc  String?
+  totpEnabledAt   DateTime?
+  totpLastStep    Int?
+  totpBackupCodes String?
 }
 
 model GlobalTemplate {

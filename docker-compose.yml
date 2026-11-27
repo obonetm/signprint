@@ -43,6 +43,8 @@ services:
       - API_V1_RATE_LIMIT_PER_MINUTE=${API_V1_RATE_LIMIT_PER_MINUTE:-120}
       - WEBHOOK_ALLOWED_HOSTS=${WEBHOOK_ALLOWED_HOSTS:-}
       - WEBHOOK_ALLOW_HTTP=${WEBHOOK_ALLOW_HTTP:-false}
+      # E2: verificación en dos pasos obligatoria para IT y SuperAdmin
+      - ADMIN_2FA_REQUIRED=${ADMIN_2FA_REQUIRED:-false}
       # Un salto: el backend solo es accesible a través del proxy nginx (no publica puertos)
       - TRUST_PROXY=1
       # Clave del servidor del cifrado biométrico (anterior a la custodia A5; volumen propio, fuera del repo y de la BD)

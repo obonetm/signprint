@@ -8,6 +8,7 @@ import { DeviceMappingManagement } from '../../components/admin/DeviceMappingMan
 import { IntegrationManagement } from '../../components/admin/IntegrationManagement';
 import { TenantProfileManagement } from '../../components/admin/TenantProfileManagement';
 import { GeneralSettingsTab } from '../../components/admin/GeneralSettingsTab';
+import { TwoFactorSettings } from '../../components/admin/TwoFactorSettings';
 import { AuditLogViewer } from '../../components/admin/AuditLogViewer';
 import { ROLES } from '../../types';
 
@@ -92,7 +93,11 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
 
           {/* General (Security & Certs) */}
           {activeTab === 'general' && (
-            <GeneralSettingsTab isAdmin={isAdmin} tenantName={tenantName || ''} />
+            <>
+              {/* E2: verificación en dos pasos de la cuenta de IT (primero: puede ser obligatoria) */}
+              {isAdmin && <TwoFactorSettings />}
+              <GeneralSettingsTab isAdmin={isAdmin} tenantName={tenantName || ''} />
+            </>
           )}
 
           {/* Apariencia */}

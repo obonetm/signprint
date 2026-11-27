@@ -1,3 +1,4 @@
+import { isAdmin2faRequired } from '../services/two-factor.service';
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import prisma from '../lib/prisma';
@@ -11,6 +12,8 @@ import { isSuperAdminTokenClaims, isUserTokenClaims } from '../types/auth';
 export interface CheckRoleOptions {
   /** H-1: la ruta sigue disponible aunque la cuenta tenga pendiente el cambio de secreto (cambiarlo, cerrar sesión). */
   allowPendingSecretChange?: boolean;
+  /** E2: la ruta sigue disponible aunque la cuenta deba activar antes la verificación en dos pasos. */
+  allowTotpEnrollment?: boolean;
 }
 
 export function respondMustChangeSecret(res: Response): void {
@@ -51,7 +54,7 @@ export function checkRole(roles: readonly string[], options: CheckRoleOptions = 
             return;
           }
           // El SuperAdmin debe seguir existiendo (el token dura 8 h)
-          const stillExists = await prisma.superAdmin.findUnique({ where: { id: superAdmin.userId }, select: { id: true, mustChangeSecret: true } });
+          const stillExists = await prisma.superAdmin.findUnique({ where: { id: superAdmin.userId }, select: { id: true, mustChangeSecret: true, totpEnabledAt: true } });
           if (!stillExists) {
             res.status(401).json({ error: 'SuperAdministrador no encontrado.' });
             return;
@@ -59,6 +62,10 @@ export function checkRole(roles: readonly string[], options: CheckRoleOptions = 
           // Con la contraseña inicial pendiente de cambio no se impersona ningún departamento (H-1)
           if (stillExists.mustChangeSecret) {
             respondMustChangeSecret(res);
+            return;
+          }
+          if (!stillExists.totpEnabledAt && isAdmin2faRequired()) {
+            res.status(403).json({ error: 'Active la verificación en dos pasos para continuar.', code: 'TOTP_ENROLLMENT_REQUIRED' });
             return;
           }
           if (!roles.includes(ROLES.IT)) {
@@ -124,6 +131,12 @@ export function checkRole(roles: readonly string[], options: CheckRoleOptions = 
       // H-1: PIN inicial o asignado por IT: solo puede cambiarlo o cerrar sesión
       if (user.mustChangeSecret && !options.allowPendingSecretChange) {
         respondMustChangeSecret(res);
+        return;
+      }
+
+      // E2: con ADMIN_2FA_REQUIRED, IT sin verificación en dos pasos solo puede activarla (o cerrar sesión)
+      if (user.role === ROLES.IT && !user.totpEnabledAt && isAdmin2faRequired() && !options.allowTotpEnrollment) {
+        res.status(403).json({ error: 'Active la verificación en dos pasos (Configuración → Seguridad) para continuar.', code: 'TOTP_ENROLLMENT_REQUIRED' });
         return;
       }
 
