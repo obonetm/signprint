@@ -132,7 +132,7 @@ export const deleteTenant = async (req: Request, res: Response): Promise<void> =
     const { id } = req.params;
     const requestorTenantId = req.tenantId;
 
-    await TenantService.deleteTenant(id, requestorTenantId);
+    await TenantService.deleteTenant(id, { requestorTenantId, operatorId: req.operatorId ?? req.currentUser?.operatorId ?? 'ADMIN_GLOBAL' });
     res.status(200).json({ success: true });
   } catch (error: unknown) {
     logger.error({ err: error }, '[TenantController] Error en deleteTenant');

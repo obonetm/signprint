@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { randomUUID } from 'crypto';
 import prisma from '../lib/prisma';
+import { TenantService } from '../services/tenant.service';
 import { SUPERADMIN_JWT_SECRET } from '../config';
 import { burnDummyHash, lockRemainingMs, recordFailure, recordSuccess, respondLocked } from '../services/login-guard.service';
 import { sendError } from '../errors';
@@ -227,24 +228,8 @@ export const updateTenant = async (req: Request, res: Response): Promise<void> =
 // DELETE /api/superadmin/tenants/:id
 export const deleteTenant = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { id } = req.params;
-    
-    // Todo o nada: un fallo intermedio no debe dejar el departamento a medias.
-    // Orden: AuditLog primero (FK Restrict hacia Document), documentos antes que plantillas.
-    await prisma.$transaction(async (tx) => {
-      await tx.auditLog.deleteMany({ where: { tenantId: id } });
-      await tx.document.deleteMany({ where: { tenantId: id } });
-      await tx.templateRule.deleteMany({ where: { template: { tenantId: id } } });
-      await tx.template.deleteMany({ where: { tenantId: id } });
-      await tx.user.deleteMany({ where: { tenantId: id } });
-      await tx.deviceMapping.deleteMany({ where: { tenantId: id } });
-      await tx.setting.deleteMany({ where: { tenantId: id } });
-      // D1/D2/C1: claves de API, webhooks (con sus entregas, en cascada) e inventario de dispositivos
-      await tx.apiKey.deleteMany({ where: { tenantId: id } });
-      await tx.webhook.deleteMany({ where: { tenantId: id } });
-      await tx.device.deleteMany({ where: { tenantId: id } });
-      await tx.tenant.delete({ where: { id } });
-    });
+    // ROB-4: la misma baja que IT global (protege el departamento por defecto, audita y conserva los archivos)
+    await TenantService.deleteTenant(req.params.id, { operatorId: `SUPERADMIN:${req.currentUser?.name ?? req.currentUser?.id ?? ''}` });
     res.json({ success: true });
   } catch (error) {
     logger.error({ err: error }, 'deleteTenant error');

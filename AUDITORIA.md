@@ -355,7 +355,7 @@ Estado correcto, comprobado:
 
 Ordenado de menor riesgo y mayor beneficio a mayor riesgo. Cada fase es un PR independiente que se verifica con la suite existente más los tests que se indican.
 
-> **Estado (2026-11-27):** fases 0 y 1 hechas, incluido SEC-9 (resuelto con un aviso visible). Detalle en el §7.
+> **Estado (2026-11-27):** fases 0, 1 y 3 hechas, incluido SEC-9 (resuelto con un aviso visible). Detalle en el §7.
 
 **Fase 0: red de seguridad (solo tests, sin cambios de código).** Escribir los tests del §6.1 que cubren las zonas de las fases 3 a 6. *Verificación:* fallan donde hay fallos conocidos (ROB-1, ROB-2, ROB-3, ROB-5, ROB-11); el resto, en verde.
 
@@ -548,3 +548,20 @@ El motor sigue aceptando `ENGINE_DEV_CERT=true` en producción (lo usa el modo d
 **Sin cubrir:**
 - La página pública `/verificar` no muestra todavía `testCertificate` (el dato ya llega en la respuesta).
 - La auditoría no tiene búsqueda de texto: los documentos afectados se identifican por la marca en la descripción de `DOCUMENT_SIGNED` o en la exportación.
+
+### Fase 3: procesos de fondo (2026-11-27)
+
+| ID | Cambio | Tests (rojo antes → verde después) |
+|---|---|---|
+| ROB-1 | `archive-renewal.service.ts`: un documento que falla (archivo ausente, huella distinta) ya no corta la tanda; se sigue con el resto hasta `limit` renovaciones o `limit` × 10 documentos revisados. Tras 3 fallos seguidos del motor (caído o 5xx) se aplaza el resto. Sin caducidad nueva se conserva la anterior. El PDF se sustituye **después** del commit (si falla, se deshace la huella). | `e5-archive-renewal.test.ts`: 3 casos nuevos (4 fallos con el código anterior) |
+| ROB-2 | `escrow.py` `check_pades`: valida la primera `/Sig` y admite después solo actualizaciones de archivo (`modification_level` NONE o LTA_UPDATES), y comprueba cada `/DocTimeStamp`. Antes, todo PDF B-LTA o renovado salía «FALLO». | `tools/biometric-escrow/tests/test_check_pades.py`: 5 casos con PDF realmente sellados (B-T, B-LTA, manipulado, anotación posterior, sin firma). El B-LTA falla con el código anterior. |
+| ROB-4 | `TenantService.deleteTenant`: cuenta los documentos y guarda la huella final de la cadena antes de borrar, mueve `uploads/<id>` y el `.p12` a `uploads/_deleted/<id>-<fecha>/` (no los borra: plazos de conservación) y registra `TENANT_DELETED` en la auditoría global. SuperAdmin usa ahora esta misma baja, así que ya no puede borrar el departamento por defecto. | `aud-fase3.test.ts` (2) |
+| ROB-19 | `template.controller.ts`: si la plantilla no llega a crearse se borra el PDF subido, y al eliminarla se borra su PDF base. | `aud-fase3.test.ts` (2) |
+
+**Verificación:**
+- Backend: jest con 552 tests en verde. Fallan solo los 15 previos propios de Windows (POSIX y `bash`). `tsc` y lint sin errores.
+- Custodio: 25 tests de pytest en verde, ejecutados con el entorno virtual del motor.
+
+**Pendiente:**
+- `uploads/_deleted/` no se purga sola: IT debe vaciarla cuando venzan los plazos de conservación.
+- La cuarentena no está documentada todavía en la guía de IT.

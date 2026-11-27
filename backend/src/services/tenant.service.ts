@@ -5,7 +5,12 @@ import { DEFAULT_TENANT_SLUG, TENANT_PASSWORD_MIN_LENGTH } from '../constants';
 import { AppError } from '../errors';
 import { signDeviceToken } from './device-token.service';
 import { registerTabletLogin } from './device-registry.service';
-import { audit } from './audit.service';
+import { audit, auditGlobal } from './audit.service';
+import { certificatePath } from './certificate-expiry.service';
+import { ensurePrivateDir } from '../utils/secure-fs';
+import { logger } from '../lib/logger';
+import fs from 'fs';
+import path from 'path';
 
 type TenantRow = { id: string; name: string; slug: string; logoUrl: string | null; password: string; mustChangeSecret: boolean };
 
@@ -168,7 +173,14 @@ export class TenantService {
     });
   }
 
-  static async deleteTenant(id: string, requestorTenantId?: string) {
+  /**
+   * Baja de un departamento. Antes de borrar se cuentan sus documentos y se guarda la huella final de su cadena
+   * de auditoría; después del borrado (que es todo o nada), sus archivos (PDF, plantillas y certificado) se
+   * mueven a `uploads/_deleted/<id>-<fecha>/` en lugar de quedar huérfanos o borrarse: pueden estar sujetos a
+   * plazos legales de conservación. La baja queda en la auditoría global (AUDITORIA ROB-4).
+   */
+  static async deleteTenant(id: string, opts: { requestorTenantId?: string; operatorId: string }) {
+    const { requestorTenantId, operatorId } = opts;
     const tenant = await prisma.tenant.findUnique({ where: { id } });
     if (!tenant) {
       throw Object.assign(new Error('Departamento no encontrado'), { statusCode: 404 });
@@ -181,6 +193,12 @@ export class TenantService {
     if (id === requestorTenantId) {
       throw Object.assign(new Error('No se puede eliminar el departamento actualmente en uso'), { statusCode: 400 });
     }
+
+    const [documents, auditEntries, chainTip] = await Promise.all([
+      prisma.document.count({ where: { tenantId: id } }),
+      prisma.auditLog.count({ where: { tenantId: id } }),
+      prisma.auditLog.findFirst({ where: { tenantId: id, hash: { not: null } }, orderBy: { chainSeq: 'desc' }, select: { chainSeq: true, hash: true } }),
+    ]);
 
     await prisma.$transaction(async (tx) => {
       await tx.auditLog.deleteMany({ where: { tenantId: id } });
@@ -195,5 +213,47 @@ export class TenantService {
       await tx.device.deleteMany({ where: { tenantId: id } });
       await tx.tenant.delete({ where: { id } });
     });
+
+    const quarantine = await quarantineTenantFiles(id);
+    await auditGlobal({
+      eventType: 'TENANT_DELETED',
+      operatorId,
+      description: [
+        `Departamento eliminado: ${tenant.name} (${tenant.slug}, id ${id}).`,
+        `Se borraron ${documents} documento(s) y ${auditEntries} entrada(s) de su auditoría`,
+        chainTip ? `(última huella de la cadena: nº ${chainTip.chainSeq}, ${chainTip.hash}).` : '(sin cadena sellada).',
+        quarantine.movedTo ? `Archivos movidos a ${quarantine.movedTo}.` : 'No tenía archivos en disco.',
+        ...(quarantine.errors.length ? [`No se pudieron mover: ${quarantine.errors.join(', ')} (ver el log del servidor).`] : []),
+      ].join(' '),
+    });
   }
+}
+
+/** Mueve los archivos del departamento a uploads/_deleted/<id>-<fecha>/ (mismo volumen: renombrado, sin copiar). */
+async function quarantineTenantFiles(tenantId: string): Promise<{ movedTo: string | null; errors: string[] }> {
+  const uploads = path.join(process.cwd(), 'uploads');
+  const relTarget = path.join('_deleted', `${tenantId}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+  const target = path.join(uploads, relTarget);
+  const sources: Array<[from: string, to: string]> = [
+    [path.join(uploads, tenantId), path.join(target, 'files')],
+    [certificatePath(tenantId), path.join(target, 'certificado.p12')],
+  ];
+  let moved = false;
+  const errors: string[] = [];
+  for (const [from, to] of sources) {
+    try {
+      await fs.promises.access(from);
+    } catch {
+      continue; // no existe: nada que mover
+    }
+    try {
+      await ensurePrivateDir(target);
+      await fs.promises.rename(from, to);
+      moved = true;
+    } catch (err) {
+      logger.error({ err, tenantId, from }, '[TenantService] No se pudo mover a cuarentena un archivo del departamento eliminado');
+      errors.push(path.relative(uploads, from));
+    }
+  }
+  return { movedTo: moved ? path.join('uploads', relTarget) : null, errors };
 }

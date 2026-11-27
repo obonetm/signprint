@@ -22,7 +22,14 @@ const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
 const renewBeforeDays = () => Math.max(Number(process.env.PADES_RENEW_BEFORE_DAYS) || 180, 1);
 const sha256 = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex');
 
-type RenewOutcome = 'renewed' | 'failed' | 'tsa-disabled';
+/**
+ * - failed: problema de ESTE documento (archivo ausente, huella distinta, respuesta no válida): se sigue con el resto.
+ * - engine-unavailable: el motor no responde o falla (5xx): afecta a todos, la tanda se corta tras varios seguidos.
+ */
+type RenewOutcome = 'renewed' | 'failed' | 'engine-unavailable' | 'tsa-disabled';
+
+/** Fallos seguidos del motor tras los que se corta la tanda (cada llamada puede tardar hasta 60 s). */
+const MAX_CONSECUTIVE_ENGINE_FAILURES = 3;
 
 async function callEngine(pdf: Buffer): Promise<Response> {
   const form = new FormData();
@@ -42,7 +49,13 @@ export async function renewArchiveTimestamp(documentId: string): Promise<RenewOu
   });
   if (!doc?.signedPdfPath || doc.status !== DOCUMENT_STATUS.COMPLETED || doc.filename === PURGED_FILENAME || doc.signedPdfPath.includes('..')) return 'failed';
   const file = path.join(UPLOADS_DIR, doc.signedPdfPath);
-  const current = await fs.promises.readFile(file);
+  let current: Buffer;
+  try {
+    current = await fs.promises.readFile(file);
+  } catch (err) {
+    logger.error({ err, documentId }, '[E5] No se puede leer el PDF firmado: no se renueva su sello de archivo');
+    return 'failed';
+  }
   if (doc.signedPdfSha256 && sha256(current) !== doc.signedPdfSha256) {
     logger.error({ documentId }, '[E5] El PDF firmado no coincide con su huella registrada: no se renueva');
     return 'failed';
@@ -53,12 +66,12 @@ export async function renewArchiveTimestamp(documentId: string): Promise<RenewOu
     res = await callEngine(current);
   } catch (err) {
     logger.warn({ err, documentId }, '[E5] El motor no responde para renovar el sello de archivo');
-    return 'failed';
+    return 'engine-unavailable';
   }
   if (res.status === 409) return 'tsa-disabled';
   if (!res.ok) {
     logger.warn({ documentId, status: res.status, body: (await res.text().catch(() => '')).slice(0, 300) }, '[E5] El motor no renovó el sello de archivo');
-    return 'failed';
+    return res.status >= 500 ? 'engine-unavailable' : 'failed';
   }
   const renewed = Buffer.from(await res.arrayBuffer());
   // Revisión incremental: el archivo nuevo empieza exactamente por el anterior
@@ -67,17 +80,22 @@ export async function renewArchiveTimestamp(documentId: string): Promise<RenewOu
     return 'failed';
   }
   const { archiveExpiresAt } = parsePadesHeaders(res.headers);
+  // Sin la caducidad nueva se conserva la anterior: guardar null sacaría el documento de la renovación para siempre
+  if (!archiveExpiresAt) logger.warn({ documentId }, '[E5] El motor no informó de la caducidad del nuevo sello de archivo: se conserva la anterior');
   const newHash = sha256(renewed);
-  const previous = [...parseHashList(doc.previousPdfSha256s), ...(doc.signedPdfSha256 ? [doc.signedPdfSha256] : [])];
+  const previousHashes = parseHashList(doc.previousPdfSha256s);
+  const previous = [...previousHashes, ...(doc.signedPdfSha256 ? [doc.signedPdfSha256] : [])];
 
-  // Escritura atómica: archivo temporal en la misma carpeta y renombrado
+  // Escritura atómica: archivo temporal en la misma carpeta, y renombrado DESPUÉS de confirmar la BD. Si fallara
+  // el commit, el archivo seguiría siendo el anterior y coincidiría con la huella registrada (antes, renombrar
+  // dentro de la transacción podía dejar el archivo nuevo con la huella vieja y bloquear las renovaciones futuras).
   const tmp = `${file}.renew-${crypto.randomUUID()}`;
   await fs.promises.writeFile(tmp, renewed, { flag: 'wx' });
   try {
     await withAuditTransaction(doc.tenantId, async (tx) => {
       await tx.document.update({
         where: { id: doc.id },
-        data: { signedPdfSha256: newHash, previousPdfSha256s: JSON.stringify(previous), archiveExpiresAt, padesLevel: 'B-LTA' },
+        data: { signedPdfSha256: newHash, previousPdfSha256s: JSON.stringify(previous), padesLevel: 'B-LTA', ...(archiveExpiresAt ? { archiveExpiresAt } : {}) },
       });
       await appendAuditEntry(tx, {
         tenantId: doc.tenantId,
@@ -86,35 +104,83 @@ export async function renewArchiveTimestamp(documentId: string): Promise<RenewOu
         operatorId: 'SYSTEM',
         description: `Sello de tiempo de archivo renovado (PAdES B-LTA). Nueva huella ${newHash.slice(0, 16)}…; caduca ${archiveExpiresAt?.toISOString().slice(0, 10) ?? 'fecha desconocida'}.`,
       });
-      await fs.promises.rename(tmp, file);
     });
   } catch (err) {
     await fs.promises.unlink(tmp).catch(() => {});
     logger.error({ err, documentId }, '[E5] No se pudo guardar el PDF renovado');
     return 'failed';
   }
+  try {
+    await fs.promises.rename(tmp, file);
+  } catch (err) {
+    // Muy improbable (misma carpeta). Se deshace la huella para que BD y archivo vuelvan a coincidir; la entrada de
+    // auditoría ya confirmada queda, y este error del log la desmiente
+    await fs.promises.unlink(tmp).catch(() => {});
+    await prisma.document.update({
+      where: { id: doc.id },
+      data: { signedPdfSha256: doc.signedPdfSha256, previousPdfSha256s: doc.previousPdfSha256s },
+    }).catch(e => logger.error({ err: e, documentId }, '[E5] No se pudo deshacer la huella tras fallar el renombrado'));
+    logger.error({ err, documentId }, '[E5] No se pudo sustituir el PDF por el renovado: la renovación auditada no se aplicó');
+    return 'failed';
+  }
   return 'renewed';
 }
 
-/** Renueva los sellos de archivo que caducan pronto. Para si la TSA está desactivada. */
+/**
+ * Renueva los sellos de archivo que caducan pronto, los más urgentes primero, hasta `limit` renovaciones.
+ * Un documento que falla no detiene ni bloquea a los demás: se pasa al siguiente (antes, el primero que fallaba
+ * cortaba la tanda y, al volver a salir el primero cada noche, ninguno se renovaba). Se para si la TSA está
+ * desactivada, si el motor falla varias veces seguidas o al revisar `limit` × 10 documentos.
+ */
 export async function renewDueArchiveTimestamps(now = new Date(), limit = 50): Promise<{ renewed: number; failed: number }> {
   const before = new Date(now.getTime() + renewBeforeDays() * 86_400_000);
-  const due = await prisma.document.findMany({
-    where: { status: DOCUMENT_STATUS.COMPLETED, padesLevel: 'B-LTA', archiveExpiresAt: { lte: before }, NOT: { filename: PURGED_FILENAME } },
-    select: { id: true },
-    orderBy: { archiveExpiresAt: 'asc' },
-    take: limit,
-  });
+  const where = { status: DOCUMENT_STATUS.COMPLETED, padesLevel: 'B-LTA', archiveExpiresAt: { lte: before }, NOT: { filename: PURGED_FILENAME } };
+  const maxScanned = limit * 10;
   let renewed = 0;
   let failed = 0;
-  for (const { id } of due) {
-    const outcome = await renewArchiveTimestamp(id);
-    if (outcome === 'tsa-disabled') {
-      logger.warn(`[E5] Hay ${due.length} sello(s) de archivo por renovar pero la TSA del motor está desactivada.`);
-      break;
+  let scanned = 0;
+  let engineFailuresInARow = 0;
+  // Ya revisados en esta pasada (sin cursor: los renovados cambian de fecha y salen del filtro)
+  const seen: string[] = [];
+
+  scan: while (renewed < limit && scanned < maxScanned) {
+    const page = await prisma.document.findMany({
+      where: { ...where, ...(seen.length ? { id: { notIn: seen } } : {}) },
+      select: { id: true },
+      orderBy: [{ archiveExpiresAt: 'asc' }, { id: 'asc' }],
+      take: limit,
+    });
+    if (page.length === 0) break;
+
+    for (const { id } of page) {
+      seen.push(id);
+      if (renewed >= limit || scanned >= maxScanned) break scan;
+      scanned++;
+      let outcome: RenewOutcome;
+      try {
+        outcome = await renewArchiveTimestamp(id);
+      } catch (err) {
+        logger.error({ err, documentId: id }, '[E5] Error inesperado al renovar el sello de archivo');
+        outcome = 'failed';
+      }
+      if (outcome === 'tsa-disabled') {
+        logger.warn('[E5] Hay sellos de archivo por renovar pero la TSA del motor está desactivada.');
+        break scan;
+      }
+      if (outcome === 'renewed') {
+        renewed++;
+        engineFailuresInARow = 0;
+        continue;
+      }
+      failed++;
+      if (outcome === 'engine-unavailable' && ++engineFailuresInARow >= MAX_CONSECUTIVE_ENGINE_FAILURES) {
+        logger.warn(`[E5] El motor ha fallado ${engineFailuresInARow} veces seguidas: se aplaza el resto de renovaciones.`);
+        break scan;
+      }
+      if (outcome !== 'engine-unavailable') engineFailuresInARow = 0;
     }
-    if (outcome === 'renewed') renewed++; else failed++;
+    if (page.length < limit) break;
   }
-  if (due.length) logger.info({ renewed, failed }, '[E5] Renovación de sellos de archivo');
+  if (scanned) logger.info({ renewed, failed }, '[E5] Renovación de sellos de archivo');
   return { renewed, failed };
 }

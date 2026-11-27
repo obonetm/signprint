@@ -343,28 +343,53 @@ def read_signed_pdf(pdf_path: Path) -> Dict[str, Any]:
     }
 
 
+# Cambios admitidos después del sello del documento: ninguno, o solo los de archivo PAdES B-LTA (DSS y sellos
+# de tiempo de documento, también los de cada renovación). Cualquier otro cambio posterior es un FALLO.
+_ALLOWED_AFTER_SEAL = ("NONE", "LTA_UPDATES")
+
+
 def check_pades(pdf_path: Path) -> Tuple[str, str]:
-    """(OK|FALLO|NO COMPROBADO, detalle). Comprueba integridad y cobertura; la confianza en el certificado no."""
+    """(OK|FALLO|NO COMPROBADO, detalle). Comprueba integridad y cobertura; la confianza en el certificado no.
+
+    Se valida el sello del documento (la primera firma /Sig) y cada sello de tiempo de archivo (/DocTimeStamp).
+    Con B-LTA, o tras una renovación, la última firma del archivo es un /DocTimeStamp y la /Sig ya no cubre el
+    archivo entero: es correcto siempre que lo añadido después sean solo actualizaciones de archivo (AUDITORIA ROB-2).
+    """
     try:
         import logging
         from pyhanko.pdf_utils.reader import PdfFileReader
-        from pyhanko.sign.validation import validate_pdf_signature
+        from pyhanko.sign.validation import validate_pdf_signature, validate_pdf_timestamp
+        from pyhanko_certvalidator import ValidationContext
     except ImportError:
         return "NO COMPROBADO", "pyhanko no está instalado"
     # Aquí no se evalúa la confianza en el certificado (p. ej. uno autofirmado de pruebas): sin esto pyHanko
     # vuelca una traza de error en consola aunque la integridad sea correcta
     for name in ("pyhanko", "pyhanko_certvalidator"):
         logging.getLogger(name).setLevel(logging.CRITICAL)
+    name_of = lambda v: getattr(v, "name", str(v))  # noqa: E731
     try:
         with pdf_path.open("rb") as fh:
             sigs = PdfFileReader(fh).embedded_signatures
-            if not sigs:
+            seals = [s for s in sigs if s.sig_object_type == "/Sig"]
+            stamps = [s for s in sigs if s.sig_object_type == "/DocTimeStamp"]
+            if not seals:
                 return "FALLO", "el PDF no tiene firma PAdES"
-            status = validate_pdf_signature(sigs[-1])
-            coverage = getattr(status, "coverage", None)
-            detail = f"intacta={status.intact}, cobertura={getattr(coverage, 'name', coverage)}"
-            ok = status.intact and getattr(coverage, "name", "") == "ENTIRE_FILE"
-            return ("OK" if ok else "FALLO"), detail
+
+            status = validate_pdf_signature(seals[0])
+            coverage = name_of(status.coverage)
+            later = name_of(getattr(status, "modification_level", None))
+            seal_ok = status.intact and (
+                coverage == "ENTIRE_FILE" or (coverage == "ENTIRE_REVISION" and later in _ALLOWED_AFTER_SEAL)
+            )
+            detail = f"sello: intacto={status.intact}, cobertura={coverage}, cambios posteriores={later}"
+
+            stamps_ok = True
+            if stamps:
+                context = ValidationContext(allow_fetching=False)
+                intact = [validate_pdf_timestamp(s, validation_context=context).intact for s in stamps]
+                stamps_ok = all(intact)
+                detail += f"; sellos de archivo intactos: {sum(intact)}/{len(intact)}"
+            return ("OK" if seal_ok and stamps_ok else "FALLO"), detail
     except Exception as exc:  # noqa: BLE001
         return "FALLO", f"no se pudo validar la firma: {exc}"
 

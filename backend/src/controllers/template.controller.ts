@@ -10,6 +10,20 @@ import { validateTemplateSigners } from '../services/signer-slots';
 import { validateTemplateFields } from '../services/template-fields';
 import { MAX_EXPIRATION_HOURS, MIN_EXPIRATION_HOURS } from '../services/cron.service';
 
+const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
+
+/** Borra un archivo de uploads; que ya no exista no es un error. */
+async function removeUpload(absolutePath: string): Promise<void> {
+  await fs.promises.unlink(absolutePath).catch((err: NodeJS.ErrnoException) => {
+    if (err.code !== 'ENOENT') logger.error({ err }, '[Templates] No se pudo borrar el PDF base de una plantilla');
+  });
+}
+
+/** ROB-19: el PDF que multer guardó para una plantilla que finalmente no se crea. */
+async function discardUpload(req: Request): Promise<void> {
+  if (req.file?.path) await removeUpload(req.file.path);
+}
+
 // Helper: Extraer reglas desde una cadena de palabras clave
 const parseRules = (keywords: string) => {
   return keywords.split(',')
@@ -71,9 +85,13 @@ export const createTemplate = async (req: Request, res: Response) => {
   try {
     const { name, schemaJson, keywords, filenamePattern, requireFullRead } = req.body;
 
-    if (!validateTemplatePayload(res, name, schemaJson)) return;
+    // ROB-19: multer ya guardó el PDF; si la plantilla no se crea, se borra para no dejarlo huérfano
+    if (!validateTemplatePayload(res, name, schemaJson)) return void discardUpload(req);
     const expiration = parseExpirationHours(req.body.expirationHours);
-    if (expiration.error) return res.status(400).json({ error: expiration.error });
+    if (expiration.error) {
+      await discardUpload(req);
+      return res.status(400).json({ error: expiration.error });
+    }
 
     const tenantId = req.tenantId;
 
@@ -100,6 +118,7 @@ export const createTemplate = async (req: Request, res: Response) => {
 
     return res.status(201).json(template);
   } catch (error: unknown) {
+    await discardUpload(req);
     logger.error({ err: error }, 'Error en createTemplate');
     return sendError(res, error, 'Error al crear la plantilla');
   }
@@ -170,12 +189,16 @@ export const deleteTemplate = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const tenantId = req.tenantId;
+    const existing = await prisma.template.findFirst({ where: { id, tenantId }, select: { basePdfPath: true } });
     const { count } = await prisma.template.deleteMany({
       where: { id, tenantId }
     });
     if (count === 0) {
       return res.status(404).json({ error: 'Plantilla no encontrada o no pertenece a este departamento.' });
     }
+    // ROB-19: el PDF base de la plantilla no se queda huérfano en disco
+    const rel = existing?.basePdfPath;
+    if (rel && !rel.includes('..')) await removeUpload(path.join(UPLOADS_DIR, rel));
     return res.status(204).send();
   } catch (error: unknown) {
     logger.error({ err: error }, 'Error en deleteTemplate');

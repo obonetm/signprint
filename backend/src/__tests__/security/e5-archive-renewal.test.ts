@@ -6,6 +6,7 @@ import { removeTestDb } from '../test-db';
 import { makeTenant, prisma } from '../helpers';
 import { renewDueArchiveTimestamps } from '../../services/archive-renewal.service';
 import { findPublicVerification } from '../../services/verification.service';
+import { logger } from '../../lib/logger';
 
 /** E5 · Renovación del sello de tiempo de archivo: revisión incremental, huellas anteriores válidas, auditoría. */
 describe('E5 · renovación del sello de archivo', () => {
@@ -74,6 +75,56 @@ describe('E5 · renovación del sello de archivo', () => {
     await renewDueArchiveTimestamps();
     expect(fs.readFileSync(abs).equals(pdf)).toBe(true);
     expect((await prisma.document.findUniqueOrThrow({ where: { id: doc.id } })).signedPdfSha256).toBe(sha(pdf));
+  });
+
+  // ── AUDITORIA ROB-1 ──
+  const appended = (input: Buffer) => Buffer.concat([input, Buffer.from(`\n% sello ${crypto.randomUUID()}\n%%EOF\n`)]);
+  const quietLogs = () => [jest.spyOn(logger, 'error').mockImplementation(() => logger), jest.spyOn(logger, 'warn').mockImplementation(() => logger)];
+
+  it('ROB-1: un PDF que falta en disco no impide renovar los demás (aunque sea el más urgente)', async () => {
+    const missing = await sealedDoc(-400);           // el primero de la cola
+    fs.rmSync(missing.abs);
+    const ok = await sealedDoc(-399);
+    engineReturns(appended);
+    const logs = quietLogs();
+    try {
+      const result = await renewDueArchiveTimestamps();
+      expect(result.failed).toBeGreaterThanOrEqual(1);
+    } finally {
+      logs.forEach(s => s.mockRestore());
+    }
+    expect((await prisma.document.findUniqueOrThrow({ where: { id: ok.doc.id } })).signedPdfSha256).not.toBe(sha(ok.pdf));
+    expect((await prisma.document.findUniqueOrThrow({ where: { id: missing.doc.id } })).signedPdfSha256).toBe(sha(missing.pdf));
+  });
+
+  it('ROB-1: si el motor no informa de la caducidad, se conserva la anterior (el documento no sale de la renovación)', async () => {
+    const { doc, abs } = await sealedDoc(-398);
+    fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async (_url, init) => {
+      const input = Buffer.from(await ((init?.body as FormData).get('file') as Blob).arrayBuffer());
+      return new Response(appended(input), { status: 200, headers: { 'X-Pades-Level': 'B-LTA' } });
+    });
+    const logs = quietLogs();
+    try {
+      await renewDueArchiveTimestamps();
+    } finally {
+      logs.forEach(s => s.mockRestore());
+    }
+    const row = await prisma.document.findUniqueOrThrow({ where: { id: doc.id } });
+    expect(row.archiveExpiresAt?.getTime()).toBe(doc.archiveExpiresAt!.getTime());
+    expect(row.signedPdfSha256).toBe(sha(fs.readFileSync(abs)));  // BD y archivo coinciden
+  });
+
+  it('ROB-1: con el motor caído se corta la tanda tras 3 fallos seguidos (no espera 60 s por cada documento)', async () => {
+    for (let i = 0; i < 4; i++) await sealedDoc(-300 + i);
+    fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(new Response('caído', { status: 502 }));
+    const logs = quietLogs();
+    try {
+      const result = await renewDueArchiveTimestamps();
+      expect(result.renewed).toBe(0);
+    } finally {
+      logs.forEach(s => s.mockRestore());
+    }
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
   });
 
   it('con la TSA desactivada en el motor (409) no renueva nada', async () => {
