@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma';
 import { SignatureElement } from './pdf-engine.service';
-import { TsaService, TSA_UNAVAILABLE_MARK } from './tsa.service';
+import { TsaService, TSA_UNAVAILABLE_MARK, TEST_CERTIFICATE_MARK } from './tsa.service';
 import { buildEvidenceRecord, type BiometricBindingStatus } from './evidence-sheet';
 import { describeTablet } from './device-registry.service';
 import { FilenameUtils } from '../utils/filename.utils';
@@ -362,6 +362,7 @@ export class SignatureService {
             `SHA-256 del PDF firmado: ${signedSha256}.`,
             `CSV: ${verificationCode}.`,
             ...(timestamp === 'UNAVAILABLE' ? [TSA_UNAVAILABLE_MARK] : []),
+            ...(seal?.testCertificate ? [TEST_CERTIFICATE_MARK] : []),
           ].filter(Boolean).join(' '),
         });
 

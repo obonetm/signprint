@@ -67,7 +67,12 @@ export interface SealInfo {
   notBefore: string | null;
   notAfter: string | null;
   selfSigned: boolean;
+  /** SEC-9: sellado con el certificado autofirmado de pruebas del motor (ENGINE_DEV_CERT): sin validez legal. */
+  testCertificate: boolean;
 }
+
+/** Marca de los documentos sellados con el certificado de pruebas, tal como queda en `Document.sealJson`. */
+export const TEST_CERTIFICATE_SEAL_MARK = '"testCertificate":true';
 
 /** Cabecera X-Seal-Info del motor (Base64 de un JSON). Tolerante: null si falta o no es válida. */
 export function parseSealInfo(header: string | null): SealInfo | null {
@@ -85,6 +90,7 @@ export function parseSealInfo(header: string | null): SealInfo | null {
       notBefore: str(o.notBefore),
       notAfter: str(o.notAfter),
       selfSigned: o.selfSigned === true,
+      testCertificate: o.testCertificate === true,
     };
   } catch {
     return null;
@@ -133,8 +139,9 @@ function parseSealJson(raw: string | null): PublicVerification['seal'] {
     const o = JSON.parse(raw) as Record<string, unknown>;
     const timestamp = ['STAMPED', 'UNAVAILABLE', 'DISABLED'].includes(o.timestamp as string) ? (o.timestamp as TimestampStatus) : null;
     const info = o.certificate && typeof o.certificate === 'object' ? (o.certificate as SealInfo) : null;
-    if (!info) return { subject: '', issuer: '', serial: null, notBefore: null, notAfter: null, selfSigned: false, timestamp };
-    return { ...info, timestamp };
+    if (!info) return { subject: '', issuer: '', serial: null, notBefore: null, notAfter: null, selfSigned: false, testCertificate: false, timestamp };
+    // Documentos sellados antes de SEC-9: sin el campo, no se sabe; se informa como false
+    return { ...info, testCertificate: info.testCertificate === true, timestamp };
   } catch {
     return null;
   }

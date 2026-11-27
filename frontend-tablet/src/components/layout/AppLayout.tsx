@@ -4,6 +4,7 @@ import { Wifi, WifiOff, Activity, LogOut, RefreshCw, CloudOff, RefreshCcw } from
 import { useNetworkSync } from '../../hooks/useNetworkSync';
 import api from '../../lib/api';
 import { ROLES } from '../../types';
+import { TestCertificateBanner } from './TestCertificateBanner';
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -137,6 +138,9 @@ export function AppLayout({ children, socketConnected, onLogout, onRefresh, oper
           )}
         </div>
       </header>
+
+      {/* SEC-9: sellado con el certificado de pruebas del motor */}
+      <TestCertificateBanner />
 
       {/* ── Offline & Sync Banners ───────────────────────────────────────── */}
       {!isOnline && (

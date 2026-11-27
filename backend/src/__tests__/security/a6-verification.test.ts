@@ -16,9 +16,10 @@ import {
 } from '../../services/verification.service';
 
 const SIGNED_PDF = Buffer.from('%PDF-1.4 firmado con CSV');
-const SEAL = { subject: 'Common Name: Hospital de Prueba - Sello', issuer: 'Common Name: CA de Prueba', serial: 'abc123', notBefore: '2026-01-01T00:00:00+00:00', notAfter: '2028-01-01T00:00:00+00:00', selfSigned: false };
+const SEAL = { subject: 'Common Name: Hospital de Prueba - Sello', issuer: 'Common Name: CA de Prueba', serial: 'abc123', notBefore: '2026-01-01T00:00:00+00:00', notAfter: '2028-01-01T00:00:00+00:00', selfSigned: false, testCertificate: false };
 
 jest.mock('../../services/tsa.service', () => ({
+  ...jest.requireActual('../../services/tsa.service'),   // constantes reales (marcas de auditoría)
   TsaService: { flattenAndSignPdf: jest.fn() },
 }));
 const flatten = TsaService.flattenAndSignPdf as jest.Mock;
@@ -58,6 +59,11 @@ describe('A6 · CSV: generación y normalización', () => {
     expect(parseSealInfo(null)).toBeNull();
     expect(parseSealInfo('no-es-base64-json')).toBeNull();
     expect(parseSealInfo(Buffer.from('{"subject":1}').toString('base64'))).toBeNull();
+    // SEC-9: solo un `true` explícito marca el certificado de pruebas (motores anteriores no envían el campo)
+    const old = { ...SEAL } as Partial<typeof SEAL>;
+    delete old.testCertificate;
+    expect(parseSealInfo(Buffer.from(JSON.stringify(old)).toString('base64'))!.testCertificate).toBe(false);
+    expect(parseSealInfo(Buffer.from(JSON.stringify({ ...SEAL, testCertificate: 'true' })).toString('base64'))!.testCertificate).toBe(false);
   });
 });
 
@@ -127,6 +133,16 @@ describe('A6 · CSV en la firma y verificación pública', () => {
 
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { documentId: doc.id, eventType: 'DOCUMENT_SIGNED' } });
     expect(audit.description).toContain(`CSV: ${verification.code}.`);
+    expect(audit.description).not.toContain('CERTIFICADO DE PRUEBAS');
+  });
+
+  it('AUDITORIA SEC-9: un PDF sellado con el certificado de pruebas del motor queda marcado en el documento y en la auditoría', async () => {
+    flatten.mockResolvedValue({ pdf: SIGNED_PDF, timestamp: 'STAMPED', seal: { ...SEAL, selfSigned: true, testCertificate: true } });
+    const doc = await signNewDocument();
+    expect(doc.sealJson).toContain('"testCertificate":true');
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { documentId: doc.id, eventType: 'DOCUMENT_SIGNED' } });
+    expect(audit.description).toContain('[CERTIFICADO DE PRUEBAS');
+    expect((await api().get(`/api/verify/${doc.verificationCode}`)).body.seal.testCertificate).toBe(true);
   });
 
   it('GET /api/verify/:csv responde sin sesión ni departamento, con estado, firmantes, huella y sello', async () => {

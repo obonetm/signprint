@@ -135,6 +135,37 @@ def test_flatten_informa_del_certificado_de_sellado(test_client, valid_pdf_bytes
     with patch("main.pades_signer", dev_signer):
         response = _flatten(test_client, valid_pdf_bytes)
     info = json.loads(base64.b64decode(response.headers["X-Seal-Info"]).decode("utf-8"))
-    assert set(info) == {"subject", "issuer", "serial", "notBefore", "notAfter", "selfSigned"}
+    assert set(info) == {"subject", "issuer", "serial", "notBefore", "notAfter", "selfSigned", "testCertificate"}
     assert info["subject"]
     assert info["notAfter"] > info["notBefore"]
+    assert info["testCertificate"] is False
+
+
+def _seal_info(response):
+    return json.loads(base64.b64decode(response.headers["X-Seal-Info"]).decode("utf-8"))
+
+
+def test_flatten_marca_los_pdf_sellados_con_el_certificado_de_pruebas(test_client, valid_pdf_bytes, dev_signer):
+    """AUDITORIA SEC-9: con ENGINE_DEV_CERT activo, cada PDF sellado con ese certificado queda identificado."""
+    with patch("main.pades_signer", dev_signer), patch("main.DEV_CERT_ACTIVE", True):
+        response = _flatten(test_client, valid_pdf_bytes)
+    assert response.status_code == 200
+    assert _seal_info(response)["testCertificate"] is True
+
+
+def test_el_certificado_del_departamento_no_se_marca_como_de_pruebas(test_client, valid_pdf_bytes, dev_signer, dev_p12):
+    p12, password = dev_p12
+    with patch("main.pades_signer", dev_signer), patch("main.DEV_CERT_ACTIVE", True):
+        response = test_client.post(
+            "/api/pdf/flatten",
+            files={"file": ("t.pdf", valid_pdf_bytes, "application/pdf"), "cert_file": ("t.p12", p12, "application/x-pkcs12")},
+            data={"elements": "[]", "document_id": "DOC-1", "cert_pass": password},
+        )
+    assert response.status_code == 200
+    assert _seal_info(response)["testCertificate"] is False
+
+
+def test_health_informa_del_certificado_de_pruebas(anon_client, dev_signer):
+    assert anon_client.get("/health").json()["dev_cert"] is False
+    with patch("main.DEV_CERT_ACTIVE", True):
+        assert anon_client.get("/health").json()["dev_cert"] is True

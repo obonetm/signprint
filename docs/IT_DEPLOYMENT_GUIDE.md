@@ -143,7 +143,12 @@ Con Docker las migraciones se aplican al arrancar. En desarrollo: `cd backend &&
 - **El sistema no sella sin certificado.** Si no hay ninguno, la firma falla con un aviso claro (503) y el documento queda disponible para reintentar; nunca se devuelve un PDF "firmado" sin sello. Opciones:
   1. **Certificado por departamento** (recomendado): se sube desde el panel de IT.
   2. **Certificado de la clínica:** colóquelo en `volumes/engine-cert/` y defina en `.env` `ENGINE_CERT_FILE=/app/cert/clinica.p12` y `ENGINE_CERT_PASSWORD`.
-  3. **Solo pruebas/demos:** `ENGINE_DEV_CERT=true` genera un certificado autofirmado en memoria. **Los PDF no tienen validez legal.**
+  3. **Solo pruebas/demos:** `ENGINE_DEV_CERT=true` genera un certificado autofirmado en memoria. **Los PDF no tienen validez legal.** Mientras esté activo:
+     - `/api/health` responde 207 («degradado»), así que la monitorización lo detecta;
+     - el panel de IT muestra un aviso rojo fijo;
+     - cada documento sellado así queda marcado con «CERTIFICADO DE PRUEBAS» en su evento de firma de la auditoría.
+
+     Aunque después se configure un certificado real, el aviso sigue visible, con el número de documentos afectados, mientras el departamento conserve documentos sellados así: hay que volver a firmarlos. Si una instalación de demo pasa a producción, cambie el certificado (opción 1 o 2) y quite `ENGINE_DEV_CERT`.
 - `certificado_dev.p12` y `generate_cert.py` se eliminaron del repositorio (Q3); si queda una copia antigua de `certificado_dev.p12` en el servidor, bórrela.
 
 ### Instalador del agente Windows

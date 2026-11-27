@@ -50,6 +50,42 @@ describe('B1 · /api/health', () => {
     }
   });
 
+  it('AUDITORIA SEC-9: motor con el certificado de pruebas → 207 degradado y el detalle lo indica, con los documentos afectados del departamento', async () => {
+    const other = await makeTenant();
+    const mark = (tenantId: string, testCertificate: boolean) => prisma.document.create({
+      data: { tenantId, originPc: 'PC-B1', filename: 'x.pdf', status: 'COMPLETED', sealJson: JSON.stringify({ certificate: { subject: 's', issuer: 'i', testCertificate }, timestamp: 'DISABLED' }) },
+    });
+    await mark(t.tenant.id, true);
+    await mark(t.tenant.id, false);
+    await mark(other.tenant.id, true);                // de otro departamento: no cuenta
+
+    const real = global.fetch;
+    const engine = (devCert: boolean) => jest.spyOn(global, 'fetch').mockImplementation((url: string | URL | Request, init?: RequestInit) =>
+      String(url).startsWith('http://127.0.0.1:9') ? Promise.resolve(new Response(JSON.stringify({ status: 'ok', pymupdf_version: '1.24', dev_cert: devCert }))) : real(url, init));
+    const details = () => api().get('/api/health/details').set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${it_}`);
+
+    let spy = engine(true);
+    try {
+      const pub = await api().get('/api/health');
+      expect(pub.status).toBe(207);
+      expect(pub.body).toEqual({ status: 'degraded' });          // el público no sabe por qué
+      const res = await details();
+      expect(res.status).toBe(207);
+      expect(res.body.sealing).toEqual({ testCertificate: true, testCertificateDocuments: 1 });
+    } finally {
+      spy.mockRestore();
+    }
+
+    // Con un certificado real el servicio vuelve a estar bien, pero los documentos ya sellados siguen contándose
+    spy = engine(false);
+    try {
+      expect((await api().get('/api/health')).status).toBe(200);
+      expect((await details()).body.sealing).toEqual({ testCertificate: false, testCertificateDocuments: 1 });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('el detalle exige sesión de IT del departamento', async () => {
     expect((await api().get('/api/health/details')).status).toBe(401);                                                   // sin departamento
     expect((await api().get('/api/health/details').set('X-Tenant-Id', t.tenant.id)).status).toBe(401);                   // sin sesión

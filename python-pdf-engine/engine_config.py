@@ -88,6 +88,13 @@ def generate_dev_p12() -> Tuple[bytes, str]:
     return p12, password
 
 
+def uses_dev_cert(environ: Mapping[str, str]) -> bool:
+    """¿El certificado por defecto del motor es el autofirmado de pruebas? (mismo orden que load_default_signer:
+    ENGINE_CERT_FILE tiene prioridad). No aborta en producción, porque el modo demo de la instalación lo usa;
+    en su lugar se avisa de forma visible: /health lo indica y cada PDF sellado así queda marcado (AUDITORIA SEC-9)."""
+    return not (environ.get("ENGINE_CERT_FILE") or "").strip() and (environ.get("ENGINE_DEV_CERT") or "").lower() == "true"
+
+
 def load_default_signer(environ: Mapping[str, str]) -> Optional[signers.SimpleSigner]:
     """Certificado de sellado por defecto del motor, o None si no hay (entonces solo sellan los certificados
     de departamento enviados en cada petición, y sin ninguno el motor se niega a devolver PDF sin sello)."""
@@ -107,7 +114,7 @@ def load_default_signer(environ: Mapping[str, str]) -> Optional[signers.SimpleSi
             raise RuntimeError(f"ENGINE_CERT_FILE ({cert_file}) no contiene una clave privada utilizable.")
         return signer
 
-    if (environ.get("ENGINE_DEV_CERT") or "").lower() == "true":
+    if uses_dev_cert(environ):
         p12, password = generate_dev_p12()
         logger.warning("USANDO CERTIFICADO DE PRUEBAS autofirmado (ENGINE_DEV_CERT=true): los PDF NO tienen validez legal.")
         return signers.SimpleSigner.load_pkcs12_data(p12, (), passphrase=password.encode("utf-8"))

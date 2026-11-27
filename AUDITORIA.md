@@ -164,7 +164,7 @@ No existe una capa común. Cada llamada está montada a mano con `fetch` nativo.
 | SEC-6 | `lib/api.ts:18-21` | JWT, token del dispositivo y rol en localStorage. Lo mitiga la CSP `script-src 'self'`, y no hay `dangerouslySetInnerHTML`. | M | A | Asumirlo y documentarlo; cookies HttpOnly a largo plazo. |
 | SEC-7 | `GeneralSettingsTab.tsx:39-47`; `useSignedDocuments.ts:74,83` | «Solicitar PIN al ver/eliminar» se aplica solo en el cliente y por dispositivo (localStorage). | M | B | Ajuste del servidor validado en el backend. |
 | SEC-8 | `main.py:637-646` | `resolve_signer` devuelve al cliente el error de la librería al fallar la contraseña del .p12 (sirve de oráculo de contraseñas; `validate_cert` lo evita en `:1233-1235`). No tiene límite de tamaño y no comprueba un posible `None`. | M | B | Un único `load_p12()` con mensaje genérico (ver DUP-6). |
-| SEC-9 | `engine_config.py:110-113` | `ENGINE_DEV_CERT=true` se acepta en producción; solo genera un aviso en el log. Se sellaría con un certificado autofirmado. | M | **M** (reclasificado) | **Pendiente de decisión.** Abortar rompería el modo demo que ofrece `setup-install.sh:74-77` (la imagen corre siempre con `ENVIRONMENT=production`) y el job E2E (`ci.yml:130`). Alternativas: una segunda confirmación explícita (p. ej. `ENGINE_DEV_CERT_ACK`) o mostrar el aviso en `/health` y en el panel de IT. |
+| SEC-9 | `engine_config.py:110-113` | `ENGINE_DEV_CERT=true` se acepta en producción; solo genera un aviso en el log. Se sellaría con un certificado autofirmado. | M | **M** (reclasificado) | **Resuelto con un aviso visible, no abortando.** Abortar rompería el modo demo que ofrece `setup-install.sh:74-77` (la imagen corre siempre con `ENVIRONMENT=production`) y el job E2E (`ci.yml:130`). Se descartó una doble confirmación (`ENGINE_DEV_CERT_ACK`): el instalador la escribiría con el mismo «sí». Ver §7. |
 | SEC-10 | `main.py:837,1020,1056,1072,1088,1095,1199` | El texto de las excepciones internas llega al cliente, y el backend lo propaga (`tsa.service.ts:205`). | B | B | Registrar el detalle en el log y devolver un mensaje fijo. |
 | SEC-11 | `main.py:906,1109-1115` | `document_id` es texto libre y se escribe en cabeceras HTTP y en el pie de página (CR/LF). | B | B | Patrón `^[A-Za-z0-9-]{1,64}$`. |
 | SEC-12 | `nginx-proxy.conf:25-27`; `nginx-verify-public.conf.example:18` | El 443 con `server_name _` atiende cualquier `Host`. Si se abre a Internet para la verificación pública, queda expuesta toda la aplicación. | M | M | `default_server` con `ssl_reject_handshake on` y `server_name` explícito, o un listener aparte. |
@@ -355,7 +355,7 @@ Estado correcto, comprobado:
 
 Ordenado de menor riesgo y mayor beneficio a mayor riesgo. Cada fase es un PR independiente que se verifica con la suite existente más los tests que se indican.
 
-> **Estado (2026-11-27):** fases 0 y 1 hechas, salvo SEC-9 (pendiente de decisión). Detalle en el §7.
+> **Estado (2026-11-27):** fases 0 y 1 hechas, incluido SEC-9 (resuelto con un aviso visible). Detalle en el §7.
 
 **Fase 0: red de seguridad (solo tests, sin cambios de código).** Escribir los tests del §6.1 que cubren las zonas de las fases 3 a 6. *Verificación:* fallan donde hay fallos conocidos (ROB-1, ROB-2, ROB-3, ROB-5, ROB-11); el resto, en verde.
 
@@ -519,7 +519,7 @@ Un PR por pieza. *Verificación:* toda la suite, más un E2E de firma completo c
 | SEC-13 | `setup-install.sh`: no regenera secretos existentes (`write_secret_once`), y el `chmod 755` se aplica solo a carpetas. |
 | SEC-14 | `scripts/migrate-secrets.sh`: quita las comillas que envuelven el valor y los `\r` (CRLF). |
 | CFG-11 | `README.md`: clave del motor de ejemplo de 32 caracteres o más. |
-| SEC-9 | **No aplicado** (ver la tabla del §3.2). |
+| SEC-9 | Ver el apartado siguiente. |
 
 **Verificación local** (Windows, Node 20.19.0 portátil, Python 3.11):
 - **Backend.** `tsc` y `typecheck:tests` sin errores; `lint` sin errores (los 34 avisos ya existían). En jest, 542 tests pasan.
@@ -529,3 +529,22 @@ Un PR por pieza. *Verificación:* toda la suite, más un E2E de firma completo c
 - **Frontend.** `tsc` y `lint` sin errores; `vite build` correcto; vitest 100 de 101. El fallo (`verification.test.ts`, `SubtleCrypto.digest` en jsdom) también se da en el código original. Con el paralelismo por defecto, vitest da timeouts al arrancar los workers en esta máquina: se ejecutó con `--maxWorkers=2`.
 - **Motor.** pytest, 132 tests en verde (sin cambios en el motor).
 - **Pendiente:** el CI de Linux (tests de `bash`) y una prueba manual de ROB-10.
+
+### SEC-9: aviso de certificado de pruebas (2026-11-27)
+
+El motor sigue aceptando `ENGINE_DEV_CERT=true` en producción (lo usa el modo demo), pero el hecho deja de ser silencioso:
+
+| Capa | Cambio |
+|---|---|
+| Motor | `engine_config.uses_dev_cert()`; `main.DEV_CERT_ACTIVE`. `/health` devuelve `dev_cert`. `X-Seal-Info` lleva `testCertificate: true` solo si el PDF se selló con el certificado de pruebas del motor (no con el del departamento). |
+| Backend | `parseSealInfo` lee `testCertificate` (solo un `true` explícito), que queda en `Document.sealJson` y en `/api/verify`. `DOCUMENT_SIGNED` añade la marca `TEST_CERTIFICATE_MARK`. `/api/health` pasa a 207 «degradado» mientras el motor use ese certificado (lo ve la monitorización). `/api/health/details` añade `sealing: { testCertificate, testCertificateDocuments }`: el recuento es por departamento y sigue contando aunque el motor ya tenga un certificado real. |
+| Frontend | `TestCertificateBanner` (en `AppLayout`, panel de IT): aviso rojo fijo mientras se selle así o haya documentos del departamento afectados. Lógica en `lib/sealing-status.ts`. |
+
+**Tests:**
+- Motor: 4 nuevos (`test_verification.py` ×3, `test_security.py` ×1) y 1 ajustado.
+- Backend: `a6-verification` (marca en el documento, la auditoría y `/api/verify`; parseo tolerante) y `f5-b1-b2-health-license` (207, detalle y recuento por departamento).
+- Frontend: `sealing-status.test.ts` (4 casos).
+
+**Sin cubrir:**
+- La página pública `/verificar` no muestra todavía `testCertificate` (el dato ya llega en la respuesta).
+- La auditoría no tiene búsqueda de texto: los documentos afectados se identifican por la marca en la descripción de `DOCUMENT_SIGNED` o en la exportación.

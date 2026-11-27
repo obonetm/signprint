@@ -39,7 +39,7 @@ from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.sign.timestamps import HTTPTimeStamper, TimestampRequestError
 
 from engine_logging import configure_logging
-from engine_config import load_default_signer, parse_tsa_policy, resolve_api_key, resolve_tsa_policy
+from engine_config import load_default_signer, parse_tsa_policy, resolve_api_key, resolve_tsa_policy, uses_dev_cert
 
 # ── Logging ────────────────────────────────────────────────────────────────
 
@@ -50,6 +50,8 @@ logger = logging.getLogger("pdf-engine")
 ENGINE_API_KEY = resolve_api_key(os.environ)
 # Sin certificado por defecto, el motor solo sella con el certificado del departamento que llega en cada petición
 pades_signer = load_default_signer(os.environ)
+# SEC-9: el certificado por defecto es el autofirmado de pruebas. Se informa en /health y en X-Seal-Info.
+DEV_CERT_ACTIVE = pades_signer is not None and uses_dev_cert(os.environ)
 # Qué hacer si la TSA no responde: 'strict' (503) o 'fallback' (sellar sin sello de tiempo y avisar)
 TSA_POLICY = resolve_tsa_policy(os.environ)
 
@@ -857,13 +859,20 @@ def certificate_summary(cert: Any) -> Dict[str, Any]:
     }
 
 
+def is_test_signer(signer: signers.SimpleSigner) -> bool:
+    """¿Se va a sellar con el certificado autofirmado de pruebas del motor (ENGINE_DEV_CERT)?"""
+    return DEV_CERT_ACTIVE and signer is pades_signer
+
+
 def seal_info_header(signer: signers.SimpleSigner) -> str:
-    """Resumen del certificado de sellado en Base64 (JSON UTF-8): las cabeceras HTTP solo admiten ASCII."""
+    """Resumen del certificado de sellado en Base64 (JSON UTF-8): las cabeceras HTTP solo admiten ASCII.
+    `testCertificate` marca los PDF sellados con el certificado de pruebas (sin validez legal)."""
     try:
         summary = certificate_summary(signer.signing_cert)
     except Exception as exc:  # no debe impedir entregar un PDF ya sellado
         logger.warning("No se pudo resumir el certificado de sellado: %s", exc)
         return ""
+    summary["testCertificate"] = is_test_signer(signer)
     return base64.b64encode(json.dumps(summary, ensure_ascii=False).encode("utf-8")).decode("ascii")
 
 
@@ -1349,6 +1358,8 @@ async def health_check() -> dict:
         "status": "ok",
         "service": "pdf-engine",
         "pymupdf_version": fitz.version[0],
+        # SEC-9: el backend marca el servicio como degradado y avisa a IT mientras sea true
+        "dev_cert": DEV_CERT_ACTIVE,
         "timestamp": datetime.now(tz=timezone.utc).isoformat(),
     }
 

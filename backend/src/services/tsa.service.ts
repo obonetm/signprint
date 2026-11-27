@@ -33,6 +33,9 @@ export type TimestampStatus = 'STAMPED' | 'UNAVAILABLE' | 'DISABLED';
 /** Marca que se añade a la descripción de DOCUMENT_SIGNED cuando el PDF no lleva sello de tiempo. */
 export const TSA_UNAVAILABLE_MARK = '[SIN SELLO DE TIEMPO: TSA no disponible]';
 
+/** SEC-9: marca de DOCUMENT_SIGNED cuando el motor selló con su certificado autofirmado de pruebas. */
+export const TEST_CERTIFICATE_MARK = '[CERTIFICADO DE PRUEBAS: sellado con el certificado autofirmado del motor (ENGINE_DEV_CERT), sin validez legal; hay que volver a firmarlo]';
+
 export interface SignedPdf {
   pdf: Buffer;
   timestamp: TimestampStatus;

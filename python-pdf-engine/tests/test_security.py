@@ -12,7 +12,7 @@ import pytest
 from pyhanko.sign import signers
 
 import engine_config
-from engine_config import generate_dev_p12, load_default_signer, read_secret, resolve_api_key
+from engine_config import generate_dev_p12, load_default_signer, read_secret, resolve_api_key, uses_dev_cert
 
 ELEMENTS = json.dumps([{"tipo": "texto", "valor": "ok", "x": 10, "y": 10, "pagina": 1}])
 
@@ -136,6 +136,14 @@ class TestDefaultSigner:
     def test_certificado_de_pruebas_solo_con_opt_in_explicito(self):
         assert load_default_signer({"ENGINE_DEV_CERT": "false"}) is None
         assert isinstance(load_default_signer({"ENGINE_DEV_CERT": "true"}), signers.SimpleSigner)
+
+    def test_se_detecta_cuando_el_certificado_por_defecto_es_el_de_pruebas(self):
+        """AUDITORIA SEC-9: no aborta (el modo demo lo usa) pero se informa; el de la clínica tiene prioridad."""
+        assert uses_dev_cert({"ENGINE_DEV_CERT": "true"}) is True
+        assert uses_dev_cert({"ENGINE_DEV_CERT": "TRUE", "ENVIRONMENT": "production"}) is True
+        assert uses_dev_cert({"ENGINE_DEV_CERT": "false"}) is False
+        assert uses_dev_cert({}) is False
+        assert uses_dev_cert({"ENGINE_DEV_CERT": "true", "ENGINE_CERT_FILE": "/app/cert/clinica.p12"}) is False
 
     def test_el_certificado_de_pruebas_no_tiene_contrasena_conocida(self):
         p12, password = generate_dev_p12()

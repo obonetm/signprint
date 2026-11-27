@@ -183,8 +183,8 @@ app.get('/api/health', async (_req, res) => {
 });
 
 // Detalle (BD, motor, licencia, versiones): solo IT autenticado (o SuperAdmin impersonando)
-app.get('/api/health/details', checkRole([ROLES.IT]), async (_req, res) => {
-  const report = await collectHealth();
+app.get('/api/health/details', checkRole([ROLES.IT]), async (req, res) => {
+  const report = await collectHealth(req.tenantId);
   res.status(report.httpStatus).json({ status: report.status, ...report.details });
 });
 
