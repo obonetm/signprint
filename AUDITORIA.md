@@ -355,7 +355,7 @@ Estado correcto, comprobado:
 
 Ordenado de menor riesgo y mayor beneficio a mayor riesgo. Cada fase es un PR independiente que se verifica con la suite existente más los tests que se indican.
 
-> **Estado (2026-11-27):** fases 0 a 7 y 9 hechas y la 8 en lo principal, incluido SEC-9 (resuelto con un aviso visible). Detalle en el §7.
+> **Estado (2026-11-27):** fases 0 a 7, 9 y 10 hechas y la 8 en lo principal, incluido SEC-9 (resuelto con un aviso visible). Detalle en el §7.
 
 **Fase 0: red de seguridad (solo tests, sin cambios de código).** Escribir los tests del §6.1 que cubren las zonas de las fases 3 a 6. *Verificación:* fallan donde hay fallos conocidos (ROB-1, ROB-2, ROB-3, ROB-5, ROB-11); el resto, en verde.
 
@@ -772,3 +772,14 @@ Tests: `aud-fase7.test.ts` (6).
 No cambian el orden de las comprobaciones, los mensajes, los códigos ni lo que se escribe en BD y auditoría. Los tests de caracterización son las 18 suites que firman por HTTP (A2–A6, B1–B5, H3, H5/H7, L7, M7, M9a, F5, F7).
 
 **Verificación:** backend 609 tests en verde; solo los 15 fallos previos de Windows, idénticos a los de la ejecución de referencia.
+
+### Fase 10c: tablet (2026-11-27)
+
+| Cambio | Detalle |
+|---|---|
+| Editor de firma | `DocumentEditor.tsx` pasa de 556 a 173 líneas y `useDocumentEditor.ts` de 407 a 136, sin cambiar las props, la interfaz ni el orden de validación. Se reparten en 8 subcomponentes (`EditorHeader`, `PdfPageView`, `FallbackSignatureZone`, `SignerProgressChips`, `EditorActionBar`, `EditorDialogs`, `HandoffStage` y `EditorOverlays`) y 6 hooks (`useReadAloud`, `useSignatureCanvases`, `useConsentRejection`, `useSignerTurns`, `useSignatureSubmit` y `useEditorIdle`). Las reglas puras van a `editorRules.ts` y `signaturePayload.ts`, con tests (19). |
+| AuthContext (SPA-5) | `contexts/AuthContext.tsx` (`AuthProvider` y `useSession`) envuelve `useAuth`; App y Configuración leen la sesión de ahí. |
+| App.tsx | El reclamo de documentos (PIN en quiosco, identidad de la tablet, nonce A2) pasa a `features/documents/hooks/useClaimDocument.ts`; sin `axios` directo. |
+| Carga diferida | Plantillas, firmados, registro, configuración y panel de superadmin se descargan al abrirlos (`lib/lazy-view.tsx`). Sin red muestran un aviso en lugar de romper la aplicación. **El editor de firma se sigue cargando al inicio**: el service worker solo guarda lo ya descargado, y la firma tiene que funcionar sin conexión. Tests: `aud-fase10c.test.tsx` (5). |
+
+**Verificación:** frontend 158 de 159 (el fallo previo); tsc, lint y compilación correctos.

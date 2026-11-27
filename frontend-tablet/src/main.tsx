@@ -6,6 +6,7 @@ import App from './App.tsx'
 import { GlobalErrorBoundary } from './components/layout/GlobalErrorBoundary'
 
 import { TenantProvider } from './contexts/TenantContext'
+import { AuthProvider } from './contexts/AuthContext'
 import { Toaster } from './components/ui/Toaster'
 import { VerifyPage } from './pages/verify/VerifyPage'
 
@@ -29,7 +30,9 @@ if (isVerifyPage) {
     <StrictMode>
       <GlobalErrorBoundary>
         <TenantProvider>
-          <App />
+          <AuthProvider>
+            <App />
+          </AuthProvider>
         </TenantProvider>
         <Toaster />
       </GlobalErrorBoundary>

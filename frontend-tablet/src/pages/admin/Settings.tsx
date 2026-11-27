@@ -12,7 +12,7 @@ import { DataSubjectRights } from '../../components/admin/DataSubjectRights';
 import { DeviceInventory } from '../../components/admin/DeviceInventory';
 import { AuditLogViewer } from '../../components/admin/AuditLogViewer';
 import { ROLES } from '../../types';
-import { sessionStore } from '../../lib/session';
+import { useSession } from '../../contexts/AuthContext';
 
 interface SettingsProps {
   onBack: () => void;
@@ -28,8 +28,9 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
   // ── Session ──────────────────────────────────────────────────────────
   // SPA-5: el rol viene del login (respuesta del servidor), no de pedir la lista entera de usuarios. Solo decide
   // qué pestañas se ven: cada acción la vuelve a autorizar el servidor.
-  const loggedOperatorId = sessionStore.get('current_operator_id') || '';
-  const currentUserRole = sessionStore.get('current_operator_role');
+  const session = useSession();
+  const loggedOperatorId = session.loggedOperatorId ?? '';
+  const currentUserRole = session.loggedOperatorRole;
   const isAdmin = currentUserRole === ROLES.IT;
   // El registro de auditoría es solo para IT (el servidor responde 403 a cualquier otro rol)
   const isIT = isAdmin || currentUserRole === ROLES.SUPERADMIN;

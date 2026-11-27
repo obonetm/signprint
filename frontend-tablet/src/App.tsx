@@ -1,20 +1,14 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, Suspense } from 'react';
 import { prefetchPublicKey } from './lib/crypto';
-import api, { API_BASE } from './lib/api';
-import axios from 'axios';
+import api from './lib/api';
 import { AppLayout } from './components/layout/AppLayout';
 import { KioskLayout } from './components/layout/KioskLayout';
 import { DocumentList } from './components/dashboard/DocumentList';
 import { FilterPanel } from './components/dashboard/FilterPanel';
 import { DocumentEditor } from './features/signatures/components/DocumentEditor';
-import { TemplateBuilder } from './pages/admin/TemplateBuilder';
-import { SignedDocumentsList } from './pages/admin/SignedDocumentsList';
-import { AuditLogList } from './pages/admin/AuditLogList';
-import { Settings as SettingsView } from './pages/admin/Settings';
 import { ProfessionalLogin } from './components/auth/ProfessionalLogin';
 import { DepartmentLogin } from './components/auth/DepartmentLogin';
 import { SuperAdminLogin } from './components/auth/SuperAdminLogin';
-import { SuperAdminLayout } from './components/superadmin/SuperAdminLayout';
 import { useTenant } from './contexts/TenantContext';
 import { LayoutTemplate, FolderCheck, Settings, ClipboardList } from 'lucide-react';
 import type { Document } from './types/index';
@@ -24,12 +18,20 @@ import { clearSecretChangePending, isSecretChangePending, MUST_CHANGE_SECRET_EVE
 import { isValidPin, PIN_RULE_MESSAGE } from './lib/pin';
 
 // Hooks
-import { useAuth } from './hooks/useAuth';
+import { useSession } from './contexts/AuthContext';
+import { lazyView, ViewLoading } from './lib/lazy-view';
+import { useClaimDocument } from './features/documents/hooks/useClaimDocument';
 import { useSocket } from './hooks/useSocket';
 import { useDocuments } from './hooks/useDocuments';
-import { notify } from './lib/notify';
 import { ROLES } from './types';
 import { sessionStore } from './lib/session';
+
+// Fase 10c: las pantallas de administraciÃ³n se descargan al abrirlas (el editor de firma, no: ha de ir sin red)
+const TemplateBuilder = lazyView(() => import('./pages/admin/TemplateBuilder').then(m => m.TemplateBuilder));
+const SignedDocumentsList = lazyView(() => import('./pages/admin/SignedDocumentsList').then(m => m.SignedDocumentsList));
+const AuditLogList = lazyView(() => import('./pages/admin/AuditLogList').then(m => m.AuditLogList));
+const SettingsView = lazyView(() => import('./pages/admin/Settings').then(m => m.Settings));
+const SuperAdminLayout = lazyView(() => import('./components/superadmin/SuperAdminLayout').then(m => m.SuperAdminLayout));
 
 type AppView = 'list' | 'editor' | 'template-builder' | 'signed' | 'settings' | 'audit' | 'it-command-center';
 
@@ -45,7 +47,7 @@ export default function App() {
     isAdmin,
     handleGlobalLogin,
     handleLogout
-  } = useAuth();
+  } = useSession();
 
   const { socketConnected } = useSocket(tenantId, !!loggedOperatorId);
 
@@ -77,47 +79,11 @@ export default function App() {
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
   const [currentView, setCurrentView] = useState<AppView>('list');
   const [selectedDocument, setSelectedDocument] = useState<Document | null>(null);
-  const [docToVerify, setDocToVerify] = useState<string | null>(null);
-
-  const handleSelectDocument = useCallback(async (id: string, operatorId?: string) => {
-    // Si no es Admin (Kiosko) y no nos han pasado un operatorId, pedir PIN
-    if (!isAdmin && !operatorId) {
-      setDocToVerify(id);
-      return;
-    }
-
-    let tabletId = sessionStore.get('device_tablet_id');
-    if (!tabletId) {
-      tabletId = `TABLET-${crypto.randomUUID ? crypto.randomUUID().split('-')[0].toUpperCase() : Math.random().toString(36).substring(2, 10).toUpperCase()}`;
-      sessionStore.set('device_tablet_id', tabletId);
-    }
-    
-    // Sin profesional identificado no se reclama ni se firma nada (L2): nunca un operador por defecto
-    const finalOperatorId = operatorId || loggedOperatorId || sessionStore.get('current_operator_id');
-    if (!finalOperatorId) {
-      notify.error('No hay ningún profesional identificado. Inicie sesión para abrir el documento.');
-      setDocToVerify(null);
-      return;
-    }
-
-    try {
-      const { data } = await api.post<{ document: Document; signNonce?: string }>(
-        `${API_BASE}/api/documents/${id}/claim`,
-        { tabletId, operatorId: finalOperatorId }
-      );
-      setDocToVerify(null);
-      // A2: el nonce del reclamo acompaña al documento hasta la firma (vincula el vector biométrico)
-      setSelectedDocument({ ...data.document, signNonce: data.signNonce });
-      setCurrentView('editor');
-    } catch (err: unknown) {
-      console.error('[App] Error al reclamar documento:', err);
-      const msg = axios.isAxiosError(err) && err.response?.data?.error 
-        ? err.response.data.error 
-        : 'Error al intentar abrir el documento. Es posible que ya no esté disponible.';
-      notify.error(msg);
-      setDocToVerify(null);
-    }
-  }, [isAdmin, loggedOperatorId]);
+  const openEditor = useCallback((doc: Document) => {
+    setSelectedDocument(doc);
+    setCurrentView('editor');
+  }, []);
+  const { docToVerify, setDocToVerify, selectDocument: handleSelectDocument } = useClaimDocument(isAdmin, loggedOperatorId, openEditor);
 
   const handleCloseEditor = useCallback(() => {
     setSelectedDocument(null);
@@ -137,7 +103,7 @@ export default function App() {
   // ── Render condicional para Login Global ──
   if (loggedOperatorRole === ROLES.SUPERADMIN) {
     // Sin departamento: panel global. Impersonando (con tenantId) se sigue al AppLayout de más abajo
-    if (!tenantId) return <SuperAdminLayout onLogout={() => void handleLogout()} loggedOperatorName={loggedOperatorName} />;
+    if (!tenantId) return <Suspense fallback={<ViewLoading />}><SuperAdminLayout onLogout={() => void handleLogout()} loggedOperatorName={loggedOperatorName} /></Suspense>;
   }
 
   if (!tenantId) {
@@ -272,7 +238,7 @@ export default function App() {
   if (isAdmin) {
     return (
       <AppLayout socketConnected={socketConnected} onLogout={() => handleLogout({ clearDepartment: true })} onRefresh={handleRefresh} operatorName={loggedOperatorName}>
-        {renderAdminView()}
+        <Suspense fallback={<ViewLoading />}>{renderAdminView()}</Suspense>
       </AppLayout>
     );
   } else {
