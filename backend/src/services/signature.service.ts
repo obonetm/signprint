@@ -54,10 +54,180 @@ function signersAuditText(slots: ResolvedSlot[]): string {
   return `Firmantes: ${parts.join('; ')}.`;
 }
 
+type SignableDocument = NonNullable<Awaited<ReturnType<typeof findDocument>>>;
+type ConsentDecision = ReturnType<typeof finalizeConsentDecision> | null;
+type Revokes = Awaited<ReturnType<typeof revocationEvidence>> | null;
+
+function findDocument(documentId: string, tenantId: string) {
+  return prisma.document.findFirst({ where: { id: documentId, tenantId }, include: { template: true } });
+}
+
+/** Paso 1: el documento existe, está en PROCESSING y lo firma quien lo reclamó, en la tablet que lo reclamó. */
+async function loadSignableDocument(
+  documentId: string, tenantId: string, operatorId?: string, tabletId?: string, expectedVersion?: number,
+): Promise<{ document: SignableDocument; operatorId: string; tabletId: string }> {
+  const document = await findDocument(documentId, tenantId);
+  if (!document) {
+    throw new AppError('Documento no encontrado.', 404);
+  }
+  if (document.status !== DOCUMENT_STATUS.PROCESSING) {
+    throw new AppError(`El documento no puede ser firmado en este momento. Estado actual: ${document.status}.`, 409);
+  }
+  // Solo firma quien reclamó el documento: la firma y su auditoría se atribuyen a ese profesional
+  // (no repudio). Otro operador debe liberar el documento y volver a reclamarlo.
+  if (!operatorId || document.lockedByOperatorId !== operatorId) {
+    throw new AppError('Este documento fue reclamado por otro profesional. Solo quien lo reclamó puede firmarlo.', 403);
+  }
+  // H-2: y solo desde la tablet que lo reclamó (su token de dispositivo), no con un JWT copiado a otro equipo
+  if (!tabletId || document.lockedByTabletId !== tabletId) {
+    throw new AppError('Este documento se abrió en otra tablet. Solo puede firmarse en la tablet que lo reclamó.', 403, 'TABLET_MISMATCH');
+  }
+  // Fallo rápido (sin coste): la comprobación definitiva de versión es atómica y
+  // ocurre en la transacción, una vez generado el PDF.
+  if (expectedVersion !== undefined && document.version !== expectedVersion) {
+    throw conflictError();
+  }
+  return { document, operatorId, tabletId };
+}
+
+/** Paso 2: el PDF original en disco. Sin caer en document.filename: es el nombre original, que puede llevar datos del paciente (M9-a). */
+async function originalPdfPath(document: SignableDocument): Promise<string> {
+  const pdfFullPath = document.pdfFilePath ? path.join(UPLOADS_DIR, document.pdfFilePath) : null;
+  if (!pdfFullPath || await fs.promises.access(pdfFullPath).then(() => false).catch(() => true)) {
+    logger.error(`[SignatureService] PDF original no encontrado en disco para el documento ${document.id}`);
+    throw new AppError('El archivo PDF original no está disponible en el servidor.', 422);
+  }
+  return pdfFullPath;
+}
+
+/**
+ * Paso 2.5 (A2): vinculación del vector biométrico. Reclamado después de A2 (hay nonce): un vector solo se acepta en
+ * sobre v2 ligado a este reclamo, a este PDF y a estas imágenes de firma. Reclamado antes (sin nonce): se admite un
+ * sobre v1 (p. ej. firmas offline encoladas durante la actualización) y la auditoría lo indica.
+ */
+async function checkBiometricBinding(
+  document: SignableDocument, tenantId: string, encryptedVector: string | undefined, originalSha256: string, imageHashes: string[],
+): Promise<{ bindingStatus: BiometricBindingStatus; evidence: EvidenceSummary[] | null; biometricKeyId: string | null }> {
+  if (!encryptedVector) return { bindingStatus: 'none', evidence: null, biometricKeyId: null };
+  const envelope = BiometricKeyService.validateEnvelope(encryptedVector);
+  // A5: cifrado con la clave vigente del departamento (o una sustituida dentro del periodo de gracia)
+  await BiometricKeyService.assertKeyAccepted(envelope.keyId, tenantId);
+  const biometricKeyId = envelope.keyId ?? null;
+  if (envelope.binding) {
+    assertBindingMatches(envelope.binding, {
+      documentId: document.id,
+      documentSha256: originalSha256,
+      nonceHash: document.signNonceHash,
+      signatureSha256: imageHashes,
+    });
+    return { bindingStatus: 'bound', evidence: envelope.binding.evidence, biometricKeyId };
+  }
+  if (document.signNonceHash) {
+    throw new AppError(
+      'El vector biométrico no está vinculado al documento. Recargue la aplicación de la tablet y vuelva a firmar.',
+      422,
+      'BIOMETRIC_BINDING_REQUIRED'
+    );
+  }
+  return { bindingStatus: 'legacy', evidence: null, biometricKeyId };
+}
+
+/** Pasos 4 y 5: el PDF firmado se escribe ANTES de confirmar en BD, así un COMPLETED siempre tiene su archivo.
+ * 'wx' evita pisar un archivo existente, de modo que el borrado de limpieza solo afecta al propio. */
+async function writeSignedPdf(tenantId: string, documentId: string, pdf: Buffer) {
+  const { signedRelPath, signedFullPath } = await FilenameUtils.generateSignedFilename(tenantId);
+  try {
+    await fs.promises.writeFile(signedFullPath, pdf, { flag: 'wx' });
+  } catch (error: unknown) {
+    if (errorCode(error) === 'EEXIST') {
+      throw conflictError();
+    }
+    throw error;
+  }
+  logger.info({ documentId, bytes: pdf.length }, '[SignatureService] PDF final guardado');
+  return { signedRelPath, signedFullPath };
+}
+
+type AuditTx = Parameters<Parameters<typeof withAuditTransaction>[1]>[0];
+
+/** B1: un registro por firmante (con su identificación), en la misma transacción. */
+async function createSignatureSlots(tx: AuditTx, tenantId: string, documentId: string, slots: ResolvedSlot[], tabletId: string | undefined, signedAt: Date) {
+  for (const slot of slots) {
+    await tx.signatureSlot.create({
+      data: {
+        tenantId,
+        documentId,
+        order: slot.order,
+        role: slot.role,
+        required: slot.required,
+        status: slot.status,
+        fieldNumbers: slot.fieldNumbers.join(','),
+        signerName: slot.identity?.name ?? null,
+        signerIdType: slot.identity?.idType ?? null,
+        signerIdNumber: slot.identity?.idNumber ?? null,
+        identificationMethod: slot.identity?.method ?? null,
+        relation: slot.identity?.relation ?? null,
+        operatorId: slot.operatorId,
+        tabletId: slot.status === 'SIGNED' ? tabletId : null,
+        evidenceLevel: slot.evidenceLevel,
+        signedAt: slot.status === 'SIGNED' ? signedAt : null,
+      },
+    });
+  }
+}
+
+/** B5: la revocación firmada marca el original como revocado (su PDF sellado no se toca). */
+async function markOriginalRevoked(tx: AuditTx, tenantId: string, documentId: string, revokes: NonNullable<Revokes>, signedAt: Date, operatorId: string, verificationCode: string) {
+  const revoked = await tx.document.updateMany({
+    where: { id: revokes.documentId, tenantId, revokedAt: null },
+    data: { revokedAt: signedAt, revokedByDocumentId: documentId },
+  });
+  if (revoked.count === 0) throw new AppError('El consentimiento de ese documento ya estaba revocado.', 409, 'ALREADY_REVOKED');
+  await appendAuditEntry(tx, {
+    tenantId,
+    documentId: revokes.documentId,
+    eventType: 'CONSENT_REVOKED',
+    operatorId,
+    description: `Consentimiento revocado por escrito (Ley 41/2002, art. 8.5) en el documento ${documentId} (CSV ${verificationCode}). El PDF firmado original no se modifica.`,
+  });
+}
+
+/** Entradas de auditoría secundarias de la firma: negativa (B4), firma bajo el nivel exigido (A3) y TSA caída (L7). */
+async function appendSecondaryAudit(
+  tx: AuditTx, tenantId: string, documentId: string, operatorId: string,
+  consent: ConsentDecision, evidenceDecision: EvidenceDecision, timestamp: string,
+) {
+  // B4: la negativa también es un evento propio (sin el motivo, que va en la hoja de evidencias)
+  if (consent) {
+    await appendAuditEntry(tx, { tenantId, documentId, eventType: 'CONSENT_REJECTED', operatorId, description: consentAuditText(consent) });
+  }
+  // A3: firma por debajo del nivel exigido, admitida con justificación
+  if (evidenceDecision.override) {
+    await appendAuditEntry(tx, {
+      tenantId,
+      documentId,
+      eventType: 'EVIDENCE_LEVEL_OVERRIDE',
+      operatorId,
+      description: `Firma(s) ${evidenceDecision.override.fields.join(', ')} por debajo del nivel de evidencia exigido por la plantilla. Justificación: ${evidenceDecision.override.reason}`,
+    });
+  }
+  // L7: con TSA_POLICY=fallback el PDF se selló sin sello de tiempo; queda constancia en la misma transacción
+  if (timestamp === 'UNAVAILABLE') {
+    await appendAuditEntry(tx, {
+      tenantId,
+      documentId,
+      eventType: 'TSA_UNAVAILABLE',
+      operatorId: 'SYSTEM',
+      description: 'La TSA no respondió: el documento se selló sin sello de tiempo cualificado (TSA_POLICY=fallback). La fecha de la firma es la del servidor.',
+    });
+  }
+}
+
 export class SignatureService {
   /**
-   * Procesa la firma de un documento, incluyendo la llamada al motor de PDFs,
-   * el microservicio de Python y el guardado del archivo firmado y actualización.
+   * Procesa la firma de un documento: comprobaciones, evidencias, llamada al motor de PDFs (aplanado, sello,
+   * biometría y evidencias), guardado del PDF firmado y confirmación en BD con su auditoría.
+   * AUDITORIA fase 10b: cada paso es una función con nombre de este archivo.
    */
   static async processSignature(
     documentId: string,
@@ -78,81 +248,20 @@ export class SignatureService {
     /** B4: { decision: 'REJECTED', role, reason } si el paciente o su representante deniega el consentimiento */
     consentDecision?: unknown
   ) {
-    // ── 1. Verificar que el documento existe y está en PROCESSING ──
-    const document = await prisma.document.findFirst({
-      where: { id: documentId, tenantId },
-      include: { template: true }
-    });
+    // ── 1-2. Documento firmable y su PDF original ──
+    const signable = await loadSignableDocument(documentId, tenantId, operatorId, tabletId, expectedVersion);
+    const { document } = signable;
+    // Comprobados en loadSignableDocument: quien firma es quien reclamó, en la tablet que reclamó
+    operatorId = signable.operatorId;
+    tabletId = signable.tabletId;
+    const pdfFullPath = await originalPdfPath(document);
 
-    if (!document) {
-      throw new AppError('Documento no encontrado.', 404);
-    }
-
-    if (document.status !== DOCUMENT_STATUS.PROCESSING) {
-      throw new AppError(`El documento no puede ser firmado en este momento. Estado actual: ${document.status}.`, 409);
-    }
-
-    // Solo firma quien reclamó el documento: la firma y su auditoría se atribuyen a ese profesional
-    // (no repudio). Otro operador debe liberar el documento y volver a reclamarlo.
-    if (!operatorId || document.lockedByOperatorId !== operatorId) {
-      throw new AppError('Este documento fue reclamado por otro profesional. Solo quien lo reclamó puede firmarlo.', 403);
-    }
-
-    // H-2: y solo desde la tablet que lo reclamó (su token de dispositivo), no con un JWT copiado a otro equipo
-    if (!tabletId || document.lockedByTabletId !== tabletId) {
-      throw new AppError('Este documento se abrió en otra tablet. Solo puede firmarse en la tablet que lo reclamó.', 403, 'TABLET_MISMATCH');
-    }
-
-    // Fallo rápido (sin coste): la comprobación definitiva de versión es atómica y
-    // ocurre en la transacción del paso 5, una vez generado el PDF.
-    if (expectedVersion !== undefined && document.version !== expectedVersion) {
-      throw conflictError();
-    }
-
-    // ── 2. Localizar el PDF original ─────────────────────────────
-    // Sin caer en document.filename: es el nombre original, que puede llevar datos del paciente (M9-a)
-    const pdfFullPath = document.pdfFilePath ? path.join(UPLOADS_DIR, document.pdfFilePath) : null;
-
-    if (!pdfFullPath || await fs.promises.access(pdfFullPath).then(() => false).catch(() => true)) {
-      logger.error(`[SignatureService] PDF original no encontrado en disco para el documento ${documentId}`);
-      throw new AppError('El archivo PDF original no está disponible en el servidor.', 422);
-    }
-
-    // ── 2.5. Vinculación del vector biométrico (A2) ─────────────────
-    // Reclamado después de A2 (hay nonce): un vector solo se acepta en sobre v2 ligado a este reclamo,
-    // a este PDF y a estas imágenes de firma. Reclamado antes (sin nonce): se admite un sobre v1
-    // (p. ej. firmas offline encoladas durante la actualización) y la auditoría lo indica.
+    // ── 2.5. Vinculación del vector biométrico (A2) ──
     const originalSha256 = await fileSha256(pdfFullPath);
     const imageHashes = signatureHashes(elements);
-    let bindingStatus: BiometricBindingStatus = 'none';
-    let evidence: EvidenceSummary[] | null = null;
-    let biometricKeyId: string | null = null;
-    if (encryptedVector) {
-      const envelope = BiometricKeyService.validateEnvelope(encryptedVector);
-      // A5: cifrado con la clave vigente del departamento (o una sustituida dentro del periodo de gracia)
-      await BiometricKeyService.assertKeyAccepted(envelope.keyId, tenantId);
-      biometricKeyId = envelope.keyId ?? null;
-      if (envelope.binding) {
-        evidence = envelope.binding.evidence;
-        assertBindingMatches(envelope.binding, {
-          documentId,
-          documentSha256: originalSha256,
-          nonceHash: document.signNonceHash,
-          signatureSha256: imageHashes,
-        });
-        bindingStatus = 'bound';
-      } else if (document.signNonceHash) {
-        throw new AppError(
-          'El vector biométrico no está vinculado al documento. Recargue la aplicación de la tablet y vuelva a firmar.',
-          422,
-          'BIOMETRIC_BINDING_REQUIRED'
-        );
-      } else {
-        bindingStatus = 'legacy';
-      }
-    }
+    const { bindingStatus, evidence, biometricKeyId } = await checkBiometricBinding(document, tenantId, encryptedVector, originalSha256, imageHashes);
 
-    // ── 2.6. Nivel de evidencia y política de la plantilla (A3) ──────
+    // ── 2.6. Nivel de evidencia y política de la plantilla (A3) ──
     // Antes de llamar al motor: una firma que no llega al mínimo no consume sellado ni TSA.
     const firmaFieldIds = elements.filter(el => el.tipo === 'firma').map(el => el.campoId);
     const evidenceDecision = evaluateEvidence(
@@ -223,7 +332,7 @@ export class SignatureService {
       revokes,
     });
 
-    // ── 3. Llamar al motor de PDFs en Python (Aplanamiento + Sello + Biometría + Evidencias) ──
+    // ── 3. Motor de PDFs (aplanado + sello + biometría + evidencias) ──
     const { pdf: finalBufferToSave, timestamp, seal, padesLevel, archiveExpiresAt } = await TsaService.flattenAndSignPdf(
       pdfFullPath,
       `${documentId}.pdf`,
@@ -237,24 +346,12 @@ export class SignatureService {
     // A4: huella del PDF tal como queda guardado; va a la auditoría encadenada (ancla en ambos sentidos)
     const signedSha256 = sha256Hex(finalBufferToSave);
 
-    // ── 4. Generar el nombre de archivo firmado y carpeta ─────────
-    const { signedRelPath, signedFullPath } = await FilenameUtils.generateSignedFilename(tenantId);
+    // ── 4-5. PDF firmado en disco ──
+    const { signedRelPath, signedFullPath } = await writeSignedPdf(tenantId, documentId, finalBufferToSave);
 
-    // ── 5. Escribir el PDF firmado ANTES de confirmar en BD ───────
-    // Así un documento COMPLETED siempre tiene su archivo. 'wx' evita pisar un
-    // archivo existente, de modo que el borrado de limpieza solo afecta al propio.
-    try {
-      await fs.promises.writeFile(signedFullPath, finalBufferToSave, { flag: 'wx' });
-    } catch (error: unknown) {
-      if (errorCode(error) === 'EEXIST') {
-        throw conflictError();
-      }
-      throw error;
-    }
-    logger.info({ documentId, bytes: finalBufferToSave.length }, '[SignatureService] PDF final guardado');
-
-    // ── 6. $transaction Prisma con OCC atómico ───────────────────
+    // ── 6. Confirmación en BD con OCC atómico y auditoría en la misma transacción ──
     const signedAt = new Date();
+    const lockOperator = document.lockedByOperatorId ?? 'UNKNOWN';
 
     let result;
     try {
@@ -297,45 +394,8 @@ export class SignatureService {
           throw conflictError();
         }
 
-        // B5: la revocación firmada marca el original como revocado (su PDF sellado no se toca)
-        if (revokes) {
-          const revoked = await tx.document.updateMany({
-            where: { id: revokes.documentId, tenantId, revokedAt: null },
-            data: { revokedAt: signedAt, revokedByDocumentId: documentId },
-          });
-          if (revoked.count === 0) throw new AppError('El consentimiento de ese documento ya estaba revocado.', 409, 'ALREADY_REVOKED');
-          await appendAuditEntry(tx, {
-            tenantId,
-            documentId: revokes.documentId,
-            eventType: 'CONSENT_REVOKED',
-            operatorId: document.lockedByOperatorId ?? 'UNKNOWN',
-            description: `Consentimiento revocado por escrito (Ley 41/2002, art. 8.5) en el documento ${documentId} (CSV ${verificationCode}). El PDF firmado original no se modifica.`,
-          });
-        }
-
-        // B1: un registro por firmante (con su identificación), en la misma transacción
-        for (const slot of signerSlots) {
-          await tx.signatureSlot.create({
-            data: {
-              tenantId,
-              documentId,
-              order: slot.order,
-              role: slot.role,
-              required: slot.required,
-              status: slot.status,
-              fieldNumbers: slot.fieldNumbers.join(','),
-              signerName: slot.identity?.name ?? null,
-              signerIdType: slot.identity?.idType ?? null,
-              signerIdNumber: slot.identity?.idNumber ?? null,
-              identificationMethod: slot.identity?.method ?? null,
-              relation: slot.identity?.relation ?? null,
-              operatorId: slot.operatorId,
-              tabletId: slot.status === 'SIGNED' ? tabletId : null,
-              evidenceLevel: slot.evidenceLevel,
-              signedAt: slot.status === 'SIGNED' ? signedAt : null,
-            },
-          });
-        }
+        if (revokes) await markOriginalRevoked(tx, tenantId, documentId, revokes, signedAt, lockOperator, verificationCode);
+        await createSignatureSlots(tx, tenantId, documentId, signerSlots, tabletId, signedAt);
 
         const updatedDocument = await tx.document.findUniqueOrThrow({ where: { id: documentId } });
 
@@ -360,38 +420,7 @@ export class SignatureService {
           ].filter(Boolean).join(' '),
         });
 
-        // B4: la negativa también es un evento propio (sin el motivo, que va en la hoja de evidencias)
-        if (consent) {
-          await appendAuditEntry(tx, {
-            tenantId,
-            documentId,
-            eventType: 'CONSENT_REJECTED',
-            operatorId: document.lockedByOperatorId ?? 'UNKNOWN',
-            description: consentAuditText(consent),
-          });
-        }
-
-        // A3: firma por debajo del nivel exigido, admitida con justificación
-        if (evidenceDecision.override) {
-          await appendAuditEntry(tx, {
-            tenantId,
-            documentId,
-            eventType: 'EVIDENCE_LEVEL_OVERRIDE',
-            operatorId: document.lockedByOperatorId ?? 'UNKNOWN',
-            description: `Firma(s) ${evidenceDecision.override.fields.join(', ')} por debajo del nivel de evidencia exigido por la plantilla. Justificación: ${evidenceDecision.override.reason}`,
-          });
-        }
-
-        // L7: con TSA_POLICY=fallback el PDF se selló sin sello de tiempo; queda constancia en la misma transacción
-        if (timestamp === 'UNAVAILABLE') {
-          await appendAuditEntry(tx, {
-            tenantId,
-            documentId,
-            eventType: 'TSA_UNAVAILABLE',
-            operatorId: 'SYSTEM',
-            description: 'La TSA no respondió: el documento se selló sin sello de tiempo cualificado (TSA_POLICY=fallback). La fecha de la firma es la del servidor.',
-          });
-        }
+        await appendSecondaryAudit(tx, tenantId, documentId, lockOperator, consent, evidenceDecision, timestamp);
 
         return { updatedDocument, auditLog };
       });

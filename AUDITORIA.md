@@ -759,3 +759,16 @@ Tests: `aud-fase7.test.ts` (6).
 - **No incluido:** el sellado PAdES sigue en `main.py`. Los tests sustituyen `main.pades_signer`, `main._sign` y `main.build_timestamper`; moverlo obligaría a cambiar esos tests.
 
 **Verificación:** motor 147 tests (los 143 de antes sin tocar).
+
+### Fase 10b: `processSignature` (2026-11-27)
+
+`SignatureService.processSignature` tenía unas 340 líneas en un solo método. Ahora delega en funciones con nombre del mismo archivo:
+- `loadSignableDocument`: estado, quién reclamó, tablet y versión;
+- `originalPdfPath`;
+- `checkBiometricBinding` (A2/A5);
+- `writeSignedPdf`;
+- dentro de la transacción, `markOriginalRevoked` (B5), `createSignatureSlots` (B1) y `appendSecondaryAudit` (B4, A3 y L7).
+
+No cambian el orden de las comprobaciones, los mensajes, los códigos ni lo que se escribe en BD y auditoría. Los tests de caracterización son las 18 suites que firman por HTTP (A2–A6, B1–B5, H3, H5/H7, L7, M7, M9a, F5, F7).
+
+**Verificación:** backend 609 tests en verde; solo los 15 fallos previos de Windows, idénticos a los de la ejecución de referencia.
