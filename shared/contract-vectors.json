@@ -1,0 +1,149 @@
+{
+  "_comment": "AUDITORIA fase 9 (DUP-8): reglas que backend (TypeScript), tablet (TypeScript) y herramienta del custodio (Python) implementan por separado. Los tests de los tres lados leen este archivo: si una implementación diverge, falla su test. Al cambiar una regla, cambie este archivo y las tres implementaciones.",
+
+  "constants": {
+    "docSignerRoles": ["PATIENT", "REPRESENTATIVE", "WITNESS", "INTERPRETER", "PROFESSIONAL"],
+    "signerRoleLabels": {
+      "PATIENT": "Paciente",
+      "REPRESENTATIVE": "Representante legal",
+      "WITNESS": "Testigo",
+      "INTERPRETER": "Intérprete",
+      "PROFESSIONAL": "Profesional responsable"
+    },
+    "idTypes": ["DNI", "NIE", "PASAPORTE", "OTRO", "NINGUNO"],
+    "idMethods": ["DOCUMENTO", "CONOCIDO", "SIN_VERIFICAR"],
+    "fieldTypes": ["firma", "iniciales", "texto", "numero", "fecha", "nombre", "checkbox", "radio", "desplegable"],
+    "signatureFieldTypes": ["firma", "iniciales"],
+    "rejectingRoles": ["PATIENT", "REPRESENTATIVE"],
+    "rejectionReason": { "min": 10, "max": 500 },
+    "justification": { "min": 10, "max": 500 },
+    "n2": { "minSampleRateHz": 50, "minSamples": 20 },
+    "bindingPrefix": "CPS-BIO-v2"
+  },
+
+  "geometry": {
+    "_comment": "DUP-15: las coordenadas de los campos se guardan en un lienzo de templateCanvasWidth px (tablet y motor PDF escalan desde él). Al firmar, el PDF se muestra con min(contenedor - displayMargin, displayMaxWidth)",
+    "templateCanvasWidth": 800,
+    "displayMaxWidth": 600,
+    "displayMargin": 32,
+    "displayWidth": [
+      { "container": 0, "width": 600 },
+      { "container": 400, "width": 368 },
+      { "container": 632, "width": 600 },
+      { "container": 1200, "width": 600 }
+    ]
+  },
+
+  "spanishIds": [
+    { "type": "DNI", "value": "12345678Z", "valid": true },
+    { "type": "DNI", "value": "12345678A", "valid": false },
+    { "type": "DNI", "value": "1234567Z", "valid": false },
+    { "type": "DNI", "value": "12345678z", "valid": false },
+    { "type": "NIE", "value": "X1234567L", "valid": true },
+    { "type": "NIE", "value": "Y1234567X", "valid": true },
+    { "type": "NIE", "value": "Z1234567R", "valid": true },
+    { "type": "NIE", "value": "X1234567T", "valid": false },
+    { "type": "NIE", "value": "W1234567L", "valid": false }
+  ],
+
+  "evidence": [
+    {
+      "summary": { "source": "web-pointer", "pointerTypes": ["pen"], "sampleCount": 120, "sampleRateHz": 240, "pressureVaries": true, "tiltAvailable": true },
+      "level": "N2", "line": "web-pointer|pen|120|240|1|1"
+    },
+    {
+      "summary": { "source": "web-pointer", "pointerTypes": ["touch"], "sampleCount": 80, "sampleRateHz": 60, "pressureVaries": false, "tiltAvailable": false },
+      "level": "N1", "line": "web-pointer|touch|80|60|0|0"
+    },
+    {
+      "summary": { "source": "web-pointer", "pointerTypes": ["pen"], "sampleCount": 50, "sampleRateHz": null, "pressureVaries": true, "tiltAvailable": false },
+      "level": "N1", "line": "web-pointer|pen|50||1|0"
+    },
+    {
+      "summary": { "source": "web-pointer", "pointerTypes": ["touch", "pen"], "sampleCount": 200, "sampleRateHz": 120, "pressureVaries": true, "tiltAvailable": false },
+      "level": "N1", "line": "web-pointer|pen+touch|200|120|1|0"
+    },
+    {
+      "summary": { "source": "web-pointer", "pointerTypes": ["pen"], "sampleCount": 20, "sampleRateHz": 50, "pressureVaries": true, "tiltAvailable": false },
+      "level": "N2", "line": "web-pointer|pen|20|50|1|0"
+    },
+    {
+      "summary": { "source": "web-pointer", "pointerTypes": ["pen"], "sampleCount": 19, "sampleRateHz": 50, "pressureVaries": true, "tiltAvailable": false },
+      "level": "N1", "line": "web-pointer|pen|19|50|1|0"
+    },
+    {
+      "summary": { "source": "web-pointer", "pointerTypes": ["pen"], "sampleCount": 64, "sampleRateHz": 59.5, "pressureVaries": true, "tiltAvailable": true },
+      "level": "N2", "line": "web-pointer|pen|64|59.5|1|1"
+    }
+  ],
+
+  "bindingAad": [
+    {
+      "binding": {
+        "documentId": "doc-1",
+        "documentSha256": "abababababababababababababababababababababababababababababababab",
+        "nonce": "nonce-abc",
+        "signatureSha256": ["h1", "h2"],
+        "evidence": [
+          { "source": "web-pointer", "pointerTypes": ["pen"], "sampleCount": 120, "sampleRateHz": 240, "pressureVaries": true, "tiltAvailable": true },
+          { "source": "web-pointer", "pointerTypes": ["touch"], "sampleCount": 80, "sampleRateHz": 60, "pressureVaries": false, "tiltAvailable": false }
+        ]
+      },
+      "aad": "CPS-BIO-v2\ndoc-1\nabababababababababababababababababababababababababababababababab\nnonce-abc\nh1,h2\nweb-pointer|pen|120|240|1|1;web-pointer|touch|80|60|0|0"
+    },
+    {
+      "binding": { "documentId": "doc-2", "documentSha256": "cd", "nonce": "n", "signatureSha256": [], "evidence": [] },
+      "aad": "CPS-BIO-v2\ndoc-2\ncd\nn\n\n"
+    }
+  ],
+
+  "signatureHashes": [
+    {
+      "_comment": "Solo los elementos `firma` (no las iniciales ni los demás), en orden: SHA-256 del texto de `valor`",
+      "elements": [
+        { "tipo": "texto", "valor": "x" },
+        { "tipo": "firma", "valor": "a" },
+        { "tipo": "iniciales", "valor": "b" },
+        { "tipo": "firma", "valor": "c" }
+      ],
+      "hashes": [
+        "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+        "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+      ]
+    }
+  ],
+
+  "deriveSlots": [
+    {
+      "_comment": "Un firmante es opcional solo si TODOS sus campos lo son; sin rol, el campo es del paciente",
+      "fields": [
+        { "id": "f1", "type": "firma" },
+        { "id": "f2", "type": "iniciales", "signerRole": "WITNESS", "signerOptional": true },
+        { "id": "f3", "type": "texto" },
+        { "id": "f4", "type": "firma", "signerRole": "WITNESS" }
+      ],
+      "slots": [
+        { "order": 1, "role": "PATIENT", "fieldIds": ["f1"], "required": true },
+        { "order": 2, "role": "WITNESS", "fieldIds": ["f2", "f4"], "required": true }
+      ]
+    },
+    {
+      "fields": [
+        { "id": "a", "type": "firma", "signerRole": "PROFESSIONAL" },
+        { "id": "b", "type": "firma", "signerRole": "INTERPRETER", "signerOptional": true }
+      ],
+      "slots": [
+        { "order": 1, "role": "PROFESSIONAL", "fieldIds": ["a"], "required": true },
+        { "order": 2, "role": "INTERPRETER", "fieldIds": ["b"], "required": false }
+      ]
+    }
+  ],
+
+  "deriveSlotsWithoutSignatureFields": {
+    "_comment": "Diferencia INTENCIONADA (documentada en signer-slots.ts): sin campos de firma la tablet exige la firma libre del paciente y el servidor no la exige (una plantilla solo de texto no lleva firmas)",
+    "fields": [{ "id": "t", "type": "texto" }],
+    "slotWithoutRequired": { "order": 1, "role": "PATIENT", "fieldIds": [] },
+    "backendRequired": false,
+    "tabletRequired": true
+  }
+}

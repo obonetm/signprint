@@ -32,6 +32,7 @@ import { canReject } from '../consent';
 import { LANG_NAME, roleLabel, SIGNER_LANGS, signerTexts, type SignerLang } from '../i18n';
 import { PinVerification } from '../../../components/auth/PinVerification';
 import { SIGNER_ROLE_LABEL } from '../signers';
+import { pdfDisplayWidth } from '../geometry';
 import { isSpeechSupported, speak } from '../../../lib/speech';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
@@ -248,7 +249,7 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
               <div className="relative rounded-lg overflow-hidden bg-white mx-auto">
                 <Page
                   pageNumber={currentPage}
-                  width={containerWidth > 0 ? Math.min(containerWidth - 32, 600) : undefined}
+                  width={containerWidth > 0 ? pdfDisplayWidth(containerWidth) : undefined}
                   renderTextLayer={false}
                   renderAnnotationLayer={false}
                   className="bg-white"

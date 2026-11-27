@@ -159,13 +159,18 @@ def decode_base64_image(data_url: str) -> bytes:
         raise ValueError(f"Error al decodificar base64: {exc}") from exc
 
 
+# Ancho de referencia (px) de las coordenadas de los campos: el mismo que la tablet
+# (frontend-tablet/src/features/signatures/geometry.ts). Contrato en shared/contract-vectors.json.
+TEMPLATE_CANVAS_WIDTH = 800.0
+
+
 def get_scaled_coords(element: DrawElement, page: fitz.Page) -> tuple[float, float, float, float]:
     """
     El frontend (TemplateBuilder) genera las coordenadas relativas a un lienzo
     de 800 píxeles de ancho fijos. Tenemos que escalar esas coordenadas a los 
     puntos (pt) reales del documento PDF.
     """
-    scale = page.rect.width / 800.0
+    scale = page.rect.width / TEMPLATE_CANVAS_WIDTH
     return (
         element.x * scale,
         element.y * scale,
@@ -196,7 +201,7 @@ def inject_texto(page: fitz.Page, element: DrawElement) -> None:
     x, y, w, h = get_scaled_coords(element, page)
     # PyMuPDF insert_text usa el punto como la línea base (bottom-left) de la fuente.
     # El frontend pasa la 'y' del top-left de la caja. Le sumamos la altura de la caja (o fontsize aproximado).
-    scale = page.rect.width / 800.0
+    scale = page.rect.width / TEMPLATE_CANVAS_WIDTH
     fontsize = 12 * scale
     
     page.insert_text(

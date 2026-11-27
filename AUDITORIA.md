@@ -355,7 +355,7 @@ Estado correcto, comprobado:
 
 Ordenado de menor riesgo y mayor beneficio a mayor riesgo. Cada fase es un PR independiente que se verifica con la suite existente más los tests que se indican.
 
-> **Estado (2026-11-27):** fases 0 a 7 hechas y la 8 en lo principal, incluido SEC-9 (resuelto con un aviso visible). Detalle en el §7.
+> **Estado (2026-11-27):** fases 0 a 7 y 9 hechas y la 8 en lo principal, incluido SEC-9 (resuelto con un aviso visible). Detalle en el §7.
 
 **Fase 0: red de seguridad (solo tests, sin cambios de código).** Escribir los tests del §6.1 que cubren las zonas de las fases 3 a 6. *Verificación:* fallan donde hay fallos conocidos (ROB-1, ROB-2, ROB-3, ROB-5, ROB-11); el resto, en verde.
 
@@ -717,3 +717,17 @@ Tests: `aud-fase7.test.ts` (6).
 - Backend: 589 tests en verde y los 15 fallos previos de Windows.
 - Frontend: 110 de 111 (el fallo previo); compilación correcta.
 - Agente: 6 de 6.
+
+### Fase 9: reglas compartidas (2026-11-27)
+
+| ID | Cambio |
+|---|---|
+| DUP-8 | `shared/contract-vectors.json`: constantes (roles, tipos de campo y de documento, límites de motivo y justificación, umbrales N2, prefijo de la AAD) y vectores dorados (DNI/NIE, línea y nivel de evidencia, AAD del vector biométrico, hash de las firmas, firmantes de la plantilla). Los leen tres tests: `backend/src/__tests__/security/shared-contract.test.ts`, `frontend-tablet/src/__tests__/shared-contract.test.ts` (con `import.meta.glob`, así `tsc` en la imagen Docker no necesita el archivo) y `tools/biometric-escrow/tests/test_shared_contract.py`. No apareció ninguna divergencia oculta. La única diferencia, una plantilla sin campos de firma, es intencionada y queda codificada en los vectores. |
+| DUP-15 | `frontend-tablet/src/features/signatures/geometry.ts` (`TEMPLATE_CANVAS_WIDTH`, `pdfDisplayWidth`) en `DocumentEditor`, `DocumentOverlayLayer` y `TemplatePdfCanvas`. `TEMPLATE_CANVAS_WIDTH` en `python-pdf-engine/main.py`. Contrato en `geometry`, con un test en la tablet y otro en el motor (este se omite si `shared/` no existe). |
+
+**No incluido:** un paquete `shared/` con código común. Los vectores ya detectan cualquier divergencia, y un paquete común exigiría cambiar la compilación de las imágenes Docker. Queda para la fase 11.
+
+**Verificación:**
+- Tests de contrato: backend 20, tablet 21 y custodio 10.
+- Motor: 143.
+- Frontend: 131 de 132 (el fallo previo); tsc, lint y compilación correctos.

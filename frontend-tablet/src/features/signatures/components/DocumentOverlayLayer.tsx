@@ -4,6 +4,7 @@ import { levelRank, type FieldEvidencePolicy } from '../biometrics/evidence';
 import { SIGNER_ROLE_LABEL, type DocSignerRole } from '../signers';
 import { isSignatureType, previewSignDate, selectRadio, type FieldType } from '../fields';
 import { isValueFieldType } from '../handoff';
+import { TEMPLATE_CANVAS_WIDTH, pdfDisplayWidth } from '../geometry';
 
 /** B2: todos los tipos de campo (ver ../fields.ts). */
 export type ElementType = FieldType;
@@ -94,8 +95,8 @@ export function DocumentOverlayLayer({
       {/* Todos los campos quedan montados (los de otras páginas, ocultos): así un lienzo firmado no se borra
           al cambiar de página, que es lo que hace quien recorre el documento antes de firmar (B3). */}
       {templateElements.map(el => {
-        const pdfWidth = containerWidth > 0 ? Math.min(containerWidth - 32, 600) : 600;
-        const scale = pdfWidth / 800;
+        const pdfWidth = pdfDisplayWidth(containerWidth);
+        const scale = pdfWidth / TEMPLATE_CANVAS_WIDTH;
         const onPage = el.page === currentPage;
         const editable = isEditable ? isEditable(el) : true;
         // Fecha y nombre los pone el servidor: no se atenúan; el resto se atenúa si ahora no es de quien tiene la tablet

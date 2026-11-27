@@ -6,6 +6,7 @@ import { Loader2, PenTool, Type, CheckSquare, X } from 'lucide-react';
 import type { EvidenceLevel } from '../../features/signatures/biometrics/evidence';
 import type { DocSignerRole } from '../../features/signatures/signers';
 import { FIELD_TYPE_LABEL, isSignatureType, type FieldType } from '../../features/signatures/fields';
+import { TEMPLATE_CANVAS_WIDTH } from '../../features/signatures/geometry';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
  'pdfjs-dist/build/pdf.worker.min.mjs',
@@ -192,7 +193,7 @@ export function TemplatePdfCanvas({
  pageNumber={currentPage}
  renderTextLayer={false}
  renderAnnotationLayer={false}
- width={800} // Fijo para mantener consistencia
+ width={TEMPLATE_CANVAS_WIDTH} // Fijo: las coordenadas de los campos se guardan en este ancho
  className="bg-white"
  />
  </Document>
