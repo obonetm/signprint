@@ -3,6 +3,7 @@ import { Palette, Check } from 'lucide-react';
 import api from '../../lib/api';
 import { useTenant } from '../../contexts/TenantContext';
 import { apiErrorMessage } from '../../lib/api-error';
+import { loadGlobalSettings } from '../../hooks/useGlobalSettings';
 
 export function TenantProfileManagement() {
   const { tenantId, setTenant } = useTenant();
@@ -33,6 +34,7 @@ export function TenantProfileManagement() {
     setErrorMsg('');
     try {
       await api.put('/api/settings/tenant-profile', { name, logoUrl });
+      void loadGlobalSettings(true).catch(() => undefined); // las demás pantallas ven el cambio
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
       if (tenantId) setTenant(tenantId, name);

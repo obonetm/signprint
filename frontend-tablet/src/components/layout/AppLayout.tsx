@@ -1,8 +1,8 @@
-import { type ReactNode, useState, useEffect } from 'react';
+import { type ReactNode } from 'react';
+import { useGlobalSettings } from '../../hooks/useGlobalSettings';
 import { Wifi, WifiOff, Activity, LogOut, RefreshCw, CloudOff, RefreshCcw } from 'lucide-react';
 
 import { useNetworkSync } from '../../hooks/useNetworkSync';
-import api from '../../lib/api';
 import { ROLES } from '../../types';
 import { TestCertificateBanner } from './TestCertificateBanner';
 import { SyncConflictBanner } from './SyncConflictBanner';
@@ -24,17 +24,7 @@ interface AppLayoutProps {
  * - Renderiza el área de contenido principal que ocupa el espacio restante sin overflow.
  */
 export function AppLayout({ children, socketConnected, onLogout, onRefresh, operatorName }: AppLayoutProps) {
-  const [centerName, setCenterName] = useState<string>('');
-
-  useEffect(() => {
-    api.get('/api/tenants/global-settings')
-      .then(res => {
-        if (res.data?.global_center_name) {
-          setCenterName(res.data.global_center_name);
-        }
-      })
-      .catch(err => console.error('Error fetching global settings in AppLayout:', err));
-  }, []);
+  const centerName = useGlobalSettings()?.global_center_name ?? '';
   
   const { isOnline, pendingCount, isSyncing, conflicts, dismissConflicts } = useNetworkSync();
 

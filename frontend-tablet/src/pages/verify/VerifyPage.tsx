@@ -181,7 +181,10 @@ export const VerifyPage: React.FC = () => {
                   <div className="space-y-1">
                     <p>{friendlyName(result.seal.subject)}</p>
                     <p className="text-slate-500">Emitido por {friendlyName(result.seal.issuer)}{result.seal.notAfter ? ` · vigente hasta el ${formatDay(result.seal.notAfter)}` : ''}</p>
-                    {result.seal.selfSigned && (
+                    {result.seal.testCertificate ? (
+                      // SEC-9: el servidor selló con su certificado de PRUEBAS: el documento no tiene validez legal
+                      <p className="text-red-700 font-semibold">Sellado con un CERTIFICADO DE PRUEBAS: este documento no tiene validez legal y debe volver a firmarse.</p>
+                    ) : result.seal.selfSigned && (
                       <p className="text-amber-700">Certificado autofirmado (instalación de pruebas): no lo reconocerán los validadores externos.</p>
                     )}
                   </div>

@@ -11,11 +11,18 @@
 # Cómo activarlo:
 #   1. Copie este archivo a nginx-verify-public.conf y cambie server_name por el nombre público.
 #   2. Ponga su certificado TLS en ./volumes/certs/verify-public/{cert.pem,key.pem}.
-#   3. Monte el archivo en el servicio `proxy` de docker-compose.yml:
-#        - ./nginx-verify-public.conf:/etc/nginx/templates/verify-public.conf.template:ro
+#   3. Monte el archivo en el servicio `proxy` de docker-compose.yml y publique su puerto propio (8443):
+#        volumes:
+#          - ./nginx-verify-public.conf:/etc/nginx/templates/verify-public.conf.template:ro
+#        ports:
+#          - "8443:8443"
 #   4. En .env: VERIFY_BASE_URL=https://<nombre público> (es la URL del QR de los PDF que se firmen
 #      a partir de ese momento; los ya firmados conservan el QR con el que se sellaron).
-#   5. Abra en el cortafuegos perimetral SOLO el 443 hacia este proxy para ese nombre.
+#   5. En el cortafuegos perimetral, reenvíe el 443 de Internet SOLO al puerto 8443 del servidor, NUNCA al 443.
+#      (AUDITORIA SEC-12) El 443 del proxy atiende cualquier nombre de host con la aplicación completa: un
+#      cortafuegos no filtra por nombre, así que si Internet llegara a ese puerto bastaría enviar otra cabecera
+#      Host para alcanzar el login y la API. En el 8443 solo existe este bloque: cualquier Host recibe solo la
+#      verificación.
 #   6. Anótelo en la EIPD (docs/EIPD_FIRMA_BIOMETRICA.md): la consulta no devuelve datos personales,
 #      pero el servicio pasa a ser accesible desde Internet.
 # ──────────────────────────────────────────────────────────────────────────────
@@ -24,7 +31,8 @@
 limit_req_zone $binary_remote_addr zone=cps_verify:10m rate=30r/m;
 
 server {
-    listen 443 ssl;
+    # Puerto propio (ver el paso 5): el único que debe recibir tráfico de Internet
+    listen 8443 ssl default_server;
     server_name verifica.hospital.example;   # ← CAMBIAR
 
     ssl_certificate /etc/nginx/certs/verify-public/cert.pem;

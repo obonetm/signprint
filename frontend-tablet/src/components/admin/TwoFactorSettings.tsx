@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { apiErrorMessage } from '../../lib/api-error';
 import { ShieldCheck } from 'lucide-react';
 import api from '../../lib/api';
 import { notify } from '../../lib/notify';
@@ -10,8 +11,6 @@ import { notify } from '../../lib/notify';
  */
 
 interface Status { enabled: boolean; enabledAt: string | null; backupCodesLeft: number; required: boolean }
-const errorOf = (err: unknown, fallback: string) =>
-  (err as { response?: { data?: { error?: string } } })?.response?.data?.error || fallback;
 const input = 'px-3 py-2 rounded-md border border-hairline dark:border-hairline/30 bg-surface-bg dark:bg-surface-dark text-sm';
 const btn = 'px-4 py-2 rounded-md bg-brand-500 text-white text-sm font-semibold hover:opacity-90 disabled:opacity-50';
 
@@ -30,7 +29,7 @@ export function TwoFactorSettings() {
 
   const run = async (fn: () => Promise<void>, fallback: string) => {
     setBusy(true);
-    try { await fn(); } catch (err) { notify.error(errorOf(err, fallback)); } finally { setBusy(false); }
+    try { await fn(); } catch (err) { notify.error(apiErrorMessage(err, fallback)); } finally { setBusy(false); }
   };
 
   const start = () => run(async () => {

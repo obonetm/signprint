@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { apiErrorMessage } from '../../lib/api-error';
 import { UserSearch } from 'lucide-react';
 import api from '../../lib/api';
 import { notify } from '../../lib/notify';
@@ -14,8 +15,6 @@ interface SubjectDoc {
   consent: string | null; purged: boolean; retainUntil: string; verificationCode: string | null;
 }
 const day = (d: string | null) => (d ? new Date(d).toLocaleDateString('es-ES') : '—');
-const errorOf = (err: unknown, fallback: string) =>
-  (err as { response?: { data?: { error?: string } } })?.response?.data?.error || fallback;
 const input = 'px-3 py-2 rounded-md border border-hairline dark:border-hairline/30 bg-surface-bg dark:bg-surface-dark text-sm';
 
 export function DataSubjectRights() {
@@ -33,7 +32,7 @@ export function DataSubjectRights() {
       setDocs(data.documents); setYears(data.retentionYears);
       if (data.truncated) notify.info('Hay más de 200 documentos: se muestran los 200 primeros.');
     } catch (err) {
-      notify.error(errorOf(err, 'No se pudo buscar'));
+      notify.error(apiErrorMessage(err, 'No se pudo buscar'));
     } finally {
       setBusy(false);
     }

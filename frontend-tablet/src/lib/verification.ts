@@ -41,6 +41,8 @@ export interface VerificationResult {
     notBefore: string | null;
     notAfter: string | null;
     selfSigned: boolean;
+    /** SEC-9: sellado con el certificado de pruebas del servidor (sin validez legal). Ausente en servidores anteriores. */
+    testCertificate?: boolean;
     timestamp: 'STAMPED' | 'UNAVAILABLE' | 'DISABLED' | null;
   } | null;
   signers: Array<{ order: number; role: string; roleLabel: string; status: string; required: boolean; evidenceLevel: string | null }>;

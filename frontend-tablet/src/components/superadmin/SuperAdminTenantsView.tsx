@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
-import { API_BASE } from '../../lib/api';
+import api, { API_BASE } from '../../lib/api';
+import { apiErrorMessage } from '../../lib/api-error';
 import { Building2, Plus, Trash2, ArrowRight, Loader2 } from 'lucide-react';
 import { useTenant } from '../../contexts/TenantContext';
 import { notify } from '../../lib/notify';
@@ -14,14 +14,12 @@ export const SuperAdminTenantsView: React.FC = () => {
   const fetchTenants = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem('auth_token');
-      const res = await axios.get<SuperAdminTenant[]>(`${API_BASE}/api/superadmin/tenants`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      // DUP-10: el cliente común pone el token y trata el 401 (antes axios directo, con el token a mano)
+      const res = await api.get<SuperAdminTenant[]>(`${API_BASE}/api/superadmin/tenants`);
       setTenants(res.data);
     } catch (err) {
       console.error(err);
-      notify.error('Error al cargar departamentos');
+      notify.error(apiErrorMessage(err, 'Error al cargar departamentos'));
     } finally {
       setIsLoading(false);
     }

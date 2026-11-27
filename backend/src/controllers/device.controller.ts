@@ -37,10 +37,15 @@ export const upsertDeviceMapping = async (req: Request, res: Response) => {
   const tenantId = req.tenantId;
   if (!tenantId) return res.status(401).json({ error: 'Tenant no identificado' });
 
-  const { originPc, kioskGroup, printerName } = req.body;
-  
-  if (!originPc || !kioskGroup) {
-    return res.status(400).json({ error: 'Faltan campos obligatorios: originPc y kioskGroup' });
+  const { originPc, kioskGroup, printerName } = req.body ?? {};
+
+  // CFG-5: antes no se comprobaba el tipo ni la longitud (un objeto o un texto enorme llegaban a la BD)
+  const text = (v: unknown, max: number) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
+  if (!text(originPc, 100) || !text(kioskGroup, 100)) {
+    return res.status(400).json({ error: 'originPc y kioskGroup son obligatorios (texto de hasta 100 caracteres).' });
+  }
+  if (printerName !== undefined && printerName !== null && printerName !== '' && !text(printerName, 200)) {
+    return res.status(400).json({ error: 'printerName debe ser texto de hasta 200 caracteres.' });
   }
 
   try {

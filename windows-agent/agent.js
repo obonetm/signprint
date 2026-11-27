@@ -10,6 +10,7 @@ const os = require('os');
 
 const crypto = require('crypto');
 const winston = require('winston');
+const { classifyUploadError, retryAfterMs, uniqueDestination, httpsAgentFor, uploadUrl } = require('./agent-lib');
 const DailyRotateFile = require('winston-daily-rotate-file');
 
 const logger = winston.createLogger({
@@ -41,12 +42,28 @@ function logError(msg, error = null) {
 
 // ── Configuración ─────────────────────────────────────────────────────────
 
-const API_UPLOAD_URL = process.env.API_UPLOAD_URL || 'http://127.0.0.1:3000/api/documents/upload';
+const API_UPLOAD_URL = uploadUrl(process.env);
 const API_BASE_URL = process.env.API_BASE_URL || 'http://127.0.0.1:3000';
 const ORIGIN_PC = os.hostname();
 let TENANT_ID = process.env.TENANT_ID;
 // Clave del agente de SU departamento (panel IT > Integraciones). LOCAL_AGENT_SECRET se acepta por compatibilidad.
 const AGENT_KEY = process.env.AGENT_KEY || process.env.LOCAL_AGENT_SECRET;
+if (!AGENT_KEY) {
+  // Sin clave el servidor responde 401 a cada subida: antes el agente seguía en un bucle de errores
+  console.error('❌ ERROR FATAL: falta AGENT_KEY (clave del agente que genera IT en Configuración → Integraciones).');
+  process.exit(1);
+}
+// Tiempo máximo de cada subida (PDF de hasta 20 MB). Antes eran 10 s: con redes lentas la subida se cortaba
+// después de que el servidor ya hubiera creado el documento y el reintento lo duplicaba (AUDITORIA INT-9)
+const UPLOAD_TIMEOUT_MS = Number(process.env.UPLOAD_TIMEOUT_MS) > 0 ? Number(process.env.UPLOAD_TIMEOUT_MS) : 120000;
+// INT-8: CA del hospital (o del certificado autofirmado del servidor) para las conexiones HTTPS
+try {
+  const httpsAgent = httpsAgentFor(process.env.AGENT_CA_FILE);
+  if (httpsAgent) axios.defaults.httpsAgent = httpsAgent;
+} catch (caError) {
+  console.error(`❌ ERROR FATAL: ${caError.message}`);
+  process.exit(1);
+}
 
 // Función para inicializar el agente y resolver el tenant si es necesario
 async function initAgent() {
@@ -89,24 +106,43 @@ const RETRY_INTERVAL_MS = 30000;
 // Set para evitar procesar el mismo archivo múltiples veces simultáneamente
 const processingFiles = new Set();
 
-// Respuestas que indican que el archivo es inválido: no tiene sentido reintentar
-const REJECTED_STATUSES = new Set([400, 413, 415, 422]);
-// Errores 5xx/otros: tras este número de intentos el archivo pasa a "errores"
+// Errores 5xx/red: tras este número de intentos el archivo pasa a "errores"
 const MAX_SERVER_ERROR_ATTEMPTS = 10;
 const failedAttempts = new Map();
+// No reintentar antes de esta hora (Retry-After de un 429/503)
+const notBefore = new Map();
+
+// INT-9: archivos que el servidor YA aceptó pero que no se pudieron mover a "procesados" (antivirus, bloqueo).
+// Se recuerdan en disco para no volver a subirlos (lo que duplicaba el documento): solo se reintenta moverlos.
+const UPLOADED_MARKERS = path.join(SPOOLER_DIR, '.subidos.json');
+const fileKey = (filename, stats) => `${filename}|${stats.size}|${stats.mtimeMs}`;
+function readMarkers() {
+  try { return new Set(JSON.parse(fs.readFileSync(UPLOADED_MARKERS, 'utf8'))); } catch { return new Set(); }
+}
+function writeMarkers(markers) {
+  try { fs.writeFileSync(UPLOADED_MARKERS, JSON.stringify([...markers])); } catch (e) { logError('No se pudo guardar el registro de subidas', e); }
+}
 
 function quarantineFile(filePath, filename, reason) {
   try {
-    let dest = path.join(ERRORES_DIR, filename);
-    if (fs.existsSync(dest)) {
-      const { name, ext } = path.parse(filename);
-      dest = path.join(ERRORES_DIR, `${name}_${Date.now()}${ext}`);
-    }
-    fs.renameSync(filePath, dest);
+    fs.renameSync(filePath, uniqueDestination(ERRORES_DIR, filename));
     failedAttempts.delete(filePath);
     logger.warn(`[!] ${hashFilename(filename)} movido a errores: ${reason}.`);
   } catch (moveError) {
     logError(`No se pudo mover ${hashFilename(filename)} a errores`, moveError);
+  }
+}
+
+/** Mueve un archivo ya subido a "procesados" (sin pisar otro con el mismo nombre) y olvida su marca. */
+function moveToProcessed(filePath, filename, markers, key) {
+  try {
+    fs.renameSync(filePath, uniqueDestination(PROCESSED_DIR, filename));
+    markers.delete(key);
+    writeMarkers(markers);
+    logger.info(`[✔] Éxito: ${hashFilename(filename)} enviado y movido a procesados.`);
+  } catch (moveError) {
+    // Se reintentará en el próximo barrido SIN volver a subirlo (la marca sigue en .subidos.json)
+    logError(`${hashFilename(filename)} ya está en el servidor, pero no se pudo mover a procesados`, moveError);
   }
 }
 
@@ -131,6 +167,7 @@ async function processFile(filePath) {
   if (path.dirname(filePath) !== SPOOLER_DIR) return;
   
   if (processingFiles.has(filePath)) return;
+  if ((notBefore.get(filePath) || 0) > Date.now()) return;
   processingFiles.add(filePath);
 
   const hashedFilename = hashFilename(filename);
@@ -146,8 +183,7 @@ async function processFile(filePath) {
 
       // Validar extensión
       if (path.extname(filename).toLowerCase() !== '.pdf') {
-        logger.warn(`[!] Archivo inválido (no PDF): ${hashedFilename}. Moviendo a errores...`);
-        fs.renameSync(filePath, path.join(ERRORES_DIR, filename));
+        quarantineFile(filePath, filename, 'no es un PDF');
         processingFiles.delete(filePath);
         return;
       }
@@ -155,8 +191,16 @@ async function processFile(filePath) {
       // Validar tamaño > 0
       const stats = fs.statSync(filePath);
       if (stats.size === 0) {
-        logError(`Archivo de 0 bytes detectado: ${hashedFilename}. Moviendo a errores.`);
-        fs.renameSync(filePath, path.join(ERRORES_DIR, filename));
+        quarantineFile(filePath, filename, 'archivo vacío (0 bytes)');
+        processingFiles.delete(filePath);
+        return;
+      }
+
+      // Ya subido en un intento anterior (falló al moverlo): solo se mueve, no se vuelve a subir
+      const key = fileKey(filename, stats);
+      const markers = readMarkers();
+      if (markers.has(key)) {
+        moveToProcessed(filePath, filename, markers, key);
         processingFiles.delete(filePath);
         return;
       }
@@ -185,40 +229,44 @@ async function processFile(filePath) {
         headers: {
           ...form.getHeaders(),
           'X-Tenant-Id': TENANT_ID,
-          ...(AGENT_KEY ? { 'X-Local-Agent-Token': AGENT_KEY } : {})
+          'X-Local-Agent-Token': AGENT_KEY
         },
-        timeout: 10000 // 10s timeout
+        timeout: UPLOAD_TIMEOUT_MS,
+        maxBodyLength: Infinity,
       });
 
       if (response.status === 201 || response.status === 200) {
-        // Mover a procesados
-        const destPath = path.join(PROCESSED_DIR, filename);
-        fs.renameSync(filePath, destPath);
-        
-        logger.info(`[✔] Éxito: ${hashedFilename} enviado y movido a procesados.`);
+        // Primero se apunta que ya está subido: si mover el archivo falla, no se vuelve a subir (INT-9)
+        markers.add(key);
+        writeMarkers(markers);
         failedAttempts.delete(filePath);
+        moveToProcessed(filePath, filename, markers, key);
       }
 
     } catch (error) {
-      if (error.response) {
-        const status = error.response.status;
+      const status = error.response ? error.response.status : undefined;
+      const action = classifyUploadError(status);
+      if (action === 'reject') {
+        logError(`El servidor rechaza ${hashedFilename}: ${status}`, error);
+        quarantineFile(filePath, filename, `rechazado por el servidor (${status})`);
+      } else if (action === 'wait') {
+        // Credenciales del agente o demasiadas peticiones: no es culpa del archivo, se reintenta sin límite
+        const wait = retryAfterMs(error.response.headers && error.response.headers['retry-after']);
+        if (wait) notBefore.set(filePath, Date.now() + wait);
+        logger.warn(status === 401 || status === 403
+          ? `[!] ${hashedFilename}: el servidor deniega al agente (${status}). Revisa AGENT_KEY (clave del agente generada por IT) y TENANT_ID.`
+          : `[!] ${hashedFilename}: el servidor pide esperar (${status}); se reintenta${wait ? ` en ${Math.round(wait / 1000)} s` : ' más tarde'}.`);
+      } else if (error.response) {
         logError(`Error del servidor al subir ${hashedFilename}: ${status}`, error);
-
-        if (REJECTED_STATUSES.has(status)) {
-          // El servidor rechaza el archivo en sí: reintentar nunca lo arreglará
-          quarantineFile(filePath, filename, `rechazado por el servidor (${status})`);
-        } else if (status === 401 || status === 403) {
-          // Problema de credenciales del agente, no del archivo: se reintenta sin límite
-          logger.warn(`[!] ${hashedFilename}: el servidor deniega al agente (${status}). Revisa AGENT_KEY (clave del agente generada por IT) y TENANT_ID.`);
-        } else {
-          const attempts = (failedAttempts.get(filePath) || 0) + 1;
-          failedAttempts.set(filePath, attempts);
-          if (attempts >= MAX_SERVER_ERROR_ATTEMPTS) {
-            quarantineFile(filePath, filename, `${attempts} intentos fallidos (último error ${status})`);
-          }
+        const wait = retryAfterMs(error.response.headers && error.response.headers['retry-after']);
+        if (wait) notBefore.set(filePath, Date.now() + wait);
+        const attempts = (failedAttempts.get(filePath) || 0) + 1;
+        failedAttempts.set(filePath, attempts);
+        if (attempts >= MAX_SERVER_ERROR_ATTEMPTS) {
+          quarantineFile(filePath, filename, `${attempts} intentos fallidos (último error ${status})`);
         }
       } else if (error.request) {
-        logger.warn(`[!] Error de red. El backend no responde. ${hashedFilename} encolado para reintento (Offline Mode).`);
+        logger.warn(`[!] Error de red o tiempo agotado. ${hashedFilename} se reintentará (modo sin conexión).`);
       } else {
         logError(`Error inesperado procesando ${hashedFilename}`, error);
       }
@@ -250,6 +298,8 @@ function startAgent() {
   watcher.on('add', (filePath) => {
     processFile(filePath);
   });
+  // Sin esto, un error del vigilante (carpeta borrada, permisos) terminaba el proceso sin dejar rastro en el log
+  watcher.on('error', (watchError) => logError('Error vigilando la carpeta de impresión', watchError));
 
   // ── Barrido de Reintentos (Sweep) ─────────────────────────────────────────
 

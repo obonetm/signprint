@@ -5,6 +5,7 @@ import { API_BASE } from '../../lib/api';
 import { Building2, Lock, ShieldAlert, Loader2, Activity, Shield } from 'lucide-react';
 import { ForcedSecretChange } from './ForcedSecretChange';
 import { apiErrorMessage } from '../../lib/api-error';
+import { useGlobalSettings } from '../../hooks/useGlobalSettings';
 
 /** Igual que TENANT_PASSWORD_MIN_LENGTH del servidor (backend/src/constants.ts) */
 const TENANT_PASSWORD_MIN_LENGTH = 10;
@@ -29,7 +30,7 @@ export const DepartmentLogin: React.FC<DepartmentLoginProps> = ({ onGlobalAccess
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [departments, setDepartments] = useState<{ id: string; name: string; slug: string; logoUrl?: string }[]>([]);
-  const [globalSettings, setGlobalSettings] = useState<{ global_center_name?: string; global_logo_url?: string }>({});
+  const globalSettings = useGlobalSettings() ?? {};
   // H-1: contraseña del departamento pendiente de cambio (la fijó un administrador)
   const [pendingChange, setPendingChange] = useState<{ slug: string; password: string; name: string } | null>(null);
 
@@ -48,10 +49,6 @@ export const DepartmentLogin: React.FC<DepartmentLoginProps> = ({ onGlobalAccess
         }
       })
       .catch(err => console.error('Error fetching departments:', err));
-
-    axios.get(`${API_BASE}/api/tenants/global-settings`)
-      .then(res => setGlobalSettings(res.data))
-      .catch(err => console.error('Error fetching global settings:', err));
   }, []);
 
   const handleLogin = async (e: React.FormEvent) => {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { apiErrorMessage } from '../../lib/api-error';
 import { MonitorSmartphone } from 'lucide-react';
 import api from '../../lib/api';
 import { notify } from '../../lib/notify';
@@ -15,8 +16,6 @@ interface Device {
 }
 const KIND = { TABLET: 'Tablet', PAD: 'Pad de firma', STATION: 'Puesto' } as const;
 const STATUS = { ACTIVE: 'Activo', BLOCKED: 'Bloqueado', RETIRED: 'Baja' } as const;
-const errorOf = (err: unknown, fallback: string) =>
-  (err as { response?: { data?: { error?: string } } })?.response?.data?.error || fallback;
 const cell = 'px-2 py-1 rounded border border-hairline dark:border-hairline/30 bg-surface-bg dark:bg-surface-dark text-sm w-full';
 const when = (d: string | null) => (d ? new Date(d).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 
@@ -58,10 +57,10 @@ export function DeviceInventory() {
   useEffect(load, [load]);
 
   const save = async (id: string, body: Partial<Device>) => {
-    try { await api.patch(`/api/devices/inventory/${id}`, body); load(); } catch (err) { notify.error(errorOf(err, 'No se pudo guardar')); }
+    try { await api.patch(`/api/devices/inventory/${id}`, body); load(); } catch (err) { notify.error(apiErrorMessage(err, 'No se pudo guardar')); }
   };
   const add = async (kind: 'PAD' | 'STATION') => {
-    try { await api.post('/api/devices/inventory', { kind }); load(); } catch (err) { notify.error(errorOf(err, 'No se pudo registrar')); }
+    try { await api.post('/api/devices/inventory', { kind }); load(); } catch (err) { notify.error(apiErrorMessage(err, 'No se pudo registrar')); }
   };
 
   const stations = devices.filter(d => d.kind === 'STATION' && d.status === 'ACTIVE');

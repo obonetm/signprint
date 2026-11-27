@@ -698,3 +698,22 @@ Tests: `aud-fase7.test.ts` (6).
 **Sin verificar:** el reenvío en un iPad real. La lógica del service worker no tiene test automático.
 
 **Nota:** en esta máquina, vitest es estable con `--pool=threads`.
+
+### Restos y pendientes sueltos (2026-11-27)
+
+| ID | Cambio |
+|---|---|
+| INT-8 | Agente: `AGENT_CA_FILE` (PEM) para confiar en la CA del hospital o en el certificado autofirmado. Guía de IT actualizada. |
+| INT-9 | Agente: la subida tiene 120 s de margen (`UPLOAD_TIMEOUT_MS`; antes 10 s y el reintento duplicaba). Un 429 o un 408 ya no envían el documento a `errores` y se respeta `Retry-After`. Lo ya subido que no se pudo mover queda en `.subidos.json` y no se vuelve a subir. No se pisan archivos en `procesados` ni en `errores`. Sin `AGENT_KEY` no arranca. La URL de subida se deriva de `API_BASE_URL`. Hay registro de los errores del vigilante. La lógica está en `agent-lib.js` con 6 tests (`node:test`). **Riesgo residual:** sin idempotencia en el servidor, una respuesta perdida tras más de 120 s aún podría duplicar. Una huella permanente bloquearía para siempre volver a imprimir un PDF idéntico tras cancelarlo. |
+| SEC-12 | `nginx-verify-public.conf.example`: la verificación pública escucha en su propio puerto (8443, `default_server`) y el cortafuegos debe reenviar Internet solo a ese puerto, nunca al 443 interno. Guía de IT actualizada. |
+| SEC-9 | `/verificar` muestra «sellado con un CERTIFICADO DE PRUEBAS: sin validez legal». **Pendiente de decisión:** que el aviso del panel de IT se pueda dar por revisado. |
+| DUP-10/11/13 (parcial) | `errorOf` copiado en 4 paneles → `apiErrorMessage`; `SuperAdminTenantsView` usa el cliente común; `useGlobalSettings` (una petición compartida; antes en 4 sitios). **No incluido:** el teclado de PIN duplicado ni los logins con axios directo. |
+| CFG-5 (restos) | Inventario de puestos (tipos y longitudes) y palabras clave de plantilla (texto, como máximo 50, de 100 caracteres; antes un valor que no era texto daba 500). `aud-restos.test.ts` (2). **No incluido:** CFG-4 en todo el código ni la orquestación de la API v1. |
+| Dependencias | `@types/node` a la versión 22; fuera `@types/bcryptjs`, `@types/node-cron` y `@types/pdf-parse`. |
+| Avisos del CI | `<param name="http">` del SDK de .NET. Los `any` de los tests se dejan. |
+| Documentación | La cuarentena `uploads/_deleted/` en la guía de IT. |
+
+**Verificación:**
+- Backend: 589 tests en verde y los 15 fallos previos de Windows.
+- Frontend: 110 de 111 (el fallo previo); compilación correcta.
+- Agente: 6 de 6.

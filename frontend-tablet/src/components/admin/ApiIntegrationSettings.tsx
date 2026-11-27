@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { apiErrorMessage } from '../../lib/api-error';
 import { Check, Copy, Plug, Trash2, Webhook as WebhookIcon } from 'lucide-react';
 import api from '../../lib/api';
 import { notify } from '../../lib/notify';
@@ -32,8 +33,6 @@ const card = 'bg-surface-card dark:bg-surface-dark-elevated rounded-xl border bo
 const input = 'w-full px-3 py-2 rounded-md border border-hairline dark:border-hairline/30 bg-surface-bg dark:bg-surface-dark text-sm';
 const btn = 'px-4 py-2 rounded-md bg-brand-500 text-white text-sm font-semibold hover:opacity-90 disabled:opacity-50';
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '—');
-const errorOf = (err: unknown, fallback: string) =>
-  (err as { response?: { data?: { error?: string } } })?.response?.data?.error || fallback;
 
 function OneTimeSecret({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
@@ -79,7 +78,7 @@ export function ApiIntegrationSettings() {
       setKeyName('');
       load();
     } catch (err) {
-      notify.error(errorOf(err, 'No se pudo crear la clave'));
+      notify.error(apiErrorMessage(err, 'No se pudo crear la clave'));
     } finally {
       setBusy(false);
     }
@@ -87,7 +86,7 @@ export function ApiIntegrationSettings() {
 
   const revokeKey = async (k: ApiKeyRow) => {
     if (!window.confirm(`¿Revocar la clave «${k.name}»? El sistema que la use dejará de tener acceso inmediatamente.`)) return;
-    try { await api.delete(`/api/settings/api-keys/${k.id}`); load(); } catch (err) { notify.error(errorOf(err, 'No se pudo revocar la clave')); }
+    try { await api.delete(`/api/settings/api-keys/${k.id}`); load(); } catch (err) { notify.error(apiErrorMessage(err, 'No se pudo revocar la clave')); }
   };
 
   const createHook = async () => {
@@ -98,18 +97,18 @@ export function ApiIntegrationSettings() {
       setHookUrl('');
       load();
     } catch (err) {
-      notify.error(errorOf(err, 'No se pudo crear el webhook'));
+      notify.error(apiErrorMessage(err, 'No se pudo crear el webhook'));
     } finally {
       setBusy(false);
     }
   };
 
   const setActive = async (h: WebhookRow, active: boolean) => {
-    try { await api.patch(`/api/settings/webhooks/${h.id}`, { active }); load(); } catch (err) { notify.error(errorOf(err, 'No se pudo cambiar el webhook')); }
+    try { await api.patch(`/api/settings/webhooks/${h.id}`, { active }); load(); } catch (err) { notify.error(apiErrorMessage(err, 'No se pudo cambiar el webhook')); }
   };
   const removeHook = async (h: WebhookRow) => {
     if (!window.confirm(`¿Borrar el webhook hacia ${h.url}? También se borra su registro de entregas.`)) return;
-    try { await api.delete(`/api/settings/webhooks/${h.id}`); load(); } catch (err) { notify.error(errorOf(err, 'No se pudo borrar el webhook')); }
+    try { await api.delete(`/api/settings/webhooks/${h.id}`); load(); } catch (err) { notify.error(apiErrorMessage(err, 'No se pudo borrar el webhook')); }
   };
 
   return (

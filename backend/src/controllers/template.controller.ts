@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 
 import prisma from '../lib/prisma';
-import { sendError } from '../errors';
+import { AppError, sendError } from '../errors';
 import { logger } from '../lib/logger';
 import { validateTemplatePolicies } from '../services/evidence-policy';
 import { validateTemplateSigners } from '../services/signer-slots';
@@ -24,11 +24,22 @@ async function discardUpload(req: Request): Promise<void> {
   if (req.file?.path) await removeUpload(req.file.path);
 }
 
-// Helper: Extraer reglas desde una cadena de palabras clave
-const parseRules = (keywords: string) => {
-  return keywords.split(',')
-    .map((k: string) => ({ keyword: k.trim() }))
-    .filter((k: { keyword: string }) => k.keyword.length > 0);
+/** Límites de las palabras clave de asignación automática (CFG-5): se comparan con el texto de cada PDF entrante. */
+const MAX_KEYWORDS = 50;
+const MAX_KEYWORD_LENGTH = 100;
+
+// Helper: Extraer reglas desde una cadena de palabras clave (separadas por comas)
+const parseRules = (keywords: unknown) => {
+  // Antes un valor que no fuera texto rompía en .split (500) y no había límite de número ni de longitud
+  if (typeof keywords !== 'string') throw new AppError('Las palabras clave deben ser texto separado por comas.', 400, 'VALIDATION_ERROR');
+  const rules = keywords.split(',')
+    .map(k => ({ keyword: k.trim() }))
+    .filter(k => k.keyword.length > 0);
+  if (rules.length > MAX_KEYWORDS) throw new AppError(`Como máximo ${MAX_KEYWORDS} palabras clave por plantilla.`, 400, 'VALIDATION_ERROR');
+  if (rules.some(r => r.keyword.length > MAX_KEYWORD_LENGTH)) {
+    throw new AppError(`Cada palabra clave admite ${MAX_KEYWORD_LENGTH} caracteres como máximo.`, 400, 'VALIDATION_ERROR');
+  }
+  return rules;
 };
 
 /** B3: llega como booleano (JSON) o como texto (multipart al subir el PDF base). undefined = no se cambia. */

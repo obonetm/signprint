@@ -6,6 +6,7 @@ import type { User } from '../../types/index';
 import { useTenant } from '../../contexts/TenantContext';
 import { clearSecretChangePending, markSecretChangePending } from '../../lib/secret-change';
 import { TotpPrompt } from './TotpPrompt';
+import { useGlobalSettings } from '../../hooks/useGlobalSettings';
 
 interface ProfessionalLoginProps {
   onLogin: (operatorId: string, role: string, name: string) => void;
@@ -15,7 +16,7 @@ export function ProfessionalLogin({ onLogin }: ProfessionalLoginProps) {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedOpId, setSelectedOpId] = useState<string>('');
-  const [centerName, setCenterName] = useState<string>('');
+  const centerName = useGlobalSettings()?.global_center_name ?? '';
 
   const [pin, setPin] = useState('');
   const [errorShake, setErrorShake] = useState(false);
@@ -23,15 +24,6 @@ export function ProfessionalLogin({ onLogin }: ProfessionalLoginProps) {
   const { clearTenant, tenantName } = useTenant();
 
   useEffect(() => {
-    // Fetch global settings for center name
-    api.get('/api/tenants/global-settings')
-      .then(res => {
-        if (res.data?.global_center_name) {
-          setCenterName(res.data.global_center_name);
-        }
-      })
-      .catch(err => console.error('[ProfessionalLogin] Error fetch global settings:', err));
-
     api.get<User[]>('/api/users')
       .then(res => {
         setUsers(res.data);

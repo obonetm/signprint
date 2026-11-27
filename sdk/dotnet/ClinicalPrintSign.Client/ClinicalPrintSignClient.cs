@@ -103,6 +103,7 @@ namespace ClinicalPrintSign.Client
         private readonly Uri _base;
         private readonly string _apiKey;
 
+        /// <param name="http">HttpClient compartido de la aplicación (no se libera aquí)</param>
         /// <param name="baseUrl">URL del servidor, sin /api/v1</param>
         /// <param name="apiKey">Clave de API del departamento (cps_…)</param>
         public ClinicalPrintSignClient(HttpClient http, Uri baseUrl, string apiKey)
