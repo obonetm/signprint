@@ -1,12 +1,14 @@
 import { useState, useEffect } from 'react';
-import { Delete, ArrowLeft, Activity, Check } from 'lucide-react';
+import { ArrowLeft, Activity } from 'lucide-react';
 import api from '../../lib/api';
-import { isValidPin, PIN_MAX_LENGTH, PIN_MIN_LENGTH } from '../../lib/pin';
+import { isValidPin, PIN_MAX_LENGTH } from '../../lib/pin';
+import { PinPad } from './PinPad';
 import type { User } from '../../types/index';
 import { useTenant } from '../../contexts/TenantContext';
 import { clearSecretChangePending, markSecretChangePending } from '../../lib/secret-change';
 import { TotpPrompt } from './TotpPrompt';
 import { useGlobalSettings } from '../../hooks/useGlobalSettings';
+import { sessionStore } from '../../lib/session';
 
 interface ProfessionalLoginProps {
   onLogin: (operatorId: string, role: string, name: string) => void;
@@ -28,7 +30,7 @@ export function ProfessionalLogin({ onLogin }: ProfessionalLoginProps) {
       .then(res => {
         setUsers(res.data);
         if (res.data.length > 0) {
-          const lastId = localStorage.getItem('current_operator_id');
+          const lastId = sessionStore.get('current_operator_id');
           if (lastId && res.data.some((u: User) => u.operatorId === lastId)) {
             setSelectedOpId(lastId);
           } else {
@@ -55,7 +57,7 @@ export function ProfessionalLogin({ onLogin }: ProfessionalLoginProps) {
     api.post('/api/users/login', { operatorId: selectedOpId, pin: candidate, ...(totp ? { totp } : {}) })
       .then(res => {
         setTotpPin(null);
-        localStorage.setItem('auth_token', res.data.token);
+        sessionStore.set('auth_token', res.data.token);
         // H-1: PIN asignado por IT → antes de nada, pantalla de cambio obligatorio
         if (res.data.mustChangeSecret) markSecretChangePending();
         else clearSecretChangePending();
@@ -149,37 +151,8 @@ export function ProfessionalLogin({ onLogin }: ProfessionalLoginProps) {
           </select>
         </div>
 
-        {/* PIN Indicators */}
-        <div className={`flex justify-center gap-4 mb-8 ${errorShake ? 'animate-[shake_0.4s_ease-in-out]' : ''}`}>
-          {[...Array(Math.max(PIN_MIN_LENGTH, pin.length))].map((_, i) => (
-            <div key={i} className={`w-4 h-4 rounded-full transition-all duration-200 ${i < pin.length
-              ? 'bg-brand-500'
-              : 'bg-hairline dark:bg-surface-dark'
-              }`} />
-          ))}
-        </div>
-
-        {/* Keypad */}
-        <div className="grid grid-cols-3 gap-3 w-full max-w-[260px] mx-auto">
-          {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => (
-            <button key={n} onClick={() => handleDigit(n)}
-              className="w-16 h-16 rounded-md text-2xl font-normal text-text-primary dark:text-white bg-surface-bg dark:bg-surface-dark hover:bg-surface-strong dark:hover:bg-surface-dark-elevated transition-colors flex items-center justify-center mx-auto border border-transparent hover:border-hairline">
-              {n}
-            </button>
-          ))}
-          <button onClick={() => submit(pin)} disabled={!isValidPin(pin) || submitting} aria-label="Aceptar"
-            className="w-16 h-16 rounded-md text-brand-500 bg-surface-bg dark:bg-surface-dark hover:bg-brand-500/10 disabled:opacity-30 transition-colors flex items-center justify-center mx-auto border border-transparent hover:border-brand-500/20">
-            <Check size={24} />
-          </button>
-          <button onClick={() => handleDigit(0)}
-            className="w-16 h-16 rounded-md text-2xl font-normal text-text-primary dark:text-white bg-surface-bg dark:bg-surface-dark hover:bg-surface-strong dark:hover:bg-surface-dark-elevated transition-colors flex items-center justify-center mx-auto border border-transparent hover:border-hairline">
-            0
-          </button>
-          <button onClick={handleDelete}
-            className="w-16 h-16 rounded-md text-text-neutral bg-surface-bg dark:bg-surface-dark hover:bg-status-error/10 hover:text-status-error transition-colors flex items-center justify-center mx-auto border border-transparent hover:border-status-error/20">
-            <Delete size={24} />
-          </button>
-        </div>
+        <PinPad variant="square" pin={pin} shake={errorShake} busy={submitting}
+          onDigit={handleDigit} onDelete={handleDelete} onSubmit={() => submit(pin)} />
 
         {/* Error Feedback */}
         <div className="mt-6 h-6">

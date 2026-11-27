@@ -101,7 +101,7 @@ export class TsaService {
     try {
       response = await engineFetch('/api/pdf/validate-cert', { body: form });
     } catch {
-      throw Object.assign(new Error('El motor de firma no responde: no se puede validar el certificado ahora. Inténtelo de nuevo.'), { statusCode: 503 });
+      throw new AppError('El motor de firma no responde: no se puede validar el certificado ahora. Inténtelo de nuevo.', 503);
     }
 
     if (response.ok) {
@@ -118,10 +118,10 @@ export class TsaService {
     const detail = prop(body, 'detail');
     const message = typeof detail === 'string' ? detail : 'Certificado no válido';
     if (response.status === 401) {
-      throw Object.assign(new Error(ENGINE_KEY_REJECTED_MESSAGE), { statusCode: 502 });
+      throw new AppError(ENGINE_KEY_REJECTED_MESSAGE, 502);
     }
     const statusCode = [400, 413, 422].includes(response.status) ? response.status : 502;
-    throw Object.assign(new Error(message), { statusCode });
+    throw new AppError(message, statusCode);
   }
 
   static async flattenAndSignPdf(
@@ -169,10 +169,7 @@ export class TsaService {
         // Si el departamento tiene certificado propio se usa ESE o la firma falla: nunca se cae en silencio
         // al certificado por defecto del motor.
         if (!certPassSetting?.value) {
-          throw Object.assign(
-            new Error('El departamento tiene un certificado pero falta su contraseña. Vuelva a subir el certificado en Configuración.'),
-            { statusCode: 422 }
-          );
+          throw new AppError('El departamento tiene un certificado pero falta su contraseña. Vuelva a subir el certificado en Configuración.', 422);
         }
         {
           let pass: string;
@@ -180,10 +177,7 @@ export class TsaService {
             pass = decryptString(certPassSetting.value, settingContext('p12_password', tenantId));
           } catch (error) {
             if (!(error instanceof CryptoError)) throw error;
-            throw Object.assign(
-              new Error('La contraseña guardada del certificado no se puede descifrar (CRYPTO_SECRET distinto o dato dañado). Vuelva a subir el certificado en Configuración.'),
-              { statusCode: 422 }
-            );
+            throw new AppError('La contraseña guardada del certificado no se puede descifrar (CRYPTO_SECRET distinto o dato dañado). Vuelva a subir el certificado en Configuración.', 422);
           }
           const certBuffer = await fsAsync.readFile(certPath);
           form.append('cert_file', new Blob([certBuffer], { type: 'application/x-pkcs12' }), `${tenantId}.p12`);
@@ -218,15 +212,15 @@ export class TsaService {
           // 422 = el motor rechaza el contenido (p. ej. elementos fuera de las páginas del PDF):
           // es un error del cliente, se propaga con su mensaje para mostrarlo al usuario.
           if (response.status === 422 && engineMessage) {
-            throw Object.assign(new Error(engineMessage), { statusCode: 422 });
+            throw new AppError(engineMessage, 422);
           }
           // 503 = el motor no tiene certificado de sellado, o la TSA no responde con TSA_POLICY=strict:
           // se informa tal cual (no se firma sin sello)
           if (response.status === 503 && engineMessage) {
-            throw Object.assign(new Error(engineMessage), { statusCode: 503 });
+            throw new AppError(engineMessage, 503);
           }
           if (response.status === 401) {
-            throw Object.assign(new Error(ENGINE_KEY_REJECTED_MESSAGE), { statusCode: 502 });
+            throw new AppError(ENGINE_KEY_REJECTED_MESSAGE, 502);
           }
           throw new Error(`El motor PDF respondió ${response.status} ${response.statusText} - ${errorDetail}`);
         }

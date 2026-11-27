@@ -9,6 +9,7 @@ import { FilenameUtils } from '../../utils/filename.utils';
 import path from 'path';
 import fs from 'fs';
 import { logger } from '../../lib/logger';
+import { AppError } from '../../errors';
 
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
 
@@ -17,7 +18,16 @@ export class DocumentService {
     return DocumentRepository.findMany(tenantId, filters);
   }
 
-  static async processUpload(tenantId: string, body: unknown, file: Express.Multer.File) {
+  /**
+   * Subida de un PDF: la usan el agente o el panel y la API v1 (esta añade `extra`). Valida, registra, avisa por
+   * socket y, si algo falla, borra el PDF que multer ya escribió.
+   */
+  static async processUpload(
+    tenantId: string,
+    body: unknown,
+    file: Express.Multer.File,
+    extra: { externalId?: string; patientMetadata?: string; createdBy?: string } = {},
+  ) {
     // 1. Zod Validation & Sanitization
     const validatedBody = await DocumentUploadService.validatePayload(body, file.path);
 
@@ -28,7 +38,8 @@ export class DocumentService {
       filename: validatedBody.filename,
       templateId: validatedBody.templateId,
       filePath: file.path,
-      fileStorageName: path.join(tenantId, 'pending', file.filename)
+      fileStorageName: path.join(tenantId, 'pending', file.filename),
+      ...extra,
     });
 
     SocketService.emitDocument(tenantId, 'document:new', document);
@@ -39,7 +50,7 @@ export class DocumentService {
   static async assignTemplate(id: string, tenantId: string, templateId: string, operatorId: string) {
     const existing = await DocumentRepository.findById(id, tenantId);
     if (!existing) {
-      throw Object.assign(new Error('Documento no encontrado o acceso denegado.'), { statusCode: 404 });
+      throw new AppError('Documento no encontrado o acceso denegado.', 404);
     }
     const document = await DocumentRepository.assignTemplate(id, tenantId, templateId, operatorId);
     SocketService.emitDocument(tenantId, 'document:updated', document);
@@ -75,26 +86,26 @@ export class DocumentService {
     // ── Validaciones de entrada ──────────────────────────────────────
     // B4: con la negativa verbal puede no haber ninguna firma ni valor (pero sí una lista)
     if (!elements || !Array.isArray(elements) || (elements.length === 0 && (consentDecision === undefined || consentDecision === null))) {
-      throw Object.assign(new Error('El array de elementos es obligatorio y no puede estar vacío.'), { statusCode: 400 });
+      throw new AppError('El array de elementos es obligatorio y no puede estar vacío.', 400);
     }
 
     for (const el of elements) {
       if (!el.tipo || el.valor === undefined || el.x === undefined || el.y === undefined || el.width === undefined || el.height === undefined || el.pagina === undefined) {
-        throw Object.assign(new Error('Todos los elementos deben contener tipo, valor, x, y, width, height y pagina.'), { statusCode: 400 });
+        throw new AppError('Todos los elementos deben contener tipo, valor, x, y, width, height y pagina.', 400);
       }
       if (!['firma', 'texto', 'checkbox'].includes(el.tipo)) {
-        throw Object.assign(new Error(`Tipo de elemento no soportado: ${String(el.tipo)}.`), { statusCode: 400 });
+        throw new AppError(`Tipo de elemento no soportado: ${String(el.tipo)}.`, 400);
       }
       const geometry = [el.x, el.y, el.width, el.height];
       if (geometry.some(n => typeof n !== 'number' || !Number.isFinite(n)) || !Number.isInteger(el.pagina) || el.pagina < 1) {
-        throw Object.assign(new Error('Coordenadas, dimensiones o número de página inválidos en un elemento.'), { statusCode: 400 });
+        throw new AppError('Coordenadas, dimensiones o número de página inválidos en un elemento.', 400);
       }
       if (el.campoId !== undefined && (typeof el.campoId !== 'string' || !/^[\w-]{1,100}$/.test(el.campoId))) {
-        throw Object.assign(new Error('Identificador de campo inválido en un elemento.'), { statusCode: 400 });
+        throw new AppError('Identificador de campo inválido en un elemento.', 400);
       }
       if (el.tipo === 'firma') {
         if (typeof el.valor !== 'string' || !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(el.valor)) {
-          throw Object.assign(new Error('Formato inválido para firma: se espera un data URL de imagen Base64 limpio.'), { statusCode: 400 });
+          throw new AppError('Formato inválido para firma: se espera un data URL de imagen Base64 limpio.', 400);
         }
       }
     }
@@ -112,7 +123,7 @@ export class DocumentService {
   static async deleteDocument(id: string, tenantId: string, operatorId: string, auditDescription?: string) {
     const document = await DocumentRepository.findById(id, tenantId);
     if (!document) {
-      throw Object.assign(new Error('Documento no encontrado o no pertenece a su departamento.'), { statusCode: 404 });
+      throw new AppError('Documento no encontrado o no pertenece a su departamento.', 404);
     }
 
     const deletedDoc = await DocumentRepository.softDelete(id, document.tenantId, operatorId, auditDescription);
@@ -146,21 +157,21 @@ export class DocumentService {
   static async getDownloadFile(id: string, tenantId: string): Promise<{ absolutePath: string; downloadName: string }> {
     const document = await DocumentRepository.findById(id, tenantId);
     if (!document) {
-      throw Object.assign(new Error('Documento no encontrado o no pertenece a este tenant.'), { statusCode: 404 });
+      throw new AppError('Documento no encontrado o no pertenece a este tenant.', 404);
     }
 
     const filePath = document.signedPdfPath || document.pdfFilePath;
     if (!filePath) {
-      throw Object.assign(new Error('Ruta de archivo no disponible.'), { statusCode: 404 });
+      throw new AppError('Ruta de archivo no disponible.', 404);
     }
     if (filePath.includes('..')) {
-      throw Object.assign(new Error('Ruta de archivo inválida.'), { statusCode: 400 });
+      throw new AppError('Ruta de archivo inválida.', 400);
     }
 
     const absolutePath = path.join(UPLOADS_DIR, filePath);
     const exists = await fs.promises.access(absolutePath).then(() => true).catch(() => false);
     if (!exists) {
-      throw Object.assign(new Error('El archivo físico no existe en el servidor.'), { statusCode: 404 });
+      throw new AppError('El archivo físico no existe en el servidor.', 404);
     }
 
     return { absolutePath, downloadName: FilenameUtils.downloadFilename(document) };
@@ -169,7 +180,7 @@ export class DocumentService {
   static async printDocument(id: string, tenantId: string) {
     const document = await DocumentRepository.findById(id, tenantId);
     if (!document) {
-      throw Object.assign(new Error('Documento no encontrado o no pertenece a este tenant.'), { statusCode: 404 });
+      throw new AppError('Documento no encontrado o no pertenece a este tenant.', 404);
     }
 
     const absolutePath = await this.getDownloadPath(id, tenantId);

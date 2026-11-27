@@ -15,8 +15,8 @@ jest.mock('../../services/tsa.service', () => ({
 const flatten = TsaService.flattenAndSignPdf as jest.Mock;
 
 /** Error que lanza `fn` (falla si no lanza). */
-function thrown(fn: () => unknown): any {
-  try { fn(); } catch (e) { return e; }
+function thrown(fn: () => unknown): { message: string; code?: string } {
+  try { fn(); } catch (e) { return e as { message: string; code?: string }; }
   throw new Error('debía lanzar');
 }
 

@@ -7,13 +7,11 @@ import { ACTIVE_DOCUMENT_STATUSES, DOCUMENT_STATUS, PURGED_FILENAME } from '../c
 import { documentPdfUpload as pdfUpload } from '../lib/uploads';
 import { DocumentService } from '../modules/documents/document.service';
 import { DocumentUploadService } from '../services/document-upload.service';
-import { SocketService } from '../services/socket.service';
 import { audit } from '../services/audit.service';
 import { apiError, apiKeyRateLimit, requireApiKey, requireScope } from '../middlewares/api-key-auth';
 import { buildOpenApiSpec } from '../services/openapi';
 import webhookV1Routes from './api-v1-webhooks.routes';
 import { DOC_SELECT, toApiDocument } from '../services/api-document';
-import path from 'path';
 
 /**
  * API REST v1 (plan de evolución, tarea D1): integración con el HIS u otros sistemas del hospital.
@@ -84,24 +82,12 @@ router.post('/documents', requireScope('documents:create'), pdfUpload.single('pd
       return apiError(res, 404, 'TEMPLATE_NOT_FOUND', 'No existe esa plantilla en el departamento de la clave.');
     }
 
-    const validated = await DocumentUploadService.validatePayload({
+    // La misma subida que el agente y el panel, con los datos propios de la API (AUDITORIA, restos)
+    const created = await DocumentService.processUpload(req.tenantId, {
       originPc: body.originPc || 'API',
       filename: body.filename || file.originalname || 'documento.pdf',
       templateId: body.templateId,
-    }, file.path);
-
-    const created = await DocumentUploadService.processUpload({
-      tenantId: req.tenantId,
-      originPc: validated.originPc,
-      filename: validated.filename,
-      templateId: validated.templateId,
-      filePath: file.path,
-      fileStorageName: path.join(req.tenantId, 'pending', file.filename),
-      externalId: body.externalId,
-      patientMetadata,
-      createdBy: req.operatorId,
-    });
-    SocketService.emitDocument(req.tenantId, 'document:new', created);
+    }, file, { externalId: body.externalId, patientMetadata, createdBy: req.operatorId });
     const document = await prisma.document.findUniqueOrThrow({ where: { id: created.id }, select: DOC_SELECT });
     res.status(201).location(`/api/v1/documents/${document.id}`).json(toApiDocument(document));
   } catch (error) {
@@ -199,10 +185,17 @@ router.use('/webhooks', webhookV1Routes);
 
 // Rutas desconocidas y errores, en el formato de la API v1
 router.use((_req, res) => { apiError(res, 404, 'NOT_FOUND', 'Ruta desconocida de la API v1.'); });
+// CFG-4: un AppError sin `code` propio recibe el del estado HTTP (antes, todos 'ERROR' o 'BAD_REQUEST')
+const CODE_BY_STATUS: Record<number, string> = {
+  400: 'BAD_REQUEST', 401: 'UNAUTHORIZED', 403: 'FORBIDDEN', 404: 'NOT_FOUND', 409: 'CONFLICT',
+  413: 'PAYLOAD_TOO_LARGE', 422: 'UNPROCESSABLE', 429: 'RATE_LIMITED', 502: 'UPSTREAM_ERROR', 503: 'UNAVAILABLE',
+};
+const codeFor = (status: number) => CODE_BY_STATUS[status] ?? (status < 500 ? 'BAD_REQUEST' : 'INTERNAL');
+
 router.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-  if (err instanceof AppError) return apiError(res, err.statusCode, err.code ?? 'ERROR', err.message);
+  if (err instanceof AppError) return apiError(res, err.statusCode, err.code ?? codeFor(err.statusCode), err.message);
   const status = (err as { statusCode?: number; status?: number })?.statusCode ?? (err as { status?: number })?.status;
-  if (status && status >= 400 && status < 500) return apiError(res, status, 'BAD_REQUEST', (err as Error).message);
+  if (status && status >= 400 && status < 500) return apiError(res, status, codeFor(status), (err as Error).message);
   logger.error({ err }, '[API v1] Error interno');
   return apiError(res, 500, 'INTERNAL', 'Error interno.');
 });

@@ -46,7 +46,7 @@ describe('H-2 · firma ligada a la tablet', () => {
     if (device) req = req.set('X-Device-Token', device);
     return req.send({ elements: ELEMENTS, version: d.version });
   };
-  const tabletIdOf = (device: string) => (jwt.decode(device) as any).tid as string;
+  const tabletIdOf = (device: string) => (jwt.decode(device) as { tid: string }).tid;
 
   it('el login de departamento entrega una identidad de tablet generada por el servidor', async () => {
     const res = await api().post('/api/tenants/login').send({ slug: t.tenant.slug, password: t.password, tabletId: 'ELEGIDA' });
@@ -80,13 +80,13 @@ describe('H-2 · firma ligada a la tablet', () => {
     const d = await claimedDoc(tabletA);
     const other = await makeTenant();
     expect((await sign(d, await deviceTokenFor(other.tenant.slug, other.password))).body.code).toBe('DEVICE_TOKEN_REQUIRED');
-    const forged = jwt.sign({ ...(jwt.decode(tabletA) as any) }, 'otra-clave');
+    const forged = jwt.sign({ ...(jwt.decode(tabletA) as jwt.JwtPayload) }, 'otra-clave');
     expect((await sign(d, forged)).body.code).toBe('DEVICE_TOKEN_REQUIRED');
   });
 
   it('un token de dispositivo anterior a H-2 (sin tablet) pide volver a conectar la tablet', async () => {
     const d = await claimedDoc(tabletA);
-    const { tenantId, kind, pv } = jwt.decode(tabletA) as any;
+    const { tenantId, kind, pv } = jwt.decode(tabletA) as jwt.JwtPayload;
     const legacy = { tenantId, kind, pv };
     const old = jwt.sign(legacy, process.env.JWT_SECRET!, { issuer: 'clinical-print-sign-auth', audience: 'clinical-print-sign-device', expiresIn: '1h' });
     expect((await sign(d, old)).body.code).toBe('DEVICE_REAUTH_REQUIRED');

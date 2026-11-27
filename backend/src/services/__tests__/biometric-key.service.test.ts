@@ -28,7 +28,8 @@ describe('BiometricKeyService (clave del servidor)', () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bio-keys-'));
     process.env.BIOMETRIC_KEYS_DIR = dir;
     delete process.env.BIOMETRIC_SERVER_KEY;
-    service = require('../biometric-key.service').BiometricKeyService;
+    // Se carga después de fijar BIOMETRIC_KEYS_DIR: el módulo lee el entorno al importarse
+    service = jest.requireActual<typeof import('../biometric-key.service')>('../biometric-key.service').BiometricKeyService;
     service.init();
   });
 
@@ -54,7 +55,7 @@ describe('BiometricKeyService (clave del servidor)', () => {
   });
 
   it('rechaza sobres inválidos con 400', () => {
-    for (const bad of ['', 'no-es-base64-json', Buffer.from('{"a":1}').toString('base64'), 123 as any]) {
+    for (const bad of ['', 'no-es-base64-json', Buffer.from('{"a":1}').toString('base64'), 123 as unknown as string]) {
       expect(() => service.validateEnvelope(bad)).toThrow();
     }
   });
@@ -62,7 +63,7 @@ describe('BiometricKeyService (clave del servidor)', () => {
   it('no descifra un sobre de otra clave (de custodia): 409 ESCROW_ONLY', async () => {
     const { pem } = service.getServerKey()!;
     const envelope = await encryptLikeBrowser(pem, '0123456789abcdef', { a: 1 });
-    try { service.decrypt(envelope); fail('debía lanzar'); } catch (e: any) { expect(e.code).toBe('ESCROW_ONLY'); }
+    try { service.decrypt(envelope); fail('debía lanzar'); } catch (e) { expect((e as { code?: string }).code).toBe('ESCROW_ONLY'); }
   });
 
   it('detecta manipulación del texto cifrado (AES-GCM)', async () => {

@@ -731,3 +731,20 @@ Tests: `aud-fase7.test.ts` (6).
 - Tests de contrato: backend 20, tablet 21 y custodio 10.
 - Motor: 143.
 - Frontend: 131 de 132 (el fallo previo); tsc, lint y compilación correctos.
+
+### Restos de código (2026-11-27)
+
+| ID | Cambio |
+|---|---|
+| DUP-13 | `components/auth/PinPad.tsx`: indicadores y teclado del PIN, compartidos por `ProfessionalLogin` y `PinVerification` (cada uno conserva su aspecto con `variant`). |
+| DUP-10 | `publicApi` en `lib/api.ts`: cliente sin sesión para la lista pública de departamentos, los logins de departamento y de superadmin, y su cambio de contraseña. Ya no hay `axios` directo en los componentes. |
+| CFG-4 | Los 37 `Object.assign(new Error(), { statusCode })` de los servicios pasan a `AppError`. Los estados no cambian. La API v1 da un código según el estado (`NOT_FOUND`, `CONFLICT`, `FORBIDDEN`…), y no el `ERROR` o `BAD_REQUEST` genérico. |
+| API v1 | La subida usa `DocumentService.processUpload` (el mismo camino que el agente y el panel), con `externalId`, datos del paciente y autor como parámetros. |
+| SPA-5 | `sessionStore` tipado en `lib/session.ts`: las 9 claves de sesión, sin nombres escritos a mano en 17 archivos y tolerante a un localStorage no disponible. El bus `admin-refresh` en `window` pasa a `lib/admin-refresh.ts`. `Settings` toma el rol de la sesión; antes pedía la lista entera de usuarios. Test: `session-store.test.ts` (4). |
+| Tests | Fuera los `any` y `require` de los tests del backend (16 archivos): el lint del backend queda sin avisos. |
+
+**No incluido:** un `AuthContext` de React. El estado del profesional sigue en `useAuth` y se lee del `sessionStore`; pasarlo a un contexto toca el enrutado, y queda para la fase 10.
+
+**Verificación:**
+- Backend: 608 tests en verde; fallan los 15 previos de Windows. h6-sockets falló una vez con la suite completa (temporización) y pasa ejecutado solo.
+- Frontend: 135 de 136 (el fallo previo); tsc, lint y compilación correctos.

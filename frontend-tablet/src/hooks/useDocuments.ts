@@ -5,6 +5,7 @@ import { socket } from '../lib/socket';
 import { notify } from '../lib/notify';
 import type { Document, DocumentEventPayload } from '../types/index';
 import { DOCUMENT_STATUS, isActiveStatus } from '../types';
+import { sessionStore } from '../lib/session';
 
 const KIOSK_GROUP_KEY = 'kiosk_device_group';
 /** Agrupa varios eventos seguidos (p. ej. una ráfaga de subidas) en una sola recarga de la lista. */
@@ -101,14 +102,14 @@ export function useDocuments(tenantId: string | null, loggedOperatorId: string |
   useEffect(() => {
     const handlePageShow = (event: PageTransitionEvent) => {
       if (event.persisted && tenantId) {
-        if (socket.disconnected && localStorage.getItem('auth_token')) socket.connect();
+        if (socket.disconnected && sessionStore.get('auth_token')) socket.connect();
         fetchDocuments(true);
       }
     };
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible' && tenantId) {
-        if (socket.disconnected && localStorage.getItem('auth_token')) socket.connect();
+        if (socket.disconnected && sessionStore.get('auth_token')) socket.connect();
       }
     };
 

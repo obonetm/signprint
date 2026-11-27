@@ -134,9 +134,17 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
 });
 
 (hasDocker ? describe : describe.skip)('M11 · docker-compose.yml', () => {
-  type Service = Record<string, any>;
+  // Forma mínima de la salida de `docker compose config --format json` que usan estas pruebas
+  interface Service {
+    read_only: boolean; privileged?: boolean; cap_drop: string[]; cap_add?: string[]; security_opt: string[]; tmpfs: string[];
+    healthcheck?: { test?: unknown }; deploy?: { resources?: { limits?: { pids?: number } } };
+    volumes: Array<{ target: string; read_only?: boolean }>;
+    environment: Record<string, string>;
+    secrets: Array<{ source: string }>;
+    ports?: Array<{ target: number }>;
+  }
   let services: Record<string, Service>;
-  let top: Record<string, any>;
+  let top: { services: Record<string, Service>; secrets: Record<string, unknown> };
 
   beforeAll(() => {
     const secretsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'm11-compose-'));
@@ -164,12 +172,12 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
 
   it('solo el proxy recupera capacidades, y únicamente las cuatro que nginx necesita', () => {
     for (const name of ['backend', 'python-engine', 'frontend']) expect(services[name].cap_add ?? []).toEqual([]);
-    expect([...services.proxy.cap_add].sort()).toEqual(['CHOWN', 'NET_BIND_SERVICE', 'SETGID', 'SETUID']);
+    expect([...(services.proxy.cap_add ?? [])].sort()).toEqual(['CHOWN', 'NET_BIND_SERVICE', 'SETGID', 'SETUID']);
   });
 
   it('los directorios escribibles son volúmenes de datos o tmpfs, nunca el código', () => {
     expect(services.backend.tmpfs).toContain('/tmp');
-    const writable = (services.backend.volumes as any[]).filter(v => !v.read_only).map(v => v.target).sort();
+    const writable = services.backend.volumes.filter(v => !v.read_only).map(v => v.target).sort();
     expect(writable).toEqual(['/app/data', '/app/secrets', '/app/uploads']);
   });
 
@@ -185,7 +193,7 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
   it('los secretos se montan como archivos y backend/motor los leen de /run/secrets', () => {
     expect(Object.keys(top.secrets).sort()).toEqual(['crypto_secret', 'engine_api_key', 'engine_cert_password', 'jwt_secret', 'superadmin_jwt_secret']);
     const b = services.backend;
-    expect(b.secrets.map((s: any) => s.source).sort()).toEqual(['crypto_secret', 'engine_api_key', 'jwt_secret', 'superadmin_jwt_secret']);
+    expect(b.secrets.map(s => s.source).sort()).toEqual(['crypto_secret', 'engine_api_key', 'jwt_secret', 'superadmin_jwt_secret']);
     expect(b.environment.JWT_SECRET_FILE).toBe('/run/secrets/jwt_secret');
     expect(b.environment.CRYPTO_SECRET_FILE).toBe('/run/secrets/crypto_secret');
     expect(b.environment.ENGINE_API_KEY_FILE).toBe('/run/secrets/engine_api_key');
@@ -199,7 +207,7 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
 
   it('solo el proxy publica puertos', () => {
     for (const name of ['backend', 'python-engine', 'frontend']) expect(services[name].ports).toBeUndefined();
-    expect(services.proxy.ports.map((p: any) => p.target).sort()).toEqual([443, 80]);
+    expect((services.proxy.ports ?? []).map(p => p.target).sort()).toEqual([443, 80]);
   });
 });
 

@@ -62,7 +62,7 @@ describe('M2 · mapError (política de qué mensajes salen)', () => {
       const t = await makeTenant();
       const u = await makeUser(t.tenant.id, 'nurse');
       let caught: unknown;
-      try { await prisma.user.update({ where: { id: u.user.id }, data: { name: { a: 1 } as any } }); } catch (e) { caught = e; }
+      try { await prisma.user.update({ where: { id: u.user.id }, data: { name: { a: 1 } as unknown as string } }); } catch (e) { caught = e; }
       expect((caught as Error).message).toMatch(/Unknown argument|Invalid/);     // el error original SÍ contiene detalles
       const m = mapError(caught);
       expect(m.status).toBe(400);
@@ -73,7 +73,7 @@ describe('M2 · mapError (política de qué mensajes salen)', () => {
 
   it('Zod: 400 con campo y mensaje, sin traza', () => {
     const parsed = z.object({ originPc: z.string().min(1) }).safeParse({});
-    const m = mapError((parsed as any).error);
+    const m = mapError(parsed.success ? undefined : parsed.error);
     expect(m.status).toBe(400);
     expect(m.body.details).toEqual([expect.objectContaining({ campo: 'originPc' })]);
     expect(JSON.stringify(m.body)).not.toMatch(/stack|at .+:\d+/);

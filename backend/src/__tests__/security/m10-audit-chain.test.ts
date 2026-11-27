@@ -244,7 +244,7 @@ describe('M10 · lectura e integridad de la auditoría', () => {
       expect((await verifyAuditChain(tenant.id)).ok).toBe(false);
 
       const log = { log: jest.fn(), warn: jest.fn() };
-      const first = await sealLegacyAuditLogs(prisma as any, log);
+      const first = await sealLegacyAuditLogs(prisma, log);
       expect(first.sealedRecords).toBeGreaterThanOrEqual(3);
 
       const rows = await chainOf(tenant.id);
@@ -252,7 +252,7 @@ describe('M10 · lectura e integridad de la auditoría', () => {
       expect(rows[3]).toMatchObject({ eventType: 'AUDIT_CHAIN_SEALED', operatorId: 'SYSTEM', chainSeq: 4 });
       expect(await verifyAuditChain(tenant.id)).toMatchObject({ ok: true, checked: 4 });
 
-      const again = await sealLegacyAuditLogs(prisma as any, log);
+      const again = await sealLegacyAuditLogs(prisma, log);
       expect(again.sealedRecords).toBe(0);
       expect(await prisma.auditLog.count({ where: { tenantId: tenant.id } })).toBe(4);
     });
@@ -261,7 +261,7 @@ describe('M10 · lectura e integridad de la auditoría', () => {
       const tenantId = await freshTenantWithChain(2);
       await prisma.auditLog.create({ data: { tenantId, eventType: 'LOGIN_OK', operatorId: 'X', description: 'insertado a mano' } });
       const log = { log: jest.fn(), warn: jest.fn() };
-      await sealLegacyAuditLogs(prisma as any, log);
+      await sealLegacyAuditLogs(prisma, log);
       expect(log.warn).toHaveBeenCalledWith(expect.stringContaining(tenantId));
       expect((await verifyAuditChain(tenantId)).firstBroken?.reason).toBe('UNCHAINED_RECORD');
     });

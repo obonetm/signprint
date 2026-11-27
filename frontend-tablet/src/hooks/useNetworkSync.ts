@@ -3,6 +3,7 @@ import { db, type ConflictMutation } from '../lib/db';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { requestSignatureSync } from '../features/signatures/services/SignatureSyncService';
 import { notify } from '../lib/notify';
+import { sessionStore } from '../lib/session';
 
 interface NetworkSyncState {
   isOnline: boolean;
@@ -40,13 +41,13 @@ export function useNetworkSync(): NetworkSyncState {
       if (count === 0) return;
       // Renovar el token de las firmas pendientes del profesional actual (el original puede haber caducado).
       // Solo las de ESTE profesional: el servidor rechaza que firme otro distinto al que reclamó
-      const token = localStorage.getItem('auth_token');
-      const currentTenant = localStorage.getItem('current_tenant_id');
-      const currentOperator = localStorage.getItem('current_operator_id');
+      const token = sessionStore.get('auth_token');
+      const currentTenant = sessionStore.get('current_tenant_id');
+      const currentOperator = sessionStore.get('current_operator_id');
       if (token && currentTenant && currentOperator) {
         await db.pendingMutations
           .filter(m => m.tenantId === currentTenant && m.operatorId === currentOperator)
-          .modify({ authToken: token, deviceToken: localStorage.getItem('device_token') ?? undefined });
+          .modify({ authToken: token, deviceToken: sessionStore.get('device_token') ?? undefined });
       }
       setIsSyncing(true);
       await requestSignatureSync().catch((err: unknown) => console.error('[NetworkSync] No se pudo pedir la sincronización:', err));

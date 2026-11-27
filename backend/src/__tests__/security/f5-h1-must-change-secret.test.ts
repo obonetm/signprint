@@ -14,7 +14,7 @@ import type { Test } from 'supertest';
 /** Regresión de H-1 (Fase 5): el secreto inicial o asignado por otro hay que cambiarlo antes de trabajar. */
 afterAll(async () => { await prisma.$disconnect(); removeTestDb(); });
 
-const pendingChange = (res: { status: number; body: any }) => {
+const pendingChange = (res: { status: number; body: { code?: string } }) => {
   expect(res.status).toBe(403);
   expect(res.body.code).toBe(MUST_CHANGE_SECRET_CODE);
 };

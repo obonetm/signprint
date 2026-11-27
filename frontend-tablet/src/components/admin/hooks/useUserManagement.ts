@@ -3,6 +3,7 @@ import api from '../../../lib/api';
 import type { User } from '../UserManagement';
 import { isValidPin, PIN_RULE_MESSAGE } from '../../../lib/pin';
 import { apiErrorMessage } from '../../../lib/api-error';
+import { onAdminRefresh, requestAdminRefresh } from '../../../lib/admin-refresh';
 
 export function useUserManagement(isAdmin: boolean) {
   const [users, setUsers] = useState<User[]>([]);
@@ -34,12 +35,10 @@ export function useUserManagement(isAdmin: boolean) {
   useEffect(() => {
     loadUsers();
     loadDepartments();
-    const handleRefresh = () => { loadUsers(); loadDepartments(); };
-    window.addEventListener('admin-refresh', handleRefresh);
-    return () => window.removeEventListener('admin-refresh', handleRefresh);
+    return onAdminRefresh(() => { loadUsers(); loadDepartments(); });
   }, [loadUsers, loadDepartments]);
 
-  const triggerRefresh = () => window.dispatchEvent(new CustomEvent('admin-refresh'));
+  const triggerRefresh = requestAdminRefresh;
 
   const flash = (msg: string, isErr = false) => {
     if (isErr) { setUserOpErr(msg); setTimeout(() => setUserOpErr(''), 3500); }

@@ -6,6 +6,7 @@ import { useNetworkSync } from '../../hooks/useNetworkSync';
 import { ROLES } from '../../types';
 import { TestCertificateBanner } from './TestCertificateBanner';
 import { SyncConflictBanner } from './SyncConflictBanner';
+import { sessionStore } from '../../lib/session';
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -32,12 +33,12 @@ export function AppLayout({ children, socketConnected, onLogout, onRefresh, oper
     <div
       className="flex flex-col h-full w-full bg-surface-bg text-text-primary"
     >
-      {localStorage.getItem('current_operator_role') === ROLES.SUPERADMIN && (
+      {sessionStore.get('current_operator_role') === ROLES.SUPERADMIN && (
         <div className="bg-purple-600 text-white text-xs font-bold text-center py-1 flex items-center justify-center gap-2">
           <span>⚠️ Estás actuando bajo suplantación (Impersonation) en este departamento. Las acciones se auditarán a tu nombre.</span>
           <button 
             onClick={() => {
-              localStorage.removeItem('current_tenant_id');
+              sessionStore.remove('current_tenant_id');
               window.location.reload();
             }}
             className="underline hover:text-purple-200"

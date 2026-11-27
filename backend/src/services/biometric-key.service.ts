@@ -55,7 +55,7 @@ export interface BiometricEnvelope {
 }
 
 function badRequest(message: string): Error {
-  return Object.assign(new Error(message), { statusCode: 400 });
+  return new AppError(message, 400);
 }
 
 function resolveKeysDir(): string {

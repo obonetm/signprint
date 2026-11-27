@@ -11,7 +11,7 @@ import { AppError } from '../../errors';
 
 // `lp` no existe en el entorno de tests: se sustituye execFile y se comprueban los argumentos
 const execFileMock = jest.fn((_cmd: string, _args: string[], cb: (err: Error | null, out?: string, errOut?: string) => void) => cb(null, '', ''));
-jest.mock('child_process', () => ({ ...jest.requireActual('child_process'), execFile: (...a: any[]) => (execFileMock as any)(...a) }));
+jest.mock('child_process', () => ({ ...jest.requireActual('child_process'), execFile: (...a: Parameters<typeof execFileMock>) => execFileMock(...a) }));
 
 import { PrintService, resolvePrintTarget } from '../../services/print.service';
 import { logger } from '../../lib/logger';

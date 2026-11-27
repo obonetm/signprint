@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
 import { useTenant } from '../../contexts/TenantContext';
-import { API_BASE } from '../../lib/api';
+import { publicApi } from '../../lib/api';
 import { Building2, Lock, ShieldAlert, Loader2, Activity, Shield } from 'lucide-react';
 import { ForcedSecretChange } from './ForcedSecretChange';
 import { apiErrorMessage } from '../../lib/api-error';
 import { useGlobalSettings } from '../../hooks/useGlobalSettings';
+import { sessionStore } from '../../lib/session';
 
 /** Igual que TENANT_PASSWORD_MIN_LENGTH del servidor (backend/src/constants.ts) */
 const TENANT_PASSWORD_MIN_LENGTH = 10;
@@ -36,12 +36,12 @@ export const DepartmentLogin: React.FC<DepartmentLoginProps> = ({ onGlobalAccess
 
   const completeLogin = (data: TenantLoginResponse) => {
     // H-2: identidad de la tablet asignada por el servidor (va dentro del token de dispositivo)
-    if (data.tabletId) localStorage.setItem('device_tablet_id', data.tabletId);
+    if (data.tabletId) sessionStore.set('device_tablet_id', data.tabletId);
     setTenant(data.id, data.name, data.deviceToken);
   };
 
   useEffect(() => {
-    axios.get(`${API_BASE}/api/tenants/public`)
+    publicApi.get(`/api/tenants/public`)
       .then(res => {
         setDepartments(res.data);
         if (res.data.length > 0) {
@@ -63,11 +63,11 @@ export const DepartmentLogin: React.FC<DepartmentLoginProps> = ({ onGlobalAccess
 
     try {
       const normalizedSlug = slug.trim().toLowerCase();
-      const response = await axios.post<TenantLoginResponse>(`${API_BASE}/api/tenants/login`, {
+      const response = await publicApi.post<TenantLoginResponse>(`/api/tenants/login`, {
         slug: normalizedSlug,
         password,
         // C1: la tablet presenta la identidad que le dio el servidor para conservarla en el inventario
-        deviceId: localStorage.getItem('device_tablet_id') ?? undefined,
+        deviceId: sessionStore.get('device_tablet_id') ?? undefined,
       });
 
       if (response.data.mustChangeSecret) {
@@ -92,8 +92,8 @@ export const DepartmentLogin: React.FC<DepartmentLoginProps> = ({ onGlobalAccess
         validate={(value) => (value.length >= TENANT_PASSWORD_MIN_LENGTH ? null : `La contraseña debe tener al menos ${TENANT_PASSWORD_MIN_LENGTH} caracteres.`)}
         currentSecret={pendingChange.password}
         onSubmit={async (currentPassword, newPassword) => {
-          const { data } = await axios.post<TenantLoginResponse>(`${API_BASE}/api/tenants/change-password`, {
-            slug: pendingChange.slug, currentPassword, newPassword, deviceId: localStorage.getItem('device_tablet_id') ?? undefined,
+          const { data } = await publicApi.post<TenantLoginResponse>(`/api/tenants/change-password`, {
+            slug: pendingChange.slug, currentPassword, newPassword, deviceId: sessionStore.get('device_tablet_id') ?? undefined,
           });
           setPendingChange(null);
           setPassword('');

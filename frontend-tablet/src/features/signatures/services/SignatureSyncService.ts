@@ -9,6 +9,7 @@ import type { toSignerPayload } from '../signers';
 import type { toHandoffPayload } from '../handoff';
 import type { toConsentPayload } from '../consent';
 import type { ServiceWorkerRegistrationWithSync, SignatureElement } from '../../../types';
+import { sessionStore } from '../../../lib/session';
 
 
 /** Datos para vincular el vector al documento (A2): el nonce del reclamo y el hash del PDF descargado. */
@@ -122,10 +123,10 @@ export class SignatureSyncService {
       payload: JSON.stringify(body),
       createdAt: new Date().toISOString(),
       retries: 0,
-      tenantId: localStorage.getItem('current_tenant_id') ?? undefined,
-      operatorId: localStorage.getItem('current_operator_id') ?? undefined,
-      authToken: localStorage.getItem('auth_token') ?? undefined,
-      deviceToken: localStorage.getItem('device_token') ?? undefined,
+      tenantId: sessionStore.get('current_tenant_id') ?? undefined,
+      operatorId: sessionStore.get('current_operator_id') ?? undefined,
+      authToken: sessionStore.get('auth_token') ?? undefined,
+      deviceToken: sessionStore.get('device_token') ?? undefined,
     });
     await requestSignatureSync();
     return 'queued';

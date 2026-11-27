@@ -1,8 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { ArrowLeft, Building2, Users, MonitorSmartphone, Server, ShieldCheck, Palette, ScrollText } from 'lucide-react';
-import api from '../../lib/api';
 import { useTenant } from '../../contexts/TenantContext';
-import { UserManagement, User } from '../../components/admin/UserManagement';
+import { UserManagement } from '../../components/admin/UserManagement';
 import { DepartmentMasterPanel } from '../../components/admin/DepartmentMasterPanel';
 import { DeviceMappingManagement } from '../../components/admin/DeviceMappingManagement';
 import { IntegrationManagement } from '../../components/admin/IntegrationManagement';
@@ -13,6 +12,7 @@ import { DataSubjectRights } from '../../components/admin/DataSubjectRights';
 import { DeviceInventory } from '../../components/admin/DeviceInventory';
 import { AuditLogViewer } from '../../components/admin/AuditLogViewer';
 import { ROLES } from '../../types';
+import { sessionStore } from '../../lib/session';
 
 interface SettingsProps {
   onBack: () => void;
@@ -26,25 +26,13 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
   const { tenantName } = useTenant();
 
   // ── Session ──────────────────────────────────────────────────────────
-  const loggedOperatorId = localStorage.getItem('current_operator_id') || '';
-  const [currentUserRole, setCurrentUserRole] = useState<string | null>(null);
+  // SPA-5: el rol viene del login (respuesta del servidor), no de pedir la lista entera de usuarios. Solo decide
+  // qué pestañas se ven: cada acción la vuelve a autorizar el servidor.
+  const loggedOperatorId = sessionStore.get('current_operator_id') || '';
+  const currentUserRole = sessionStore.get('current_operator_role');
   const isAdmin = currentUserRole === ROLES.IT;
   // El registro de auditoría es solo para IT (el servidor responde 403 a cualquier otro rol)
-  const isIT = currentUserRole === ROLES.IT || localStorage.getItem('current_operator_role') === ROLES.SUPERADMIN;
-
-  const loadCurrentUserRole = useCallback((operatorId: string) => {
-    api.get<User[]>('/api/users')
-      .then((res) => {
-        const me = res.data.find(u => u.operatorId === operatorId);
-        setCurrentUserRole(me?.role ?? null);
-      })
-      .catch(() => setCurrentUserRole(null));
-  }, []);
-
-  useEffect(() => {
-    if (!loggedOperatorId) return;
-    loadCurrentUserRole(loggedOperatorId);
-  }, [loggedOperatorId, loadCurrentUserRole]);
+  const isIT = isAdmin || currentUserRole === ROLES.SUPERADMIN;
 
   const tabs = [
     { id: 'general', label: 'Seguridad y Firma', icon: <ShieldCheck size={20} /> },

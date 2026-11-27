@@ -29,6 +29,7 @@ import { useSocket } from './hooks/useSocket';
 import { useDocuments } from './hooks/useDocuments';
 import { notify } from './lib/notify';
 import { ROLES } from './types';
+import { sessionStore } from './lib/session';
 
 type AppView = 'list' | 'editor' | 'template-builder' | 'signed' | 'settings' | 'audit' | 'it-command-center';
 
@@ -85,14 +86,14 @@ export default function App() {
       return;
     }
 
-    let tabletId = localStorage.getItem('device_tablet_id');
+    let tabletId = sessionStore.get('device_tablet_id');
     if (!tabletId) {
       tabletId = `TABLET-${crypto.randomUUID ? crypto.randomUUID().split('-')[0].toUpperCase() : Math.random().toString(36).substring(2, 10).toUpperCase()}`;
-      localStorage.setItem('device_tablet_id', tabletId);
+      sessionStore.set('device_tablet_id', tabletId);
     }
     
     // Sin profesional identificado no se reclama ni se firma nada (L2): nunca un operador por defecto
-    const finalOperatorId = operatorId || loggedOperatorId || localStorage.getItem('current_operator_id');
+    const finalOperatorId = operatorId || loggedOperatorId || sessionStore.get('current_operator_id');
     if (!finalOperatorId) {
       notify.error('No hay ningún profesional identificado. Inicie sesión para abrir el documento.');
       setDocToVerify(null);
@@ -172,7 +173,7 @@ export default function App() {
         onSubmit={async (currentPin, newPin) => {
           const { data } = await api.post<{ token: string }>('/api/users/me/pin', { currentPin, newPin });
           // El cambio cierra las sesiones anteriores: se sigue con el token nuevo
-          localStorage.setItem('auth_token', data.token);
+          sessionStore.set('auth_token', data.token);
           clearSecretChangePending();
         }}
         onCancel={() => handleLogout()}

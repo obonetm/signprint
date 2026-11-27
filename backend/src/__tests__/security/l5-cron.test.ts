@@ -122,7 +122,7 @@ describe('L5 · cron robusto', () => {
     it('si el documento cambia entre la consulta y la liberación (OCC), no se libera', async () => {
       const d = await doc({ status: 'PROCESSING', lockedAt: new Date(0), lockedByOperatorId: 'OP' });
       const realTx = prisma.$transaction.bind(prisma);
-      const spy = jest.spyOn(prisma, '$transaction').mockImplementationOnce(async (fn: any) => {
+      const spy = jest.spyOn(prisma, '$transaction').mockImplementationOnce(async (fn: Parameters<typeof prisma.$transaction>[0]) => {
         // Otra petición lo firma justo antes de que el cron actúe
         await prisma.document.update({ where: { id: d.id }, data: { status: 'COMPLETED', version: { increment: 1 } } });
         return realTx(fn);

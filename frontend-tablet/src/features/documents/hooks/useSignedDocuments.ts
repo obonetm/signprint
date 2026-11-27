@@ -4,6 +4,7 @@ import api, { API_BASE } from '../../../lib/api';
 import type { Document, AuditLog } from '../../../types';
 import { notify } from '../../../lib/notify';
 import { DOCUMENT_STATUS } from '../../../types';
+import { sessionStore } from '../../../lib/session';
 
 
 export function useSignedDocuments() {
@@ -86,7 +87,7 @@ export function useSignedDocuments() {
   }, []);
 
   const handleOpenPdfClick = useCallback((doc: Document) => {
-    const requirePin = localStorage.getItem('require_pin_signed_docs') === 'true';
+    const requirePin = sessionStore.get('require_pin_signed_docs') === 'true';
     if (requirePin) {
       setPendingAction({ type: 'view', doc });
     } else {
@@ -95,7 +96,7 @@ export function useSignedDocuments() {
   }, [executeOpenPdf]);
 
   const handleDeleteClick = useCallback((doc: Document) => {
-    const requirePin = localStorage.getItem('require_pin_signed_docs') === 'true';
+    const requirePin = sessionStore.get('require_pin_signed_docs') === 'true';
     if (requirePin) {
       setPendingAction({ type: 'delete', doc });
     } else {

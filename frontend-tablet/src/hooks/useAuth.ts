@@ -3,7 +3,7 @@ import { useTenant } from '../contexts/TenantContext';
 import api from '../lib/api';
 import { db, clearSessionOfflineData } from '../lib/db';
 import { clearSecretChangePending } from '../lib/secret-change';
-import { endOperatorSession } from '../lib/session';
+import { endOperatorSession, sessionStore } from '../lib/session';
 import { ROLES } from '../types';
 
 /** Borra Cache Storage y los datos offline ligados a la sesión (M5-a) */
@@ -24,16 +24,16 @@ async function clearSessionStorage(): Promise<void> {
 }
 
 export function useAuth(onLogout?: () => void) {
-  const [loggedOperatorId, setLoggedOperatorId] = useState<string | null>(localStorage.getItem('current_operator_id'));
-  const [loggedOperatorRole, setLoggedOperatorRole] = useState<string | null>(localStorage.getItem('current_operator_role'));
-  const [loggedOperatorName, setLoggedOperatorName] = useState<string | null>(localStorage.getItem('current_operator_name'));
+  const [loggedOperatorId, setLoggedOperatorId] = useState<string | null>(sessionStore.get('current_operator_id'));
+  const [loggedOperatorRole, setLoggedOperatorRole] = useState<string | null>(sessionStore.get('current_operator_role'));
+  const [loggedOperatorName, setLoggedOperatorName] = useState<string | null>(sessionStore.get('current_operator_name'));
   
   const { clearTenant } = useTenant();
 
   const handleGlobalLogin = useCallback((opId: string, role: string, name: string) => {
-    localStorage.setItem('current_operator_id', opId);
-    localStorage.setItem('current_operator_role', role);
-    localStorage.setItem('current_operator_name', name);
+    sessionStore.set('current_operator_id', opId);
+    sessionStore.set('current_operator_role', role);
+    sessionStore.set('current_operator_name', name);
     setLoggedOperatorId(opId);
     setLoggedOperatorRole(role);
     setLoggedOperatorName(name);
@@ -53,7 +53,7 @@ export function useAuth(onLogout?: () => void) {
 
     // Cierre en el servidor: invalida el token aunque alguien lo hubiera copiado (M5-b).
     // Sin red no se puede; el token caduca igualmente a las 4 h.
-    if (localStorage.getItem('auth_token') && localStorage.getItem('current_operator_role') !== ROLES.SUPERADMIN) {
+    if (sessionStore.get('auth_token') && sessionStore.get('current_operator_role') !== ROLES.SUPERADMIN) {
       await api.post('/api/users/logout', undefined, { timeout: 5000 }).catch(() => undefined);
     }
     await clearSessionStorage();

@@ -35,12 +35,12 @@ describe('B3 · orígenes', () => {
   });
 
   describe('standalone', () => {
-    let app: any;
+    let app: typeof import('../../app').app;
     const prev = { STANDALONE_MODE: process.env.STANDALONE_MODE, ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS };
     beforeAll(() => {
       process.env.STANDALONE_MODE = 'true';
       process.env.ALLOWED_ORIGINS = 'https://firma.example.org';
-      jest.isolateModules(() => { app = require('../../app').app; });
+      jest.isolateModules(() => { app = jest.requireActual<typeof import('../../app')>('../../app').app; });
     });
     afterAll(() => {
       process.env.STANDALONE_MODE = prev.STANDALONE_MODE;

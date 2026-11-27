@@ -87,7 +87,7 @@ export class DocumentRepository {
       });
 
       if (countResult.count === 0) {
-        throw Object.assign(new Error('El documento no existe, no pertenece al tenant o ya no está en estado PENDING.'), { statusCode: 409 });
+        throw new AppError('El documento no existe, no pertenece al tenant o ya no está en estado PENDING.', 409);
       }
 
       const document = await tx.document.findUniqueOrThrow({
@@ -120,17 +120,14 @@ export class DocumentRepository {
       const document = await tx.document.findUnique({ where: { id } });
 
       if (!document || document.tenantId !== tenantId) {
-        throw Object.assign(new Error('Documento no encontrado o acceso denegado.'), { statusCode: 404 });
+        throw new AppError('Documento no encontrado o acceso denegado.', 404);
       }
 
       if (document.status !== DOCUMENT_STATUS.PENDING) {
-        throw Object.assign(
-          new Error(
+        throw new AppError(
             `El documento no está disponible. Estado actual: ${document.status}.` +
             (document.lockedByTabletId ? ` Bloqueado por la tableta: ${document.lockedByTabletId}.` : '')
-          ),
-          { statusCode: 409 }
-        );
+          , 409);
       }
 
       // A2: nonce de un solo uso para vincular el vector biométrico a ESTE reclamo (en BD solo su hash)
@@ -149,10 +146,7 @@ export class DocumentRepository {
       });
 
       if (countResult.count === 0) {
-        throw Object.assign(
-          new Error('Conflicto de concurrencia: el documento fue modificado o bloqueado por otro proceso.'),
-          { statusCode: 409 }
-        );
+        throw new AppError('Conflicto de concurrencia: el documento fue modificado o bloqueado por otro proceso.', 409);
       }
 
       const updatedDocument = await tx.document.findUniqueOrThrow({
@@ -186,13 +180,13 @@ export class DocumentRepository {
       const current = await tx.document.findFirst({ where: { id, tenantId } });
 
       if (!current) {
-        throw Object.assign(new Error('Documento no encontrado o acceso denegado.'), { statusCode: 404 });
+        throw new AppError('Documento no encontrado o acceso denegado.', 404);
       }
       if (current.status !== DOCUMENT_STATUS.PROCESSING) {
-        throw Object.assign(new Error(`El documento no está bloqueado. Estado actual: ${current.status}.`), { statusCode: 409 });
+        throw new AppError(`El documento no está bloqueado. Estado actual: ${current.status}.`, 409);
       }
       if (!isIT && current.lockedByOperatorId !== operatorId) {
-        throw Object.assign(new Error('Solo quien reclamó el documento (o un perfil IT) puede liberarlo.'), { statusCode: 403 });
+        throw new AppError('Solo quien reclamó el documento (o un perfil IT) puede liberarlo.', 403);
       }
 
       const { count } = await tx.document.updateMany({
@@ -208,7 +202,7 @@ export class DocumentRepository {
       });
 
       if (count === 0) {
-        throw Object.assign(new Error('Conflicto de concurrencia: el documento cambió mientras se liberaba.'), { statusCode: 409 });
+        throw new AppError('Conflicto de concurrencia: el documento cambió mientras se liberaba.', 409);
       }
 
       const document = await tx.document.findUniqueOrThrow({ where: { id }, include: { template: true } });
@@ -248,10 +242,7 @@ export class DocumentRepository {
       });
 
       if (countResult.count === 0) {
-        throw Object.assign(
-          new Error('Conflicto de concurrencia: el documento no existe o ya no se puede cancelar.'),
-          { statusCode: 409 }
-        );
+        throw new AppError('Conflicto de concurrencia: el documento no existe o ya no se puede cancelar.', 409);
       }
 
       const document = await tx.document.findUniqueOrThrow({ where: { id } });

@@ -68,7 +68,7 @@ export class TenantService {
     if (!tenant) return null;
     
     if (!tenant.isActive) {
-      throw Object.assign(new Error('Este departamento está temporalmente desactivado. Contacte con soporte.'), { statusCode: 403 });
+      throw new AppError('Este departamento está temporalmente desactivado. Contacte con soporte.', 403);
     }
 
     const isMatch = await bcrypt.compare(passwordStr, tenant.password);
@@ -248,15 +248,15 @@ export class TenantService {
     const { requestorTenantId, operatorId } = opts;
     const tenant = await prisma.tenant.findUnique({ where: { id } });
     if (!tenant) {
-      throw Object.assign(new Error('Departamento no encontrado'), { statusCode: 404 });
+      throw new AppError('Departamento no encontrado', 404);
     }
 
     if (tenant.slug === DEFAULT_TENANT_SLUG) {
-      throw Object.assign(new Error('No se puede eliminar el departamento por defecto'), { statusCode: 400 });
+      throw new AppError('No se puede eliminar el departamento por defecto', 400);
     }
 
     if (id === requestorTenantId) {
-      throw Object.assign(new Error('No se puede eliminar el departamento actualmente en uso'), { statusCode: 400 });
+      throw new AppError('No se puede eliminar el departamento actualmente en uso', 400);
     }
 
     const [documents, auditEntries, chainTip] = await Promise.all([

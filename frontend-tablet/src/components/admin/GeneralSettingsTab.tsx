@@ -3,6 +3,7 @@ import { Lock, FileKey2, AlertTriangle } from 'lucide-react';
 import api from '../../lib/api';
 import { apiErrorMessage } from '../../lib/api-error';
 import { PrivacyNoticeSettings } from './PrivacyNoticeSettings';
+import { sessionStore } from '../../lib/session';
 
 interface GeneralSettingsTabProps {
   isAdmin: boolean;
@@ -37,13 +38,13 @@ export function GeneralSettingsTab({ isAdmin, tenantName }: GeneralSettingsTabPr
   }, [isAdmin, loadCertStatus]);
 
   useEffect(() => {
-    const savedRequirePin = localStorage.getItem('require_pin_signed_docs') === 'true';
+    const savedRequirePin = sessionStore.get('require_pin_signed_docs') === 'true';
     setRequirePinActions(savedRequirePin);
   }, [tenantName]);
 
   const handleTogglePinActions = (checked: boolean) => {
     setRequirePinActions(checked);
-    localStorage.setItem('require_pin_signed_docs', String(checked));
+    sessionStore.set('require_pin_signed_docs', String(checked));
   };
 
   const handleUploadCert = async () => {

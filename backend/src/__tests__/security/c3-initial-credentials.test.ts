@@ -71,11 +71,11 @@ describe('C3 · credenciales iniciales', () => {
   });
 
   it('las variables de entorno fijan los valores y se valida INITIAL_IT_PIN', async () => {
-    await expect(seedInitialData(prisma, { env: { INITIAL_IT_PIN: '12' } as any })).resolves.toBeDefined(); // ya existe IT: no se evalúa
+    await expect(seedInitialData(prisma, { env: { INITIAL_IT_PIN: '12' } as NodeJS.ProcessEnv })).resolves.toBeDefined(); // ya existe IT: no se evalúa
     await prisma.user.deleteMany({});
-    await expect(seedInitialData(prisma, { env: { INITIAL_IT_PIN: '12' } as any })).rejects.toThrow(/entre 4 y 8 dígitos/);
+    await expect(seedInitialData(prisma, { env: { INITIAL_IT_PIN: '12' } as NodeJS.ProcessEnv })).rejects.toThrow(/entre 4 y 8 dígitos/);
 
-    const fixed = await seedInitialData(prisma, { env: { INITIAL_IT_PIN: '8642' } as any });
+    const fixed = await seedInitialData(prisma, { env: { INITIAL_IT_PIN: '8642' } as NodeJS.ProcessEnv });
     expect(fixed.find(g => g.label.includes('PIN'))).toBeUndefined(); // lo fijó el operador: no se imprime
     const it = await prisma.user.findFirstOrThrow({ where: { operatorId: 'IT-ADMIN' } });
     expect(await bcrypt.compare('8642', it.pin)).toBe(true);
@@ -88,7 +88,7 @@ describe('C3 · modo demostración explícito', () => {
       () => prisma.auditLog.deleteMany(), () => prisma.templateRule.deleteMany(), () => prisma.template.deleteMany(), () => prisma.setting.deleteMany(),
       () => prisma.user.deleteMany(), () => prisma.superAdmin.deleteMany(), () => prisma.device.deleteMany(), () => prisma.tenant.deleteMany(),
     ]) await clear();
-    const generated = await seedInitialData(prisma, { env: { SEED_DEMO: 'true' } as any });
+    const generated = await seedInitialData(prisma, { env: { SEED_DEMO: 'true' } as NodeJS.ProcessEnv });
     expect(generated).toEqual([]);
 
     const sa = await prisma.superAdmin.findFirstOrThrow();

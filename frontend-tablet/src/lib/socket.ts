@@ -1,5 +1,6 @@
 import { io } from 'socket.io-client';
 import { ROLES } from '../types';
+import { sessionStore } from './session';
 
 // Usamos VITE_API_URL si existe (modo dev), de lo contrario usamos la IP relativa (modo Standalone / Producción)
 const SOCKET_URL = import.meta.env.VITE_API_URL || '';
@@ -16,10 +17,10 @@ export const socket = io(SOCKET_URL, {
   reconnectionDelay: 2000,
   reconnectionDelayMax: 30000,
   auth: (cb) => {
-    const tenantId = localStorage.getItem('current_tenant_id');
-    const isSuperAdmin = localStorage.getItem('current_operator_role') === ROLES.SUPERADMIN;
+    const tenantId = sessionStore.get('current_tenant_id');
+    const isSuperAdmin = sessionStore.get('current_operator_role') === ROLES.SUPERADMIN;
     cb({
-      token: localStorage.getItem('auth_token'),
+      token: sessionStore.get('auth_token'),
       tenantId,
       ...(isSuperAdmin ? { impersonateTenantId: tenantId } : {}),
     });

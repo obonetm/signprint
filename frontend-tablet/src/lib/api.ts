@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { markSecretChangePending, MUST_CHANGE_SECRET_CODE } from './secret-change';
 import { notify } from './notify';
-import { endSessionAfter401 } from './session';
+import { endSessionAfter401, sessionStore } from './session';
 import { ROLES } from '../types';
 
 export const API_BASE = '';
@@ -15,9 +15,9 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('auth_token');
-  const tenantId = localStorage.getItem('current_tenant_id');
-  const deviceToken = localStorage.getItem('device_token');
+  const token = sessionStore.get('auth_token');
+  const tenantId = sessionStore.get('current_tenant_id');
+  const deviceToken = sessionStore.get('device_token');
 
   if (token) {
     config.headers['Authorization'] = `Bearer ${token}`;
@@ -31,7 +31,7 @@ api.interceptors.request.use((config) => {
     config.headers['X-Tenant-Id'] = tenantId;
     
     // Si somos SuperAdmin e intentamos acceder a un tenant, estamos haciendo Impersonation
-    const role = localStorage.getItem('current_operator_role');
+    const role = sessionStore.get('current_operator_role');
     if (role === ROLES.SUPERADMIN) {
       config.headers['X-Impersonate-Tenant-Id'] = tenantId;
     }
@@ -71,5 +71,13 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+/**
+ * Cliente para las llamadas previas a la sesión (lista pública de departamentos, login de departamento y de
+ * superadmin, y su cambio de contraseña obligatorio). No lleva los interceptores de `api`: no debe enviar la
+ * sesión, el departamento ni el token de la tablet que hubiera de antes, y un 401 aquí es una credencial
+ * incorrecta, no una sesión caducada que haya que cerrar (AUDITORIA DUP-10).
+ */
+export const publicApi = axios.create({ baseURL: API_BASE });
 
 export default api;

@@ -162,7 +162,7 @@ describe('B2 · licencia', () => {
   });
 
   it('evaluateLicense: válida, caducada, manipulada, ausente o corrupta — sin terminar el proceso', async () => {
-    const exit = jest.spyOn(process, 'exit').mockImplementation((() => { throw new Error('process.exit'); }) as any);
+    const exit = jest.spyOn(process, 'exit').mockImplementation((() => { throw new Error('process.exit'); }) as never);
     try {
       const future = new Date(Date.now() + 365 * 86400000).toISOString();
       expect(await evaluateLicense({ publicKeyPath, licensePath: writeLicense('ok.key', signed(future)) })).toMatchObject({ valid: true });

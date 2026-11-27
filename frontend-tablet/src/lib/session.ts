@@ -9,6 +9,29 @@
  */
 const OPERATOR_KEYS = ['auth_token', 'current_operator_id', 'current_operator_role', 'current_operator_name'] as const;
 const DEVICE_KEYS = ['current_tenant_id', 'device_token'] as const;
+/**
+ * Claves que no se borran con la sesión: el nombre del departamento (lo gestiona TenantContext), la identidad de la
+ * tablet (se conserva al volver a emparejarla) y las preferencias.
+ */
+type PersistentKey = 'current_tenant_name' | 'device_tablet_id' | 'require_pin_signed_docs';
+
+export type SessionKey = typeof OPERATOR_KEYS[number] | typeof DEVICE_KEYS[number] | PersistentKey;
+
+/**
+ * Acceso tipado a las claves de sesión (AUDITORIA SPA-5): antes cada archivo escribía el nombre de la clave a mano
+ * (un error tipográfico no lo detectaba nadie) y un localStorage no disponible (modo privado) rompía la pantalla.
+ */
+export const sessionStore = {
+  get(key: SessionKey): string | null {
+    try { return localStorage.getItem(key); } catch { return null; }
+  },
+  set(key: SessionKey, value: string): void {
+    try { localStorage.setItem(key, value); } catch { /* almacenamiento no disponible */ }
+  },
+  remove(key: SessionKey): void {
+    try { localStorage.removeItem(key); } catch { /* almacenamiento no disponible */ }
+  },
+};
 
 function removeKeys(keys: readonly string[]): void {
   for (const key of keys) {

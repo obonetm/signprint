@@ -52,14 +52,14 @@ describe('M3 · telemetría', () => {
   });
 
   it('solo registra campos conocidos, con el mensaje recortado y en una línea', async () => {
-    const spy = jest.spyOn(logger, 'info').mockImplementation(() => undefined as any);
+    const spy = jest.spyOn(logger, 'info').mockImplementation(() => undefined as never);
     const res = await post([entry(0, {
       message: 'línea 1\n{"level":"ERROR","msg":"falsa"}' + 'y'.repeat(1000),
       payload: { pin: '1234' }, extra: 'inyectado', context: { nested: true },
     })]).set('X-Device-Token', deviceA);
     expect(res.status).toBe(200);
 
-    const [obj, msg] = spy.mock.calls[0] as unknown as [any, string];
+    const [obj, msg] = spy.mock.calls[0] as unknown as [{ clientLog: Record<string, unknown> }, string];
     expect(Object.keys(obj.clientLog).sort()).toEqual(['authKind', 'context', 'deviceId', 'level', 'tenantId', 'timestamp']);
     expect(obj.clientLog.context).toBeUndefined();
     expect(obj.clientLog.tenantId).toBe(a.tenant.id);

@@ -25,10 +25,7 @@ import { revocationEvidence } from './revocation.service';
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
 
 function conflictError(): Error {
-  return Object.assign(
-    new Error('Conflicto de concurrencia: la versión del documento ha cambiado. Recargue y vuelva a intentarlo.'),
-    { statusCode: 409 }
-  );
+  return new AppError('Conflicto de concurrencia: la versión del documento ha cambiado. Recargue y vuelva a intentarlo.', 409);
 }
 
 function biometricAuditText(status: BiometricBindingStatus, encryptedVector?: string): string {
@@ -98,10 +95,7 @@ export class SignatureService {
     // Solo firma quien reclamó el documento: la firma y su auditoría se atribuyen a ese profesional
     // (no repudio). Otro operador debe liberar el documento y volver a reclamarlo.
     if (!operatorId || document.lockedByOperatorId !== operatorId) {
-      throw Object.assign(
-        new Error('Este documento fue reclamado por otro profesional. Solo quien lo reclamó puede firmarlo.'),
-        { statusCode: 403 }
-      );
+      throw new AppError('Este documento fue reclamado por otro profesional. Solo quien lo reclamó puede firmarlo.', 403);
     }
 
     // H-2: y solo desde la tablet que lo reclamó (su token de dispositivo), no con un JWT copiado a otro equipo

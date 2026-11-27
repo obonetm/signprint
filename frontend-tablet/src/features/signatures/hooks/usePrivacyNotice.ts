@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../../../lib/api';
+import { sessionStore } from '../../../lib/session';
 
 /** Clave del ajuste (espejo de PRIVACY_NOTICE_SETTING en backend/src/services/settings-security.ts). */
 export const PRIVACY_NOTICE_SETTING = 'signature_privacy_notice';
@@ -35,7 +36,7 @@ export function noticeFromSettings(data: unknown): string | null {
  * Devuelve el texto exacto (su SHA-256 viaja con la firma y se compara en el servidor).
  */
 export function usePrivacyNotice(): string | null {
-  const tenantId = localStorage.getItem('current_tenant_id');
+  const tenantId = sessionStore.get('current_tenant_id');
   const [notice, setNotice] = useState<string | null>(() => readCache(tenantId));
 
   useEffect(() => {

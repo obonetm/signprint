@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import api from '../../../lib/api';
 import { notify } from '../../../lib/notify';
 import { apiErrorMessage } from '../../../lib/api-error';
+import { onAdminRefresh, requestAdminRefresh } from '../../../lib/admin-refresh';
 
 export interface Department {
   id: string;
@@ -44,15 +45,11 @@ export function useDepartments() {
       .finally(() => setLoading(false));
   }, []);
 
-  const triggerRefresh = useCallback(() => {
-    window.dispatchEvent(new CustomEvent('admin-refresh'));
-  }, []);
+  const triggerRefresh = requestAdminRefresh;
 
   useEffect(() => {
     fetchDepartments();
-    const handleRefresh = () => fetchDepartments();
-    window.addEventListener('admin-refresh', handleRefresh);
-    return () => window.removeEventListener('admin-refresh', handleRefresh);
+    return onAdminRefresh(() => { void fetchDepartments(); });
   }, [fetchDepartments]);
 
   const handleCreate = useCallback(async () => {

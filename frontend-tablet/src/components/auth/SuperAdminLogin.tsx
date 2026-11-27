@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import axios from 'axios';
-import { API_BASE } from '../../lib/api';
+import { publicApi } from '../../lib/api';
 import { Shield, Loader2, ArrowLeft } from 'lucide-react';
 import { ForcedSecretChange } from './ForcedSecretChange';
 import { TotpPrompt } from './TotpPrompt';
 import { apiErrorMessage } from '../../lib/api-error';
+import { sessionStore } from '../../lib/session';
 
 /** Igual que SUPERADMIN_PASSWORD_MIN_LENGTH del servidor (backend/src/constants.ts) */
 const SUPERADMIN_PASSWORD_MIN_LENGTH = 12;
@@ -37,7 +37,7 @@ export const SuperAdminLogin: React.FC<SuperAdminLoginProps> = ({ onBack, onLogi
     setIsLoading(true);
 
     try {
-      const response = await axios.post(`${API_BASE}/api/superadmin/login`, { username, password, ...(totp ? { totp } : {}) });
+      const response = await publicApi.post(`/api/superadmin/login`, { username, password, ...(totp ? { totp } : {}) });
       setAskTotp(false);
       
       const { token, user, mustChangeSecret } = response.data;
@@ -46,7 +46,7 @@ export const SuperAdminLogin: React.FC<SuperAdminLoginProps> = ({ onBack, onLogi
         return;
       }
       // Set the token
-      localStorage.setItem('auth_token', token);
+      sessionStore.set('auth_token', token);
       
       // Use standard auth flow to register as SUPERADMIN
       onLogin('superadmin', user.role, user.name);
@@ -79,10 +79,10 @@ export const SuperAdminLogin: React.FC<SuperAdminLoginProps> = ({ onBack, onLogi
         validate={(value) => (value.length >= SUPERADMIN_PASSWORD_MIN_LENGTH ? null : `La contraseña debe tener al menos ${SUPERADMIN_PASSWORD_MIN_LENGTH} caracteres.`)}
         currentSecret={pending.password}
         onSubmit={async (currentPassword, newPassword) => {
-          const { data } = await axios.post(`${API_BASE}/api/superadmin/change-password`, { currentPassword, newPassword }, {
+          const { data } = await publicApi.post(`/api/superadmin/change-password`, { currentPassword, newPassword }, {
             headers: { Authorization: `Bearer ${pending.token}` },
           });
-          localStorage.setItem('auth_token', data.token);
+          sessionStore.set('auth_token', data.token);
           setPending(null);
           onLogin('superadmin', data.user.role, data.user.name);
         }}

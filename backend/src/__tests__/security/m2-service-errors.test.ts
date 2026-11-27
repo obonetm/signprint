@@ -12,7 +12,7 @@ import { logger } from '../../lib/logger';
 // `lp` falla con mensajes que contienen rutas internas
 jest.mock('child_process', () => ({
   ...jest.requireActual('child_process'),
-  execFile: (...args: any[]) => args[args.length - 1](Object.assign(new Error('lp: unable to open /var/spool/cups/d00123-001: Permission denied'), { stderr: 'cups-secret' })),
+  execFile: (...args: unknown[]) => (args[args.length - 1] as (err: Error) => void)(Object.assign(new Error('lp: unable to open /var/spool/cups/d00123-001: Permission denied'), { stderr: 'cups-secret' })),
 }));
 
 const LEAKS = /\/var\/spool|cups|10\.0\.0\.5|ECONNREFUSED|Traceback|node_modules|\/srv\//;

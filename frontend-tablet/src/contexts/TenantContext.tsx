@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState } from 'react';
+import { sessionStore } from '../lib/session';
 
 interface TenantContextProps {
   tenantId: string | null;
@@ -10,22 +11,22 @@ interface TenantContextProps {
 const TenantContext = createContext<TenantContextProps | undefined>(undefined);
 
 export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [tenantId, setTenantId] = useState<string | null>(localStorage.getItem('current_tenant_id'));
-  const [tenantName, setTenantName] = useState<string | null>(localStorage.getItem('current_tenant_name'));
+  const [tenantId, setTenantId] = useState<string | null>(sessionStore.get('current_tenant_id'));
+  const [tenantName, setTenantName] = useState<string | null>(sessionStore.get('current_tenant_name'));
 
   const setTenant = (id: string, name: string, deviceToken?: string) => {
     // El token de dispositivo es la credencial real del departamento; el id por sí solo es público
-    if (deviceToken) localStorage.setItem('device_token', deviceToken);
-    localStorage.setItem('current_tenant_id', id);
-    localStorage.setItem('current_tenant_name', name);
+    if (deviceToken) sessionStore.set('device_token', deviceToken);
+    sessionStore.set('current_tenant_id', id);
+    sessionStore.set('current_tenant_name', name);
     setTenantId(id);
     setTenantName(name);
   };
 
   const clearTenant = () => {
-    localStorage.removeItem('current_tenant_id');
-    localStorage.removeItem('current_tenant_name');
-    localStorage.removeItem('device_token');
+    sessionStore.remove('current_tenant_id');
+    sessionStore.remove('current_tenant_name');
+    sessionStore.remove('device_token');
     setTenantId(null);
     setTenantName(null);
   };

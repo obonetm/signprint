@@ -14,7 +14,7 @@ describe('L1 · filtro por grupo de quiosco y L4 · payloads mínimos de socket'
   let t: Awaited<ReturnType<typeof makeTenant>>;
   let nurse: string;
   let itToken: string;
-  const emitted: Array<{ tenantId: string; event: string; payload: any }> = [];
+  const emitted: Array<{ tenantId: string; event: string; payload: object }> = [];
   const MINIMAL_KEYS = ['deviceGroup', 'id', 'status'];
 
   const as = (token: string, r: Test) => r.set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${token}`);
@@ -23,7 +23,7 @@ describe('L1 · filtro por grupo de quiosco y L4 · payloads mínimos de socket'
       data: { tenantId: t.tenant.id, originPc: 'PC-1', filename: 'GARCIA_LOPEZ_Maria_consentimiento.pdf', extractedMetadata: '{"paciente":"María García"}', ...data },
     });
   const lastEmit = () => emitted[emitted.length - 1];
-  const expectMinimal = (payload: any) => {
+  const expectMinimal = (payload: object) => {
     expect(Object.keys(payload).sort()).toEqual(MINIMAL_KEYS);
     expect(JSON.stringify(payload)).not.toMatch(/GARCIA|María|consentimiento|\.pdf/i);
   };
@@ -34,7 +34,7 @@ describe('L1 · filtro por grupo de quiosco y L4 · payloads mínimos de socket'
     await makeUser(t.tenant.id, 'IT', { operatorId: 'L4-IT', pin: '7878' });
     nurse = await sessionFor(t.tenant, t.password, 'L4-ENF', '5656');
     itToken = await sessionFor(t.tenant, t.password, 'L4-IT', '7878');
-    jest.spyOn(SocketService, 'emitToTenant').mockImplementation((tenantId, event, payload) => { emitted.push({ tenantId, event, payload }); });
+    jest.spyOn(SocketService, 'emitToTenant').mockImplementation((tenantId, event, payload) => { emitted.push({ tenantId, event, payload: payload as object }); });
   });
   afterAll(async () => {
     jest.restoreAllMocks();
