@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import { withTenantFilter } from '../middlewares/tenant-filter';
+import { tenantFilter } from './tenant-filter';
 import path from 'path';
 
 let dbOptions = {};
@@ -18,10 +18,13 @@ if (process.env.STANDALONE_MODE === 'true') {
   };
 }
 
-// Crear una única instancia de PrismaClient
-const prisma = new PrismaClient(dbOptions);
+// Una única instancia, con la red de seguridad por departamento (SPA-8: extensión de consultas, no $use)
+const prisma = new PrismaClient(dbOptions).$extends(tenantFilter);
 
-// Aplicar el middleware de filtrado de Tenant (Red de Seguridad)
-withTenantFilter(prisma);
+/** Tipo del cliente (con la extensión): el de las tareas de arranque y mantenimiento. */
+export type DbClient = typeof prisma;
+
+/** Cliente de las transacciones interactivas ($transaction(async tx => ...)) del cliente con la extensión. */
+export type DbTx = Omit<typeof prisma, '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'>;
 
 export default prisma;

@@ -3,17 +3,15 @@ import fs from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma';
 import { appendAuditEntry, withAuditTransaction } from './audit.service';
-import { lockTimeoutMs, DOCUMENT_STATUS, PURGED_FILENAME } from '../constants';
+import {
+  lockTimeoutMs, DOCUMENT_STATUS, PURGED_FILENAME, MIN_EXPIRATION_HOURS, MAX_EXPIRATION_HOURS, PENDING_EXPIRATION_HOURS, retentionYears,
+} from '../constants';
+// SPA-7: estas constantes viven en constants.ts; se reexportan para quien las importe de aquí (los tests)
+export { MIN_EXPIRATION_HOURS, MAX_EXPIRATION_HOURS, PENDING_EXPIRATION_HOURS, retentionYears };
 import { SocketService } from './socket.service';
 import { checkCertificateExpiry } from './certificate-expiry.service';
 import { logger } from '../lib/logger';
 import { renewDueArchiveTimestamps } from './archive-renewal.service';
-
-/** Horas que un documento puede esperar en PENDING antes de caducar, si su plantilla no fija otras (B6). */
-export const PENDING_EXPIRATION_HOURS = 12;
-/** B6: límites de la caducidad por plantilla (en horas). */
-export const MIN_EXPIRATION_HOURS = 1;
-export const MAX_EXPIRATION_HOURS = 720;
 
 /** B6: horas de caducidad de un documento según su plantilla. */
 export const expirationHoursOf = (template?: { expirationHours: number | null } | null): number =>
@@ -199,15 +197,6 @@ export const startCronJobs = () => {
   });
 };
 
-/**
- * Plazo de conservación: 5 años desde la firma (los no firmados, desde su creación). Decisión del
- * 2026-11-26, alineada con el mínimo de la Ley 41/2002 (art. 17.1); antes eran 4. Configurable con
- * RETENTION_YEARS (p. ej. si la normativa autonómica exige más).
- */
-export const retentionYears = (): number => {
-  const v = Number(process.env.RETENTION_YEARS);
-  return Number.isInteger(v) && v >= 1 ? v : 5;
-};
 
 
 /**

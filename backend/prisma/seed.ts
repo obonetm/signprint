@@ -1,7 +1,6 @@
-import { PrismaClient } from '@prisma/client';
 import { detectDefaultCredentials, seedInitialData } from '../src/bootstrap/initial-data';
-
-const prisma = new PrismaClient();
+// El mismo cliente que la aplicación (sin departamento en el contexto, la red de seguridad no filtra)
+import prisma from '../src/lib/prisma';
 
 async function main() {
   const demo = process.env.SEED_DEMO === 'true';

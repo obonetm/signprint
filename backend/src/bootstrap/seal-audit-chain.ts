@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { DbClient } from '../lib/prisma';
 import { GENESIS_HASH, appendAuditEntry, computeAuditHash, withAuditLock } from '../services/audit.service';
 
 /**
@@ -13,7 +13,7 @@ import { GENESIS_HASH, appendAuditEntry, computeAuditHash, withAuditLock } from 
  * insertados fuera del servicio): `verifyAuditChain` los informa como UNCHAINED_RECORD. Idempotente.
  */
 export async function sealLegacyAuditLogs(
-  prisma: PrismaClient,
+  prisma: DbClient,
   log: Pick<Console, 'log' | 'warn'> = console
 ): Promise<{ sealedTenants: number; sealedRecords: number }> {
   const pending = await prisma.auditLog.groupBy({ by: ['tenantId'], where: { hash: null } });

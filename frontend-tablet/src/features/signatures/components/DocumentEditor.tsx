@@ -59,14 +59,18 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
 
   const [pdfContainerRef, containerWidth] = useContainerWidth();
 
-  // ── B3: lectura en voz alta y vista ampliada ──────────────────────
+  /** F4: idioma de las pantallas del firmante (el profesional las ve en castellano). */
+  const [lang, setLang] = useState<SignerLang>('es');
+  const signerLang: SignerLang = mode.kind === 'signer' || mode.kind === 'return' ? lang : 'es';
+  const tx = signerTexts(signerLang);
+
+  // ── B3: lectura en voz alta (CFG-8: en el idioma del firmante) y vista ampliada ──
   const { speaking, speechInfo, speechAvailable, toggleSpeech } = useReadAloud({
     currentPage, modeKind: mode.kind, pageText: pdf.pageText, onRead: () => handoff.note({ readAloud: true }),
+    speechLang: tx.speechLang, noReadableText: tx.noReadableText,
   });
   const [magnifierOpen, setMagnifierOpen] = useState(false);
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
-  /** F4: idioma de las pantallas del firmante (el profesional las ve en castellano). */
-  const [lang, setLang] = useState<SignerLang>('es');
 
   const openMagnifier = () => {
     handoff.note({ magnified: true });
@@ -81,8 +85,6 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
   const signerName = (role: DocSignerRole) => signerIdentities.find(i => i.role === role)?.name ?? null;
   const readingBlocked = mode.kind === 'signer' && requireFullRead && !handoff.readingDone;
   const professionalHasFields = slots.some(s => s.role === 'PROFESSIONAL');
-  const signerLang: SignerLang = mode.kind === 'signer' || mode.kind === 'return' ? lang : 'es';
-  const tx = signerTexts(signerLang);
   const revokes = !!document.revokesDocumentId;
 
   return (

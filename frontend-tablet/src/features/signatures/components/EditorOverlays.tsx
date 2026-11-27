@@ -67,6 +67,7 @@ export function EditorOverlays({
           onToggleSpeech={magnifier.onToggleSpeech}
           speechAvailable={magnifier.speechAvailable}
           onClose={magnifier.onClose}
+          texts={tx}
         />
       )}
 
@@ -90,7 +91,7 @@ export function EditorOverlays({
         />
       )}
 
-      {editor.isWarning && <IdleWarning locked={editor.locked} remainingSeconds={editor.remainingWarningTime}/>}
+      {editor.isWarning && <IdleWarning locked={editor.locked} remainingSeconds={editor.remainingWarningTime} texts={tx}/>}
     </>
   );
 }

@@ -8,10 +8,13 @@ interface UseReadAloudParams {
   pageText: (page: number) => Promise<string>;
   /** B3: deja constancia en el turno del firmante de que ha usado la lectura en voz alta. */
   onRead: () => void;
+  /** CFG-8: idioma de la voz (el del firmante) y texto del aviso sin texto legible. */
+  speechLang: string;
+  noReadableText: string;
 }
 
 /** B3 · Lectura en voz alta de la página que se muestra. */
-export function useReadAloud({ currentPage, modeKind, pageText, onRead }: UseReadAloudParams) {
+export function useReadAloud({ currentPage, modeKind, pageText, onRead, speechLang, noReadableText }: UseReadAloudParams) {
   const [speaking, setSpeaking] = useState(false);
   const [speechInfo, setSpeechInfo] = useState('');
   const stopSpeechRef = useRef<(() => void) | null>(null);
@@ -30,13 +33,13 @@ export function useReadAloud({ currentPage, modeKind, pageText, onRead }: UseRea
     setSpeechInfo('');
     const text = await pageText(currentPage).catch(() => '');
     if (!text.trim()) {
-      setSpeechInfo('Esta página no tiene texto que se pueda leer en voz alta (probablemente es una imagen escaneada).');
+      setSpeechInfo(noReadableText);
       return;
     }
     onRead();
     setSpeaking(true);
-    stopSpeechRef.current = speak(text, () => setSpeaking(false));
-  }, [speaking, stopSpeech, pageText, currentPage, onRead]);
+    stopSpeechRef.current = speak(text, () => setSpeaking(false), speechLang);
+  }, [speaking, stopSpeech, pageText, currentPage, onRead, speechLang, noReadableText]);
 
   return { speaking, speechInfo, speechAvailable, toggleSpeech };
 }

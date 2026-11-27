@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'async_hooks';
 import { createHash, randomUUID } from 'crypto';
-import type { AuditLog, Prisma } from '@prisma/client';
-import prisma from '../lib/prisma';
+import type { AuditLog } from '@prisma/client';
+import prisma, { type DbTx } from '../lib/prisma';
 import { DEFAULT_TENANT_SLUG } from '../constants';
 import { logger } from '../lib/logger';
 import { forwardAuditToSiem } from './siem.service';
@@ -129,14 +129,14 @@ export function withAuditLock<T>(tenantId: string, fn: () => Promise<T>): Promis
 // F2: registros escritos en la transacción en curso; se envían al SIEM solo tras el commit
 const committedForSiem = new AsyncLocalStorage<AuditLog[]>();
 
-export function withAuditTransaction<T>(tenantId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+export function withAuditTransaction<T>(tenantId: string, fn: (tx: DbTx) => Promise<T>): Promise<T> {
   const written: AuditLog[] = [];
   return withAuditLock(tenantId, () => committedForSiem.run(written, () => prisma.$transaction(fn)))
     .then(result => { forwardAuditToSiem(written); return result; });
 }
 
 /** Añade un registro al final de la cadena del departamento. Exige estar dentro de `withAuditTransaction`. Lanza. */
-export async function appendAuditEntry(tx: Prisma.TransactionClient, entry: AuditEntry): Promise<AuditLog> {
+export async function appendAuditEntry(tx: DbTx, entry: AuditEntry): Promise<AuditLog> {
   if (!held.getStore()?.has(entry.tenantId)) {
     throw new Error('[Audit] appendAuditEntry fuera de withAuditTransaction: la cadena podría bifurcarse.');
   }

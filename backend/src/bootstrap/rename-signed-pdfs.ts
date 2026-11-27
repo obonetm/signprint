@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import type { PrismaClient } from '@prisma/client';
+import type { DbClient } from '../lib/prisma';
 import { SIGNED_FILENAME_RE } from '../utils/filename.utils';
 import { logger } from '../lib/logger';
 
@@ -19,7 +19,7 @@ const exists = (p: string) => fs.promises.access(p).then(() => true, () => false
  *  - si falta el archivo o el destino ya existe, no se toca nada y se avisa.
  */
 export async function renameSignedPdfs(
-  prisma: PrismaClient,
+  prisma: DbClient,
   opts: { uploadsDir?: string; dryRun?: boolean; log?: Pick<Console, 'log' | 'warn'> } = {}
 ): Promise<RenameResult> {
   const uploadsDir = opts.uploadsDir ?? path.join(process.cwd(), 'uploads');
@@ -105,7 +105,7 @@ if (require.main === module) {
   // DATABASE_URL del .env: lo carga lib/logger al importarse (en Docker ya viene en el entorno).
   // Carga diferida: importar este módulo desde server.ts no debe crear otro cliente de Prisma.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const client: PrismaClient = require('../lib/prisma').default;
+  const client: DbClient = require('../lib/prisma').default;
   renameSignedPdfs(client, { dryRun: process.argv.includes('--dry-run') })
     .then(r => { process.exitCode = r.failed > 0 ? 1 : 0; })
     .catch(err => { logger.error({ err }, '[M9-a] Error en la migración de nombres'); process.exitCode = 1; })

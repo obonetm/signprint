@@ -25,6 +25,23 @@ export const lockTimeoutMs = (): number => {
   return (Number.isFinite(minutes) && minutes > 0 ? minutes : 30) * 60 * 1000;
 };
 
+// SPA-7: antes en cron.service (las importaban un controlador y data-subject, arrastrando node-cron)
+/** Horas que un documento puede esperar en PENDING antes de caducar, si su plantilla no fija otras (B6). */
+export const PENDING_EXPIRATION_HOURS = 12;
+/** B6: límites de la caducidad por plantilla (en horas). */
+export const MIN_EXPIRATION_HOURS = 1;
+export const MAX_EXPIRATION_HOURS = 720;
+
+/**
+ * Plazo de conservación: 5 años desde la firma (los no firmados, desde su creación). Decisión del
+ * 2026-11-26, alineada con el mínimo de la Ley 41/2002 (art. 17.1); antes eran 4. Configurable con
+ * RETENTION_YEARS (p. ej. si la normativa autonómica exige más).
+ */
+export const retentionYears = (): number => {
+  const v = Number(process.env.RETENTION_YEARS);
+  return Number.isInteger(v) && v >= 1 ? v : 5;
+};
+
 /**
  * Cambio forzoso del secreto (H-1). Mientras la cuenta tenga `mustChangeSecret`, cualquier ruta protegida
  * distinta del cambio de secreto y del cierre de sesión responde 403 con este código; la UI lo reconoce y

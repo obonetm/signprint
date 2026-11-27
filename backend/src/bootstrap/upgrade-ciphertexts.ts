@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { DbClient } from '../lib/prisma';
 import { CryptoError, decryptString, encryptString, isLegacyCiphertext, isV2Ciphertext } from '../utils/crypto';
 import { settingContext } from '../services/settings-security';
 
@@ -10,7 +10,7 @@ import { settingContext } from '../services/settings-security';
  * (suele indicar un CRYPTO_SECRET distinto); no se borra ni se sobrescribe.
  */
 export async function upgradeLegacyCiphertexts(
-  prisma: PrismaClient,
+  prisma: DbClient,
   log: Pick<Console, 'log' | 'warn'> = console
 ): Promise<{ upgraded: number; failed: number }> {
   const rows = await prisma.setting.findMany({ where: { key: { in: ['p12_password', 'smtp_pass'] } } });

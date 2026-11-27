@@ -8,7 +8,7 @@ import { logger } from '../lib/logger';
 import { validateTemplatePolicies } from '../services/evidence-policy';
 import { validateTemplateSigners } from '../services/signer-slots';
 import { validateTemplateFields } from '../services/template-fields';
-import { MAX_EXPIRATION_HOURS, MIN_EXPIRATION_HOURS } from '../services/cron.service';
+import { MAX_EXPIRATION_HOURS, MIN_EXPIRATION_HOURS } from '../constants';
 
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
 

@@ -44,7 +44,7 @@ export function HandoffStage({ handoff, document, handoffSlots, signerIdentities
         />
       );
     case 'return':
-      return <ReturnScreen role={mode.role} onUnlock={handoff.askUnlock} title={tx.thanks} message={tx.handBack}/>;
+      return <ReturnScreen role={mode.role} onUnlock={handoff.askUnlock} texts={tx}/>;
     case 'unlock':
       return (
         <div className="fixed inset-0 z-[97]">

@@ -3,7 +3,7 @@ import path from 'path';
 import prisma from '../lib/prisma';
 import { AppError } from '../errors';
 import { DOCUMENT_STATUS, PURGED_FILENAME } from '../constants';
-import { retentionYears } from './cron.service';
+import { retentionYears } from '../constants';
 import { buildZip, type ZipEntry } from '../utils/zip';
 
 /**

@@ -1,5 +1,6 @@
 import { Loader2, AlertTriangle } from 'lucide-react';
 import { JUSTIFICATION_MAX, JUSTIFICATION_MIN, LEVEL_HINT, type EvidenceShortfall } from '../biometrics/evidence';
+import type { SignerTexts } from '../i18n';
 
 /** Capa mientras se envía la firma. */
 export function SubmittingOverlay() {
@@ -75,19 +76,21 @@ export function JustificationDialog({ shortfalls, justification, onChange, onCan
 interface IdleWarningProps {
   locked: boolean;
   remainingSeconds: number;
+  /** CFG-8: con la tablet en manos del firmante, en su idioma. */
+  texts: SignerTexts;
 }
 
 /** Aviso de inactividad antes de cerrar el documento o pedir que se devuelva la tablet. */
-export function IdleWarning({ locked, remainingSeconds }: IdleWarningProps) {
+export function IdleWarning({ locked, remainingSeconds, texts }: IdleWarningProps) {
   return (
     <div className="fixed inset-0 z-[100] bg-black/60 flex items-center justify-center p-4 animate-[fadeIn_0.2s_ease-out]">
       <div className="bg-white dark:bg-surface-dark-elevated rounded-xl p-8 max-w-sm w-full text-center transform animate-[slideUp_0.3s_ease-out]">
         <div className="w-20 h-20 bg-orange-100 dark:bg-orange-900/30 text-orange-500 rounded-full flex items-center justify-center mx-auto mb-6"><AlertTriangle className="w-10 h-10 animate-pulse"/></div>
-        <h3 className="text-2xl font-bold text-ink dark:text-white mb-2">¿Sigues ahí?</h3>
+        <h3 className="text-2xl font-bold text-ink dark:text-white mb-2">{texts.idleTitle}</h3>
         <p className="text-text-secondary dark:text-text-neutral mb-6 text-lg">
-          {locked ? 'Si no continúa, se le pedirá que devuelva la tablet en' : 'La sesión se cerrará por inactividad en'} <strong className="text-orange-500">{remainingSeconds}</strong> segundos.
+          {locked ? texts.idleSigner : 'La sesión se cerrará por inactividad en'} <strong className="text-orange-500">{remainingSeconds}</strong> {texts.seconds}.
         </p>
-        <p className="text-sm text-text-neutral">Toca la pantalla para continuar.</p>
+        <p className="text-sm text-text-neutral">{texts.tapToContinue}</p>
       </div>
     </div>
   );

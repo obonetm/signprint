@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
-import type { PrismaClient } from '@prisma/client';
+import type { DbClient } from '../lib/prisma';
 import { DEFAULT_TENANT_SLUG, isValidPin, PIN_RULE_MESSAGE, ROLES } from '../constants';
 
 /**
@@ -34,7 +34,7 @@ const randomPin = () => String(crypto.randomInt(0, 10000)).padStart(4, '0');
 const randomPassword = (bytes: number) => crypto.randomBytes(bytes).toString('base64url');
 const clean = (v: string | undefined) => (v && v.trim() !== '' ? v : undefined);
 
-export async function seedInitialData(prisma: PrismaClient, options: SeedOptions = {}): Promise<GeneratedCredential[]> {
+export async function seedInitialData(prisma: DbClient, options: SeedOptions = {}): Promise<GeneratedCredential[]> {
   const env = options.env ?? process.env;
   const log = options.log ?? (() => {});
   const demo = env.SEED_DEMO === 'true';
@@ -131,7 +131,7 @@ export async function seedInitialData(prisma: PrismaClient, options: SeedOptions
  * Detecta instalaciones antiguas que siguen con las credenciales por defecto conocidas
  * (admin1234 / PIN 1234). No las cambia: avisa para que IT las rote.
  */
-export async function detectDefaultCredentials(prisma: PrismaClient): Promise<string[]> {
+export async function detectDefaultCredentials(prisma: DbClient): Promise<string[]> {
   const warnings: string[] = [];
 
   for (const admin of await prisma.superAdmin.findMany({ select: { username: true, password: true } })) {

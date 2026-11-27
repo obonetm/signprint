@@ -805,3 +805,16 @@ Prueba manual en el entorno de desarrollo (Vite, backend y motor reiniciado con 
 | DEV-1 | En desarrollo, Vite no reenviaba `/socket.io` al backend: el tiempo real nunca conectaba y se veía «Sin conexión». | Proxy `/socket.io` con `ws` en `vite.config.ts`. |
 
 **Sin verificar:** el reenvío automático por el service worker. El navegador integrado no permite registrar service workers y ningún E2E lo cubre; queda para la prueba en el iPad.
+
+### Fase 11a: fallos y seguridad (2026-11-27)
+
+| ID | Cambio |
+|---|---|
+| CFG-8 | El firmante que elige catalán o inglés ya oye la lectura en voz alta en su idioma (`speechLang`: es-ES, ca-ES, en-GB). Antes la voz era siempre `es-ES`. También pasan por `i18n.ts`: la pantalla de devolución, la vista ampliada (botones, página, «Cargando…»), el aviso de inactividad con la tablet en sus manos y el aviso de página sin texto. Lo que solo ve el profesional sigue en castellano. Test: `signer-language.test.ts` (5). |
+| SPA-8 | La red de seguridad por departamento pasa de `prisma.$use` (obsoleto en Prisma 5 y eliminado en Prisma 6) a una extensión de consultas (`lib/tenant-filter.ts`, `$extends`). Ahora cubre los 12 modelos con `tenantId`; antes faltaban `Device`, `ApiKey`, `Webhook` y `WebhookDelivery`. También cubre `upsert`, `groupBy` y las variantes `…AndReturn`, y respeta el `tenantId` de una clave única compuesta (el perfil global vive en el departamento por defecto). Tipos `DbClient` y `DbTx` para el arranque y las transacciones; `prisma/seed.ts` usa el mismo cliente. Test: `spa8-tenant-filter.test.ts` (16), que incluye que todo modelo con `tenantId` del esquema esté cubierto. |
+| SPA-7 | Ya no hay capas invertidas. `lib/prisma` dejó de importar de `middlewares/`. Los plazos de caducidad (`PENDING/MIN/MAX_EXPIRATION_HOURS`) y `retentionYears` pasan a `constants.ts`: el controlador de plantillas y `data-subject` ya no arrastran `cron.service` ni `node-cron`. |
+| CFG-9 (parcial) | Definidos lo que se usaba sin existir: las animaciones `fadeIn` y `slideUp` (los diálogos aparecían de golpe), los colores `brand-50/100/200/300/800` y `surface-base`/`surface-subtle`, y `shadow-soft`. **Pendiente de decisión:** el modo oscuro, que sigue desactivado. |
+
+**Verificación:**
+- Backend: 625 tests en verde, con solo los 15 fallos previos de Windows; ninguno nuevo frente a la referencia.
+- Frontend: 165 de 166 (el fallo previo); tsc, lint y compilación correctos. El CSS compilado incluye las animaciones y los colores nuevos.

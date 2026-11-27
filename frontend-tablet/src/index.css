@@ -29,7 +29,7 @@
 }
 
 
-/* Disable dark mode by making it match an impossible class */
+/* Modo oscuro desactivado: las clases dark: no se aplican nunca (AUDITORIA CFG-9, decisión pendiente: activarlo o quitarlas) */
 @variant dark (&:where(.never));
 
 /* Coinbase Design Tokens */
@@ -38,12 +38,17 @@
   --font-display: 'Inter', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', 'Geist Mono', monospace;
 
-  /* Brand palette Coinbase */
+  /* Brand palette Coinbase. CFG-9: 50–300 y 800 se usaban en clases sin estar definidos (no pintaban nada) */
+  --color-brand-50: #eef3ff;
+  --color-brand-100: #dce7ff;
+  --color-brand-200: #b9ceff;
+  --color-brand-300: #85a9ff;
   --color-brand-400: #3375ff;
   --color-brand-500: #0052ff;
   /* Primary — Coinbase Blue */
   --color-brand-600: #003ecc;
   /* Primary Active */
+  --color-brand-800: #00267f;
 
   /* Status colors (semantic) */
   --color-status-success: #05b169;
@@ -66,6 +71,10 @@
   --color-surface-glass: rgba(255, 255, 255, 0.7);
   --color-surface-dark: #0a0b0d;
   --color-surface-dark-elevated: #16181c;
+  /* CFG-9: alias usados en algunas pantallas y nunca definidos */
+  --color-surface-base: var(--color-surface-bg);
+  --color-surface-subtle: var(--color-surface-soft);
+  --shadow-soft: 0 1px 3px rgba(10, 11, 13, 0.06), 0 4px 12px rgba(10, 11, 13, 0.06);
 
   /* Coinbase Hairlines */
   --color-hairline: #dee1e6;
@@ -150,6 +159,24 @@ h6 {
 }
 
 /* ── Custom animations ──────────────────────────────────────────── */
+
+/* CFG-9: los diálogos usaban animate-[fadeIn_…] y animate-[slideUp_…] sin que existieran (aparecían de golpe) */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
 
 /* Entrada suave para documentos nuevos en la bandeja */
 @keyframes slideIn {
