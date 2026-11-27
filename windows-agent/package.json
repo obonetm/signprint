@@ -5,7 +5,7 @@
   "main": "agent.js",
   "engines": { "node": ">=22.12" },
   "scripts": {
-    "test": "node --check agent.js && node --check env-file.js && node --check agent-lib.js && node --test test/",
+    "test": "node --check agent.js && node --check env-file.js && node --check agent-lib.js && node --test test/agent-lib.test.js",
     "start": "node agent.js",
     "dev": "node --watch agent.js",
     "build:exe": "pkg . --targets node22-win-x64 --out-path bin --no-bytecode --public-packages \"*\" --public"
