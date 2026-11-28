@@ -23,7 +23,8 @@ import { agentDownloadsDir } from './services/agent-installer.service';
 import { isPrivateNetworkOrigin, isSameHostOrigin } from './lib/origin-policy';
 import { applyPrivateUmask } from './utils/secure-fs';
 import { isLicenseReadOnly } from './services/license.service';
-import { collectHealth } from './services/health.service';
+import { collectHealth, countTestCertificateDocuments } from './services/health.service';
+import { acknowledgeTestCertificate } from './services/test-certificate-ack';
 import { checkRole } from './middlewares/check-role';
 
 // B5: todo lo que escriba el proceso (PDF, plantillas, certificados, claves) nace en 0600/0700
@@ -186,6 +187,18 @@ app.get('/api/health', async (_req, res) => {
 app.get('/api/health/details', checkRole([ROLES.IT]), async (req, res) => {
   const report = await collectHealth(req.tenantId);
   res.status(report.httpStatus).json({ status: report.status, ...report.details });
+});
+
+// SEC-9: IT da por revisados los documentos ya sellados con el certificado de pruebas (queda en la auditoría)
+app.post('/api/health/test-certificate/ack', checkRole([ROLES.IT]), async (req, res, next) => {
+  try {
+    const { total } = await countTestCertificateDocuments(req.tenantId);
+    await acknowledgeTestCertificate(req.tenantId, req.operatorId!, total ?? 0);
+    const report = await collectHealth(req.tenantId);
+    res.json({ sealing: report.details.sealing });
+  } catch (error) {
+    next(error);
+  }
 });
 
 // Instalador del Agente Windows (Zero-Touch IT): URL validada, hash SHA-256 del ejecutable

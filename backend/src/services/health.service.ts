@@ -5,6 +5,7 @@ import { getLicenseStatus } from './license.service';
 import { logger } from '../lib/logger';
 import { prop } from '../utils/unknown';
 import { TEST_CERTIFICATE_SEAL_MARK } from './verification.service';
+import { getTestCertificateAck } from './test-certificate-ack';
 import { ENGINE_TIMEOUTS, engineFetch } from '../lib/engine-client';
 
 /**
@@ -34,7 +35,15 @@ export interface HealthReport {
      * SEC-9: el motor sella con su certificado autofirmado de pruebas (ENGINE_DEV_CERT) y cuántos documentos del
      * departamento se sellaron así (hay que volver a firmarlos, aunque el motor ya tenga un certificado real).
      */
-    sealing: { testCertificate: boolean; testCertificateDocuments: number | null };
+    sealing: {
+      testCertificate: boolean;
+      /** Sellados así y aún sin revisar (los posteriores al último reconocimiento de IT) */
+      testCertificateDocuments: number | null;
+      /** Todos los sellados así, revisados o no */
+      testCertificateDocumentsTotal: number | null;
+      /** Último «dar por revisado» de IT (ISO), o null */
+      acknowledgedAt: string | null;
+    };
   };
 }
 
@@ -65,12 +74,23 @@ async function checkEngine(): Promise<{ up: boolean; version?: string; devCert: 
 }
 
 /** Documentos del departamento sellados con el certificado de pruebas (null si no se pudo contar). */
-async function countTestCertificateDocuments(tenantId: string): Promise<number | null> {
+type TestCertificateCounts = { pending: number | null; total: number | null; acknowledgedAt: Date | null };
+
+/** SEC-9: documentos del departamento sellados con el certificado de pruebas, en total y sin revisar. */
+export async function countTestCertificateDocuments(tenantId: string): Promise<TestCertificateCounts> {
   try {
-    return await prisma.document.count({ where: { tenantId, sealJson: { contains: TEST_CERTIFICATE_SEAL_MARK } } });
+    const where = { tenantId, sealJson: { contains: TEST_CERTIFICATE_SEAL_MARK } };
+    const acknowledgedAt = await getTestCertificateAck(tenantId);
+    const total = await prisma.document.count({ where });
+    const pending = acknowledgedAt
+      ? await prisma.document.count({
+        where: { ...where, OR: [{ signedAt: { gt: acknowledgedAt } }, { signedAt: null, createdAt: { gt: acknowledgedAt } }] },
+      })
+      : total;
+    return { pending, total, acknowledgedAt };
   } catch (error) {
     logger.error({ err: error }, '[Health] No se pudieron contar los documentos sellados con el certificado de pruebas');
-    return null;
+    return { pending: null, total: null, acknowledgedAt: null };
   }
 }
 
@@ -90,7 +110,9 @@ export async function collectHealth(tenantId?: string): Promise<HealthReport> {
 
   const engine = await checkEngine();
   const license = getLicenseStatus();
-  const testCertificateDocuments = tenantId && database === 'up' ? await countTestCertificateDocuments(tenantId) : null;
+  const testCerts: TestCertificateCounts = tenantId && database === 'up'
+    ? await countTestCertificateDocuments(tenantId)
+    : { pending: null, total: null, acknowledgedAt: null };
 
   // SEC-9: sellar con el certificado de pruebas es un estado degradado (los PDF no tienen validez legal)
   const httpStatus = database === 'down' ? 503 : (!engine.up || !license.valid || engine.devCert ? 207 : 200);
@@ -107,7 +129,12 @@ export async function collectHealth(tenantId?: string): Promise<HealthReport> {
       },
       license: { ...license, readOnly: !license.valid },
       versions: { backend: readBackendVersion(), node: process.version, pythonEngine: engine.version },
-      sealing: { testCertificate: engine.devCert, testCertificateDocuments },
+      sealing: {
+        testCertificate: engine.devCert,
+        testCertificateDocuments: testCerts.pending,
+        testCertificateDocumentsTotal: testCerts.total,
+        acknowledgedAt: testCerts.acknowledgedAt?.toISOString() ?? null,
+      },
     },
   };
 }
