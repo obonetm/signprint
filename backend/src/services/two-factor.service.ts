@@ -5,6 +5,7 @@ import { encryptString, decryptString } from '../utils/crypto';
 import {
   backupCodesLeft, consumeBackupCode, generateBackupCodes, generateTotpSecret, otpauthUrl, verifyTotp,
 } from './totp.service';
+import { config } from '../config-schema';
 
 /**
  * E2 · Verificación en dos pasos (TOTP) para IT y SuperAdmin.
@@ -20,7 +21,7 @@ export type TwoFactorKind = 'user' | 'superAdmin';
 const ISSUER = PRODUCT_NAME;
 const ctx = (kind: TwoFactorKind) => `totp-${kind}`;
 
-export const isAdmin2faRequired = (): boolean => process.env.ADMIN_2FA_REQUIRED === 'true';
+export const isAdmin2faRequired = (): boolean => config.admin2faRequired;
 
 interface TotpFields {
   id: string;

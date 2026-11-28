@@ -1,6 +1,7 @@
 import { AppError } from '../errors';
 import type { SignatureElement } from '../types/signature';
 import { isDocSignerRole, type DocSignerRole, type ResolvedSlot } from './signer-slots';
+import { config } from '../config-schema';
 
 /**
  * Campos de las plantillas (plan de evolución, tarea B2).
@@ -115,7 +116,7 @@ export function validateTemplateFields(schemaJson: unknown): string | null {
 }
 
 /** Fecha que se estampa en los campos `fecha` (zona del centro: DISPLAY_TIMEZONE, por defecto Europe/Madrid). */
-export function formatSignDate(now: Date, timeZone = process.env.DISPLAY_TIMEZONE || 'Europe/Madrid'): string {
+export function formatSignDate(now: Date, timeZone = config.displayTimezone): string {
   return new Intl.DateTimeFormat('es-ES', { timeZone, day: '2-digit', month: '2-digit', year: 'numeric' }).format(now);
 }
 

@@ -5,6 +5,8 @@
  * mecanismos de timeout. Cada servicio decide después qué significa para él cada código de respuesta.
  */
 
+import { config } from '../config-schema';
+
 /** Tiempos máximos (ms) por tipo de llamada. */
 export const ENGINE_TIMEOUTS = {
   /** Sellado, validación de certificados y formulario de revocación. */
@@ -20,7 +22,7 @@ export const ENGINE_KEY_REJECTED_MESSAGE = 'El motor PDF rechazó la clave de ac
 
 /** URL base del motor. En Docker la fija docker-compose.yml; el valor por defecto es el del desarrollo local. */
 export function engineUrl(): string {
-  return (process.env.PYTHON_ENGINE_URL || 'http://localhost:8000').replace(/\/+$/, '');
+  return config.pythonEngineUrl;
 }
 
 /** El motor no ha respondido: `timeout` (superó el tiempo máximo) o `network` (conexión rechazada, DNS…). */
@@ -44,7 +46,7 @@ export interface EngineRequest {
  * lanza EngineUnreachableError si no hay respuesta.
  */
 export async function engineFetch(path: string, req: EngineRequest = {}): Promise<Response> {
-  const key = process.env.ENGINE_API_KEY;
+  const key = config.engineApiKey;
   try {
     return await fetch(`${engineUrl()}${path}`, {
       method: req.method ?? 'POST',

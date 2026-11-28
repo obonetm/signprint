@@ -151,6 +151,53 @@ jobs:
       - name: .NET (compilación)
         run: dotnet build sdk/dotnet/ClinicSign.Client -c Release
 
+  # ── T-00.5: licencias de las dependencias que se distribuyen (docs/LICENCIAS.md) ──
+  # Falla si entra en producción una licencia que no esté en scripts/licenses/policy.json (lista de permitidas
+  # explícita). Excepción documentada: PyMuPDF (AGPL-3.0) hasta que se decida el ADR-0008. En desarrollo solo
+  # falla el copyleft fuerte (GPL, AGPL...); el resto se avisa.
+  licenses:
+    name: Licencias (producción y desarrollo)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Instalar dependencias de Node (sin ejecutar scripts de instalación)
+        run: |
+          (cd backend && npm ci --ignore-scripts)
+          (cd frontend-tablet && npm ci --legacy-peer-deps --ignore-scripts)
+          (cd windows-agent && npm ci --ignore-scripts)
+      - name: Node, producción (falla con licencia no permitida)
+        run: |
+          for c in backend frontend-tablet windows-agent; do scripts/check-licenses.sh "$c" producción; done
+      - name: Node, desarrollo (falla solo con copyleft fuerte)
+        run: |
+          for c in backend frontend-tablet windows-agent; do scripts/check-licenses.sh "$c" desarrollo; done
+      - name: Python, producción (un entorno limpio por componente)
+        run: |
+          check_python() { # $1 = componente, $2 = carpeta con requirements.txt
+            python -m venv "$RUNNER_TEMP/venv-$1"
+            # pip-licenses solo ve el entorno donde está instalado: se instala junto a requirements.txt (no -dev)
+            "$RUNNER_TEMP/venv-$1/bin/pip" install -q -r "$2/requirements.txt" pip-licenses==5.5.5
+            PATH="$RUNNER_TEMP/venv-$1/bin:$PATH" scripts/check-licenses.sh "$1" producción
+          }
+          check_python python-pdf-engine python-pdf-engine
+          check_python biometric-escrow tools/biometric-escrow
+      - name: SDK de .NET (no tiene dependencias externas)
+        run: |
+          if grep -q PackageReference sdk/dotnet/ClinicSign.Client/ClinicSign.Client.csproj; then
+            echo "El SDK de .NET ya tiene dependencias: añada su comprobación de licencias." >&2; exit 1
+          fi
+      - name: SDK de TypeScript (no tiene dependencias externas)
+        run: |
+          if node -e "const p=require('./sdk/typescript/package.json'); process.exit(Object.keys({...p.dependencies,...p.peerDependencies}).length ? 0 : 1)"; then
+            echo "El SDK de TypeScript ya tiene dependencias: añada su comprobación de licencias." >&2; exit 1
+          fi
+
   shell-scripts:
     name: Scripts de instalación (shellcheck)
     runs-on: ubuntu-latest
@@ -158,6 +205,8 @@ jobs:
       - uses: actions/checkout@v5
       # Solo errores por ahora: los avisos de estilo de los scripts existentes se corregirán aparte
       - run: shellcheck --severity=error setup-install.sh start_poc_mac.sh scripts/*.sh
+      # Los scripts nuevos (T-00.5) sí se exigen sin avisos
+      - run: shellcheck scripts/check-licenses.sh
 
   docker-images:
     name: Imágenes Docker (build)

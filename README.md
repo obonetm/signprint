@@ -120,6 +120,7 @@ La integración continua ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 - [Plan de trabajo](docs/PLAN_DE_TRABAJO.md): estado de cada tarea, decisiones pendientes y riesgos.
 - [Auditoría de seguridad](docs/SECURITY_AUDIT.md): hallazgos (C1–C4, H1–H8, M1–M11, L…) y su corrección.
 - [Guía de despliegue para IT](docs/IT_DEPLOYMENT_GUIDE.md): red, secretos, certificados, copias, agentes, auditoría.
+- [Licencias de las dependencias](docs/LICENCIAS.md): inventario, copyleft (PyMuPDF/AGPL) y chequeo de la CI.
 - [Plan de evolución](docs/PLAN_EVOLUCION_FIRMA.md) y [guía de pruebas](docs/GUIA_PRUEBAS.md) de lo implementado en él.
 
 ## Normas del repositorio

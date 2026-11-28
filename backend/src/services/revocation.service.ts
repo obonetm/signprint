@@ -9,6 +9,7 @@ import { appendAuditEntry, withAuditTransaction } from './audit.service';
 import { normalizeVerificationCode } from './verification.service';
 import { ensurePrivateDirSync } from '../utils/secure-fs';
 import { ENGINE_KEY_REJECTED_MESSAGE, engineFetch, looksLikePdf } from '../lib/engine-client';
+import { config } from '../config-schema';
 
 /**
  * Revocación del consentimiento (plan de evolución, tarea B5; Ley 41/2002, art. 8.5: «El paciente puede
@@ -74,7 +75,7 @@ async function ensureRevocationTemplate(tenantId: string): Promise<string> {
 }
 
 const DATE_FMT = new Intl.DateTimeFormat('es-ES', {
-  dateStyle: 'short', timeStyle: 'short', timeZone: process.env.DISPLAY_TIMEZONE || 'Europe/Madrid',
+  dateStyle: 'short', timeStyle: 'short', timeZone: config.displayTimezone,
 });
 
 async function renderRevocationPdf(body: object): Promise<Buffer> {

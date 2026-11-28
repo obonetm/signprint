@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { machineId as getMachineId } from 'node-machine-id';
 import { logger } from '../lib/logger';
+import { config } from '../config-schema';
 
 /**
  * Licencia del software. Es un control contractual, no una frontera de seguridad (auditoría B2): quien
@@ -29,7 +30,6 @@ export interface LicensePaths {
 
 /** Aviso en el log cuando faltan menos días que estos para la caducidad. */
 export const LICENSE_EXPIRY_WARNING_DAYS = 30;
-const DEFAULT_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const exists = (p: string) => fs.promises.access(p).then(() => true).catch(() => false);
@@ -44,8 +44,8 @@ async function defaultLicensePath(): Promise<string> {
  * una licencia efímera que firma él mismo (AUDITORIA CI-1). Con NODE_ENV=production (la imagen Docker) se ignora.
  */
 function nonProductionPublicKey(): string | undefined {
-  if (process.env.NODE_ENV === 'production') return undefined;
-  return process.env.LICENSE_PUBLIC_KEY_PATH || undefined;
+  if (config.isProduction) return undefined;
+  return config.licensePublicKeyPath;
 }
 
 /** Comprueba firma, hardware (fuera de Docker) y caducidad. Nunca termina el proceso. */
@@ -87,7 +87,7 @@ export async function evaluateLicense(paths: LicensePaths = {}, now: Date = new 
   }
 
   // 2. Hardware binding (en Docker el id de máquina no es estable)
-  if (process.env.IS_DOCKER !== 'true') {
+  if (!config.isDocker) {
     const actualMachineId = await getMachineId();
     if (machineId !== actualMachineId) {
       return { valid: false, reason: `Esta licencia no pertenece a este ordenador (autorizado: ${machineId}; actual: ${actualMachineId}).`, expirationDate };
@@ -112,7 +112,7 @@ export async function verifyLicense(paths: LicensePaths = {}): Promise<void> {
     logger.fatal('Contacte con el proveedor para adquirir o renovar la licencia.');
     process.exit(1);
   }
-  if (process.env.IS_DOCKER === 'true') {
+  if (config.isDocker) {
     logger.info('ℹ️  Modo Docker: Omitiendo verificación de Hardware Binding.');
   }
   setStatus(result);
@@ -171,7 +171,7 @@ export async function checkLicenseNow(check: () => Promise<LicenseCheckResult> =
  * no mantiene vivo el proceso. Devuelve el temporizador para poder pararlo.
  */
 export function startLicenseMonitor(
-  intervalMs: number = Number(process.env.LICENSE_CHECK_INTERVAL_MS) || DEFAULT_CHECK_INTERVAL_MS,
+  intervalMs: number = config.licenseCheckIntervalMs,
   check?: () => Promise<LicenseCheckResult>
 ): NodeJS.Timeout {
   const timer = setInterval(() => { void checkLicenseNow(check); }, intervalMs);

@@ -3,6 +3,7 @@ import net from 'net';
 import os from 'os';
 import type { AuditLog } from '@prisma/client';
 import { logger } from '../lib/logger';
+import { config } from '../config-schema';
 
 /**
  * F2 · Envío del registro de auditoría al SIEM del hospital por syslog (RFC 5424, mensaje JSON).
@@ -25,15 +26,15 @@ const NOTICE_EVENTS = new Set(['SECRET_CHANGED', 'API_KEY_CREATED', 'API_KEY_REV
 
 interface SiemConfig { host: string; port: number; protocol: 'udp' | 'tcp'; includeDescription: boolean; appName: string }
 
-function config(): SiemConfig | null {
-  const host = process.env.SIEM_SYSLOG_HOST?.trim();
+function siemConfig(): SiemConfig | null {
+  const host = config.siemSyslogHost;
   if (!host) return null;
   return {
     host,
-    port: Number(process.env.SIEM_SYSLOG_PORT) || 514,
-    protocol: process.env.SIEM_SYSLOG_PROTOCOL === 'tcp' ? 'tcp' : 'udp',
-    includeDescription: process.env.SIEM_INCLUDE_DESCRIPTION === 'true',
-    appName: (process.env.SIEM_APP_NAME || 'clinicsign').replace(/\s/g, '-').slice(0, 48),
+    port: config.siemSyslogPort,
+    protocol: config.siemSyslogProtocol,
+    includeDescription: config.siemIncludeDescription,
+    appName: config.siemAppName.replace(/\s/g, '-').slice(0, 48),
   };
 }
 
@@ -111,7 +112,7 @@ function enqueue(line: string) {
 
 /** Envía al SIEM los registros ya confirmados. Nunca lanza. */
 export function forwardAuditToSiem(rows: AuditLog[]): void {
-  const cfg = config();
+  const cfg = siemConfig();
   if (!cfg || rows.length === 0) return;
   try {
     for (const row of rows) {

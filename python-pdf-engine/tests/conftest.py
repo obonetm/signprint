@@ -25,7 +25,7 @@ import pymupdf as fitz
 import io
 from fastapi.testclient import TestClient
 from pyhanko.sign import signers
-from engine_config import generate_dev_p12
+from settings import generate_dev_p12
 from main import app
 
 

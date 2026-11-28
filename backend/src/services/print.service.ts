@@ -5,6 +5,7 @@ import fs from 'fs';
 import { AppError } from '../errors';
 import { logger } from '../lib/logger';
 import { errorCode } from '../utils/unknown';
+import { config, configFrom } from '../config-schema';
 
 const execFilePromise = util.promisify(execFile);
 
@@ -33,15 +34,16 @@ export interface PrintTarget {
   serverArgs: string[];
 }
 
-export function resolvePrintTarget(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): PrintTarget {
-  const server = (env.CUPS_SERVER ?? '').trim();
+export function resolvePrintTarget(env?: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): PrintTarget {
+  const cfg = env ? configFrom(env) : config;
+  const server = cfg.cupsServer;
   if (server) {
     if (!CUPS_SERVER_PATTERN.test(server)) {
       throw new AppError('CUPS_SERVER no es válido: use host, host:puerto o la ruta de un socket (p. ej. cups.hospital.local:631).', 503, 'PRINT_NOT_CONFIGURED');
     }
     return { serverArgs: ['-h', server] };
   }
-  if (env.IS_DOCKER === 'true') {
+  if (cfg.isDocker) {
     throw new AppError('La impresión no está configurada: defina CUPS_SERVER (servidor CUPS del hospital, p. ej. cups.hospital.local:631) en el despliegue Docker. Consulte la guía de despliegue de IT.', 503, 'PRINT_NOT_CONFIGURED');
   }
   if (platform === 'win32') {

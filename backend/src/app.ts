@@ -1,4 +1,4 @@
-import './config';
+import { config } from './config';
 import express from 'express';
 import path from 'path';
 import cors from 'cors';
@@ -34,15 +34,15 @@ export const app = express();
 app.use(requestIdMiddleware);
 
 // ── Seguridad (Fase 9) ──────────────────────────────────────────────────────
-export const isStandalone = process.env.STANDALONE_MODE === 'true';
+export const isStandalone = config.isStandalone;
 
 // Detrás del proxy nginx (Docker) todas las peticiones llegan desde la IP del proxy; con 'trust proxy'
 // Express toma la IP real de X-Forwarded-For y el limitador cuenta por cliente, no para todo el hospital.
 // Por defecto: 1 salto en producción con proxy; false en standalone/desarrollo (sin proxy, XFF sería falsificable).
 // TRUST_PROXY admite: true | false | nº de saltos | lista de IPs/subredes de confianza.
-const trustProxyEnv = process.env.TRUST_PROXY;
+const trustProxyEnv = config.trustProxy;
 const trustProxy: boolean | number | string =
-  trustProxyEnv === undefined ? (process.env.NODE_ENV === 'production' && !isStandalone ? 1 : false)
+  trustProxyEnv === undefined ? (config.isProduction && !isStandalone ? 1 : false)
   : trustProxyEnv === 'true' ? true
   : trustProxyEnv === 'false' ? false
   : /^\d+$/.test(trustProxyEnv) ? Number(trustProxyEnv)
@@ -64,9 +64,7 @@ if (isStandalone) {
   }));
 }
 
-const envOrigins = process.env.ALLOWED_ORIGINS
-  ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim())
-  : [];
+const envOrigins = config.corsOrigins;
 
 const DEV_ORIGINS = [
   'http://localhost:5173',
@@ -78,7 +76,7 @@ const DEV_ORIGINS = [
 ];
 
 // Producción con proxy: ALLOWED_ORIGINS si está definido. Standalone: desarrollo + ALLOWED_ORIGINS (B3).
-export const allowedOrigins = process.env.NODE_ENV === 'production' && !isStandalone && envOrigins.length > 0
+export const allowedOrigins = config.isProduction && !isStandalone && envOrigins.length > 0
   ? envOrigins
   : [...DEV_ORIGINS, ...envOrigins];
 
