@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copia de seguridad cifrada de Clinical Print Sign (plan de evolución, tarea F1).
+# Copia de seguridad cifrada de ClinicSign (plan de evolución, tarea F1).
 #
 # Uso (desde la carpeta de la instalación, la del docker-compose.yml):
 #   BACKUP_DEST=/mnt/nas/cps BACKUP_PASSPHRASE_FILE=/root/cps-backup.pass ./scripts/backup.sh          # datos
@@ -23,7 +23,7 @@
 #   ENGINE_CERT_DIR, SECRETS_DIR) con los mismos valores por defecto que docker-compose.yml.
 #
 # Programación diaria (cron de root, 02:30):
-#   30 2 * * * cd /opt/clinical-print-sign && BACKUP_DEST=/mnt/nas/cps BACKUP_PASSPHRASE_FILE=/root/cps-backup.pass ./scripts/backup.sh >> /var/log/cps-backup.log 2>&1
+#   30 2 * * * cd /opt/clinicsign && BACKUP_DEST=/mnt/nas/cps BACKUP_PASSPHRASE_FILE=/root/cps-backup.pass ./scripts/backup.sh >> /var/log/cps-backup.log 2>&1
 set -euo pipefail
 umask 077
 

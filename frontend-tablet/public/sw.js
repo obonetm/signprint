@@ -1,5 +1,5 @@
 // ============================================================================
-// Service Worker — Clinical Print & Sign (PWA Offline-First)
+// Service Worker — ClinicSign (PWA Offline-First)
 // ============================================================================
 // This SW implements a Network-First strategy for static assets (app shell).
 // API calls are NETWORK-ONLY: nothing under /api/ is ever stored in Cache Storage,

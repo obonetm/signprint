@@ -1,6 +1,6 @@
 # Clientes de la API v1 (D5)
 
-Clientes para integrar el HIS u otros sistemas con Clinical Print Sign. No tienen dependencias externas y siguen la especificación que publica cada instalación en `https://<servidor>/api/v1/openapi.json`.
+Clientes para integrar el HIS u otros sistemas con ClinicSign. No tienen dependencias externas y siguen la especificación que publica cada instalación en `https://<servidor>/api/v1/openapi.json`.
 
 | Cliente | Carpeta | Requisitos | Estado |
 |---|---|---|---|
@@ -18,7 +18,7 @@ cd sdk/typescript && npm run build   # genera dist/ (tsc)
 ```ts
 import { ClinicalPrintSignClient, verifyWebhook } from '@clinical-print-sign/api-client';
 
-const cps = new ClinicalPrintSignClient({ baseUrl: 'https://firmaclinica.hospital.local', apiKey: process.env.CPS_API_KEY! });
+const cps = new ClinicalPrintSignClient({ baseUrl: 'https://clinicsign.hospital.local', apiKey: process.env.CPS_API_KEY! });
 
 // 1. Enviar un consentimiento a firmar. externalId hace la operación idempotente (un reintento da 409)
 const doc = await cps.createDocument({
@@ -55,7 +55,7 @@ app.post('/firmas', express.text({ type: 'application/json' }), async (req, res)
 
 ```csharp
 using var http = new HttpClient();
-var cps = new ClinicalPrintSignClient(http, new Uri("https://firmaclinica.hospital.local"), apiKey);
+var cps = new ClinicalPrintSignClient(http, new Uri("https://clinicsign.hospital.local"), apiKey);
 
 var doc = await cps.CreateDocumentAsync(File.ReadAllBytes("consentimiento.pdf"), "consentimiento.pdf",
     externalId: "HIS-2026-000123", patient: new PatientData { Nhc = "445566" });

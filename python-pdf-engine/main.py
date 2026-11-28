@@ -128,7 +128,7 @@ def build_timestamper() -> Optional[HTTPTimeStamper]:
     s = current_settings()
     if not s.enable_tsa:
         return None
-    return HTTPTimeStamper(s.tsa_url, timeout=5, headers={"User-Agent": "Clinical-Print-Sign-Engine/1.0"})
+    return HTTPTimeStamper(s.tsa_url, timeout=5, headers={"User-Agent": "ClinicSign-Engine/1.0"})
 
 
 # Valores de la cabecera X-Timestamp-Status (el backend los traslada a la auditoría)
@@ -513,7 +513,7 @@ def flatten_pdf(
             # A4: registro de evidencias legible por máquina: los bytes recibidos, sin reserializar
             if evidence is not None:
                 embed_attachment(doc, EVIDENCE_ATTACHMENT, evidence_json.encode("utf-8"), f"{EVIDENCE_ATTACHMENT}.json",
-                                 "Registro de evidencias de firma (Clinical Print Sign)", "el registro de evidencias")
+                                 "Registro de evidencias de firma (ClinicSign)", "el registro de evidencias")
 
             visual_buffer = serialize_visual(doc)
     except HTTPException:

@@ -1,4 +1,4 @@
-# Clinical Print Sign: funcionalidades
+# ClinicSign: funcionalidades
 
 Firma biométrica de consentimientos y documentos clínicos en tablet, con sellado PAdES, evidencias verificables y despliegue en las instalaciones del hospital. Estado a 2026-11-27.
 

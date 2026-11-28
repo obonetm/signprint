@@ -113,10 +113,10 @@ describe('H4 · instalador del agente (install.bat)', () => {
 
     it('con PUBLIC_BASE_URL se usa siempre esa URL e ignora el Host de la petición', async () => {
       process.env.NODE_ENV = 'production';
-      process.env.PUBLIC_BASE_URL = 'https://firmaclinica.hospital.local/';
+      process.env.PUBLIC_BASE_URL = 'https://clinicsign.hospital.local/';
       const res = await api().get('/api/agent/install.bat').set('Host', 'atacante.example');
       expect(res.status).toBe(200);
-      expect(res.text).toContain('https://firmaclinica.hospital.local/downloads/windows-agent.exe');
+      expect(res.text).toContain('https://clinicsign.hospital.local/downloads/windows-agent.exe');
       expect(res.text).not.toContain('atacante');
     });
 

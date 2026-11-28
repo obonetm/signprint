@@ -19,7 +19,7 @@ test.describe('Pilar de Seguridad: Auth & PinPad', () => {
       await cleanPage.goto(`${FRONTEND_URL}/admin`);
       
       // Comprobamos que se muestra el login del departamento
-      await expect(cleanPage.getByRole('heading', { name: /FirmaClínica/i })).toBeVisible();
+      await expect(cleanPage.getByRole('heading', { name: /ClinicSign/i })).toBeVisible();
     });
   });
 

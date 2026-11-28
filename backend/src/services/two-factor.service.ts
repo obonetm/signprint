@@ -1,4 +1,5 @@
 import prisma from '../lib/prisma';
+import { PRODUCT_NAME } from '../constants';
 import { AppError } from '../errors';
 import { encryptString, decryptString } from '../utils/crypto';
 import {
@@ -16,7 +17,7 @@ import {
  */
 
 export type TwoFactorKind = 'user' | 'superAdmin';
-const ISSUER = 'Clinical Print Sign';
+const ISSUER = PRODUCT_NAME;
 const ctx = (kind: TwoFactorKind) => `totp-${kind}`;
 
 export const isAdmin2faRequired = (): boolean => process.env.ADMIN_2FA_REQUIRED === 'true';

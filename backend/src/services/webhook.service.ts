@@ -191,7 +191,7 @@ async function deliver(delivery: { id: string; event: string; payload: string; a
       signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/json',
-        'User-Agent': 'ClinicalPrintSign-Webhooks/1',
+        'User-Agent': 'ClinicSign-Webhooks/1',
         'X-CPS-Event': delivery.event,
         'X-CPS-Delivery': delivery.id,
         'X-CPS-Timestamp': String(timestamp),

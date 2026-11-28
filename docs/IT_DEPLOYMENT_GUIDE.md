@@ -1,4 +1,4 @@
-# Clinical Print Sign - IT Deployment & Security Guide
+# ClinicSign - IT Deployment & Security Guide
 
 Este documento está dirigido al departamento de Sistemas (IT) del hospital o centro médico. Describe las políticas de seguridad de red necesarias para desplegar el servidor On-Premise con garantías de "Zero Trust" (Confianza Cero).
 
@@ -10,7 +10,7 @@ El servidor que aloja la aplicación **solo necesita recibir tráfico interno de
 > **Regla Inbound:** `ALLOW TCP 443 FROM 192.168.0.0/16` (O el rango de la intranet hospitalaria). `DROP` todo lo demás.
 
 ## 2. Políticas Egress (Tráfico Saliente) y Firma eIDAS
-El sistema Clinical Print Sign está configurado por defecto para utilizar una Autoridad de Sello de Tiempo externa (TSA) para garantizar el "No Repudio" legal de las firmas biométricas, cumpliendo con la normativa eIDAS europea.
+El sistema ClinicSign está configurado por defecto para utilizar una Autoridad de Sello de Tiempo externa (TSA) para garantizar el "No Repudio" legal de las firmas biométricas, cumpliendo con la normativa eIDAS europea.
 
 Para hacer esto de forma segura sin exponer el servidor a vulnerabilidades o descargas de malware, el Firewall perimetral del hospital debe implementar un filtrado estricto de salida (Egress Filtering).
 
@@ -58,7 +58,7 @@ Separarlas evita que quien obtenga una copia de los datos tenga también con qu�
 openssl rand -base64 32 > /root/cps-backup.pass; openssl rand -base64 32 > /root/cps-claves.pass; chmod 600 /root/cps-*.pass
 
 # Copia diaria de datos (cron de root, 02:30). Conserva 30 días (BACKUP_RETENTION_DAYS)
-30 2 * * * cd /opt/clinical-print-sign && BACKUP_DEST=/mnt/nas/cps BACKUP_PASSPHRASE_FILE=/root/cps-backup.pass ./scripts/backup.sh >> /var/log/cps-backup.log 2>&1
+30 2 * * * cd /opt/clinicsign && BACKUP_DEST=/mnt/nas/cps BACKUP_PASSPHRASE_FILE=/root/cps-backup.pass ./scripts/backup.sh >> /var/log/cps-backup.log 2>&1
 
 # Copia de claves (a mano, al instalar y tras cada cambio)
 BACKUP_DEST=/media/usb/cps-claves BACKUP_PASSPHRASE_FILE=/root/cps-claves.pass BACKUP_RETENTION_DAYS=0 ./scripts/backup.sh --keys
@@ -152,7 +152,7 @@ Con Docker las migraciones se aplican al arrancar. En desarrollo: `cd backend &&
 - `certificado_dev.p12` y `generate_cert.py` se eliminaron del repositorio (Q3); si queda una copia antigua de `certificado_dev.p12` en el servidor, bórrela.
 
 ### Instalador del agente Windows
-- Defina `PUBLIC_BASE_URL` en `.env` (p. ej. `https://firmaclinica.hospital.local`). En producción el instalador no se genera sin ella, y no se confía en las cabeceras de la petición.
+- Defina `PUBLIC_BASE_URL` en `.env` (p. ej. `https://clinicsign.hospital.local`). En producción el instalador no se genera sin ella, y no se confía en las cabeceras de la petición.
 - El `.bat` descarga el ejecutable de `/downloads/windows-agent.exe`, **comprueba su SHA-256** y cancela si no coincide. Pide el ID del departamento y la clave del agente (panel IT → Integraciones) y los guarda en `C:\ClinicalPrintSign\.env`, accesible solo para el usuario que instala. Si no existe el ejecutable en `downloads/` responde 404.
 - Para firmar el ejecutable con Authenticode (recomendado) hágalo antes de publicarlo en `windows-agent/bin`.
 - **Certificado del servidor (HTTPS).** Si el servidor usa el certificado autofirmado de la instalación o uno de la CA interna del hospital, el agente no confía en él y no sube nada. Copie el certificado de la CA (o el `cert.pem` autofirmado) en formato PEM al PC y añada a `C:\ClinicalPrintSign\.env` la línea `AGENT_CA_FILE=C:\ClinicalPrintSign\ca.pem`. Un certificado de una CA pública no lo necesita. El `curl` del instalador `.bat` tampoco acepta un certificado autofirmado: en ese caso, copie el ejecutable a mano.

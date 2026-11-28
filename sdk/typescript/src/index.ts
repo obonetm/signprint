@@ -1,10 +1,10 @@
 /**
- * Cliente de la API v1 de Clinical Print Sign (plan de evolución, D5).
+ * Cliente de la API v1 de ClinicSign (plan de evolución, D5).
  *
  * Sin dependencias: usa fetch, FormData y Blob (Node 18+ o navegador). Tipos alineados con
  * GET /api/v1/openapi.json. Incluye la verificación de la firma de los webhooks (D2).
  *
- *   const cps = new ClinicalPrintSignClient({ baseUrl: 'https://firmaclinica.hospital.local', apiKey: process.env.CPS_API_KEY! });
+ *   const cps = new ClinicalPrintSignClient({ baseUrl: 'https://clinicsign.hospital.local', apiKey: process.env.CPS_API_KEY! });
  *   const doc = await cps.createDocument({ pdf, filename: 'consentimiento.pdf', externalId: 'HIS-123', patient: { nhc: '445566' } });
  */
 
@@ -61,7 +61,7 @@ export class CpsApiError extends Error {
 }
 
 export interface ClientOptions {
-  /** URL del servidor, sin /api/v1 (p. ej. https://firmaclinica.hospital.local) */
+  /** URL del servidor, sin /api/v1 (p. ej. https://clinicsign.hospital.local) */
   baseUrl: string;
   /** Clave de API del departamento (cps_…) */
   apiKey: string;

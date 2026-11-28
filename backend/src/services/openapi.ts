@@ -1,5 +1,6 @@
 import { API_SCOPES } from './api-key.service';
 import { WEBHOOK_EVENTS } from './webhook.service';
+import { PRODUCT_NAME } from '../constants';
 
 /**
  * D1 · Especificación OpenAPI 3.1 de la API v1. La sirve cada instalación en GET /api/v1/openapi.json
@@ -13,7 +14,7 @@ export function buildOpenApiSpec(baseUrl: string) {
   return {
     openapi: '3.1.0',
     info: {
-      title: 'Clinical Print Sign · API v1',
+      title: `${PRODUCT_NAME} · API v1`,
       version: '1.0.0',
       description: [
         'Integración con el HIS: crear documentos para firmar en las tablets, consultar su estado, descargar el PDF firmado y recibir avisos (webhooks).',

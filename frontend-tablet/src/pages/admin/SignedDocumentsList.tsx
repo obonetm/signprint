@@ -6,6 +6,7 @@ import { PinVerification } from '../../components/auth/PinVerification';
 import { FilterBar } from '../../components/ui/FilterBar';
 import { useSignedDocuments } from '../../features/documents/hooks/useSignedDocuments';
 import { notify } from '../../lib/notify';
+import { PRODUCT_NAME } from '../../lib/brand';
 
 interface SignedDocumentsListProps {
   onBack: () => void;
@@ -61,7 +62,7 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
             <p className="text-text-secondary mt-1">Historial de documentos completados listos para descargar o imprimir</p>
           </div>
           <button
-            onClick={() => notify.info("Los documentos firmados ahora se gestionan y sirven de forma segura desde la API privada de Clinical-Print-Air.")}
+            onClick={() => notify.info(`Los documentos firmados se gestionan y sirven de forma segura desde la API privada de ${PRODUCT_NAME}.`)}
             className="bg-surface-strong hover:bg-hairline-soft text-text-primary px-5 py-2.5 rounded-xl font-medium flex items-center gap-2 transition-colors border border-hairline"
           >
             <ExternalLink size={18} /> Acceder a la Carpeta Local

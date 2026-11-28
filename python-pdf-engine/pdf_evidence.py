@@ -135,7 +135,7 @@ def evidence_lines(ev: Dict[str, Any]) -> List[Tuple[str, str]]:
 
     lines: List[Tuple[str, str]] = [
         ("title", "Hoja de evidencias de firma"),
-        ("p", "Anexo generado por Clinical Print Sign antes del sellado. Forma parte del documento firmado: "
+        ("p", "Anexo generado por ClinicSign antes del sellado. Forma parte del documento firmado: "
               "cualquier modificación de este anexo o del documento invalida la firma electrónica (PAdES)."),
         ("h", "Documento"),
         ("p", f"Identificador: {_txt(doc.get('id'))}"),

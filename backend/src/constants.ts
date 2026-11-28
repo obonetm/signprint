@@ -1,4 +1,7 @@
 /** Código (slug) del departamento por defecto creado por el seed. Está protegido contra borrado y renombrado. */
+/** CFG-7: nombre del producto en textos visibles (API, 2FA, instalador). Los identificadores técnicos no cambian. */
+export const PRODUCT_NAME = 'ClinicSign';
+
 export const DEFAULT_TENANT_SLUG = 'departamento-it';
 
 /** Sala de Socket.io de un departamento. Única definición: la usan la suscripción y la emisión. */

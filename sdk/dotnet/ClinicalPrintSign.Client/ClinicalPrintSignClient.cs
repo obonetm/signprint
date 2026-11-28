@@ -1,8 +1,8 @@
-// Cliente .NET de la API v1 de Clinical Print Sign (plan de evolución, D5).
+// Cliente .NET de la API v1 de ClinicSign (plan de evolución, D5).
 // Sin dependencias externas (HttpClient + System.Text.Json). Incluye la verificación de webhooks (D2).
 //
 //   using var http = new HttpClient();
-//   var cps = new ClinicalPrintSignClient(http, new Uri("https://firmaclinica.hospital.local"), apiKey);
+//   var cps = new ClinicalPrintSignClient(http, new Uri("https://clinicsign.hospital.local"), apiKey);
 //   var doc = await cps.CreateDocumentAsync(File.ReadAllBytes("consentimiento.pdf"), "consentimiento.pdf",
 //       externalId: "HIS-123", patient: new PatientData { Nhc = "445566" });
 

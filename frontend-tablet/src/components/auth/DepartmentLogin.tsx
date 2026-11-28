@@ -6,6 +6,7 @@ import { ForcedSecretChange } from './ForcedSecretChange';
 import { apiErrorMessage } from '../../lib/api-error';
 import { useGlobalSettings } from '../../hooks/useGlobalSettings';
 import { sessionStore } from '../../lib/session';
+import { PRODUCT_NAME } from '../../lib/brand';
 
 /** Igual que TENANT_PASSWORD_MIN_LENGTH del servidor (backend/src/constants.ts) */
 const TENANT_PASSWORD_MIN_LENGTH = 10;
@@ -127,7 +128,7 @@ export const DepartmentLogin: React.FC<DepartmentLoginProps> = ({ onGlobalAccess
               <Activity className="w-10 h-10 text-white" />
             </div>
           )}
-          <h1 className="text-4xl font-display font-normal text-text-primary mb-1" style={{ letterSpacing: '-1px' }}>FirmaClínica</h1>
+          <h1 className="text-4xl font-display font-normal text-text-primary mb-1" style={{ letterSpacing: '-1px' }}>{PRODUCT_NAME}</h1>
           {globalSettings.global_center_name && (
             <p className="text-lg text-text-secondary font-medium mt-2">
               {globalSettings.global_center_name}
@@ -201,7 +202,7 @@ export const DepartmentLogin: React.FC<DepartmentLoginProps> = ({ onGlobalAccess
         </form>
 
         <div className="text-center mt-8 text-text-neutral text-sm">
-          &copy; {new Date().getFullYear()} Clinical-Print-Air Enterprise
+          &copy; {new Date().getFullYear()} {PRODUCT_NAME}
           <div className="text-xs opacity-60 mt-1 mb-6">powered by DeltaID</div>
           
           {onGlobalAccess && (

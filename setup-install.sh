@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==============================================================================
-# SCRIPT DE AUTOMATIZACIÓN DE DESPLIEGUE - CLINICAL-PRINT-SIGN
+# SCRIPT DE AUTOMATIZACIÓN DE DESPLIEGUE - CLINICSIGN
 # Asistente Interactivo de Instalación Profesional (Zero-Config)
 # ==============================================================================
 set -e
@@ -17,7 +17,7 @@ RED='\033[1;31m'
 NC='\033[0m' # No Color
 
 echo -e "${CYAN}======================================================================${NC}"
-echo -e "${CYAN}🚀 CLINICAL-PRINT-SIGN - ASISTENTE DE INSTALACIÓN ON-PREMISE        ${NC}"
+echo -e "${CYAN}🚀 CLINICSIGN - ASISTENTE DE INSTALACIÓN ON-PREMISE        ${NC}"
 echo -e "${CYAN}======================================================================${NC}"
 echo ""
 
@@ -123,7 +123,7 @@ write_secret_once engine_api_key
 if [ ! -f "$SECRETS_DIR/engine_cert_password" ]; then write_secret engine_cert_password ""; fi
 
 # También es la base del código QR de verificación (A6) que se estampa en cada PDF firmado
-read -p "URL pública del servidor, para el instalador del agente y el QR de verificación (ej. https://firmaclinica.hospital.local, Enter para omitir): " PUBLIC_BASE_URL
+read -p "URL pública del servidor, para el instalador del agente y el QR de verificación (ej. https://clinicsign.hospital.local, Enter para omitir): " PUBLIC_BASE_URL
 if [ -n "$PUBLIC_BASE_URL" ] && [[ ! "$PUBLIC_BASE_URL" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
     echo -e "${YELLOW}⚠️  URL no válida (solo http(s)://host[:puerto]); se omite. El instalador del agente no estará disponible hasta definir PUBLIC_BASE_URL en .env.${NC}"
     PUBLIC_BASE_URL=""
@@ -191,7 +191,7 @@ if [ "$GENERATE_SSL" = "y" ]; then
         openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
             -keyout "$SSL_CERTS_PATH/key.pem" \
             -out "$SSL_CERTS_PATH/cert.pem" \
-            -subj "/C=ES/ST=Local/L=Hospital/O=IT/CN=firmaclinica.local" > /dev/null 2>&1
+            -subj "/C=ES/ST=Local/L=Hospital/O=IT/CN=clinicsign.local" > /dev/null 2>&1
         echo -e "✅ Certificado SSL generado en $SSL_CERTS_PATH"
     else
         echo -e "ℹ️ Los certificados SSL ya existen. Omitiendo generación."

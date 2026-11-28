@@ -9,6 +9,7 @@ import { clearSecretChangePending, markSecretChangePending } from '../../lib/sec
 import { TotpPrompt } from './TotpPrompt';
 import { useGlobalSettings } from '../../hooks/useGlobalSettings';
 import { sessionStore } from '../../lib/session';
+import { PRODUCT_NAME } from '../../lib/brand';
 
 interface ProfessionalLoginProps {
   onLogin: (operatorId: string, role: string, name: string) => void;
@@ -121,7 +122,7 @@ export function ProfessionalLogin({ onLogin }: ProfessionalLoginProps) {
             <Activity size={32} />
           </div>
           <h1 className="text-2xl font-display font-normal text-text-primary text-center flex flex-col items-center gap-1" style={{ letterSpacing: '-0.5px' }}>
-            <span>FirmaClínica</span>
+            <span>{PRODUCT_NAME}</span>
             {centerName && (
               <span className="text-[17px] text-brand-500 font-medium">{centerName}</span>
             )}

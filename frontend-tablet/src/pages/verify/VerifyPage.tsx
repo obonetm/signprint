@@ -4,6 +4,7 @@ import {
   canHashInBrowser, csvFromLocation, fileSha256, hashMatch, formatDateTime, formatDay, friendlyName, lookupCsv, normalizeCsv,
   TIMESTAMP_TEXT, type LookupOutcome, type VerificationResult,
 } from '../../lib/verification';
+import { PRODUCT_NAME } from '../../lib/brand';
 
 type FileCheck =
   | { state: 'idle' }
@@ -36,7 +37,7 @@ export const VerifyPage: React.FC = () => {
     setLoading(false);
   }, []);
 
-  useEffect(() => { document.title = 'Verificación de documentos · FirmaClínica'; }, []);
+  useEffect(() => { document.title = `Verificación de documentos · ${PRODUCT_NAME}`; }, []);
 
   // Llegada desde el QR: consulta directa
   useEffect(() => {

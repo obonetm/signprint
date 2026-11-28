@@ -7,6 +7,7 @@ import { ROLES } from '../../types';
 import { TestCertificateBanner } from './TestCertificateBanner';
 import { SyncConflictBanner } from './SyncConflictBanner';
 import { sessionStore } from '../../lib/session';
+import { PRODUCT_NAME } from '../../lib/brand';
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -59,7 +60,7 @@ export function AppLayout({ children, socketConnected, onLogout, onRefresh, oper
           </div>
           <div className="hidden sm:flex flex-col justify-center">
             <h1 className="text-base font-display font-normal leading-none flex items-center gap-2 tracking-tight text-text-primary">
-              FirmaClínica
+              {PRODUCT_NAME}
               {centerName && (
                 <>
                   <span className="text-text-muted font-normal">|</span>

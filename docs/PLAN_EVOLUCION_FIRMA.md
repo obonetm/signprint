@@ -1,4 +1,4 @@
-# Plan de evolución — lo mejor de SignuDoc y DELTA Signature en Clinical Print Sign
+# Plan de evolución — lo mejor de SignuDoc y DELTA Signature en ClinicSign
 
 Fecha: 2026-11-26 · Complementa [PLAN_DE_TRABAJO.md](PLAN_DE_TRABAJO.md) (seguridad y puesta en producción), que sigue siendo prioritario: nada de este plan debe empezar antes de cerrar la **Fase 0** de aquel (probar lo hecho en Docker y en tablet real).
 
@@ -160,7 +160,7 @@ firma  → el servidor comprueba nonce y AAD sin descifrar; el motor incrusta el
 | D3 | **Adaptador HL7 v2 / FHIR R4** | Salida: MDM^T02 por MLLP con el PDF y FHIR `DocumentReference` + `Consent` + `Provenance`. Entrada: datos demográficos del paciente desde el HIS (sustituye a las expresiones regulares de L6 cuando hay integración). Pensado para conectarse al motor de integración del hospital (Mirth/NextGen Connect, Rhapsody, Ensemble…) | D1 | Yo + Tú (HIS de prueba) | L |
 | D4 | **Firma embebida** | Componente/iframe para aplicaciones web del HIS con lista de orígenes permitidos por departamento: requiere pasar `frame-ancestors 'none'` a una lista configurable en nginx sin debilitar el resto de la CSP (M6) | D1 | Yo | M |
 | D5 | **SDK cliente** — **Hecho** (2026-11-27). Escritos a mano, sin dependencias, alineados con la OpenAPI: `sdk/typescript` (probado contra el backend: crear, buscar por externalId, duplicado 409, cancelar, verificación de webhook) y `sdk/dotnet` (.NET 8; **sin compilar**: falta el SDK de .NET en el equipo de desarrollo). Ambos comprueban el SHA-256 del PDF firmado y verifican la firma de los webhooks en tiempo constante. Ejemplos en `sdk/README.md`. Plan original: Paquetes JavaScript/TypeScript y .NET generados desde la OpenAPI, con ejemplos (equivalente al SDK de DELTA) | D1 | Yo | M |
-| D6 | **Impresora virtual real** | El instalador del agente crea una impresora «Clinical Print Sign» (controlador PDF + puerto a la carpeta vigilada), con opción de una impresora por plantilla para fijar la plantilla sin reglas; firma Authenticode (P4 del plan de trabajo) | — | Yo + Tú (Windows real) | M |
+| D6 | **Impresora virtual real** | El instalador del agente crea una impresora «ClinicSign» (controlador PDF + puerto a la carpeta vigilada), con opción de una impresora por plantilla para fijar la plantilla sin reglas; firma Authenticode (P4 del plan de trabajo) | — | Yo + Tú (Windows real) | M |
 
 ### Fase E — Identidad y firma de mayor nivel
 

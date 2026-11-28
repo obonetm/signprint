@@ -1,4 +1,4 @@
-# Clinical Print Sign
+# ClinicSign
 
 Firma de documentos clínicos en tablet, **on-premise**. Los PC de la clínica «imprimen» un PDF (consentimiento, informe…) en una carpeta vigilada por un agente; el documento aparece al momento en la bandeja de las tablets de su departamento; el paciente o el profesional firma con el dedo o el lápiz, y el sistema devuelve un PDF aplanado, sellado con el certificado del departamento (PAdES) y, si se activa, con sello de tiempo de una TSA.
 

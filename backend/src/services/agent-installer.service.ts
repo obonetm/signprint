@@ -91,7 +91,7 @@ set "EXE=!INSTALL_DIR!\\windows-agent.exe"
 set "EXPECTED_SHA256=${sha256}"
 
 echo ======================================================
-echo Instalando Agente de Impresion Clinical-Print-Sign...
+echo Instalando Agente de Impresion ClinicSign...
 echo ======================================================
 
 mkdir "!INSTALL_DIR!" 2>nul
