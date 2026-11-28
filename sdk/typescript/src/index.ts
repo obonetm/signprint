@@ -4,7 +4,7 @@
  * Sin dependencias: usa fetch, FormData y Blob (Node 18+ o navegador). Tipos alineados con
  * GET /api/v1/openapi.json. Incluye la verificación de la firma de los webhooks (D2).
  *
- *   const cps = new ClinicalPrintSignClient({ baseUrl: 'https://clinicsign.hospital.local', apiKey: process.env.CPS_API_KEY! });
+ *   const cps = new ClinicSignClient({ baseUrl: 'https://clinicsign.hospital.local', apiKey: process.env.CPS_API_KEY! });
  *   const doc = await cps.createDocument({ pdf, filename: 'consentimiento.pdf', externalId: 'HIS-123', patient: { nhc: '445566' } });
  */
 
@@ -71,7 +71,7 @@ export interface ClientOptions {
   timeoutMs?: number;
 }
 
-export class ClinicalPrintSignClient {
+export class ClinicSignClient {
   private readonly base: string;
   private readonly f: typeof fetch;
 

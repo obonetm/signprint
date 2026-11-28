@@ -98,7 +98,7 @@ def test_en_paginas_estrechas_la_url_no_pisa_el_qr():
 
 
 def test_la_hoja_de_evidencias_recoge_el_csv():
-    text = "\n".join(t for _, t in evidence_lines({"format": "cps-evidence", "verification": {"code": CODE, "url": URL}}))
+    text = "\n".join(t for _, t in evidence_lines({"format": "clinicsign-evidence", "verification": {"code": CODE, "url": URL}}))
     assert f"Código seguro de verificación (CSV): {CODE}" in text
     assert URL in text
 
@@ -111,7 +111,7 @@ def _flatten(client, pdf_bytes, **extra):
 
 
 def test_flatten_imprime_el_csv_en_todas_las_paginas_antes_del_sello(test_client, valid_pdf_bytes, dev_signer):
-    evidence = json.dumps({"format": "cps-evidence", "verification": {"code": CODE, "url": URL}})
+    evidence = json.dumps({"format": "clinicsign-evidence", "verification": {"code": CODE, "url": URL}})
     with patch("main.pades_signer", dev_signer):
         response = _flatten(test_client, valid_pdf_bytes, verification_code=CODE, verification_url=URL, evidence_json=evidence)
     assert response.status_code == 200

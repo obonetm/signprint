@@ -29,7 +29,7 @@ describe('C4 · aislamiento entre departamentos', () => {
 
     const sa = await prisma.superAdmin.create({ data: { username: 'sa', name: 'Root', password: await bcrypt.hash('x', 4) } });
     saToken = jwt.sign({ userId: sa.id, role: 'SUPERADMIN', name: 'Root' }, process.env.SUPERADMIN_JWT_SECRET!, {
-      issuer: 'clinical-print-sign-auth', audience: 'clinical-print-sign-tablet', expiresIn: '1h',
+      issuer: 'clinicsign-auth', audience: 'clinicsign-tablet', expiresIn: '1h',
     });
   });
 

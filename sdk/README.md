@@ -5,7 +5,7 @@ Clientes para integrar el HIS u otros sistemas con ClinicSign. No tienen depende
 | Cliente | Carpeta | Requisitos | Estado |
 |---|---|---|---|
 | TypeScript / JavaScript | [`typescript/`](typescript/) | Node 18+ o navegador | Probado contra el backend (crear, buscar, duplicado, cancelar, webhook) |
-| .NET | [`dotnet/ClinicalPrintSign.Client/`](dotnet/ClinicalPrintSign.Client/) | .NET 8 | Escrito, **sin compilar** en el equipo de desarrollo (no tiene el SDK de .NET) |
+| .NET | [`dotnet/ClinicSign.Client/`](dotnet/ClinicSign.Client/) | .NET 8 | Escrito, **sin compilar** en el equipo de desarrollo (no tiene el SDK de .NET) |
 
 Necesita una **clave de API** del departamento. IT la crea en Configuración → Integraciones → *API para el HIS y webhooks*, con los permisos justos (`documents:create`, `documents:read`, `webhooks:manage`).
 
@@ -16,9 +16,9 @@ cd sdk/typescript && npm run build   # genera dist/ (tsc)
 ```
 
 ```ts
-import { ClinicalPrintSignClient, verifyWebhook } from '@clinical-print-sign/api-client';
+import { ClinicSignClient, verifyWebhook } from '@clinicsign/api-client';
 
-const cps = new ClinicalPrintSignClient({ baseUrl: 'https://clinicsign.hospital.local', apiKey: process.env.CPS_API_KEY! });
+const cps = new ClinicSignClient({ baseUrl: 'https://clinicsign.hospital.local', apiKey: process.env.CPS_API_KEY! });
 
 // 1. Enviar un consentimiento a firmar. externalId hace la operación idempotente (un reintento da 409)
 const doc = await cps.createDocument({
@@ -55,7 +55,7 @@ app.post('/firmas', express.text({ type: 'application/json' }), async (req, res)
 
 ```csharp
 using var http = new HttpClient();
-var cps = new ClinicalPrintSignClient(http, new Uri("https://clinicsign.hospital.local"), apiKey);
+var cps = new ClinicSignClient(http, new Uri("https://clinicsign.hospital.local"), apiKey);
 
 var doc = await cps.CreateDocumentAsync(File.ReadAllBytes("consentimiento.pdf"), "consentimiento.pdf",
     externalId: "HIS-2026-000123", patient: new PatientData { Nhc = "445566" });

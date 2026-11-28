@@ -13,10 +13,10 @@ from fastapi import HTTPException
 from typing import Any, Dict, List, Optional, Tuple
 
 # ── Hoja de evidencias (plan de evolución, A4) ─────────────────────────────
-# El backend envía un registro `cps-evidence` (evidence-sheet.ts). El motor lo muestra como páginas finales
+# El backend envía un registro `clinicsign-evidence` (evidence-sheet.ts). El motor lo muestra como páginas finales
 # y lo incrusta tal cual como adjunto `evidence.json`, ANTES del sellado PAdES: el sello cubre ambos.
 
-EVIDENCE_FORMAT = "cps-evidence"
+EVIDENCE_FORMAT = "clinicsign-evidence"
 EVIDENCE_MAX_BYTES = 64 * 1024
 EVIDENCE_ATTACHMENT = "evidence"
 EVIDENCE_MARGIN = 40.0

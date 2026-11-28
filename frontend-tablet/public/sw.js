@@ -211,7 +211,7 @@ async function syncSignatures() {
 function openIDB() {
   return new Promise((resolve, reject) => {
     // Al omitir la versión, se abre la versión actual creada por Dexie (ej. v4)
-    const request = indexedDB.open('ClinicalPrintSignDB');
+    const request = indexedDB.open('ClinicSignDB');
     request.onerror = () => reject(request.error);
     request.onsuccess = () => resolve(request.result);
   });

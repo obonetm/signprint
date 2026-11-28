@@ -86,7 +86,7 @@ describe('A4 · hoja de evidencias', () => {
     expect(flatten).toHaveBeenCalledTimes(1);
     const evidence = flatten.mock.calls[0][6] as EvidenceRecord;
     expect(evidence).toMatchObject({
-      format: 'cps-evidence',
+      format: 'clinicsign-evidence',
       version: 1,
       document: { id: d.id, originalSha256: sha256Hex(MINIMAL_PDF), department: t.tenant.name, template: 'Consentimiento quirúrgico', originPc: 'PC-PLANTA-3' },
       professional: { operatorId: 'ENF-A4', name: 'U nurse', role: 'nurse' },
@@ -116,7 +116,7 @@ describe('A4 · hoja de evidencias', () => {
     expect(signed.description).toContain(`SHA-256 del PDF firmado: ${signedSha}.`);
 
     const stored = JSON.parse((await prisma.document.findUniqueOrThrow({ where: { id: d.id } })).evidenceJson!);
-    expect(stored).toMatchObject({ format: 'cps-evidence', signedPdfSha256: signedSha, timestampStatus: 'STAMPED' });
+    expect(stored).toMatchObject({ format: 'clinicsign-evidence', signedPdfSha256: signedSha, timestampStatus: 'STAMPED' });
     expect(stored.auditChain.seq).toBeLessThan(signed.chainSeq!);
 
     // El eslabón citado existe en la cadena con ese hash

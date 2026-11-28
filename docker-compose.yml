@@ -85,7 +85,7 @@ services:
       # Análisis de los PDF entrantes (tiempo máximo y páginas leídas)
       - PDF_TEXT_TIMEOUT_MS=${PDF_TEXT_TIMEOUT_MS:-15000}
       - PDF_TEXT_MAX_PAGES=${PDF_TEXT_MAX_PAGES:-10}
-      - SIEM_APP_NAME=${SIEM_APP_NAME:-clinical-print-sign}
+      - SIEM_APP_NAME=${SIEM_APP_NAME:-clinicsign}
     secrets:
       - jwt_secret
       - superadmin_jwt_secret

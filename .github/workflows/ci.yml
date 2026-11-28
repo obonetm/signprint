@@ -149,7 +149,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: .NET (compilación)
-        run: dotnet build sdk/dotnet/ClinicalPrintSign.Client -c Release
+        run: dotnet build sdk/dotnet/ClinicSign.Client -c Release
 
   shell-scripts:
     name: Scripts de instalación (shellcheck)

@@ -59,7 +59,7 @@ function badRequest(message: string): Error {
 }
 
 function resolveKeysDir(): string {
-  return process.env.BIOMETRIC_KEYS_DIR || path.join(os.homedir(), '.clinical-print-sign', 'keys');
+  return process.env.BIOMETRIC_KEYS_DIR || path.join(os.homedir(), '.clinicsign', 'keys');
 }
 
 /** Identificador de una clave pública: SHA-256 del SPKI DER (16 primeros hex). Igual en tools/biometric-escrow. */

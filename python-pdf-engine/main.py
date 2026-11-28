@@ -457,7 +457,7 @@ def flatten_pdf(
     cert_pass: Optional[str] = Form(None, description="Contraseña del certificado .p12."),
     encrypted_vector: Optional[str] = Form(None, description="Vector biométrico cifrado (Base64)."),
     tsa_policy: Optional[str] = Form(None, description="'strict' o 'fallback'; si no llega, TSA_POLICY del motor."),
-    evidence_json: Optional[str] = Form(None, description="Registro de evidencias (cps-evidence): hoja final + adjunto evidence.json."),
+    evidence_json: Optional[str] = Form(None, description="Registro de evidencias (clinicsign-evidence): hoja final + adjunto evidence.json."),
     verification_code: Optional[str] = Form(None, description="A6: código seguro de verificación (CSV) para el pie de cada página."),
     verification_url: Optional[str] = Form(None, description="A6: URL de la página de verificación (incluye el CSV); se imprime como QR."),
 ) -> Response:

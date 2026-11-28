@@ -2,7 +2,7 @@
 // Sin dependencias externas (HttpClient + System.Text.Json). Incluye la verificación de webhooks (D2).
 //
 //   using var http = new HttpClient();
-//   var cps = new ClinicalPrintSignClient(http, new Uri("https://clinicsign.hospital.local"), apiKey);
+//   var cps = new ClinicSignClient(http, new Uri("https://clinicsign.hospital.local"), apiKey);
 //   var doc = await cps.CreateDocumentAsync(File.ReadAllBytes("consentimiento.pdf"), "consentimiento.pdf",
 //       externalId: "HIS-123", patient: new PatientData { Nhc = "445566" });
 
@@ -20,7 +20,7 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace ClinicalPrintSign.Client
+namespace ClinicSign.Client
 {
     public sealed class CpsDocument
     {
@@ -96,7 +96,7 @@ namespace ClinicalPrintSign.Client
         public CpsApiException(HttpStatusCode status, string code, string message) : base(message) { Status = status; Code = code; }
     }
 
-    public sealed class ClinicalPrintSignClient
+    public sealed class ClinicSignClient
     {
         private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
         private readonly HttpClient _http;
@@ -106,7 +106,7 @@ namespace ClinicalPrintSign.Client
         /// <param name="http">HttpClient compartido de la aplicación (no se libera aquí)</param>
         /// <param name="baseUrl">URL del servidor, sin /api/v1</param>
         /// <param name="apiKey">Clave de API del departamento (cps_…)</param>
-        public ClinicalPrintSignClient(HttpClient http, Uri baseUrl, string apiKey)
+        public ClinicSignClient(HttpClient http, Uri baseUrl, string apiKey)
         {
             if (!apiKey.StartsWith("cps_", StringComparison.Ordinal)) throw new ArgumentException("apiKey no tiene el formato cps_…", nameof(apiKey));
             _http = http;

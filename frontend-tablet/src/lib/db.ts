@@ -45,12 +45,12 @@ export interface ConflictMutation extends PendingMutation {
 
 // ── Dexie database definition ──────────────────────────────────────────────
 
-class ClinicalPrintSignDB extends Dexie {
+class ClinicSignDB extends Dexie {
   pendingMutations!: Table<PendingMutation, number>;
   conflictMutations!: Table<ConflictMutation, number>;
 
   constructor() {
-    super('ClinicalPrintSignDB');
+    super('ClinicSignDB');
 
     this.version(4).stores({
       documents: null, // Borrar tabla antigua
@@ -75,7 +75,7 @@ class ClinicalPrintSignDB extends Dexie {
 }
 
 /** Singleton database instance */
-export const db = new ClinicalPrintSignDB();
+export const db = new ClinicSignDB();
 
 /**
  * Al cerrar sesión (M5-a): vacía la cola de firmas pendientes (llevan el JWT del profesional) y

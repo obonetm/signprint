@@ -139,7 +139,7 @@ def signed_pdf(tmp_path, public_key, declared_evidence=None):
     binding = {"documentId": "doc-9", "documentSha256": "e" * 64, "nonce": "N" * 43,
                "signatureSha256": [hashlib.sha256(PNG.encode()).hexdigest()], "evidence": [declared_evidence or real]}
     envelope = tablet_envelope(public_key, {**record, "binding": binding}, binding)
-    evidence = {"format": "cps-evidence", "version": 1,
+    evidence = {"format": "clinicsign-evidence", "version": 1,
                 "document": {"id": "doc-9", "originalSha256": "e" * 64},
                 "fields": [{"field": 1, "imageSha256": binding["signatureSha256"][0]}],
                 "biometric": {"status": "bound", "envelopeSha256": hashlib.sha256(envelope.encode()).hexdigest()}}

@@ -97,7 +97,7 @@ describe('L9 · perfil global y subidas', () => {
     itOther = await sessionFor(other.tenant, other.password, 'OTHER-IT-L9', '1111');
     const sa = await prisma.superAdmin.create({ data: { username: 'sa-l9', name: 'Root L9', password: await bcrypt.hash('x', 4) } });
     saToken = jwt.sign({ userId: sa.id, role: 'SUPERADMIN', name: 'Root L9' }, process.env.SUPERADMIN_JWT_SECRET!, {
-      issuer: 'clinical-print-sign-auth', audience: 'clinical-print-sign-tablet', expiresIn: '1h',
+      issuer: 'clinicsign-auth', audience: 'clinicsign-tablet', expiresIn: '1h',
     });
   });
   afterAll(async () => {

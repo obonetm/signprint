@@ -31,7 +31,7 @@ describe('F2 · SIEM (syslog)', () => {
     await waitFor(1);
     expect(received).toHaveLength(1);
     const line = received[0];
-    expect(line).toMatch(/^<132>1 \S+ \S+ clinical-print-sign \d+ LOGIN_FAILED - \{/); // local0.warning
+    expect(line).toMatch(/^<132>1 \S+ \S+ clinicsign \d+ LOGIN_FAILED - \{/); // local0.warning
     const json = JSON.parse(line.slice(line.indexOf('{')));
     expect(json).toMatchObject({ tenantId: tenant.id, event: 'LOGIN_FAILED', operator: 'ENF-01', chainSeq: 1 });
     expect(line).not.toContain('Ana García');

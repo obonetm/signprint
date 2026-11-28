@@ -86,7 +86,7 @@ export function buildInstallScript(params: { baseUrl: string; sha256: string }):
   // Delayed expansion (!VAR!) en las comprobaciones: lo escrito por el usuario no se interpreta como comandos.
   return `@echo off
 setlocal EnableExtensions EnableDelayedExpansion
-set "INSTALL_DIR=C:\\ClinicalPrintSign"
+set "INSTALL_DIR=C:\\ClinicSign"
 set "EXE=!INSTALL_DIR!\\windows-agent.exe"
 set "EXPECTED_SHA256=${sha256}"
 
@@ -147,7 +147,7 @@ echo Creando envoltorio silencioso (VBScript)...
 ) > "!INSTALL_DIR!\\run.vbs"
 
 echo Anadiendo al Inicio automatico de Windows...
-copy /Y "!INSTALL_DIR!\\run.vbs" "%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\ClinicalPrintSign.vbs" >nul
+copy /Y "!INSTALL_DIR!\\run.vbs" "%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\ClinicSign.vbs" >nul
 
 echo Iniciando el agente en segundo plano...
 wscript "!INSTALL_DIR!\\run.vbs"

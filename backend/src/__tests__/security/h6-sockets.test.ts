@@ -11,7 +11,7 @@ import { registerSocketHandlers } from '../../socket/socket-auth';
 import { SocketService } from '../../services/socket.service';
 import { tenantRoom } from '../../constants';
 
-const OPTS = { issuer: 'clinical-print-sign-auth', audience: 'clinical-print-sign-tablet' } as const;
+const OPTS = { issuer: 'clinicsign-auth', audience: 'clinicsign-tablet' } as const;
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 /** Regresión de H6 / PoC P11 y S1: sockets autenticados, sala exacta y aislada por departamento. */
