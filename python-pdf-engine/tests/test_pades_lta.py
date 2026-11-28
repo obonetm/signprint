@@ -1,75 +1,34 @@
-"""E5 · PAdES B-LTA: información de validación (DSS) + sello de archivo, renovación y caída a B-T."""
+"""E5 · PAdES B-LTA: información de validación (DSS) + sello de archivo, renovación y caída a B-T.
+
+Usa la PKI de prueba compartida (tests/pki/, T-00.3): raíz → intermedia → sello y TSA."""
 import datetime as dt
 import io
 
+import main
 import pymupdf as fitz
 import pytest
-from asn1crypto import keys as asn1_keys, x509 as asn1_x509
-from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
-from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from pyhanko.pdf_utils.reader import PdfFileReader
 from pyhanko.sign import signers
-from pyhanko.sign.timestamps import DummyTimeStamper
 from pyhanko.sign.validation import validate_pdf_signature
 from pyhanko_certvalidator import ValidationContext
 from pyhanko_certvalidator.registry import SimpleCertificateStore
 
-import main
-
-NOW = dt.datetime.now(dt.timezone.utc)
-
-
-def _key():
-    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
-
-
-def _cert(subject, issuer, pub, issuer_key, *, ca=False, eku=None, days=365):
-    b = (x509.CertificateBuilder()
-         .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, subject)]))
-         .issuer_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, issuer)]))
-         .public_key(pub).serial_number(x509.random_serial_number())
-         .not_valid_before(NOW - dt.timedelta(days=1)).not_valid_after(NOW + dt.timedelta(days=days))
-         .add_extension(x509.BasicConstraints(ca=ca, path_length=None), critical=True))
-    if ca:
-        b = b.add_extension(x509.KeyUsage(True, False, False, False, False, True, True, False, False), critical=True)
-    else:
-        b = b.add_extension(x509.KeyUsage(True, True, False, False, False, False, False, False, False), critical=True)
-    if eku:
-        b = b.add_extension(x509.ExtendedKeyUsage(eku), critical=True)
-    return b.sign(issuer_key, hashes.SHA256())
-
-
-def _asn1_cert(c):
-    return asn1_x509.Certificate.load(c.public_bytes(serialization.Encoding.DER))
-
-
-def _asn1_key(k):
-    return asn1_keys.PrivateKeyInfo.load(k.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
-
 
 @pytest.fixture(scope="module")
-def pki():
-    ca_key = _key()
-    ca = _cert("ClinicSign Test CA", "ClinicSign Test CA", ca_key.public_key(), ca_key, ca=True, days=3650)
-    tsa_key = _key()
-    tsa = _cert("ClinicSign Test TSA", "ClinicSign Test CA", tsa_key.public_key(), ca_key, eku=[ExtendedKeyUsageOID.TIME_STAMPING], days=200)
-    sig_key = _key()
-    sig = _cert("Hospital de Prueba (sello)", "ClinicSign Test CA", sig_key.public_key(), ca_key)
-    store = SimpleCertificateStore.from_certs([_asn1_cert(ca)])
-    signer = signers.SimpleSigner(signing_cert=_asn1_cert(sig), signing_key=_asn1_key(sig_key), cert_registry=store)
-    stamper = DummyTimeStamper(tsa_cert=_asn1_cert(tsa), tsa_key=_asn1_key(tsa_key), certs_to_embed=SimpleCertificateStore.from_certs([_asn1_cert(ca)]))
-    return {"ca": ca, "tsa": tsa, "signer": signer, "stamper": stamper}
+def pki(shared_pki):
+    return {
+        "ca": shared_pki.asn1_cert("root-ca"),
+        "tsa": shared_pki.cert("tsa"),
+        "signer": shared_pki.signer("department-seal"),
+        "stamper": shared_pki.timestamper(),
+    }
 
 
 @pytest.fixture
-def lta_env(pki, tmp_path, monkeypatch):
-    roots = tmp_path / "roots.pem"
-    roots.write_bytes(pki["ca"].public_bytes(serialization.Encoding.PEM))
+def lta_env(pki, pki_trust_roots_file, monkeypatch):
     monkeypatch.setenv("PADES_LEVEL", "B-LTA")
     monkeypatch.setenv("PADES_ALLOW_FETCHING", "false")
-    monkeypatch.setenv("PADES_TRUST_ROOTS_FILE", str(roots))
+    monkeypatch.setenv("PADES_TRUST_ROOTS_FILE", str(pki_trust_roots_file))
     monkeypatch.setattr(main, "build_timestamper", lambda: pki["stamper"])
     return pki
 
@@ -95,7 +54,7 @@ def test_b_lta_incluye_dss_y_sello_de_archivo(lta_env):
     assert dt.datetime.fromisoformat(report["archiveExpires"]) == expected
 
     sig = PdfFileReader(io.BytesIO(out)).embedded_signatures[0]
-    status_v = validate_pdf_signature(sig, ValidationContext(trust_roots=[_asn1_cert(lta_env["ca"])]))
+    status_v = validate_pdf_signature(sig, ValidationContext(trust_roots=[lta_env["ca"]]))
     assert status_v.intact and status_v.valid
 
 
@@ -128,7 +87,7 @@ def test_renovacion_anade_un_sello_de_archivo_sin_tocar_lo_anterior(lta_env, tes
     assert res.headers["X-Pades-Level"] == "B-LTA"
     assert res.headers["X-Archive-Expires"]
     sig = PdfFileReader(io.BytesIO(renewed)).embedded_signatures[0]
-    assert validate_pdf_signature(sig, ValidationContext(trust_roots=[_asn1_cert(lta_env["ca"])])).intact
+    assert validate_pdf_signature(sig, ValidationContext(trust_roots=[lta_env["ca"]])).intact
 
 
 def test_renovacion_sin_tsa_responde_409(test_client, monkeypatch):
