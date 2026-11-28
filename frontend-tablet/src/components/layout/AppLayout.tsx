@@ -7,6 +7,7 @@ import { ROLES } from '../../types';
 import { TestCertificateBanner } from './TestCertificateBanner';
 import { SyncConflictBanner } from './SyncConflictBanner';
 import { sessionStore } from '../../lib/session';
+import { PRODUCT_NAME } from '../../lib/brand';
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -50,7 +51,7 @@ export function AppLayout({ children, socketConnected, onLogout, onRefresh, oper
       
       {/* ── Header — Coinbase top-nav-light ─────────────────────────── */}
       <header
-        className="flex items-center justify-between px-4 sm:px-6 h-16 shrink-0 border-b border-hairline bg-surface-card dark:bg-surface-dark sticky top-0 z-50"
+        className="flex items-center justify-between px-4 sm:px-6 h-16 shrink-0 border-b border-hairline bg-surface-card sticky top-0 z-50"
       >
         {/* Branding */}
         <div className="flex items-center gap-3">
@@ -59,7 +60,7 @@ export function AppLayout({ children, socketConnected, onLogout, onRefresh, oper
           </div>
           <div className="hidden sm:flex flex-col justify-center">
             <h1 className="text-base font-display font-normal leading-none flex items-center gap-2 tracking-tight text-text-primary">
-              FirmaClínica
+              {PRODUCT_NAME}
               {centerName && (
                 <>
                   <span className="text-text-muted font-normal">|</span>

@@ -15,14 +15,14 @@ interface EditorActionBarProps {
 export function EditorActionBar({ chips, displayError, children }: EditorActionBarProps) {
   return (
     <div className="absolute bottom-0 left-0 right-0 px-4 pb-5 pointer-events-none">
-      <div className="pointer-events-auto p-3 rounded-xl bg-white/90 dark:bg-surface-dark/90 border border-white/50 dark:border-hairline/30/60 shadow-black/15 space-y-3">
+      <div className="pointer-events-auto p-3 rounded-xl bg-white/90 border border-white/50 shadow-black/15 space-y-3">
         {chips}
 
         <div className="flex items-center justify-between gap-3">
           {displayError && (
             <div className="flex items-center gap-2 mr-auto min-w-0">
               <AlertTriangle size={14} className="text-red-400 shrink-0"/>
-              <p className="text-xs text-red-500 dark:text-red-400">{displayError}</p>
+              <p className="text-xs text-red-500">{displayError}</p>
             </div>
           )}
 
@@ -57,7 +57,7 @@ export function SignerActions({
   return (
     <>
       {!displayError && (
-        <p className="text-sm text-text-secondary dark:text-text-neutral mr-auto flex items-center gap-2">
+        <p className="text-sm text-text-secondary mr-auto flex items-center gap-2">
           {rejection?.role === signerRole
             ? <span className="text-red-700 font-semibold flex items-center gap-2"><Ban size={16}/>{tx.rejectingHint}</span>
             : readingBlocked
@@ -103,14 +103,14 @@ export function ProfessionalActions({
         <button onClick={onCancelRejection} className="text-xs text-text-secondary underline mr-auto">Anular la negativa</button>
       )}
       {showIdleHint && (
-        <p className="text-xs text-text-neutral dark:text-text-secondary mr-auto">
+        <p className="text-xs text-text-neutral mr-auto">
           {hasHandoff ? 'Entregue la tablet a cada firmante y firme sus propios campos.' : 'Firma los campos requeridos para continuar'}
         </p>
       )}
       {professionalHasFields && (
         <button
           id="btn-clear-signature" onClick={onClear} disabled={isSubmitting} aria-label="Limpiar firmas"
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 border border-hairline dark:border-hairline/30 bg-white dark:bg-surface-dark-elevated text-text-secondary dark:text-text-muted hover:bg-surface-soft dark:hover:bg-surface-dark disabled:opacity-40 disabled:pointer-events-none"
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 border border-hairline bg-white text-text-secondary hover:bg-surface-soft disabled:opacity-40 disabled:pointer-events-none"
         >
           <RotateCcw size={14} /> Borrar mi firma
         </button>

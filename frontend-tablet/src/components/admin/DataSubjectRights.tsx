@@ -15,7 +15,7 @@ interface SubjectDoc {
   consent: string | null; purged: boolean; retainUntil: string; verificationCode: string | null;
 }
 const day = (d: string | null) => (d ? new Date(d).toLocaleDateString('es-ES') : '—');
-const input = 'px-3 py-2 rounded-md border border-hairline dark:border-hairline/30 bg-surface-bg dark:bg-surface-dark text-sm';
+const input = 'px-3 py-2 rounded-md border border-hairline bg-surface-bg text-sm';
 
 export function DataSubjectRights() {
   const [nhc, setNhc] = useState('');
@@ -55,12 +55,12 @@ export function DataSubjectRights() {
   };
 
   return (
-    <div className="bg-surface-card dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/30 p-8 md:p-10 mt-6">
+    <div className="bg-surface-card rounded-xl border border-hairline p-8 md:p-10 mt-6">
       <div className="max-w-4xl space-y-4">
         <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-violet-100 dark:bg-violet-900/30 text-violet-600 flex items-center justify-center"><UserSearch size={24} /></div>
+          <div className="w-12 h-12 rounded-full bg-violet-100 text-violet-600 flex items-center justify-center"><UserSearch size={24} /></div>
           <div>
-            <h3 className="text-xl font-semibold text-ink dark:text-white">Derechos del paciente (RGPD)</h3>
+            <h3 className="text-xl font-semibold text-ink">Derechos del paciente (RGPD)</h3>
             <p className="text-sm text-text-secondary">
               Derecho de acceso: busque por NHC o DNI/NIE y descargue sus documentos firmados con un resumen. La supresión no es posible hasta
               cumplir el plazo de conservación ({years} años, Ley 41/2002 art. 17); después el sistema los elimina automáticamente.
@@ -80,7 +80,7 @@ export function DataSubjectRights() {
             <thead><tr className="text-left text-text-secondary"><th className="py-1">Documento</th><th>Firmado</th><th>Estado</th><th>Consentimiento</th><th>Conservar hasta</th></tr></thead>
             <tbody>
               {docs.map(d => (
-                <tr key={d.id} className="border-t border-hairline dark:border-hairline/30">
+                <tr key={d.id} className="border-t border-hairline">
                   <td className="py-2">{d.template ?? 'Sin plantilla'}<span className="block text-xs text-text-neutral">{d.verificationCode ?? d.id.slice(0, 8)}</span></td>
                   <td>{day(d.signedAt)}</td>
                   <td>{d.purged ? 'Purgado' : d.status}</td>

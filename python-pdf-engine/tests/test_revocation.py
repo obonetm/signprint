@@ -31,7 +31,7 @@ def test_rechaza_datos_no_validos(test_client):
 
 
 def test_la_hoja_de_evidencias_de_la_revocacion_cita_el_original():
-    ev = {"format": "cps-evidence", "revokes": {"documentId": "doc-1", "csv": "JC2T-ZJ1W-BSXX-Q238", "template": "Anestesia",
+    ev = {"format": "clinicsign-evidence", "revokes": {"documentId": "doc-1", "csv": "JC2T-ZJ1W-BSXX-Q238", "template": "Anestesia",
                                                  "signedAt": "2026-11-26T15:18:00.000Z", "signedPdfSha256": "b" * 64}}
     text = "\n".join(t for _, t in evidence_lines(ev))
     assert "Revocación del consentimiento (Ley 41/2002, art. 8.5)" in text

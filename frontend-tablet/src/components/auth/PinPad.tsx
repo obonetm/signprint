@@ -21,7 +21,7 @@ const STYLES = {
   round: {
     dots: 'mb-4',
     grid: 'gap-6 max-w-[280px]',
-    key: 'w-[72px] h-[72px] rounded-full bg-transparent border border-hairline dark:border-hairline/20 hover:bg-surface-strong dark:hover:bg-surface-dark text-3xl',
+    key: 'w-[72px] h-[72px] rounded-full bg-transparent border border-hairline hover:bg-surface-strong text-3xl',
     ok: 'w-[72px] h-[72px] rounded-full bg-transparent border border-brand-500/40 disabled:hover:bg-transparent',
     del: 'w-[72px] h-[72px] rounded-full bg-transparent',
     icon: 28,
@@ -29,9 +29,9 @@ const STYLES = {
   square: {
     dots: 'justify-center mb-8',
     grid: 'gap-3 max-w-[260px] mx-auto',
-    key: 'w-16 h-16 rounded-md bg-surface-bg dark:bg-surface-dark hover:bg-surface-strong dark:hover:bg-surface-dark-elevated border border-transparent hover:border-hairline text-2xl',
-    ok: 'w-16 h-16 rounded-md bg-surface-bg dark:bg-surface-dark border border-transparent hover:border-brand-500/20',
-    del: 'w-16 h-16 rounded-md bg-surface-bg dark:bg-surface-dark border border-transparent hover:border-status-error/20',
+    key: 'w-16 h-16 rounded-md bg-surface-bg hover:bg-surface-strong border border-transparent hover:border-hairline text-2xl',
+    ok: 'w-16 h-16 rounded-md bg-surface-bg border border-transparent hover:border-brand-500/20',
+    del: 'w-16 h-16 rounded-md bg-surface-bg border border-transparent hover:border-status-error/20',
     icon: 24,
   },
 } as const;
@@ -40,7 +40,7 @@ export function PinPad({ pin, shake, busy, onDigit, onDelete, onSubmit, variant 
   const s = STYLES[variant];
   const digitKey = (n: number) => (
     <button key={n} onClick={() => onDigit(n)}
-      className={`${s.key} font-normal text-text-primary dark:text-white transition-colors flex items-center justify-center mx-auto`}>
+      className={`${s.key} font-normal text-text-primary transition-colors flex items-center justify-center mx-auto`}>
       {n}
     </button>
   );
@@ -48,7 +48,7 @@ export function PinPad({ pin, shake, busy, onDigit, onDelete, onSubmit, variant 
     <>
       <div className={`flex gap-4 ${s.dots} ${shake ? 'animate-[shake_0.4s_ease-in-out]' : ''}`}>
         {[...Array(Math.max(PIN_MIN_LENGTH, pin.length))].map((_, i) => (
-          <div key={i} className={`w-4 h-4 rounded-full transition-all duration-200 ${i < pin.length ? 'bg-brand-500' : 'bg-hairline dark:bg-surface-dark'}`} />
+          <div key={i} className={`w-4 h-4 rounded-full transition-all duration-200 ${i < pin.length ? 'bg-brand-500' : 'bg-hairline'}`} />
         ))}
       </div>
       {children}

@@ -36,7 +36,7 @@ interface SignerIdentityDialogProps {
   confirmLabel?: string;
 }
 
-const inputClass = 'w-full px-3 py-2 bg-surface-soft dark:bg-surface-dark border border-hairline dark:border-hairline/30 rounded-lg text-sm text-ink dark:text-white outline-none focus:ring-2 focus:ring-blue-500';
+const inputClass = 'w-full px-3 py-2 bg-surface-soft border border-hairline rounded-lg text-sm text-ink outline-none focus:ring-2 focus:ring-blue-500';
 
 /**
  * B1 · Identificación de quienes han firmado. La rellena el profesional, que es quien comprueba la identidad;
@@ -65,18 +65,18 @@ export function SignerIdentityDialog({ slots, initial, extractedMetadata, onConf
 
   return (
     <div className="fixed inset-0 z-[90] bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="signer-identity-title">
-      <div className="bg-white dark:bg-surface-dark-elevated rounded-xl p-6 max-w-lg w-full max-h-[90vh] overflow-y-auto">
+      <div className="bg-white rounded-xl p-6 max-w-lg w-full max-h-[90vh] overflow-y-auto">
         <div className="flex items-center gap-2 mb-1">
           <UserCheck size={20} className="text-brand-500 shrink-0"/>
-          <h3 id="signer-identity-title" className="text-lg font-bold text-ink dark:text-white">Identificación de los firmantes</h3>
+          <h3 id="signer-identity-title" className="text-lg font-bold text-ink">Identificación de los firmantes</h3>
         </div>
-        <p className="text-xs text-text-secondary dark:text-text-neutral mb-4">
+        <p className="text-xs text-text-secondary mb-4">
           La completa el profesional. Quedará en el registro del documento firmado; en la hoja de evidencias el número de documento aparece parcialmente oculto.
         </p>
 
         {drafts.map((d, i) => (
-          <fieldset key={d.role} className="mb-4 p-3 rounded-lg border border-hairline dark:border-hairline/30 space-y-2">
-            <legend className="px-1 text-sm font-semibold text-ink dark:text-white">{SIGNER_ROLE_LABEL[d.role]}</legend>
+          <fieldset key={d.role} className="mb-4 p-3 rounded-lg border border-hairline space-y-2">
+            <legend className="px-1 text-sm font-semibold text-ink">{SIGNER_ROLE_LABEL[d.role]}</legend>
             <input id={`signer-${i}-name`} aria-label="Nombre y apellidos" placeholder="Nombre y apellidos" value={d.name}
               onChange={e => update(i, { name: e.target.value })} className={inputClass} />
             <div className="flex gap-2">
@@ -103,7 +103,7 @@ export function SignerIdentityDialog({ slots, initial, extractedMetadata, onConf
         ))}
 
         <div className="flex justify-end gap-2 mt-2">
-          <button onClick={onCancel} className="px-4 py-2 rounded-lg text-sm font-medium border border-hairline dark:border-hairline/30 text-text-secondary dark:text-text-muted">
+          <button onClick={onCancel} className="px-4 py-2 rounded-lg text-sm font-medium border border-hairline text-text-secondary">
             Volver
           </button>
           <button id="btn-confirm-signers" onClick={handleConfirm} className="px-4 py-2 rounded-lg text-sm font-semibold bg-brand-500 text-white">

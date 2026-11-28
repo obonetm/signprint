@@ -55,19 +55,19 @@ export function FallbackModal({ document, onClose, onSuccess }: FallbackModalPro
 
  return (
  <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-surface-dark/40 animate-[fadeIn_0.2s_ease-out]">
- <div className="bg-white dark:bg-surface-dark-elevated rounded-xl w-full max-w-md overflow-hidden animate-[slideUp_0.3s_ease-out]">
+ <div className="bg-white rounded-xl w-full max-w-md overflow-hidden animate-[slideUp_0.3s_ease-out]">
  
  {/* Header */}
- <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-hairline/30/70">
+ <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
  <div className="flex items-center gap-3">
- <div className="p-2 bg-orange-50 dark:bg-orange-900/30 rounded-xl">
+ <div className="p-2 bg-orange-50 rounded-xl">
  <FileQuestion size={20} className="text-orange-500"/>
  </div>
- <h2 className="text-lg font-semibold text-ink dark:text-white">Documento no reconocido</h2>
+ <h2 className="text-lg font-semibold text-ink">Documento no reconocido</h2>
  </div>
  <button 
  onClick={onClose}
- className="p-2 text-text-neutral hover:text-text-secondary dark:hover:text-gray-200 hover:bg-surface-soft dark:hover:bg-surface-dark rounded-full transition-colors"
+ className="p-2 text-text-neutral hover:text-text-secondary hover:bg-surface-soft rounded-full transition-colors"
  >
  <X size={20} />
  </button>
@@ -75,16 +75,16 @@ export function FallbackModal({ document, onClose, onSuccess }: FallbackModalPro
 
  {/* Body */}
  <div className="p-6">
- <p className="text-sm text-text-secondary dark:text-text-muted mb-5 leading-relaxed">
+ <p className="text-sm text-text-secondary mb-5 leading-relaxed">
  El sistema no ha podido identificar automáticamente el tipo de documento proveniente de <strong className="font-semibold">{document.originPc}</strong>. Por favor, selecciona la plantilla correcta:
  </p>
 
  <div className="space-y-2">
- <label className="text-xs font-medium text-text-secondary dark:text-text-neutral uppercase tracking-wider">
+ <label className="text-xs font-medium text-text-secondary uppercase tracking-wider">
  Plantilla a aplicar
  </label>
  <select
- className="w-full bg-surface-soft dark:bg-surface-dark border border-hairline dark:border-hairline/30 text-ink dark:text-white text-sm rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 block p-3 transition-colors"
+ className="w-full bg-surface-soft border border-hairline text-ink text-sm rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 block p-3 transition-colors"
  value={selectedTemplate}
  onChange={(e) => setSelectedTemplate(e.target.value)}
  disabled={loading || templates.length === 0}
@@ -105,10 +105,10 @@ export function FallbackModal({ document, onClose, onSuccess }: FallbackModalPro
  </div>
 
  {/* Footer */}
- <div className="px-6 py-4 bg-surface-soft dark:bg-surface-dark/50 flex justify-end gap-3 border-t border-gray-100 dark:border-hairline/30/70">
+ <div className="px-6 py-4 bg-surface-soft flex justify-end gap-3 border-t border-gray-100">
  <button
  onClick={onClose}
- className="px-4 py-2 text-sm font-medium text-text-primary dark:text-white bg-white dark:bg-surface-dark-elevated border border-hairline dark:border-hairline/30 rounded-xl hover:bg-surface-soft dark:hover:bg-surface-dark transition-colors"
+ className="px-4 py-2 text-sm font-medium text-text-primary bg-white border border-hairline rounded-xl hover:bg-surface-soft transition-colors"
  >
  Cancelar
  </button>

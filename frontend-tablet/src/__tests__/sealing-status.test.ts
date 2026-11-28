@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSealingStatus, sealingWarning } from '../lib/sealing-status';
+import { canAcknowledge, parseSealingStatus, sealingWarning } from '../lib/sealing-status';
 
 /** AUDITORIA SEC-9: aviso a IT del sellado con el certificado de pruebas del motor. */
 describe('SEC-9 · aviso de certificado de pruebas', () => {
@@ -26,5 +26,12 @@ describe('SEC-9 · aviso de certificado de pruebas', () => {
     const text = sealingWarning({ testCertificate: false, testCertificateDocuments: 4 });
     expect(text).toContain('4 documentos');
     expect(text).toContain('volver a firmarlos');
+  });
+
+  it('solo se puede dar por revisado con un certificado real y documentos pendientes', () => {
+    expect(canAcknowledge({ testCertificate: false, testCertificateDocuments: 2 })).toBe(true);
+    expect(canAcknowledge({ testCertificate: true, testCertificateDocuments: 2 })).toBe(false);   // el motor sigue sellando así
+    expect(canAcknowledge({ testCertificate: false, testCertificateDocuments: 0 })).toBe(false);
+    expect(canAcknowledge(null)).toBe(false);
   });
 });

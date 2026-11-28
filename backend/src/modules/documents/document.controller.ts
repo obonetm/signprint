@@ -9,6 +9,7 @@ import * as RevocationService from '../../services/revocation.service';
 import { SocketService } from '../../services/socket.service';
 import { z } from 'zod';
 import { DOCUMENT_STATUS } from '../../constants';
+import { assertPinForSignedDocument } from '../../services/signed-docs-pin';
 
 /** Tamaño de página de GET /api/documents (SEC-2): antes se devolvía el departamento entero. */
 export const DOCUMENT_PAGE_DEFAULT = 200;
@@ -191,6 +192,7 @@ export const downloadDocument = async (req: Request, res: Response) => {
     const operatorId = req.operatorId;
     if (!tenantId || !operatorId) return res.status(401).json({ error: 'Sesión no válida.' });
 
+    await assertPinForSignedDocument(tenantId, id, req.authenticatedAt); // SEC-7
     const { absolutePath, downloadName } = await DocumentService.getDownloadFile(id, tenantId);
     await audit({ tenantId, eventType: 'DOCUMENT_DOWNLOADED', operatorId, documentId: id, description: 'Documento descargado.' });
     // El nombre legible (con datos del paciente si la plantilla lo pide) solo va en la cabecera, nunca en disco

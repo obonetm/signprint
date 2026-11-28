@@ -21,9 +21,9 @@ process.stdin.on('data', (c) => chunks.push(c));
 process.stdin.on('end', async () => {
   const out = (o) => process.stdout.write(JSON.stringify(o), () => process.exit(0));
   try {
-    const { PDFParse } = require(process.env.CPS_PDF_PARSE_PATH);
+    const { PDFParse } = require(process.env.CLINICSIGN_PDF_PARSE_PATH);
     const pdf = new PDFParse({ data: new Uint8Array(Buffer.concat(chunks)) });
-    const result = await pdf.getText({ first: Number(process.env.CPS_PDF_MAX_PAGES) });
+    const result = await pdf.getText({ first: Number(process.env.CLINICSIGN_PDF_MAX_PAGES) });
     out({ text: (result && result.text) || '' });
   } catch (e) {
     out({ error: String((e && e.message) || e) });
@@ -90,8 +90,8 @@ export class DocumentIntelligenceService {
         child = spawn(process.execPath, [`--max-old-space-size=${PDF_TEXT_MAX_MEMORY_MB}`, '-e', this.workerSource], {
           // Entorno mínimo: el proceso que toca el PDF no hereda secretos (JWT, CRYPTO_SECRET, claves…)
           env: {
-            CPS_PDF_PARSE_PATH: require.resolve('pdf-parse'),
-            CPS_PDF_MAX_PAGES: String(this.textMaxPages),
+            CLINICSIGN_PDF_PARSE_PATH: require.resolve('pdf-parse'),
+            CLINICSIGN_PDF_MAX_PAGES: String(this.textMaxPages),
             ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
             ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
           },

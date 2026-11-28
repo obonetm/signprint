@@ -45,12 +45,12 @@ export function RevocationDialog({ documentId, documentName, onClose, onCreated 
 
   return (
     <div className="fixed inset-0 z-[90] bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="revocation-title">
-      <div className="bg-white dark:bg-surface-dark-elevated rounded-xl p-6 max-w-md w-full space-y-4">
+      <div className="bg-white rounded-xl p-6 max-w-md w-full space-y-4">
         <div className="flex items-center gap-2">
           <FileX2 size={20} className="text-amber-600 shrink-0"/>
-          <h3 id="revocation-title" className="text-lg font-bold text-ink dark:text-white">Revocar un consentimiento</h3>
+          <h3 id="revocation-title" className="text-lg font-bold text-ink">Revocar un consentimiento</h3>
         </div>
-        <p className="text-sm text-text-secondary dark:text-text-neutral">
+        <p className="text-sm text-text-secondary">
           El paciente puede revocar por escrito su consentimiento en cualquier momento. Se generará el documento
           «Revocación del consentimiento», que aparecerá en la bandeja para que lo firme. El documento original no se modifica:
           cuando se firme la revocación, su verificación indicará «revocado».
@@ -63,7 +63,7 @@ export function RevocationDialog({ documentId, documentName, onClose, onCreated 
             <p className="text-xs text-text-neutral mt-1">Está en el pie de cada página de la copia del paciente, junto al código QR.</p>
           </div>
         ) : (
-          <p className="text-sm font-semibold text-ink dark:text-white break-all">{documentName}</p>
+          <p className="text-sm font-semibold text-ink break-all">{documentName}</p>
         )}
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <div className="flex justify-end gap-2">

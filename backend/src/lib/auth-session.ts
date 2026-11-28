@@ -12,8 +12,8 @@ import { isSuperAdminTokenClaims, isUserTokenClaims, type SuperAdminTokenClaims,
  * divergían (el socket no exigía TOTP al SuperAdmin; requireDeviceOrUser no comprobaba su cuenta en la BD).
  */
 
-export const JWT_ISSUER = 'clinical-print-sign-auth';
-export const JWT_AUDIENCE = 'clinical-print-sign-tablet';
+export const JWT_ISSUER = 'clinicsign-auth';
+export const JWT_AUDIENCE = 'clinicsign-tablet';
 const VERIFY_OPTS: jwt.VerifyOptions = { algorithms: ['HS256'], issuer: JWT_ISSUER, audience: JWT_AUDIENCE };
 
 /** Claims de un token de profesional válido (firma, emisor, audiencia y forma), o null. */

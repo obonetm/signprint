@@ -9,6 +9,7 @@ import { clearSecretChangePending, markSecretChangePending } from '../../lib/sec
 import { TotpPrompt } from './TotpPrompt';
 import { useGlobalSettings } from '../../hooks/useGlobalSettings';
 import { sessionStore } from '../../lib/session';
+import { PRODUCT_NAME } from '../../lib/brand';
 
 interface ProfessionalLoginProps {
   onLogin: (operatorId: string, role: string, name: string) => void;
@@ -100,28 +101,28 @@ export function ProfessionalLogin({ onLogin }: ProfessionalLoginProps) {
 
   if (loading) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-canvas dark:bg-surface-dark">
+      <div className="h-screen w-screen flex items-center justify-center bg-canvas">
         <div className="animate-spin rounded-full h-12 w-12 border-b-4 border-brand-500"></div>
       </div>
     );
   }
 
   return (
-    <div className="h-screen w-screen flex items-center justify-center bg-canvas dark:bg-surface-dark p-4">
+    <div className="h-screen w-screen flex items-center justify-center bg-canvas p-4">
       {totpPin && (
         <TotpPrompt error={totpError} busy={submitting} onSubmit={code => submit(totpPin, code)}
           onCancel={() => { setTotpPin(null); setPin(''); setSubmitting(false); }} />
       )}
 
-      <div className="w-full max-w-md bg-surface-card dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/20 p-8 sm:p-10 z-10 animate-[slideIn_0.4s_ease-out]">
+      <div className="w-full max-w-md bg-surface-card rounded-xl border border-hairline p-8 sm:p-10 z-10 animate-[slideIn_0.4s_ease-out]">
 
         {/* Header */}
         <div className="flex flex-col items-center mb-8">
           <div className="w-16 h-16 rounded-xl bg-brand-500/10 text-brand-500 flex items-center justify-center mb-5">
             <Activity size={32} />
           </div>
-          <h1 className="text-2xl font-display font-normal text-text-primary dark:text-white text-center flex flex-col items-center gap-1" style={{ letterSpacing: '-0.5px' }}>
-            <span>FirmaClínica</span>
+          <h1 className="text-2xl font-display font-normal text-text-primary text-center flex flex-col items-center gap-1" style={{ letterSpacing: '-0.5px' }}>
+            <span>{PRODUCT_NAME}</span>
             {centerName && (
               <span className="text-[17px] text-brand-500 font-medium">{centerName}</span>
             )}
@@ -129,7 +130,7 @@ export function ProfessionalLogin({ onLogin }: ProfessionalLoginProps) {
               <span className="text-[14px] text-text-secondary font-normal">{tenantName}</span>
             )}
           </h1>
-          <p className="text-sm text-text-secondary dark:text-text-muted mt-2 text-center font-normal">Selecciona tu perfil e identifícate</p>
+          <p className="text-sm text-text-secondary mt-2 text-center font-normal">Selecciona tu perfil e identifícate</p>
         </div>
 
         {/* User Selector */}
@@ -141,7 +142,7 @@ export function ProfessionalLogin({ onLogin }: ProfessionalLoginProps) {
               setPin('');
               setErrorMsg('');
             }}
-            className="w-full px-4 py-3 bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md text-sm text-text-primary dark:text-white focus:ring-2 focus:ring-brand-500/12 focus:border-brand-500 outline-none text-center font-medium transition-colors appearance-none cursor-pointer"
+            className="w-full px-4 py-3 bg-surface-bg border border-hairline rounded-md text-sm text-text-primary focus:ring-2 focus:ring-brand-500/12 focus:border-brand-500 outline-none text-center font-medium transition-colors appearance-none cursor-pointer"
           >
             {users.map(u => (
               <option key={u.id} value={u.operatorId}>

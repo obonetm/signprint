@@ -6,9 +6,9 @@
     <LangVersion>latest</LangVersion>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>CS1591</NoWarn>
-    <PackageId>ClinicalPrintSign.Client</PackageId>
+    <PackageId>ClinicSign.Client</PackageId>
     <Version>1.0.0</Version>
-    <Description>Cliente de la API v1 de Clinical Print Sign (sin dependencias externas).</Description>
+    <Description>Cliente de la API v1 de ClinicSign (sin dependencias externas).</Description>
   </PropertyGroup>
 
 </Project>

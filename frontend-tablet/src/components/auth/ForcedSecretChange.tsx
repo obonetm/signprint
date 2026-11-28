@@ -52,16 +52,16 @@ export const ForcedSecretChange: React.FC<ForcedSecretChangeProps> = ({
     }
   };
 
-  const field = 'w-full px-4 py-3 bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md text-sm text-text-primary dark:text-white focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/12 transition-colors';
+  const field = 'w-full px-4 py-3 bg-surface-bg border border-hairline rounded-md text-sm text-text-primary focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/12 transition-colors';
 
   return (
-    <div className="min-h-screen bg-canvas dark:bg-surface-dark flex flex-col items-center justify-center p-4">
-      <form onSubmit={handleSubmit} className="w-full max-w-md bg-surface-card dark:bg-surface-dark-elevated border border-hairline dark:border-hairline/20 rounded-xl p-8 sm:p-10">
+    <div className="min-h-screen bg-canvas flex flex-col items-center justify-center p-4">
+      <form onSubmit={handleSubmit} className="w-full max-w-md bg-surface-card border border-hairline rounded-xl p-8 sm:p-10">
         <div className="flex flex-col items-center text-center mb-6">
           <div className="w-14 h-14 rounded-xl bg-brand-500/10 text-brand-500 flex items-center justify-center mb-4">
             <KeyRound size={28} />
           </div>
-          <h1 className="text-2xl font-semibold text-text-primary dark:text-white">{title}</h1>
+          <h1 className="text-2xl font-semibold text-text-primary">{title}</h1>
           <p className="mt-2 text-sm text-text-secondary">{subtitle}</p>
         </div>
 
@@ -75,17 +75,17 @@ export const ForcedSecretChange: React.FC<ForcedSecretChangeProps> = ({
         <div className="space-y-4">
           {currentSecret === undefined && (
             <label className="block">
-              <span className="block text-sm font-semibold text-text-primary dark:text-white mb-2">{kind === 'pin' ? 'PIN actual' : 'Contraseña actual'}</span>
+              <span className="block text-sm font-semibold text-text-primary mb-2">{kind === 'pin' ? 'PIN actual' : 'Contraseña actual'}</span>
               <input type="password" inputMode={inputMode} autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)} className={field} required />
             </label>
           )}
           <label className="block">
-            <span className="block text-sm font-semibold text-text-primary dark:text-white mb-2">{kind === 'pin' ? 'PIN nuevo' : 'Contraseña nueva'}</span>
+            <span className="block text-sm font-semibold text-text-primary mb-2">{kind === 'pin' ? 'PIN nuevo' : 'Contraseña nueva'}</span>
             <input type="password" inputMode={inputMode} autoComplete="new-password" value={next} onChange={e => setNext(e.target.value)} className={field} required />
             <span className="block text-xs text-text-neutral mt-1">{rule}</span>
           </label>
           <label className="block">
-            <span className="block text-sm font-semibold text-text-primary dark:text-white mb-2">Repita {kind === 'pin' ? 'el PIN nuevo' : 'la contraseña nueva'}</span>
+            <span className="block text-sm font-semibold text-text-primary mb-2">Repita {kind === 'pin' ? 'el PIN nuevo' : 'la contraseña nueva'}</span>
             <input type="password" inputMode={inputMode} autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} className={field} required />
           </label>
         </div>

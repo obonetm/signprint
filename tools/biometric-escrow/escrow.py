@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Herramienta del custodio de la clave biométrica — Clinical Print Sign (plan de evolución, A5).
+Herramienta del custodio de la clave biométrica — ClinicSign (plan de evolución, A5).
 
 Se usa en un equipo SIN RED, nunca en el servidor. La clave privada con la que se descifra el vector
 biométrico de las firmas no existe entera en ningún sitio: se reparte en N partes (Shamir sobre GF(256))
@@ -40,8 +40,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-SHARE_HEADER = "CPS-BIOMETRIC-ESCROW-SHARE 1"
-BINDING_PREFIX = "CPS-BIO-v2"
+SHARE_HEADER = "CLINICSIGN-BIOMETRIC-ESCROW-SHARE 1"
+BINDING_PREFIX = "CLINICSIGN-BIO-v2"
 RSA_BITS = 3072
 SAMPLE_CHANNELS = ["t", "x", "y", "p", "tiltX", "tiltY", "altitude", "azimuth", "twist"]
 
@@ -156,7 +156,7 @@ def format_share(kid: str, label: str, index: int, threshold: int, total: int, d
 def parse_share(text: str) -> Dict[str, Any]:
     lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
     if not lines or lines[0] != SHARE_HEADER:
-        raise EscrowError("No es una parte de custodia de Clinical Print Sign.")
+        raise EscrowError("No es una parte de custodia de ClinicSign.")
     fields: Dict[str, str] = {}
     for ln in lines[1:]:
         if ":" in ln:
@@ -492,7 +492,7 @@ def run_decrypt(pdf_path: Path, share_paths: Sequence[Path], out_dir: Path, case
 def write_acta(out_dir: Path, report: Dict[str, Any]) -> None:
     lines = [
         "ACTA DE CADENA DE CUSTODIA — DESCIFRADO DE VECTOR BIOMÉTRICO",
-        "Clinical Print Sign · herramienta del custodio (A5)",
+        "ClinicSign · herramienta del custodio (A5)",
         "",
         f"Expediente / motivo: {report['case']}",
         f"Inicio (UTC): {report['started']}    Fin (UTC): {report['finished']}",
@@ -537,7 +537,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
         except (AttributeError, ValueError):
             pass
-    parser =argparse.ArgumentParser(description="Herramienta del custodio de la clave biométrica (Clinical Print Sign). Úsela sin red.")
+    parser =argparse.ArgumentParser(description="Herramienta del custodio de la clave biométrica (ClinicSign). Úsela sin red.")
     sub = parser.add_subparsers(dest="command", required=True)
 
     g = sub.add_parser("generate", help="genera un par de claves y lo reparte")

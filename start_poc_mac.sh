@@ -5,7 +5,7 @@ export PORT=3000
 export PYTHON_ENGINE_URL=http://localhost:8000
 
 echo "===================================================="
-echo "   CLINICAL PRINT SIGN - MAC/LINUX STANDALONE MODE  "
+echo "   CLINICSIGN - MAC/LINUX STANDALONE MODE  "
 echo "===================================================="
 echo ""
 

@@ -62,14 +62,14 @@ export function BiometricCustodySettings() {
   const inCustody = status?.custody === 'escrow';
 
   return (
-    <div className="bg-surface-card dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/30 p-8 md:p-10">
+    <div className="bg-surface-card rounded-xl border border-hairline p-8 md:p-10">
       <div className="max-w-4xl">
         <div className="flex items-center gap-4 mb-6">
-          <div className={`w-12 h-12 rounded-full flex items-center justify-center ${inCustody ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'}`}>
+          <div className={`w-12 h-12 rounded-full flex items-center justify-center ${inCustody ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600'}`}>
             {inCustody ? <ShieldCheck size={24} /> : <ShieldAlert size={24} />}
           </div>
           <div>
-            <h3 className="text-xl font-semibold text-ink dark:text-white">Custodia de la clave biométrica</h3>
+            <h3 className="text-xl font-semibold text-ink">Custodia de la clave biométrica</h3>
             <p className="text-sm text-text-secondary">
               {status === null && 'No se pudo consultar el estado.'}
               {status?.custody === 'escrow' && 'Los datos biométricos se cifran con la clave de custodia: el servidor no puede descifrarlos.'}
@@ -80,7 +80,7 @@ export function BiometricCustodySettings() {
         </div>
 
         {status?.active && (
-          <p className="text-sm mb-2 text-text-primary dark:text-white">
+          <p className="text-sm mb-2 text-text-primary">
             Vigente: <code>{status.active.keyId}</code>{status.active.label ? ` · ${status.active.label}` : ''} · desde {formatDate(status.active.createdAt)}
           </p>
         )}
@@ -91,7 +91,7 @@ export function BiometricCustodySettings() {
         )}
 
         <div className="space-y-3 mt-6">
-          <label className="block text-sm font-semibold text-text-primary dark:text-white" htmlFor="biometric-public-key">
+          <label className="block text-sm font-semibold text-text-primary" htmlFor="biometric-public-key">
             Clave pública de custodia (public.pem de la herramienta del custodio)
           </label>
           <textarea
@@ -101,7 +101,7 @@ export function BiometricCustodySettings() {
             rows={6}
             spellCheck={false}
             placeholder={'-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----'}
-            className="w-full px-4 py-3 font-mono text-xs bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md outline-none text-text-primary dark:text-white focus:ring-2 focus:ring-brand-500"
+            className="w-full px-4 py-3 font-mono text-xs bg-surface-bg border border-hairline rounded-md outline-none text-text-primary focus:ring-2 focus:ring-brand-500"
           />
           <input
             type="text"
@@ -109,7 +109,7 @@ export function BiometricCustodySettings() {
             onChange={e => setLabel(e.target.value)}
             maxLength={100}
             placeholder="Nombre de la clave (p. ej. Cirugía 2026)"
-            className="w-full px-4 py-3 bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md outline-none text-text-primary dark:text-white focus:ring-2 focus:ring-brand-500"
+            className="w-full px-4 py-3 bg-surface-bg border border-hairline rounded-md outline-none text-text-primary focus:ring-2 focus:ring-brand-500"
           />
           <button
             onClick={() => { void handleImport(); }}
@@ -127,7 +127,7 @@ export function BiometricCustodySettings() {
             </thead>
             <tbody>
               {status.history.map(k => (
-                <tr key={`${k.keyId}-${k.createdAt}`} className="border-t border-hairline dark:border-hairline/20">
+                <tr key={`${k.keyId}-${k.createdAt}`} className="border-t border-hairline">
                   <td className="py-1 font-mono">{k.keyId}</td>
                   <td>{k.label ?? '—'}</td>
                   <td>{k.status === 'ACTIVE' ? 'Vigente' : 'Retirada'}</td>

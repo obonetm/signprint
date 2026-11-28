@@ -16,7 +16,7 @@ interface Device {
 }
 const KIND = { TABLET: 'Tablet', PAD: 'Pad de firma', STATION: 'Puesto' } as const;
 const STATUS = { ACTIVE: 'Activo', BLOCKED: 'Bloqueado', RETIRED: 'Baja' } as const;
-const cell = 'px-2 py-1 rounded border border-hairline dark:border-hairline/30 bg-surface-bg dark:bg-surface-dark text-sm w-full';
+const cell = 'px-2 py-1 rounded border border-hairline bg-surface-bg text-sm w-full';
 const when = (d: string | null) => (d ? new Date(d).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 
 function DeviceRow({ d, stations, onSave }: { d: Device; stations: Device[]; onSave: (id: string, body: Partial<Device>) => Promise<void> }) {
@@ -24,7 +24,7 @@ function DeviceRow({ d, stations, onSave }: { d: Device; stations: Device[]; onS
   const dirty = form.label !== (d.label ?? '') || form.manufacturer !== (d.manufacturer ?? '') || form.model !== (d.model ?? '') || form.serialNumber !== (d.serialNumber ?? '');
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, [k]: e.target.value }));
   return (
-    <tr className={`border-t border-hairline dark:border-hairline/30 align-top ${d.status !== 'ACTIVE' ? 'opacity-60' : ''}`}>
+    <tr className={`border-t border-hairline align-top ${d.status !== 'ACTIVE' ? 'opacity-60' : ''}`}>
       <td className="py-2 pr-2 text-xs"><span className="font-semibold text-sm">{KIND[d.kind]}</span><br />{d.id}<br />Visto: {when(d.lastSeenAt)}</td>
       <td className="pr-2"><input className={cell} placeholder="Nombre (p. ej. Tablet 3 · Quirófano)" maxLength={80} value={form.label} onChange={set('label')} /></td>
       <td className="pr-2"><input className={cell} placeholder="Fabricante" maxLength={60} value={form.manufacturer} onChange={set('manufacturer')} /><input className={`${cell} mt-1`} placeholder="Modelo" maxLength={60} value={form.model} onChange={set('model')} /></td>
@@ -67,11 +67,11 @@ export function DeviceInventory() {
   const visible = devices.filter(d => showRetired || d.status !== 'RETIRED');
 
   return (
-    <div className="bg-surface-card dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/30 p-8 md:p-10 mb-6">
+    <div className="bg-surface-card rounded-xl border border-hairline p-8 md:p-10 mb-6">
       <div className="flex items-center gap-4 mb-4">
-        <div className="w-12 h-12 rounded-full bg-sky-100 dark:bg-sky-900/30 text-sky-600 flex items-center justify-center"><MonitorSmartphone size={24} /></div>
+        <div className="w-12 h-12 rounded-full bg-sky-100 text-sky-600 flex items-center justify-center"><MonitorSmartphone size={24} /></div>
         <div>
-          <h3 className="text-xl font-semibold text-ink dark:text-white">Inventario de dispositivos</h3>
+          <h3 className="text-xl font-semibold text-ink">Inventario de dispositivos</h3>
           <p className="text-sm text-text-secondary">Las tablets aparecen al conectarse. Su nombre y nº de serie constan en la hoja de evidencias de cada firma. Bloquee una tablet perdida: deja de funcionar sin cambiar la contraseña del departamento.</p>
         </div>
       </div>

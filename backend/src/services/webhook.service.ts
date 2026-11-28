@@ -10,7 +10,7 @@ import { DOCUMENT_STATUS } from '../constants';
 /**
  * D2 · Webhooks firmados: avisan al HIS (u otro sistema) de cada cambio de estado de un documento.
  *
- * - Firma: X-CPS-Signature: v1=HMAC-SHA256(secreto, `${timestamp}.${cuerpo}`), con X-CPS-Timestamp.
+ * - Firma: X-ClinicSign-Signature: v1=HMAC-SHA256(secreto, `${timestamp}.${cuerpo}`), con X-ClinicSign-Timestamp.
  * - Cola persistente (WebhookDelivery): sobrevive a reinicios; reintentos con espera exponencial
  *   (8 intentos en unas 24 h); cada intento queda registrado para IT.
  * - Destinos: solo hosts de WEBHOOK_ALLOWED_HOSTS (lista separada por comas; admite *.dominio). Sin lista,
@@ -191,11 +191,11 @@ async function deliver(delivery: { id: string; event: string; payload: string; a
       signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/json',
-        'User-Agent': 'ClinicalPrintSign-Webhooks/1',
-        'X-CPS-Event': delivery.event,
-        'X-CPS-Delivery': delivery.id,
-        'X-CPS-Timestamp': String(timestamp),
-        'X-CPS-Signature': signPayload(secret, timestamp, delivery.payload),
+        'User-Agent': 'ClinicSign-Webhooks/1',
+        'X-ClinicSign-Event': delivery.event,
+        'X-ClinicSign-Delivery': delivery.id,
+        'X-ClinicSign-Timestamp': String(timestamp),
+        'X-ClinicSign-Signature': signPayload(secret, timestamp, delivery.payload),
       },
       body: delivery.payload,
     });

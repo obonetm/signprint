@@ -4,6 +4,7 @@ import prisma from '../lib/prisma';
 import { DEFAULT_TENANT_SLUG, ROLES } from '../constants';
 import { AGENT_KEY_SETTING, generateAgentKey, hasAgentKey } from '../services/agent-key.service';
 import { SettingView, WRITABLE_SETTING_KEYS, viewSetting } from '../services/settings-security';
+import { REQUIRE_PIN_SIGNED_DOCS_SETTING } from '../services/signed-docs-pin';
 import { sendError } from '../errors';
 import { audit } from '../services/audit.service';
 import { logger } from '../lib/logger';
@@ -60,6 +61,11 @@ export const updateSetting = async (req: Request, res: Response): Promise<void> 
 
   if (typeof value !== 'string' || value.length > 2000) {
     res.status(400).json({ error: 'El valor debe ser una cadena de texto (máx. 2000 caracteres)' });
+    return;
+  }
+
+  if (key === REQUIRE_PIN_SIGNED_DOCS_SETTING && value !== 'true' && value !== 'false') {
+    res.status(400).json({ error: 'El valor debe ser "true" o "false".' });
     return;
   }
 

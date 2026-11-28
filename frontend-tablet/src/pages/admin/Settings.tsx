@@ -14,15 +14,16 @@ import { AuditLogViewer } from '../../components/admin/AuditLogViewer';
 import { ROLES } from '../../types';
 import { useSession } from '../../contexts/AuthContext';
 
+export type SettingsTab = 'general' | 'appearance' | 'departments' | 'users' | 'devices' | 'integrations' | 'audit';
+
 interface SettingsProps {
   onBack: () => void;
   onLogout: () => void;
+  initialTab?: SettingsTab;
 }
 
-type TabType = 'general' | 'appearance' | 'departments' | 'users' | 'devices' | 'integrations' | 'audit';
-
-export function Settings({ onBack, onLogout }: SettingsProps) {
-  const [activeTab, setActiveTab] = useState<TabType>('general');
+export function Settings({ onBack, onLogout, initialTab = 'general' }: SettingsProps) {
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const { tenantName } = useTenant();
 
   // ── Session ──────────────────────────────────────────────────────────
@@ -46,18 +47,18 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
   ];
 
   return (
-    <div className="flex h-full bg-surface-soft dark:bg-surface-dark font-sans w-full">
+    <div className="flex h-full bg-surface-soft font-sans w-full">
 
       {/* Sidebar */}
-      <div className="w-72 bg-white dark:bg-surface-dark-elevated border-r border-hairline dark:border-hairline/30 flex flex-col h-full shrink-0">
-        <div className="p-6 border-b border-hairline dark:border-hairline/30">
+      <div className="w-72 bg-white border-r border-hairline flex flex-col h-full shrink-0">
+        <div className="p-6 border-b border-hairline">
           <button
             onClick={onBack}
-            className="inline-flex items-center gap-2 text-text-secondary hover:text-ink dark:text-text-neutral dark:hover:text-white transition-colors font-medium text-sm mb-4"
+            className="inline-flex items-center gap-2 text-text-secondary hover:text-ink transition-colors font-medium text-sm mb-4"
           >
             <ArrowLeft size={16} /> Volver a la Bandeja
           </button>
-          <h1 className="text-2xl font-bold text-ink dark:text-white">Configuración</h1>
+          <h1 className="text-2xl font-bold text-ink">Configuración</h1>
           <p className="text-text-secondary text-sm mt-1">Gestión del sistema</p>
         </div>
 
@@ -65,10 +66,10 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
           {tabs.filter(t => (!t.adminOnly || isAdmin) && (!t.itOnly || isIT)).map(tab => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id as TabType)}
+              onClick={() => setActiveTab(tab.id as SettingsTab)}
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium text-left ${activeTab === tab.id
-                  ? 'bg-brand-500/10 text-brand-600 dark:text-brand-400'
-                  : 'text-text-secondary hover:bg-surface-soft dark:hover:bg-surface-dark'
+                  ? 'bg-brand-500/10 text-brand-600'
+                  : 'text-text-secondary hover:bg-surface-soft'
                 }`}
             >
               {tab.icon}

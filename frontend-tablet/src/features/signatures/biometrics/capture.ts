@@ -94,7 +94,7 @@ export interface FieldCapture {
 
 /** Registro completo que se cifra y se incrusta en el PDF. */
 export interface BiometricRecord {
-  format: 'cps-biometric-capture';
+  format: 'clinicsign-biometric-capture';
   version: 1;
   device: DeviceProfile;
   fields: Array<FieldCapture & { fieldId: string }>;
@@ -243,7 +243,7 @@ export function buildBiometricRecord(
   device: DeviceProfile = getDeviceProfile()
 ): BiometricRecord {
   return {
-    format: 'cps-biometric-capture',
+    format: 'clinicsign-biometric-capture',
     version: 1,
     device,
     fields: fields.map(({ fieldId, capture }) => ({ fieldId, ...capture })),

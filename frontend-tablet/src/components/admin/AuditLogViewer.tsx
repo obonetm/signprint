@@ -51,7 +51,7 @@ const BREAK_REASONS: Record<string, string> = {
   UNCHAINED_RECORD: 'hay un registro insertado fuera del sistema',
 };
 
-const inputClass = 'w-full px-3 py-2 rounded-md border border-hairline dark:border-hairline/30 bg-white dark:bg-surface-dark text-sm text-ink dark:text-white';
+const inputClass = 'w-full px-3 py-2 rounded-md border border-hairline bg-white text-sm text-ink';
 
 export function AuditLogViewer() {
   const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS);
@@ -129,21 +129,21 @@ export function AuditLogViewer() {
     setDraft(d => ({ ...d, [key]: e.target.value }));
 
   return (
-    <div className="bg-surface-card dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/30 p-6 md:p-8">
+    <div className="bg-surface-card rounded-xl border border-hairline p-6 md:p-8">
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-orange-100 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400 flex items-center justify-center">
+          <div className="w-12 h-12 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center">
             <ScrollText size={24} />
           </div>
           <div>
-            <h3 className="text-xl font-semibold text-ink dark:text-white">Auditoría</h3>
+            <h3 className="text-xl font-semibold text-ink">Auditoría</h3>
             <p className="text-sm text-text-secondary">Registro de eventos del departamento, encadenado con hash para detectar manipulaciones.</p>
           </div>
         </div>
         <button
           onClick={exportCsv}
           disabled={exporting}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-hairline dark:border-hairline/30 text-sm font-medium text-ink dark:text-white hover:bg-surface-strong disabled:opacity-50"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-hairline text-sm font-medium text-ink hover:bg-surface-strong disabled:opacity-50"
         >
           {exporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />} Exportar CSV
         </button>
@@ -153,9 +153,9 @@ export function AuditLogViewer() {
       <div
         role="status"
         className={`mb-6 p-4 rounded-md border flex flex-wrap items-center justify-between gap-3 ${
-          chain === null ? 'border-hairline dark:border-hairline/30'
-            : chain.ok ? 'border-green-300 bg-green-50 dark:border-green-900/50 dark:bg-green-900/20'
-            : 'border-red-300 bg-red-50 dark:border-red-900/50 dark:bg-red-900/20'}`}
+          chain === null ? 'border-hairline'
+            : chain.ok ? 'border-green-300 bg-green-50'
+            : 'border-red-300 bg-red-50'}`}
       >
         <div className="flex items-start gap-3 text-sm">
           {chain === null ? (
@@ -164,7 +164,7 @@ export function AuditLogViewer() {
             <>
               <ShieldCheck size={20} className="text-green-600 shrink-0" />
               <div>
-                <p className="font-semibold text-green-700 dark:text-green-300">Integridad verificada: {chain.checked} registros sin alteraciones.</p>
+                <p className="font-semibold text-green-700">Integridad verificada: {chain.checked} registros sin alteraciones.</p>
                 {chain.head && (
                   <p className="text-text-secondary font-mono text-xs mt-1 break-all" title="Anote este valor fuera del sistema para detectar también el borrado de los últimos registros">
                     Último eslabón #{chain.head.chainSeq}: {chain.head.hash}
@@ -176,7 +176,7 @@ export function AuditLogViewer() {
             <>
               <ShieldAlert size={20} className="text-red-600 shrink-0" />
               <div>
-                <p className="font-semibold text-red-700 dark:text-red-300">
+                <p className="font-semibold text-red-700">
                   Cadena rota en el registro {chain.firstBroken?.chainSeq != null ? `#${chain.firstBroken.chainSeq}` : chain.firstBroken?.id}
                   {chain.firstBroken && ` (${new Date(chain.firstBroken.timestamp).toLocaleString()})`}: {BREAK_REASONS[chain.firstBroken?.reason ?? ''] ?? chain.firstBroken?.reason}.
                 </p>
@@ -190,7 +190,7 @@ export function AuditLogViewer() {
         <button
           onClick={verify}
           disabled={verifying}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-hairline dark:border-hairline/30 text-xs font-medium hover:bg-surface-strong disabled:opacity-50"
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-hairline text-xs font-medium hover:bg-surface-strong disabled:opacity-50"
         >
           <RefreshCw size={14} className={verifying ? 'animate-spin' : ''} /> Verificar
         </button>
@@ -223,7 +223,7 @@ export function AuditLogViewer() {
       </form>
 
       {/* Tabla */}
-      <div className="rounded-md border border-hairline dark:border-hairline/30 overflow-x-auto">
+      <div className="rounded-md border border-hairline overflow-x-auto">
         {loading ? (
           <div className="p-10 flex items-center justify-center text-text-neutral"><Loader2 className="animate-spin mr-2" size={20} /> Cargando…</div>
         ) : error ? (
@@ -232,7 +232,7 @@ export function AuditLogViewer() {
           <div className="p-10 text-center text-text-secondary text-sm">No hay eventos que coincidan con los filtros.</div>
         ) : (
           <table className="w-full text-left text-sm">
-            <thead className="bg-surface-soft dark:bg-surface-dark/50 text-xs uppercase tracking-wider text-text-secondary">
+            <thead className="bg-surface-soft text-xs uppercase tracking-wider text-text-secondary">
               <tr>
                 <th className="py-2 px-3">#</th>
                 <th className="py-2 px-3">Fecha</th>
@@ -242,18 +242,18 @@ export function AuditLogViewer() {
                 <th className="py-2 px-3">Descripción</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+            <tbody className="divide-y divide-gray-100">
               {data.items.map(row => (
                 <tr
                   key={row.id}
-                  className={chain?.firstBroken?.id === row.id ? 'bg-red-50 dark:bg-red-900/20' : 'hover:bg-surface-soft/50 dark:hover:bg-surface-dark/50'}
+                  className={chain?.firstBroken?.id === row.id ? 'bg-red-50' : 'hover:bg-surface-soft/50'}
                 >
                   <td className="py-2 px-3 font-mono text-xs text-text-neutral" title={row.hash ?? 'sin sellar'}>{row.chainSeq ?? '—'}</td>
                   <td className="py-2 px-3 whitespace-nowrap text-text-secondary">{new Date(row.timestamp).toLocaleString()}</td>
-                  <td className="py-2 px-3 whitespace-nowrap font-medium text-ink dark:text-white">{row.eventType}</td>
+                  <td className="py-2 px-3 whitespace-nowrap font-medium text-ink">{row.eventType}</td>
                   <td className="py-2 px-3 whitespace-nowrap font-mono text-xs">{row.operatorId}</td>
                   <td className="py-2 px-3 font-mono text-xs text-text-secondary" title={row.documentId ?? ''}>{row.documentId ? `${row.documentId.slice(0, 8)}…` : '—'}</td>
-                  <td className="py-2 px-3 text-text-primary dark:text-text-muted">{row.description}</td>
+                  <td className="py-2 px-3 text-text-primary">{row.description}</td>
                 </tr>
               ))}
             </tbody>
@@ -269,7 +269,7 @@ export function AuditLogViewer() {
             <button
               onClick={() => setPage(p => Math.max(1, p - 1))}
               disabled={page <= 1 || loading}
-              className="p-2 rounded-md border border-hairline dark:border-hairline/30 disabled:opacity-40"
+              className="p-2 rounded-md border border-hairline disabled:opacity-40"
               aria-label="Página anterior"
             >
               <ChevronLeft size={16} />
@@ -277,7 +277,7 @@ export function AuditLogViewer() {
             <button
               onClick={() => setPage(p => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages || loading}
-              className="p-2 rounded-md border border-hairline dark:border-hairline/30 disabled:opacity-40"
+              className="p-2 rounded-md border border-hairline disabled:opacity-40"
               aria-label="Página siguiente"
             >
               <ChevronRight size={16} />

@@ -1,5 +1,5 @@
 // ============================================================================
-// Service Worker — Clinical Print & Sign (PWA Offline-First)
+// Service Worker — ClinicSign (PWA Offline-First)
 // ============================================================================
 // This SW implements a Network-First strategy for static assets (app shell).
 // API calls are NETWORK-ONLY: nothing under /api/ is ever stored in Cache Storage,
@@ -211,7 +211,7 @@ async function syncSignatures() {
 function openIDB() {
   return new Promise((resolve, reject) => {
     // Al omitir la versión, se abre la versión actual creada por Dexie (ej. v4)
-    const request = indexedDB.open('ClinicalPrintSignDB');
+    const request = indexedDB.open('ClinicSignDB');
     request.onerror = () => reject(request.error);
     request.onsuccess = () => resolve(request.result);
   });

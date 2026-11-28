@@ -88,7 +88,7 @@ describe('H-2 · firma ligada a la tablet', () => {
     const d = await claimedDoc(tabletA);
     const { tenantId, kind, pv } = jwt.decode(tabletA) as jwt.JwtPayload;
     const legacy = { tenantId, kind, pv };
-    const old = jwt.sign(legacy, process.env.JWT_SECRET!, { issuer: 'clinical-print-sign-auth', audience: 'clinical-print-sign-device', expiresIn: '1h' });
+    const old = jwt.sign(legacy, process.env.JWT_SECRET!, { issuer: 'clinicsign-auth', audience: 'clinicsign-device', expiresIn: '1h' });
     expect((await sign(d, old)).body.code).toBe('DEVICE_REAUTH_REQUIRED');
   });
 

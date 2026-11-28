@@ -18,7 +18,7 @@
     "rejectionReason": { "min": 10, "max": 500 },
     "justification": { "min": 10, "max": 500 },
     "n2": { "minSampleRateHz": 50, "minSamples": 20 },
-    "bindingPrefix": "CPS-BIO-v2"
+    "bindingPrefix": "CLINICSIGN-BIO-v2"
   },
 
   "geometry": {
@@ -89,11 +89,11 @@
           { "source": "web-pointer", "pointerTypes": ["touch"], "sampleCount": 80, "sampleRateHz": 60, "pressureVaries": false, "tiltAvailable": false }
         ]
       },
-      "aad": "CPS-BIO-v2\ndoc-1\nabababababababababababababababababababababababababababababababab\nnonce-abc\nh1,h2\nweb-pointer|pen|120|240|1|1;web-pointer|touch|80|60|0|0"
+      "aad": "CLINICSIGN-BIO-v2\ndoc-1\nabababababababababababababababababababababababababababababababab\nnonce-abc\nh1,h2\nweb-pointer|pen|120|240|1|1;web-pointer|touch|80|60|0|0"
     },
     {
       "binding": { "documentId": "doc-2", "documentSha256": "cd", "nonce": "n", "signatureSha256": [], "evidence": [] },
-      "aad": "CPS-BIO-v2\ndoc-2\ncd\nn\n\n"
+      "aad": "CLINICSIGN-BIO-v2\ndoc-2\ncd\nn\n\n"
     }
   ],
 

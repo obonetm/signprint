@@ -2,10 +2,10 @@
 # Restauración de una copia de backup.sh (plan de evolución, tarea F1).
 #
 # Uso (desde la carpeta de la instalación):
-#   BACKUP_PASSPHRASE_FILE=/root/cps-backup.pass ./scripts/restore.sh <copia.tar.gz.enc> --drill
+#   BACKUP_PASSPHRASE_FILE=/root/clinicsign-backup.pass ./scripts/restore.sh <copia.tar.gz.enc> --drill
 #       Ensayo: descifra, comprueba las huellas y la integridad de la BD y cuenta los PDF. NO toca nada.
 #       Hágalo cada trimestre y guarde la salida como evidencia del ensayo.
-#   BACKUP_PASSPHRASE_FILE=/root/cps-backup.pass ./scripts/restore.sh <copia.tar.gz.enc> --yes
+#   BACKUP_PASSPHRASE_FILE=/root/clinicsign-backup.pass ./scripts/restore.sh <copia.tar.gz.enc> --yes
 #       Restauración real. Datos: para el backend, aparta la BD y los PDF actuales (*.pre-restore-FECHA),
 #       pone los de la copia y vuelve a arrancar. Claves: aparta y sustituye secretos, clave biométrica,
 #       certificado del motor, licencia y .env; después hay que reiniciar todo (docker compose up -d).
@@ -52,8 +52,8 @@ SRC="$WORK/$NAME"
 log "Manifiesto: $(wc -l < "$SRC/MANIFEST.sha256") archivos con la huella correcta"
 
 case "$NAME" in
-  cps-datos-*)  KIND="data" ;;
-  cps-claves-*) KIND="keys" ;;
+  clinicsign-datos-*)  KIND="data" ;;
+  clinicsign-claves-*) KIND="keys" ;;
   *) die "copia de tipo desconocido: $NAME" ;;
 esac
 

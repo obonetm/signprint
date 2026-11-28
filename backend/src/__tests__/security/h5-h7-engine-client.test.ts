@@ -47,10 +47,21 @@ describe('H5/H7 · cliente del motor PDF', () => {
       await callEngine().catch(e => expect(e.message).not.toContain('k'.repeat(40)));
     });
 
+    // Se lanza desde una carpeta vacía: dotenv lee el .env del directorio de trabajo, y el backend/.env de
+    // desarrollo (que define ENGINE_API_KEY) hacía que el primer caso pasara a arrancar
+    const backendDir = path.resolve(__dirname, '../../..');
+    const emptyCwd = fs.mkdtempSync(path.join(os.tmpdir(), 'h5-config-'));
+    afterAll(() => fs.rmSync(emptyCwd, { recursive: true, force: true }));
     const runConfig = (env: Record<string, string>) =>
-      spawnSync(process.execPath, ['-r', 'ts-node/register/transpile-only', '-e', "require('./src/config')"], {
-        cwd: path.resolve(__dirname, '../../..'),
-        env: { PATH: process.env.PATH!, TS_NODE_TRANSPILE_ONLY: '1', JWT_SECRET: 'a'.repeat(40), SUPERADMIN_JWT_SECRET: 'b'.repeat(40), ...env },
+      spawnSync(process.execPath, [
+        '-r', require.resolve('ts-node/register/transpile-only'),
+        '-e', `require(${JSON.stringify(path.join(backendDir, 'src/config'))})`,
+      ], {
+        cwd: emptyCwd,
+        env: {
+          PATH: process.env.PATH!, TS_NODE_TRANSPILE_ONLY: '1', TS_NODE_PROJECT: path.join(backendDir, 'tsconfig.json'),
+          JWT_SECRET: 'a'.repeat(40), SUPERADMIN_JWT_SECRET: 'b'.repeat(40), ...env,
+        },
         encoding: 'utf8',
       });
 

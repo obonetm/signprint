@@ -7,7 +7,7 @@ interface FieldPropertiesProps {
   onChange: (partial: Partial<TemplateElement>) => void;
 }
 
-const inputClass = 'w-full p-2 bg-surface-soft dark:bg-surface-dark border border-hairline dark:border-hairline/30 rounded-lg text-xs text-ink dark:text-white';
+const inputClass = 'w-full p-2 bg-surface-soft border border-hairline rounded-lg text-xs text-ink';
 
 /** Convierte un texto de opciones (una por línea o separadas por «;») en lista. */
 export function parseOptions(text: string): string[] {
@@ -23,8 +23,8 @@ const toNumber = (v: string): number | undefined => (v.trim() === '' || !Number.
 export function FieldProperties({ element: el, onChange }: FieldPropertiesProps) {
   const canBeRequired = ['texto', 'numero', 'desplegable', 'checkbox', 'radio'].includes(el.type);
   return (
-    <div className="p-3 rounded-xl border border-hairline dark:border-hairline/30 bg-white dark:bg-surface-dark space-y-2">
-      <p className="text-xs font-semibold text-text-primary dark:text-white">{FIELD_TYPE_LABEL[el.type]} · página {el.page}</p>
+    <div className="p-3 rounded-xl border border-hairline bg-white space-y-2">
+      <p className="text-xs font-semibold text-text-primary">{FIELD_TYPE_LABEL[el.type]} · página {el.page}</p>
       <input aria-label="Etiqueta del campo" placeholder="Etiqueta (p. ej. Alergias conocidas)" value={el.label ?? ''} maxLength={100}
         onChange={e => onChange({ label: e.target.value || undefined })} className={inputClass} />
 
@@ -68,7 +68,7 @@ export function FieldProperties({ element: el, onChange }: FieldPropertiesProps)
       )}
 
       {canBeRequired && (
-        <label className="flex items-center gap-2 text-xs text-text-secondary dark:text-text-neutral">
+        <label className="flex items-center gap-2 text-xs text-text-secondary">
           <input type="checkbox" checked={el.required === true} onChange={e => onChange({ required: e.target.checked || undefined })} />
           {el.type === 'checkbox' ? 'Debe marcarse para firmar' : el.type === 'radio' ? 'Hay que elegir una opción del grupo' : 'Obligatorio'}
         </label>

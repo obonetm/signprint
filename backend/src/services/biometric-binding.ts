@@ -16,7 +16,7 @@ import { evidenceLine, parseEvidenceSummary, type EvidenceSummary } from './evid
  * si cambia la forma canónica aquí, cambiarla también allí (lo comprueban los tests de ambos lados).
  */
 
-export const BINDING_PREFIX = 'CPS-BIO-v2';
+export const BINDING_PREFIX = 'CLINICSIGN-BIO-v2';
 
 export interface BiometricBinding {
   documentId: string;

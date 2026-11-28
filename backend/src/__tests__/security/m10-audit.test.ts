@@ -170,7 +170,7 @@ describe('M10 · servicio de auditoría', () => {
     it('IMPERSONATION al entrar por checkRole en el departamento', async () => {
       const sa = await prisma.superAdmin.create({ data: { username: 'sa-imp', name: 'Imp', password: await bcrypt.hash('x', 4) } });
       const saToken = jwt.sign({ userId: sa.id, role: 'SUPERADMIN', name: 'Imp' }, process.env.SUPERADMIN_JWT_SECRET!, {
-        issuer: 'clinical-print-sign-auth', audience: 'clinical-print-sign-tablet', expiresIn: '1h',
+        issuer: 'clinicsign-auth', audience: 'clinicsign-tablet', expiresIn: '1h',
       });
       const res = await api().get('/api/settings/agent-key?x=1')
         .set('X-Tenant-Id', t.tenant.id).set('X-Impersonate-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${saToken}`);

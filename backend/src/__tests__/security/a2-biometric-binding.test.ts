@@ -17,7 +17,7 @@ jest.mock('../../services/tsa.service', () => ({
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const OTHER_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const ELEMENTS = [{ tipo: 'firma', valor: PNG, x: 10, y: 10, width: 100, height: 40, pagina: 1 }];
-const RECORD = { format: 'cps-biometric-capture', version: 1, fields: [{ fieldId: 'f1', strokes: [] }] };
+const RECORD = { format: 'clinicsign-biometric-capture', version: 1, fields: [{ fieldId: 'f1', strokes: [] }] };
 
 /** Regresión de A2 (plan de evolución): el vector biométrico queda ligado a documento, PDF, reclamo y firmas. */
 describe('A2 · vector biométrico vinculado al documento', () => {
@@ -69,7 +69,7 @@ describe('A2 · vector biométrico vinculado al documento', () => {
 
   it('forma canónica de la AAD (idéntica en frontend-tablet/src/__tests__/biometric-binding.test.ts)', () => {
     expect(bindingAad({ documentId: 'doc-1', documentSha256: 'a'.repeat(64), nonce: 'N'.repeat(43), signatureSha256: ['b'.repeat(64), 'c'.repeat(64)], evidence: [PEN_EVIDENCE, FINGER_EVIDENCE] }))
-      .toBe(`CPS-BIO-v2\ndoc-1\n${'a'.repeat(64)}\n${'N'.repeat(43)}\n${'b'.repeat(64)},${'c'.repeat(64)}\nweb-pointer|pen|240|240|1|1;web-pointer|touch|120|62.5|0|0`);
+      .toBe(`CLINICSIGN-BIO-v2\ndoc-1\n${'a'.repeat(64)}\n${'N'.repeat(43)}\n${'b'.repeat(64)},${'c'.repeat(64)}\nweb-pointer|pen|240|240|1|1;web-pointer|touch|120|62.5|0|0`);
   });
 
   it('el reclamo entrega un nonce de un solo uso y en la BD solo queda su hash', async () => {
@@ -91,7 +91,7 @@ describe('A2 · vector biométrico vinculado al documento', () => {
     expect(r.signNonceHash).toBeNull();
     expect((await signedEntry(d.id)).description).toContain(`vinculado al documento (sobre v2, SHA-256 ${sha256Hex(vector)})`);
     // El custodio descifra y la AAD cuadra
-    expect(BiometricKeyService.decrypt(vector)).toMatchObject({ format: 'cps-biometric-capture', binding });
+    expect(BiometricKeyService.decrypt(vector)).toMatchObject({ format: 'clinicsign-biometric-capture', binding });
   });
 
   it('el binding forma parte del cifrado: alterarlo en claro impide descifrar', async () => {

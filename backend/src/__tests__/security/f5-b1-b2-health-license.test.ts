@@ -71,7 +71,7 @@ describe('B1 · /api/health', () => {
       expect(pub.body).toEqual({ status: 'degraded' });          // el público no sabe por qué
       const res = await details();
       expect(res.status).toBe(207);
-      expect(res.body.sealing).toEqual({ testCertificate: true, testCertificateDocuments: 1 });
+      expect(res.body.sealing).toEqual({ testCertificate: true, testCertificateDocuments: 1, testCertificateDocumentsTotal: 1, acknowledgedAt: null });
     } finally {
       spy.mockRestore();
     }
@@ -80,7 +80,38 @@ describe('B1 · /api/health', () => {
     spy = engine(false);
     try {
       expect((await api().get('/api/health')).status).toBe(200);
-      expect((await details()).body.sealing).toEqual({ testCertificate: false, testCertificateDocuments: 1 });
+      expect((await details()).body.sealing).toEqual({ testCertificate: false, testCertificateDocuments: 1, testCertificateDocumentsTotal: 1, acknowledgedAt: null });
+
+      // SEC-9 (decisión 2026-11-28): IT da por revisados esos documentos; queda en la auditoría
+      const ack = () => api().post('/api/health/test-certificate/ack').set('X-Tenant-Id', t.tenant.id);
+      expect((await ack().set('Authorization', `Bearer ${nurse}`)).status).toBe(403);
+      const done = await ack().set('Authorization', `Bearer ${it_}`);
+      expect(done.status).toBe(200);
+      expect(done.body.sealing).toMatchObject({ testCertificate: false, testCertificateDocuments: 0, testCertificateDocumentsTotal: 1 });
+      expect(typeof done.body.sealing.acknowledgedAt).toBe('string');
+      const logged = await prisma.auditLog.findFirst({ where: { tenantId: t.tenant.id, eventType: 'TEST_CERTIFICATE_ACKNOWLEDGED' } });
+      expect(logged?.description).toContain('1 documento');
+
+      // Un documento sellado con el certificado de pruebas DESPUÉS del reconocimiento vuelve a avisar
+      await new Promise(r => setTimeout(r, 5));
+      await prisma.document.create({
+        data: { tenantId: t.tenant.id, originPc: 'PC-B1', filename: 'y.pdf', status: 'COMPLETED', signedAt: new Date(),
+          sealJson: JSON.stringify({ certificate: { subject: 's', issuer: 'i', testCertificate: true }, timestamp: 'DISABLED' }) },
+      });
+      expect((await details()).body.sealing).toMatchObject({ testCertificateDocuments: 1, testCertificateDocumentsTotal: 2 });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('SEC-9: con el motor sellando con el certificado de pruebas, reconocer no quita ese estado', async () => {
+    const real = global.fetch;
+    const spy = jest.spyOn(global, 'fetch').mockImplementation((url: string | URL | Request, init?: RequestInit) =>
+      String(url).startsWith('http://127.0.0.1:9') ? Promise.resolve(new Response(JSON.stringify({ status: 'ok', pymupdf_version: '1.24', dev_cert: true }))) : real(url, init));
+    try {
+      const done = await api().post('/api/health/test-certificate/ack').set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${it_}`);
+      expect(done.status).toBe(200);
+      expect(done.body.sealing.testCertificate).toBe(true);
     } finally {
       spy.mockRestore();
     }

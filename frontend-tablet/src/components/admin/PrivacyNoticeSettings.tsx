@@ -53,13 +53,13 @@ export function PrivacyNoticeSettings() {
   const hasPlaceholders = /\[(hospital|enlace)/i.test(text);
 
   return (
-    <div className="bg-white dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/30 p-8">
+    <div className="bg-white rounded-xl border border-hairline p-8">
       <div className="flex items-center gap-4 mb-6">
         <div className="w-12 h-12 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
           <ShieldCheck size={24} />
         </div>
         <div>
-          <h2 className="text-xl font-semibold text-ink dark:text-white">Información al paciente antes de firmar</h2>
+          <h2 className="text-xl font-semibold text-ink">Información al paciente antes de firmar</h2>
           <p className="text-sm text-text-secondary">
             Texto de protección de datos (RGPD art. 13) que verá el firmante en la tablet. Lo debe redactar o validar el DPO.
             {!saved.trim() && ' Ahora no se muestra ningún texto.'}
@@ -74,7 +74,7 @@ export function PrivacyNoticeSettings() {
           onChange={e => setText(e.target.value)}
           maxLength={PRIVACY_NOTICE_MAX}
           rows={6}
-          className="w-full px-4 py-3 bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md text-sm text-text-primary dark:text-white focus:ring-2 focus:ring-brand-500 outline-none"
+          className="w-full px-4 py-3 bg-surface-bg border border-hairline rounded-md text-sm text-text-primary focus:ring-2 focus:ring-brand-500 outline-none"
         />
         <div className="flex items-center justify-between text-xs text-text-neutral">
           <span>{text.length}/{PRIVACY_NOTICE_MAX}</span>

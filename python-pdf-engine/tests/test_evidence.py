@@ -15,7 +15,7 @@ ENVELOPE_SHA = "c" * 64
 CHAIN_HASH = "d" * 64
 
 EVIDENCE = {
-    "format": "cps-evidence",
+    "format": "clinicsign-evidence",
     "version": 1,
     "document": {"id": "doc-123", "originalSha256": ORIGINAL_SHA, "department": "Cirugía", "template": "Consentimiento", "originPc": "PC-ADM-01"},
     "serverTime": "2026-11-26T09:00:00.000Z",
@@ -51,7 +51,7 @@ def test_parse_evidence_rechaza_registros_invalidos(raw):
 
 
 def test_parse_evidence_rechaza_registros_enormes():
-    raw = json.dumps({"format": "cps-evidence", "relleno": "x" * EVIDENCE_MAX_BYTES})
+    raw = json.dumps({"format": "clinicsign-evidence", "relleno": "x" * EVIDENCE_MAX_BYTES})
     with pytest.raises(HTTPException) as exc:
         parse_evidence(raw)
     assert exc.value.status_code == 413
@@ -70,7 +70,7 @@ def test_la_hoja_recoge_hashes_nivel_justificacion_y_auditoria():
 
 
 def test_la_hoja_tolera_campos_ausentes():
-    lines = evidence_lines({"format": "cps-evidence"})
+    lines = evidence_lines({"format": "clinicsign-evidence"})
     text = "\n".join(t for _, t in lines)
     assert "El documento no contiene firmas manuscritas." in text
     assert "Sin vector biométrico." in text

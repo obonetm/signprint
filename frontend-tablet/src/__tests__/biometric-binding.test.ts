@@ -58,7 +58,7 @@ describe('vinculación del vector biométrico (A2)', () => {
   });
 
   it('forma canónica de la AAD idéntica a la del servidor (a2-biometric-binding.test.ts)', () => {
-    expect(bindingAad(binding)).toBe(`CPS-BIO-v2\ndoc-1\n${'a'.repeat(64)}\n${'N'.repeat(43)}\n${'b'.repeat(64)},${'c'.repeat(64)}\nweb-pointer|pen|240|240|1|1;web-pointer|touch|120|62.5|0|0`);
+    expect(bindingAad(binding)).toBe(`CLINICSIGN-BIO-v2\ndoc-1\n${'a'.repeat(64)}\n${'N'.repeat(43)}\n${'b'.repeat(64)},${'c'.repeat(64)}\nweb-pointer|pen|240|240|1|1;web-pointer|touch|120|62.5|0|0`);
   });
 
   it('SHA-256 en hexadecimal (vector de prueba estándar) y de un Blob', async () => {

@@ -8,7 +8,7 @@
 
 import { evidenceLine, type EvidenceSummary } from './evidence';
 
-export const BINDING_PREFIX = 'CPS-BIO-v2';
+export const BINDING_PREFIX = 'CLINICSIGN-BIO-v2';
 
 export interface BiometricBinding {
   documentId: string;

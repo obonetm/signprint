@@ -13,7 +13,7 @@ import { logger } from '../lib/logger';
  * - UDP (por defecto) o TCP con reconexión y cola acotada; nunca bloquea ni hace fallar la petición.
  *
  * Variables: SIEM_SYSLOG_HOST (vacío = desactivado), SIEM_SYSLOG_PORT (514), SIEM_SYSLOG_PROTOCOL (udp|tcp),
- * SIEM_INCLUDE_DESCRIPTION (false), SIEM_APP_NAME (clinical-print-sign).
+ * SIEM_INCLUDE_DESCRIPTION (false), SIEM_APP_NAME (clinicsign).
  * Los logs técnicos (stdout, JSON) se envían con el driver de logging de Docker (guía de IT).
  */
 
@@ -33,7 +33,7 @@ function config(): SiemConfig | null {
     port: Number(process.env.SIEM_SYSLOG_PORT) || 514,
     protocol: process.env.SIEM_SYSLOG_PROTOCOL === 'tcp' ? 'tcp' : 'udp',
     includeDescription: process.env.SIEM_INCLUDE_DESCRIPTION === 'true',
-    appName: (process.env.SIEM_APP_NAME || 'clinical-print-sign').replace(/\s/g, '-').slice(0, 48),
+    appName: (process.env.SIEM_APP_NAME || 'clinicsign').replace(/\s/g, '-').slice(0, 48),
   };
 }
 

@@ -1,4 +1,4 @@
-# Plan de trabajo — Clinical Print Sign
+# Plan de trabajo — ClinicSign
 
 Fecha: 2026-10-31 · Punto de partida: auditoría de seguridad con C1–C4, H1–H8, M1, M2 y M11 corregidos (217 tests jest, 67 pytest). Todo lo que sigue es lo pendiente.
 Detalle de cada hallazgo en [SECURITY_AUDIT.md](SECURITY_AUDIT.md); operación y despliegue en [IT_DEPLOYMENT_GUIDE.md](IT_DEPLOYMENT_GUIDE.md).

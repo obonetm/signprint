@@ -1,7 +1,7 @@
 {
-  "name": "@clinical-print-sign/api-client",
+  "name": "@clinicsign/api-client",
   "version": "1.0.0",
-  "description": "Cliente de la API v1 de Clinical Print Sign (sin dependencias; Node 18+ o navegador)",
+  "description": "Cliente de la API v1 de ClinicSign (sin dependencias; Node 18+ o navegador)",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

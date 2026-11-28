@@ -6,6 +6,7 @@ import { ForcedSecretChange } from './ForcedSecretChange';
 import { apiErrorMessage } from '../../lib/api-error';
 import { useGlobalSettings } from '../../hooks/useGlobalSettings';
 import { sessionStore } from '../../lib/session';
+import { PRODUCT_NAME } from '../../lib/brand';
 
 /** Igual que TENANT_PASSWORD_MIN_LENGTH del servidor (backend/src/constants.ts) */
 const TENANT_PASSWORD_MIN_LENGTH = 10;
@@ -106,7 +107,7 @@ export const DepartmentLogin: React.FC<DepartmentLoginProps> = ({ onGlobalAccess
   }
 
   return (
-    <div className="min-h-screen bg-canvas dark:bg-surface-dark flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen bg-canvas flex flex-col items-center justify-center p-4">
 
       <div className="w-full max-w-md animate-[slideIn_0.5s_ease-out]">
         <div className="text-center mb-10">
@@ -127,7 +128,7 @@ export const DepartmentLogin: React.FC<DepartmentLoginProps> = ({ onGlobalAccess
               <Activity className="w-10 h-10 text-white" />
             </div>
           )}
-          <h1 className="text-4xl font-display font-normal text-text-primary dark:text-white mb-1" style={{ letterSpacing: '-1px' }}>FirmaClínica</h1>
+          <h1 className="text-4xl font-display font-normal text-text-primary mb-1" style={{ letterSpacing: '-1px' }}>{PRODUCT_NAME}</h1>
           {globalSettings.global_center_name && (
             <p className="text-lg text-text-secondary font-medium mt-2">
               {globalSettings.global_center_name}
@@ -135,7 +136,7 @@ export const DepartmentLogin: React.FC<DepartmentLoginProps> = ({ onGlobalAccess
           )}
         </div>
 
-        <form onSubmit={handleLogin} className="bg-surface-card dark:bg-surface-dark-elevated border border-hairline dark:border-hairline/20 rounded-xl p-8 sm:p-10">
+        <form onSubmit={handleLogin} className="bg-surface-card border border-hairline rounded-xl p-8 sm:p-10">
 
 
           {error && (
@@ -147,7 +148,7 @@ export const DepartmentLogin: React.FC<DepartmentLoginProps> = ({ onGlobalAccess
 
           <div className="space-y-5">
             <div>
-              <label className="block text-sm font-semibold text-text-primary dark:text-white mb-2">Departamento</label>
+              <label className="block text-sm font-semibold text-text-primary mb-2">Departamento</label>
               <div className="relative group">
                 <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                   <Building2 className="h-[18px] w-[18px] text-text-neutral group-focus-within:text-brand-500 transition-colors" />
@@ -155,7 +156,7 @@ export const DepartmentLogin: React.FC<DepartmentLoginProps> = ({ onGlobalAccess
                 <select
                   value={slug}
                   onChange={(e) => setSlug(e.target.value)}
-                  className="w-full pl-11 pr-4 py-3 bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md text-sm text-text-primary dark:text-white focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/12 transition-colors appearance-none"
+                  className="w-full pl-11 pr-4 py-3 bg-surface-bg border border-hairline rounded-md text-sm text-text-primary focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/12 transition-colors appearance-none"
                 >
                   {departments.length === 0 && <option value="">Cargando departamentos...</option>}
                   {departments.map(dept => (
@@ -168,7 +169,7 @@ export const DepartmentLogin: React.FC<DepartmentLoginProps> = ({ onGlobalAccess
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-text-primary dark:text-white mb-2">Contraseña</label>
+              <label className="block text-sm font-semibold text-text-primary mb-2">Contraseña</label>
               <div className="relative group">
                 <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                   <Lock className="h-[18px] w-[18px] text-text-neutral group-focus-within:text-brand-500 transition-colors" />
@@ -177,7 +178,7 @@ export const DepartmentLogin: React.FC<DepartmentLoginProps> = ({ onGlobalAccess
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-11 pr-4 py-3 bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md text-sm text-text-primary dark:text-white placeholder-text-neutral focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/12 transition-colors"
+                  className="w-full pl-11 pr-4 py-3 bg-surface-bg border border-hairline rounded-md text-sm text-text-primary placeholder-text-neutral focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/12 transition-colors"
                   placeholder="••••••••"
                 />
               </div>
@@ -201,7 +202,7 @@ export const DepartmentLogin: React.FC<DepartmentLoginProps> = ({ onGlobalAccess
         </form>
 
         <div className="text-center mt-8 text-text-neutral text-sm">
-          &copy; {new Date().getFullYear()} Clinical-Print-Air Enterprise
+          &copy; {new Date().getFullYear()} {PRODUCT_NAME}
           <div className="text-xs opacity-60 mt-1 mb-6">powered by DeltaID</div>
           
           {onGlobalAccess && (

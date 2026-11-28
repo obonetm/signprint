@@ -28,7 +28,7 @@ export interface RevocationTarget {
  * su estado queda en la auditoría junto con el SHA-256 del PDF firmado.
  */
 
-export const EVIDENCE_FORMAT = 'cps-evidence';
+export const EVIDENCE_FORMAT = 'clinicsign-evidence';
 export const EVIDENCE_VERSION = 1;
 
 export type BiometricBindingStatus = 'bound' | 'legacy' | 'none';

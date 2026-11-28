@@ -9,6 +9,8 @@ declare global {
       tenant?: Tenant | null;
       currentUser?: CurrentUser;
       operatorId?: string;
+      /** SEC-7: `iat` (segundos) del token de sesión; sirve para exigir un PIN reciente */
+      authenticatedAt?: number;
       requestId?: string;
       /** D1: clave de la API v1 con la que se autenticó la petición */
       apiKey?: { id: string; name: string; scopes: string[] };

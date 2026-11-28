@@ -14,7 +14,7 @@ set "ENGINE_DEV_CERT=true"
 for /F %%a in ('echo prompt $E ^| cmd') do set "ESC=%%a"
 
 echo %ESC%[1;36m====================================================%ESC%[0m
-echo %ESC%[1;36m   CLINICAL PRINT SIGN - WINDOWS STANDALONE MODE    %ESC%[0m
+echo %ESC%[1;36m   CLINICSIGN - WINDOWS STANDALONE MODE    %ESC%[0m
 echo %ESC%[1;36m====================================================%ESC%[0m
 echo.
 

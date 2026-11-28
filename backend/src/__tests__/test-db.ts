@@ -7,7 +7,7 @@ import crypto from 'crypto';
 const template = process.env.TEST_TEMPLATE_DB;
 if (!template) throw new Error('TEST_TEMPLATE_DB no definido: ¿falta globalSetup en jest.config.js?');
 
-export const testDbPath = path.join(os.tmpdir(), `cps-test-${process.pid}-${crypto.randomBytes(4).toString('hex')}.db`);
+export const testDbPath = path.join(os.tmpdir(), `clinicsign-test-${process.pid}-${crypto.randomBytes(4).toString('hex')}.db`);
 fs.copyFileSync(template, testDbPath);
 process.env.DATABASE_URL = `file:${testDbPath}`;
 

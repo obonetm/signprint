@@ -4,6 +4,7 @@ import { RevocationDialog } from '../documents/RevocationDialog';
 import { useTenant } from '../../contexts/TenantContext';
 import { useNetworkSync } from '../../hooks/useNetworkSync';
 import { SyncConflictBanner } from './SyncConflictBanner';
+import { PRODUCT_NAME } from '../../lib/brand';
 
 interface KioskLayoutProps {
  children: ReactNode;
@@ -39,7 +40,7 @@ export function KioskLayout({ children, onLogout, onRefresh, operatorName }: Kio
  </div>
  <div className="flex flex-col justify-center">
  <h1 className="text-xl font-display font-bold leading-tight text-text-primary flex items-center gap-2 tracking-tight">
- FirmaClínica
+ {PRODUCT_NAME}
  </h1>
  {centerName && (
  <span className="text-sm text-brand-600 font-medium">

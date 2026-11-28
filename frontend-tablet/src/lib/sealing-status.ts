@@ -21,6 +21,15 @@ export function parseSealingStatus(body: unknown): SealingStatus | null {
   };
 }
 
+/**
+ * Decisión 2026-11-28: IT puede dar por revisados los documentos ya sellados con el certificado de pruebas
+ * (POST /api/health/test-certificate/ack). Mientras el motor siga sellando así, el aviso no se puede cerrar.
+ * `testCertificateDocuments` cuenta solo los posteriores al último reconocimiento.
+ */
+export function canAcknowledge(status: SealingStatus | null): boolean {
+  return !!status && !status.testCertificate && (status.testCertificateDocuments ?? 0) > 0;
+}
+
 /** Texto del aviso para IT, o null si no hay nada que avisar. */
 export function sealingWarning(status: SealingStatus | null): string | null {
   if (!status) return null;

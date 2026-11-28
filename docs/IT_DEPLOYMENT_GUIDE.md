@@ -1,4 +1,4 @@
-# Clinical Print Sign - IT Deployment & Security Guide
+# ClinicSign - IT Deployment & Security Guide
 
 Este documento está dirigido al departamento de Sistemas (IT) del hospital o centro médico. Describe las políticas de seguridad de red necesarias para desplegar el servidor On-Premise con garantías de "Zero Trust" (Confianza Cero).
 
@@ -10,7 +10,7 @@ El servidor que aloja la aplicación **solo necesita recibir tráfico interno de
 > **Regla Inbound:** `ALLOW TCP 443 FROM 192.168.0.0/16` (O el rango de la intranet hospitalaria). `DROP` todo lo demás.
 
 ## 2. Políticas Egress (Tráfico Saliente) y Firma eIDAS
-El sistema Clinical Print Sign está configurado por defecto para utilizar una Autoridad de Sello de Tiempo externa (TSA) para garantizar el "No Repudio" legal de las firmas biométricas, cumpliendo con la normativa eIDAS europea.
+El sistema ClinicSign está configurado por defecto para utilizar una Autoridad de Sello de Tiempo externa (TSA) para garantizar el "No Repudio" legal de las firmas biométricas, cumpliendo con la normativa eIDAS europea.
 
 Para hacer esto de forma segura sin exponer el servidor a vulnerabilidades o descargas de malware, el Firewall perimetral del hospital debe implementar un filtrado estricto de salida (Egress Filtering).
 
@@ -31,11 +31,11 @@ Si se usan webhooks (§2.1), abra también la salida hacia el sistema que los re
 - **Claves de API:** Configuración → Integraciones → *API para el HIS y webhooks*. Cada clave es de un departamento, tiene permisos (`documents:create`, `documents:read`, `webhooks:manage`) y se muestra una sola vez (el servidor guarda su hash). Revocarla es inmediato. Use una clave por sistema que se integre.
 - **Especificación:** `https://<servidor>/api/v1/openapi.json` (OpenAPI 3.1). Operaciones: crear documento (PDF + `templateId`, `externalId` único por departamento y datos del paciente opcionales), listar, consultar estado, descargar el PDF firmado y cancelar un pendiente. Las respuestas no llevan datos del paciente. Límite: `API_V1_RATE_LIMIT_PER_MINUTE` (120) por clave.
 - **Webhooks:** solo hacia los hosts de `WEBHOOK_ALLOWED_HOSTS` (vacío = no se pueden crear) y por HTTPS (`WEBHOOK_ALLOW_HTTP=true` solo en una red interna). Eventos: `document.created`, `.locked`, `.completed`, `.consent_rejected`, `.consent_revoked`, `.cancelled`, `.expired`. Cola persistente con 8 intentos en unas 22 h; el panel muestra las últimas entregas.
-- **Verificación en el receptor:** calcule `HMAC-SHA256(secreto, "<X-CPS-Timestamp>.<cuerpo>")` en hexadecimal y compárelo, en tiempo constante, con `X-CPS-Signature` (`v1=<hex>`). Rechace marcas de tiempo de más de 5 minutos y descarte duplicados por `X-CPS-Delivery`. Responda 2xx en menos de 10 s.
+- **Verificación en el receptor:** calcule `HMAC-SHA256(secreto, "<X-ClinicSign-Timestamp>.<cuerpo>")` en hexadecimal y compárelo, en tiempo constante, con `X-ClinicSign-Signature` (`v1=<hex>`). Rechace marcas de tiempo de más de 5 minutos y descarte duplicados por `X-ClinicSign-Delivery`. Responda 2xx en menos de 10 s.
 
 ```js
-const expected = 'v1=' + crypto.createHmac('sha256', secret).update(`${req.headers['x-cps-timestamp']}.${rawBody}`).digest('hex');
-const received = String(req.headers['x-cps-signature'] ?? '');
+const expected = 'v1=' + crypto.createHmac('sha256', secret).update(`${req.headers['x-clinicsign-timestamp']}.${rawBody}`).digest('hex');
+const received = String(req.headers['x-clinicsign-signature'] ?? '');
 const ok = received.length === expected.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(received));
 ```
 
@@ -55,19 +55,19 @@ Separarlas evita que quien obtenga una copia de los datos tenga también con qu�
 
 ```bash
 # Contraseñas (una vez)
-openssl rand -base64 32 > /root/cps-backup.pass; openssl rand -base64 32 > /root/cps-claves.pass; chmod 600 /root/cps-*.pass
+openssl rand -base64 32 > /root/clinicsign-backup.pass; openssl rand -base64 32 > /root/clinicsign-claves.pass; chmod 600 /root/clinicsign-*.pass
 
 # Copia diaria de datos (cron de root, 02:30). Conserva 30 días (BACKUP_RETENTION_DAYS)
-30 2 * * * cd /opt/clinical-print-sign && BACKUP_DEST=/mnt/nas/cps BACKUP_PASSPHRASE_FILE=/root/cps-backup.pass ./scripts/backup.sh >> /var/log/cps-backup.log 2>&1
+30 2 * * * cd /opt/clinicsign && BACKUP_DEST=/mnt/nas/clinicsign BACKUP_PASSPHRASE_FILE=/root/clinicsign-backup.pass ./scripts/backup.sh >> /var/log/clinicsign-backup.log 2>&1
 
 # Copia de claves (a mano, al instalar y tras cada cambio)
-BACKUP_DEST=/media/usb/cps-claves BACKUP_PASSPHRASE_FILE=/root/cps-claves.pass BACKUP_RETENTION_DAYS=0 ./scripts/backup.sh --keys
+BACKUP_DEST=/media/usb/clinicsign-claves BACKUP_PASSPHRASE_FILE=/root/clinicsign-claves.pass BACKUP_RETENTION_DAYS=0 ./scripts/backup.sh --keys
 ```
 
 **Ensayo trimestral (obligatorio):** compruebe que la copia más reciente se puede restaurar, sin tocar el servicio. Descifra, comprueba las huellas y la integridad de la BD y cuenta documentos y PDF. Guarde la salida como evidencia.
 
 ```bash
-BACKUP_PASSPHRASE_FILE=/root/cps-backup.pass ./scripts/restore.sh /mnt/nas/cps/cps-datos-AAAAMMDD-HHMMSS.tar.gz.enc --drill
+BACKUP_PASSPHRASE_FILE=/root/clinicsign-backup.pass ./scripts/restore.sh /mnt/nas/clinicsign/clinicsign-datos-AAAAMMDD-HHMMSS.tar.gz.enc --drill
 ```
 
 **Restauración real:** igual, con `--yes` en lugar de `--drill`. Para el backend, aparta la BD y los PDF actuales (`*.pre-restore-FECHA`, no se borra nada), pone los de la copia y lo vuelve a arrancar; las migraciones pendientes se aplican solas. Para restaurar las claves en un servidor nuevo, restaure primero la copia de claves (`--yes`) y después la de datos.
@@ -137,6 +137,7 @@ Con Docker las migraciones se aplican al arrancar. En desarrollo: `cd backend &&
 - La contraseña del certificado y la clave del agente nunca se muestran tras guardarlas; en pantalla solo se indica que están configuradas. Para cambiarlas hay que escribir una nueva. (El envío de documentos por correo está desactivado de momento, por lo que ya no hay configuración SMTP.)
 - Un documento solo lo puede firmar el profesional que lo reclamó. Si otro debe hacerlo, el primero lo libera (o un IT lo libera) y el segundo lo reclama de nuevo.
 - Las actualizaciones en tiempo real (nuevos documentos, bloqueos) requieren sesión iniciada y solo llegan a los usuarios del mismo departamento.
+- **PIN para ver documentos firmados** (Configuración → Seguridad y Firma): es un ajuste del departamento que solo IT puede cambiar y que se aplica a todas sus tablets. Con él activo, el servidor solo sirve un documento firmado si el profesional acaba de introducir su PIN (en los últimos 2 minutos); si no, responde 403 `PIN_REQUIRED` y la tablet lo pide. Los documentos firmados no se pueden eliminar antes del plazo de conservación (los borra la purga automática al vencer): la eliminación solo cancela documentos sin firmar.
 
 ### Motor PDF y certificado de sellado
 - **Clave del motor:** `ENGINE_API_KEY` (la genera `setup-install.sh`) es obligatoria y debe ser la misma en el backend y en el motor. El motor no es accesible desde fuera de la red interna de Docker ni responde a peticiones sin esa clave.
@@ -148,14 +149,14 @@ Con Docker las migraciones se aplican al arrancar. En desarrollo: `cd backend &&
      - el panel de IT muestra un aviso rojo fijo;
      - cada documento sellado así queda marcado con «CERTIFICADO DE PRUEBAS» en su evento de firma de la auditoría.
 
-     Aunque después se configure un certificado real, el aviso sigue visible, con el número de documentos afectados, mientras el departamento conserve documentos sellados así: hay que volver a firmarlos. Si una instalación de demo pasa a producción, cambie el certificado (opción 1 o 2) y quite `ENGINE_DEV_CERT`.
+     Aunque después se configure un certificado real, el aviso sigue visible, con el número de documentos afectados, mientras el departamento conserve documentos sellados así: hay que volver a firmarlos. Una vez revisados, IT puede pulsar «Marcar como revisado» en el aviso: queda registrado en la auditoría (`TEST_CERTIFICATE_ACKNOWLEDGED`) y el aviso reaparece si se sella otro documento con el certificado de pruebas. El aviso de que el motor *está* sellando con el certificado de pruebas no se puede cerrar. Si una instalación de demo pasa a producción, cambie el certificado (opción 1 o 2) y quite `ENGINE_DEV_CERT`.
 - `certificado_dev.p12` y `generate_cert.py` se eliminaron del repositorio (Q3); si queda una copia antigua de `certificado_dev.p12` en el servidor, bórrela.
 
 ### Instalador del agente Windows
-- Defina `PUBLIC_BASE_URL` en `.env` (p. ej. `https://firmaclinica.hospital.local`). En producción el instalador no se genera sin ella, y no se confía en las cabeceras de la petición.
-- El `.bat` descarga el ejecutable de `/downloads/windows-agent.exe`, **comprueba su SHA-256** y cancela si no coincide. Pide el ID del departamento y la clave del agente (panel IT → Integraciones) y los guarda en `C:\ClinicalPrintSign\.env`, accesible solo para el usuario que instala. Si no existe el ejecutable en `downloads/` responde 404.
+- Defina `PUBLIC_BASE_URL` en `.env` (p. ej. `https://clinicsign.hospital.local`). En producción el instalador no se genera sin ella, y no se confía en las cabeceras de la petición.
+- El `.bat` descarga el ejecutable de `/downloads/windows-agent.exe`, **comprueba su SHA-256** y cancela si no coincide. Pide el ID del departamento y la clave del agente (panel IT → Integraciones) y los guarda en `C:\ClinicSign\.env`, accesible solo para el usuario que instala. Si no existe el ejecutable en `downloads/` responde 404.
 - Para firmar el ejecutable con Authenticode (recomendado) hágalo antes de publicarlo en `windows-agent/bin`.
-- **Certificado del servidor (HTTPS).** Si el servidor usa el certificado autofirmado de la instalación o uno de la CA interna del hospital, el agente no confía en él y no sube nada. Copie el certificado de la CA (o el `cert.pem` autofirmado) en formato PEM al PC y añada a `C:\ClinicalPrintSign\.env` la línea `AGENT_CA_FILE=C:\ClinicalPrintSign\ca.pem`. Un certificado de una CA pública no lo necesita. El `curl` del instalador `.bat` tampoco acepta un certificado autofirmado: en ese caso, copie el ejecutable a mano.
+- **Certificado del servidor (HTTPS).** Si el servidor usa el certificado autofirmado de la instalación o uno de la CA interna del hospital, el agente no confía en él y no sube nada. Copie el certificado de la CA (o el `cert.pem` autofirmado) en formato PEM al PC y añada a `C:\ClinicSign\.env` la línea `AGENT_CA_FILE=C:\ClinicSign\ca.pem`. Un certificado de una CA pública no lo necesita. El `curl` del instalador `.bat` tampoco acepta un certificado autofirmado: en ese caso, copie el ejecutable a mano.
 - **Subidas.** Cada subida tiene 120 s de margen (`UPLOAD_TIMEOUT_MS`). Si el servidor pide esperar (429) se respeta su `Retry-After` y el documento no va a `errores`. Un PDF que el servidor ya aceptó pero que no se pudo mover a `procesados` (antivirus, bloqueo) queda apuntado en `.subidos.json` y no se vuelve a subir. Sin `AGENT_KEY` el agente no arranca.
 
 ### Requisitos de versiones (dependencias actualizadas por seguridad)
@@ -256,7 +257,7 @@ En Docker (detrás del proxy) se aceptan el propio host y los orígenes de `ALLO
 - No inserte ni edite filas de `AuditLog` a mano: la verificación lo detectará como manipulación.
 - **Derechos del paciente (F3):** en la misma pestaña, *Derechos del paciente (RGPD)*. Busque por NHC o DNI/NIE y descargue un ZIP para el derecho de acceso: PDF firmados, `resumen.json` (estado, consentimiento, firmantes e identificación, fecha hasta la que se conserva) y `LEEME.txt` para el paciente. Cada búsqueda o exportación queda en la auditoría como `DATA_SUBJECT_ACCESS`, sin el identificador. La supresión no es posible hasta cumplir el plazo de conservación (`RETENTION_YEARS`); la tabla muestra la fecha por documento. El vector biométrico no se incluye (lo tramita el DPO con los custodios).
 - **Envío al SIEM (F2):** con `SIEM_SYSLOG_HOST` (y `SIEM_SYSLOG_PORT`, `SIEM_SYSLOG_PROTOCOL=udp|tcp`) cada evento se envía por syslog RFC 5424 (facility local0; `warning` para fallos de login, TSA caída o exportaciones; `notice` para cambios de seguridad) con un JSON: id, fecha, departamento, evento, operador (código interno), documento (UUID), posición y hash en la cadena. Solo se envía tras el commit. La descripción, que puede llevar nombres, no se envía salvo `SIEM_INCLUDE_DESCRIPTION=true`. En TCP hay reconexión y una cola de 1000 eventos; si se desborda, el log avisa de cuántos se descartaron (la auditoría en la BD sigue completa). Abra en el cortafuegos la salida hacia el colector y solo hacia él.
-- **Logs técnicos al SIEM:** use el driver de logging de Docker (p. ej. `logging: { driver: syslog, options: { syslog-address: "udp://siem.hospital.local:514", tag: "cps-{{.Name}}" } }` en cada servicio de `docker-compose.override.yml`); ya son JSON sin datos personales (ver *Logs*).
+- **Logs técnicos al SIEM:** use el driver de logging de Docker (p. ej. `logging: { driver: syslog, options: { syslog-address: "udp://siem.hospital.local:514", tag: "clinicsign-{{.Name}}" } }` en cada servicio de `docker-compose.override.yml`); ya son JSON sin datos personales (ver *Logs*).
 
 ### Errores y soporte
 - Cuando algo falla de forma inesperada, el usuario ve un mensaje genérico con una **referencia** de 8 caracteres (también en la cabecera `X-Request-Id`). El detalle real **solo** está en el log del servidor: `docker compose logs backend | grep '"requestId":"<referencia>"'` (todas las líneas de esa petición llevan la misma referencia).

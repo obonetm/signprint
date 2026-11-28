@@ -16,8 +16,8 @@ import { JWT_SECRET } from '../config';
  * MISMA tablet: un JWT de profesional copiado no basta para firmar desde otro equipo.
  */
 
-const ISSUER = 'clinical-print-sign-auth';
-const AUDIENCE = 'clinical-print-sign-device';
+const ISSUER = 'clinicsign-auth';
+const AUDIENCE = 'clinicsign-device';
 
 function passwordFingerprint(passwordHash: string): string {
   return crypto.createHash('sha256').update(passwordHash).digest('hex').slice(0, 16);
