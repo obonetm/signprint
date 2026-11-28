@@ -21,8 +21,6 @@ Nov 28, 2026 · @Oriol
 > | PD-08 Auditoría | Cadena de hash por departamento (`chainSeq`, `prevHash`, `hash`) con verificación y exportación CSV desde el panel de IT | Solo anexión en BD, lotes Merkle, ancla externa con TSA, verificador independiente |
 > | PD-09 Menores | Cambio obligatorio de las credenciales iniciales; 2FA TOTP para IT y SuperAdmin (obligatorio con `ADMIN_2FA_REQUIRED`); logs JSON con pino y redacción de datos personales; 15 E2E de Playwright | `/setup` con token de un solo uso (hoy las credenciales iniciales salen en el log), `--legacy-peer-deps`, `@smoke`, métricas, SBOM |
 > | PD-10 RGPD/ENS | Conservación configurable (`RETENTION_YEARS`, 5 años) con purga diaria; texto informativo antes de firmar, copiado a las evidencias; derecho de acceso por NHC o DNI con exportación ZIP; borrador técnico de EIPD en `docs/EIPD_FIRMA_BIOMETRICA.md` | Retención por tipo documental, firma sin biometría, matriz ENS |
->
-> Discrepancia de estilo a resolver por una persona antes de lanzar los agentes: `AGENTS.md` pide nombres y comentarios en inglés, y el código actual comenta en castellano.
 
 ## Resumen y cómo usar este plan
 

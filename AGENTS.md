@@ -62,7 +62,8 @@ Ante la duda, para y pregunta (issue `necesita-humano`); nunca improvises en seg
 - El nombre del producto es ClinicSign: en el código sale de `PRODUCT_NAME` (backend/src/constants.ts y frontend-tablet/src/lib/brand.ts).
 
 ## Estilo
-- TypeScript estricto; Python tipado y ruff; nombres y comentarios en inglés, documentación en español.
+- TypeScript estricto; Python tipado y ruff. Nombres de código (variables, funciones, tipos, archivos) en inglés;
+  comentarios, mensajes al usuario, commits, PR y documentación en castellano (decisión del 2026-11-28, como el código actual).
 - Configuración nueva: valídala en config.ts (zod) o settings.py (pydantic) y añádela al Anexo C.
 - Cambios de estado de documento: solo mediante backend/src/domain/documentState.ts.
 - Migraciones: una por PR, reversible, con nombre descriptivo. Solo si tu tarea tiene Esquema = Sí.
