@@ -11,7 +11,7 @@ import { notify } from '../../lib/notify';
  */
 
 interface Status { enabled: boolean; enabledAt: string | null; backupCodesLeft: number; required: boolean }
-const input = 'px-3 py-2 rounded-md border border-hairline dark:border-hairline/30 bg-surface-bg dark:bg-surface-dark text-sm';
+const input = 'px-3 py-2 rounded-md border border-hairline bg-surface-bg text-sm';
 const btn = 'px-4 py-2 rounded-md bg-brand-500 text-white text-sm font-semibold hover:opacity-90 disabled:opacity-50';
 
 export function TwoFactorSettings() {
@@ -57,12 +57,12 @@ export function TwoFactorSettings() {
   const grouped = setup?.secret.replace(/(.{4})/g, '$1 ').trim();
 
   return (
-    <div className="bg-surface-card dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/30 p-8 md:p-10 mt-6">
+    <div className="bg-surface-card rounded-xl border border-hairline p-8 md:p-10 mt-6">
       <div className="max-w-3xl space-y-4">
         <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 flex items-center justify-center"><ShieldCheck size={24} /></div>
+          <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center"><ShieldCheck size={24} /></div>
           <div>
-            <h3 className="text-xl font-semibold text-ink dark:text-white">Verificación en dos pasos</h3>
+            <h3 className="text-xl font-semibold text-ink">Verificación en dos pasos</h3>
             <p className="text-sm text-text-secondary">
               {status.enabled
                 ? `Activada. Le quedan ${status.backupCodesLeft} códigos de respaldo.`
@@ -85,7 +85,7 @@ export function TwoFactorSettings() {
         {setup && (
           <div className="space-y-3 text-sm">
             <p>1. En su app de autenticación (Microsoft o Google Authenticator, FreeOTP…) añada una cuenta con esta clave, o abra el enlace desde el móvil:</p>
-            <code className="block break-all px-3 py-2 bg-surface-bg dark:bg-surface-dark rounded-md text-base tracking-wider">{grouped}</code>
+            <code className="block break-all px-3 py-2 bg-surface-bg rounded-md text-base tracking-wider">{grouped}</code>
             <a className="underline break-all" href={setup.otpauthUrl}>{setup.otpauthUrl}</a>
             <p>2. Escriba el código de 6 dígitos que muestra la app:</p>
             <div className="flex gap-2">

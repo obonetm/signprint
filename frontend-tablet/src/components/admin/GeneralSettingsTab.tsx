@@ -80,13 +80,13 @@ export function GeneralSettingsTab({ isAdmin, tenantName }: GeneralSettingsTabPr
 
   return (
     <div className="space-y-8 animate-[fadeIn_0.3s_ease-out]">
-      <div className="bg-white dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/30 p-8">
+      <div className="bg-white rounded-xl border border-hairline p-8">
         <div className="flex items-center gap-4 mb-6">
-          <div className="w-12 h-12 rounded-full bg-brand-500/10 dark:bg-brand-500/10 text-brand-500 flex items-center justify-center">
+          <div className="w-12 h-12 rounded-full bg-brand-500/10 text-brand-500 flex items-center justify-center">
             <Lock size={24} />
           </div>
           <div>
-            <h2 className="text-xl font-semibold text-ink dark:text-white">Seguridad y Acceso</h2>
+            <h2 className="text-xl font-semibold text-ink">Seguridad y Acceso</h2>
             <p className="text-sm text-text-secondary">Configura los requisitos de PIN de la aplicación</p>
           </div>
         </div>
@@ -95,10 +95,10 @@ export function GeneralSettingsTab({ isAdmin, tenantName }: GeneralSettingsTabPr
           <label className="flex items-center gap-3 cursor-pointer mb-2">
             <div className="relative">
               <input type="checkbox" className="sr-only" checked={requirePinActions} onChange={(e) => handleTogglePinActions(e.target.checked)} />
-              <div className={`block w-10 h-6 rounded-full transition-colors ${requirePinActions ? 'bg-brand-500' : 'bg-gray-300 dark:bg-gray-600'}`}></div>
+              <div className={`block w-10 h-6 rounded-full transition-colors ${requirePinActions ? 'bg-brand-500' : 'bg-gray-300'}`}></div>
               <div className={`dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform ${requirePinActions ? 'transform translate-x-4' : ''}`}></div>
             </div>
-            <span className="text-sm font-medium text-text-primary dark:text-text-muted">
+            <span className="text-sm font-medium text-text-primary">
               Solicitar PIN al ver o eliminar documentos
             </span>
           </label>
@@ -108,13 +108,13 @@ export function GeneralSettingsTab({ isAdmin, tenantName }: GeneralSettingsTabPr
       {isAdmin && <PrivacyNoticeSettings />}
 
       {isAdmin && (
-        <div className="bg-white dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/30 p-8">
+        <div className="bg-white rounded-xl border border-hairline p-8">
           <div className="flex items-center gap-4 mb-6">
-            <div className="w-12 h-12 rounded-full bg-blue-500/10 dark:bg-blue-500/10 text-blue-500 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-full bg-blue-500/10 text-blue-500 flex items-center justify-center">
               <FileKey2 size={24} />
             </div>
             <div>
-              <h2 className="text-xl font-semibold text-ink dark:text-white">Certificado de Firma Digital</h2>
+              <h2 className="text-xl font-semibold text-ink">Certificado de Firma Digital</h2>
               <p className="text-sm text-text-secondary">Sube tu certificado .p12 para firmar documentos PAdES</p>
             </div>
           </div>
@@ -125,7 +125,7 @@ export function GeneralSettingsTab({ isAdmin, tenantName }: GeneralSettingsTabPr
               className={`mb-6 max-w-sm rounded-md border px-4 py-3 text-sm flex items-start gap-2 ${
                 certStatus.expired || certStatus.expiringSoon
                   ? 'border-status-error/40 bg-status-error/5 text-status-error'
-                  : 'border-hairline dark:border-hairline/20 text-text-secondary'
+                  : 'border-hairline text-text-secondary'
               }`}
             >
               {(certStatus.expired || certStatus.expiringSoon) && <AlertTriangle size={16} className="mt-0.5 shrink-0" />}
@@ -141,21 +141,21 @@ export function GeneralSettingsTab({ isAdmin, tenantName }: GeneralSettingsTabPr
 
           <div className="space-y-4 max-w-sm">
             <div>
-              <label className="block text-sm font-medium text-text-primary dark:text-white mb-2">Archivo de Certificado (.p12, .pfx)</label>
+              <label className="block text-sm font-medium text-text-primary mb-2">Archivo de Certificado (.p12, .pfx)</label>
               <input 
                 type="file" 
                 accept=".p12,.pfx"
                 onChange={(e) => setCertFile(e.target.files?.[0] || null)}
-                className="w-full text-sm text-text-secondary dark:text-text-muted file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-brand-500/10 file:text-brand-500 hover:file:bg-brand-500/20"
+                className="w-full text-sm text-text-secondary file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-brand-500/10 file:text-brand-500 hover:file:bg-brand-500/20"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-text-primary dark:text-white mb-2">Contraseña del Certificado</label>
+              <label className="block text-sm font-medium text-text-primary mb-2">Contraseña del Certificado</label>
               <input 
                 type="password" 
                 value={certPass}
                 onChange={(e) => setCertPass(e.target.value)}
-                className="w-full px-4 py-3 bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md text-sm text-text-primary dark:text-white focus:ring-2 focus:ring-brand-500/12 focus:border-brand-500 outline-none transition-colors"
+                className="w-full px-4 py-3 bg-surface-bg border border-hairline rounded-md text-sm text-text-primary focus:ring-2 focus:ring-brand-500/12 focus:border-brand-500 outline-none transition-colors"
                 placeholder="Introduce la contraseña"
               />
             </div>

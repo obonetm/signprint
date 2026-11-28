@@ -48,14 +48,14 @@ export function AgentKeySettings() {
   };
 
   return (
-    <div className="bg-surface-card dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/30 p-8 md:p-10">
+    <div className="bg-surface-card rounded-xl border border-hairline p-8 md:p-10">
       <div className="max-w-4xl">
         <div className="flex items-center gap-4 mb-6">
-          <div className="w-12 h-12 rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+          <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center">
             <KeyRound size={24} />
           </div>
           <div>
-            <h3 className="text-xl font-semibold text-ink dark:text-white">Clave del agente de impresión</h3>
+            <h3 className="text-xl font-semibold text-ink">Clave del agente de impresión</h3>
             <p className="text-sm text-text-secondary">
               Cada departamento tiene su propia clave. Configúrela en los PC clínicos como variable de entorno <code>AGENT_KEY</code>.
               {configured === false && ' Aún no hay ninguna: los agentes no podrán enviar documentos.'}
@@ -67,7 +67,7 @@ export function AgentKeySettings() {
           <div className="mb-6 p-4 rounded-md border border-status-warning/40 bg-status-warning/5">
             <p className="text-sm font-semibold mb-2">Copie la clave ahora: no se volverá a mostrar.</p>
             <div className="flex items-center gap-2">
-              <code className="flex-1 break-all text-sm px-3 py-2 bg-surface-bg dark:bg-surface-dark rounded-md">{newKey}</code>
+              <code className="flex-1 break-all text-sm px-3 py-2 bg-surface-bg rounded-md">{newKey}</code>
               <button onClick={handleCopy} className="p-2 rounded-md border border-hairline hover:bg-surface-strong" title="Copiar">
                 {copied ? <Check size={18} /> : <Copy size={18} />}
               </button>

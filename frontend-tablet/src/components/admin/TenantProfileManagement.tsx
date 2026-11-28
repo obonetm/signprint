@@ -47,44 +47,44 @@ export function TenantProfileManagement() {
   };
 
   return (
-    <div className="bg-surface-card dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/30 p-8 md:p-10 transition-all duration-200">
+    <div className="bg-surface-card rounded-xl border border-hairline p-8 md:p-10 transition-all duration-200">
       <div className="max-w-2xl">
         <div className="flex items-center gap-4 mb-8">
-          <div className="w-12 h-12 rounded-full bg-pink-100 dark:bg-pink-900/30 text-pink-600 dark:text-pink-400 flex items-center justify-center">
+          <div className="w-12 h-12 rounded-full bg-pink-100 text-pink-600 flex items-center justify-center">
             <Palette size={24} />
           </div>
           <div>
-            <h3 className="text-xl font-semibold text-ink dark:text-white">Personalización del Centro</h3>
+            <h3 className="text-xl font-semibold text-ink">Personalización del Centro</h3>
             <p className="text-sm text-text-secondary">Nombre y logotipo de toda la plataforma. Solo los puede cambiar el IT del departamento por defecto o un SuperAdmin.</p>
           </div>
         </div>
 
         <div className="space-y-6">
           <div>
-            <label className="block text-sm font-semibold text-text-primary dark:text-white mb-2">Nombre del Centro / Hospital</label>
+            <label className="block text-sm font-semibold text-text-primary mb-2">Nombre del Centro / Hospital</label>
             <input 
               type="text" 
               value={name} 
               onChange={e => setName(e.target.value)} 
               placeholder="Ej. Hospital General" 
-              className="w-full px-4 py-3 bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md outline-none text-text-primary dark:text-white focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all" 
+              className="w-full px-4 py-3 bg-surface-bg border border-hairline rounded-md outline-none text-text-primary focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all" 
             />
           </div>
 
           <div>
-            <label className="block text-sm font-semibold text-text-primary dark:text-white mb-2">URL del Logotipo (Opcional)</label>
+            <label className="block text-sm font-semibold text-text-primary mb-2">URL del Logotipo (Opcional)</label>
             <input 
               type="text" 
               value={logoUrl} 
               onChange={e => setLogoUrl(e.target.value)} 
               placeholder="https://ejemplo.com/logo.png" 
-              className="w-full px-4 py-3 bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md outline-none text-text-primary dark:text-white focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all" 
+              className="w-full px-4 py-3 bg-surface-bg border border-hairline rounded-md outline-none text-text-primary focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all" 
             />
             <p className="text-xs text-text-muted mt-2">Introduce la URL de una imagen para mostrarla en el menú lateral.</p>
           </div>
           
           {logoUrl && (
-            <div className="mt-4 p-4 border border-hairline dark:border-hairline/20 rounded-xl bg-surface-bg dark:bg-surface-dark">
+            <div className="mt-4 p-4 border border-hairline rounded-xl bg-surface-bg">
               <p className="text-xs font-semibold text-text-secondary mb-2">Previsualización:</p>
               <img src={logoUrl} alt="Logo preview" className="max-h-16 object-contain" onError={(e) => (e.currentTarget.style.display = 'none')} />
             </div>
@@ -94,7 +94,7 @@ export function TenantProfileManagement() {
             <p className="text-status-error text-sm">{errorMsg}</p>
           )}
 
-          <div className="pt-4 mt-6 border-t border-hairline dark:border-hairline/30 flex justify-end">
+          <div className="pt-4 mt-6 border-t border-hairline flex justify-end">
             <button 
               onClick={handleSave} 
               disabled={isSaving}

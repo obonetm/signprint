@@ -88,7 +88,7 @@ export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
   const revokes = !!document.revokesDocumentId;
 
   return (
-    <div className={`${locked ? 'fixed inset-0 z-[80]' : 'relative h-full'} flex flex-col bg-surface-strong dark:bg-surface-dark overflow-hidden`} data-editor-mode={mode.kind} lang={signerLang}>
+    <div className={`${locked ? 'fixed inset-0 z-[80]' : 'relative h-full'} flex flex-col bg-surface-strong overflow-hidden`} data-editor-mode={mode.kind} lang={signerLang}>
       <EditorHeader
         document={document} hasTemplate={hasTemplate} signerRole={signerRole} signerName={signerName}
         lang={lang} onLangChange={setLang} tx={tx} pdfReady={!!pdfBlob && !pdfError}

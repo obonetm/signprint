@@ -29,8 +29,8 @@ interface ApiKeyRow { id: string; name: string; prefix: string; scopes: string[]
 interface WebhookRow { id: string; url: string; events: string[]; active: boolean; createdAt: string }
 interface DeliveryRow { id: string; event: string; status: string; attempts: number; lastStatus: number | null; lastError: string | null; createdAt: string; url: string }
 
-const card = 'bg-surface-card dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/30 p-8 md:p-10';
-const input = 'w-full px-3 py-2 rounded-md border border-hairline dark:border-hairline/30 bg-surface-bg dark:bg-surface-dark text-sm';
+const card = 'bg-surface-card rounded-xl border border-hairline p-8 md:p-10';
+const input = 'w-full px-3 py-2 rounded-md border border-hairline bg-surface-bg text-sm';
 const btn = 'px-4 py-2 rounded-md bg-brand-500 text-white text-sm font-semibold hover:opacity-90 disabled:opacity-50';
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 
@@ -40,7 +40,7 @@ function OneTimeSecret({ value, label }: { value: string; label: string }) {
     <div className="mb-4 p-4 rounded-md border border-status-warning/40 bg-status-warning/5">
       <p className="text-sm font-semibold mb-2">{label}: cópiela ahora, no se volverá a mostrar.</p>
       <div className="flex items-center gap-2">
-        <code className="flex-1 break-all text-sm px-3 py-2 bg-surface-bg dark:bg-surface-dark rounded-md">{value}</code>
+        <code className="flex-1 break-all text-sm px-3 py-2 bg-surface-bg rounded-md">{value}</code>
         <button onClick={() => { void navigator.clipboard.writeText(value).then(() => setCopied(true)).catch(() => setCopied(false)); }}
           className="p-2 rounded-md border border-hairline hover:bg-surface-strong" title="Copiar">
           {copied ? <Check size={18} /> : <Copy size={18} />}
@@ -115,9 +115,9 @@ export function ApiIntegrationSettings() {
     <div className={card}>
       <div className="max-w-4xl space-y-8">
         <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-sky-100 dark:bg-sky-900/30 text-sky-600 dark:text-sky-400 flex items-center justify-center"><Plug size={24} /></div>
+          <div className="w-12 h-12 rounded-full bg-sky-100 text-sky-600 flex items-center justify-center"><Plug size={24} /></div>
           <div>
-            <h3 className="text-xl font-semibold text-ink dark:text-white">API para el HIS y webhooks</h3>
+            <h3 className="text-xl font-semibold text-ink">API para el HIS y webhooks</h3>
             <p className="text-sm text-text-secondary">
               Otros sistemas del hospital pueden crear documentos, consultar su estado y descargar los firmados con una clave de este departamento.
               Especificación: <a className="underline" href="/api/v1/openapi.json" target="_blank" rel="noreferrer">/api/v1/openapi.json</a>.
@@ -128,7 +128,7 @@ export function ApiIntegrationSettings() {
         {secret && <OneTimeSecret value={secret.value} label={secret.label} />}
 
         <section className="space-y-3">
-          <h4 className="font-semibold text-ink dark:text-white">Claves de API</h4>
+          <h4 className="font-semibold text-ink">Claves de API</h4>
           <div className="grid gap-3 md:grid-cols-[1fr_auto] items-start">
             <input id="api-key-name" className={input} placeholder="Nombre (p. ej. HIS de admisiones)" value={keyName} maxLength={80} onChange={e => setKeyName(e.target.value)} />
             <button id="btn-create-api-key" className={btn} disabled={busy || !keyName.trim() || keyScopes.length === 0} onClick={() => { void createKey(); }}>Crear clave</button>
@@ -145,7 +145,7 @@ export function ApiIntegrationSettings() {
               <thead><tr className="text-left text-text-secondary"><th className="py-1">Nombre</th><th>Clave</th><th>Permisos</th><th>Último uso</th><th /></tr></thead>
               <tbody>
                 {keys.map(k => (
-                  <tr key={k.id} className={`border-t border-hairline dark:border-hairline/30 ${k.revokedAt ? 'opacity-50' : ''}`}>
+                  <tr key={k.id} className={`border-t border-hairline ${k.revokedAt ? 'opacity-50' : ''}`}>
                     <td className="py-2">{k.name}</td>
                     <td><code>{k.prefix}_…</code></td>
                     <td>{k.scopes.join(', ')}</td>
@@ -161,7 +161,7 @@ export function ApiIntegrationSettings() {
         </section>
 
         <section className="space-y-3">
-          <h4 className="font-semibold text-ink dark:text-white inline-flex items-center gap-2"><WebhookIcon size={18} />Webhooks</h4>
+          <h4 className="font-semibold text-ink inline-flex items-center gap-2"><WebhookIcon size={18} />Webhooks</h4>
           <p className="text-sm text-text-secondary">
             Avisos firmados (HMAC-SHA256) a cada cambio de estado. Solo se admiten destinos de la lista <code>WEBHOOK_ALLOWED_HOSTS</code> del servidor.
           </p>
@@ -177,7 +177,7 @@ export function ApiIntegrationSettings() {
             ))}
           </div>
           {hooks.map(h => (
-            <div key={h.id} className="flex items-center gap-3 text-sm border-t border-hairline dark:border-hairline/30 pt-2">
+            <div key={h.id} className="flex items-center gap-3 text-sm border-t border-hairline pt-2">
               <span className={`flex-1 break-all ${h.active ? '' : 'opacity-50'}`}>{h.url} · {h.events.join(', ')}</span>
               <button className="hover:underline" onClick={() => { void setActive(h, !h.active); }}>{h.active ? 'Desactivar' : 'Activar'}</button>
               <button className="text-red-600" title="Borrar" onClick={() => { void removeHook(h); }}><Trash2 size={16} /></button>
@@ -189,7 +189,7 @@ export function ApiIntegrationSettings() {
               <table className="w-full mt-2">
                 <tbody>
                   {deliveries.map(d => (
-                    <tr key={d.id} className="border-t border-hairline dark:border-hairline/30">
+                    <tr key={d.id} className="border-t border-hairline">
                       <td className="py-1">{fmt(d.createdAt)}</td>
                       <td>{d.event}</td>
                       <td className={d.status === 'DELIVERED' ? 'text-emerald-600' : d.status === 'FAILED' ? 'text-red-600' : 'text-amber-600'}>{d.status}</td>

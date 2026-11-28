@@ -62,13 +62,13 @@ export function DocumentList({ documents, loadState, errorMessage, newIds, activ
  if (loadState === 'error') {
  return (
  <div className="flex flex-col items-center justify-center h-full gap-3 p-8 text-center">
- <div className="w-14 h-14 rounded-xl bg-red-50 dark:bg-red-900/20 flex items-center justify-center">
+ <div className="w-14 h-14 rounded-xl bg-red-50 flex items-center justify-center">
  <AlertCircle size={24} className="text-red-400"/>
  </div>
- <p className="text-sm font-semibold text-text-primary dark:text-white">
+ <p className="text-sm font-semibold text-text-primary">
  Error al cargar documentos
  </p>
- <p className="text-xs text-text-secondary dark:text-text-neutral max-w-xs">
+ <p className="text-xs text-text-secondary max-w-xs">
  {errorMessage}
  </p>
  <button
@@ -85,18 +85,18 @@ export function DocumentList({ documents, loadState, errorMessage, newIds, activ
  if (visibleItems.length === 0) {
  return (
  <div className="flex flex-col items-center justify-center h-full gap-3 p-8 text-center">
- <div className="w-14 h-14 rounded-xl bg-surface-strong dark:bg-surface-dark-elevated flex items-center justify-center">
- <FileText size={24} className="text-text-neutral dark:text-text-secondary"/>
+ <div className="w-14 h-14 rounded-xl bg-surface-strong flex items-center justify-center">
+ <FileText size={24} className="text-text-neutral"/>
  </div>
- <p className="text-sm font-semibold text-text-primary dark:text-white">
+ <p className="text-sm font-semibold text-text-primary">
  Sin documentos pendientes
  </p>
- <p className="text-xs text-text-neutral dark:text-text-secondary max-w-xs leading-relaxed">
+ <p className="text-xs text-text-neutral max-w-xs leading-relaxed">
  {activeFilter
  ? `No hay documentos de"${activeFilter}"en este momento.`
  : 'Cuando un PC clínico envíe un PDF, aparecerá aquí en tiempo real.'}
  </p>
- <div className="flex items-center gap-1.5 mt-1 text-xs text-text-neutral dark:text-text-secondary">
+ <div className="flex items-center gap-1.5 mt-1 text-xs text-text-neutral">
  <Loader2 size={11} className="animate-spin"/>
  <span>Escuchando eventos...</span>
  </div>

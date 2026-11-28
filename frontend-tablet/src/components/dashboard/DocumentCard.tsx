@@ -83,7 +83,7 @@ export function DocumentCard({ doc, isNew, onClick, onDelete }: DocumentCardProp
  {doc.status === DOCUMENT_STATUS.PENDING && onDelete && (
  <button
  onClick={(e) => onDelete(e, doc.id)}
- className="absolute -top-1 -right-1 p-1 text-text-neutral hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-full transition-colors z-10"
+ className="absolute -top-1 -right-1 p-1 text-text-neutral hover:text-red-500 hover:bg-red-50 rounded-full transition-colors z-10"
  title="Eliminar documento"
  aria-label="Eliminar documento"
  >
@@ -160,7 +160,7 @@ export function DocumentCard({ doc, isNew, onClick, onDelete }: DocumentCardProp
 
  {/* Overlay de bloqueo (PROCESSING) */}
  {isLocked && (
- <div className="absolute inset-0 rounded-xl bg-surface-dark/5 dark:bg-surface-dark/20 pointer-events-none"/>
+ <div className="absolute inset-0 rounded-xl bg-surface-dark/5 pointer-events-none"/>
  )}
  </article>
  );

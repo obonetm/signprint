@@ -3,7 +3,7 @@ import type { Document } from '../../../types/index';
 import { LANG_NAME, roleLabel, SIGNER_LANGS, type SignerLang, type SignerTexts } from '../i18n';
 import type { DocSignerRole } from '../signers';
 
-const toolButton = 'inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold border border-hairline dark:border-hairline/30 bg-white dark:bg-surface-dark-elevated text-text-secondary dark:text-text-muted hover:bg-surface-soft disabled:opacity-40';
+const toolButton = 'inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-semibold border border-hairline bg-white text-text-secondary hover:bg-surface-soft disabled:opacity-40';
 
 interface EditorHeaderProps {
   document: Document;
@@ -37,13 +37,13 @@ export function EditorHeader({
         <div className="min-w-0">
           {signerRole ? (
             <>
-              <p className="text-sm font-semibold truncate text-ink dark:text-white">{tx.signatureOf(roleLabel(lang, signerRole))}{signerName(signerRole) ? `: ${signerName(signerRole)}` : ''}</p>
-              <p className="text-xs text-text-secondary dark:text-text-neutral truncate">{document.filename}</p>
+              <p className="text-sm font-semibold truncate text-ink">{tx.signatureOf(roleLabel(lang, signerRole))}{signerName(signerRole) ? `: ${signerName(signerRole)}` : ''}</p>
+              <p className="text-xs text-text-secondary truncate">{document.filename}</p>
             </>
           ) : (
             <>
-              <p className="text-sm font-semibold truncate text-ink dark:text-white">{document.filename}</p>
-              <p className="text-xs text-text-secondary dark:text-text-neutral">{document.originPc} · {hasTemplate ? 'Plantilla detectada' : 'Firma requerida'}</p>
+              <p className="text-sm font-semibold truncate text-ink">{document.filename}</p>
+              <p className="text-xs text-text-secondary">{document.originPc} · {hasTemplate ? 'Plantilla detectada' : 'Firma requerida'}</p>
             </>
           )}
         </div>
@@ -66,7 +66,7 @@ export function EditorHeader({
         {!locked && (
           <button
             id="editor-close" onClick={onClose} disabled={isSubmitting} aria-label="Cerrar editor sin firmar"
-            className="flex items-center justify-center w-8 h-8 rounded-lg text-text-neutral hover:bg-surface-strong dark:hover:bg-surface-dark-elevated transition-colors disabled:opacity-50"
+            className="flex items-center justify-center w-8 h-8 rounded-lg text-text-neutral hover:bg-surface-strong transition-colors disabled:opacity-50"
           >
             <X size={18} />
           </button>
@@ -85,7 +85,7 @@ interface PrivacyNoticeBarProps {
 /** F7: información al interesado (RGPD art. 13), antes de firmar. */
 export function PrivacyNoticeBar({ text, expanded, onToggle }: PrivacyNoticeBarProps) {
   return (
-    <div id="privacy-notice" role="note" aria-label="Información sobre protección de datos" className="flex items-start gap-2 px-4 py-2 shrink-0 border-b text-xs bg-brand-500/5 text-text-secondary dark:text-text-muted" style={{ borderColor: 'var(--surface-border)' }}>
+    <div id="privacy-notice" role="note" aria-label="Información sobre protección de datos" className="flex items-start gap-2 px-4 py-2 shrink-0 border-b text-xs bg-brand-500/5 text-text-secondary" style={{ borderColor: 'var(--surface-border)' }}>
       <ShieldCheck size={14} className="text-brand-500 shrink-0 mt-0.5"/>
       <p id="privacy-notice-text" className={`flex-1 whitespace-pre-line ${expanded ? 'max-h-48 overflow-y-auto' : 'line-clamp-2'}`}>{text}</p>
       <button

@@ -11,10 +11,10 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 const ROLE_COLORS: Record<string, string> = {
-  IT: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300',
-  doctor: 'bg-blue-100 text-blue-700 dark:bg-brand-500/10 dark:text-blue-300',
-  nurse: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
-  administrative: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300'
+  IT: 'bg-purple-100 text-purple-700',
+  doctor: 'bg-blue-100 text-blue-700',
+  nurse: 'bg-green-100 text-green-700',
+  administrative: 'bg-orange-100 text-orange-700'
 };
 
 interface UserTableProps {
@@ -52,9 +52,9 @@ export function UserTable({ users, departments, onUpdate, onDelete }: UserTableP
   };
 
   return (
-    <div className="overflow-x-auto border border-hairline dark:border-hairline/20 rounded-lg">
+    <div className="overflow-x-auto border border-hairline rounded-lg">
       <table className="w-full text-left text-sm">
-        <thead className="bg-surface-soft dark:bg-surface-dark text-text-secondary border-b border-hairline dark:border-hairline/20">
+        <thead className="bg-surface-soft text-text-secondary border-b border-hairline">
           <tr>
             <th className="px-4 py-3 font-semibold">ID Profesional</th>
             <th className="px-4 py-3 font-semibold">Departamento</th>
@@ -66,7 +66,7 @@ export function UserTable({ users, departments, onUpdate, onDelete }: UserTableP
         </thead>
         <tbody>
           {users.map((user) => (
-            <tr key={user.id} className="border-b border-hairline dark:border-hairline/20 last:border-0 hover:bg-surface-soft/50 dark:hover:bg-surface-dark/50 transition-colors">
+            <tr key={user.id} className="border-b border-hairline last:border-0 hover:bg-surface-soft/50 transition-colors">
               {editingUser?.id === user.id ? (
                 <>
                   <td className="py-3 px-4 font-mono text-xs text-text-secondary">{user.operatorId}</td>
@@ -78,11 +78,11 @@ export function UserTable({ users, departments, onUpdate, onDelete }: UserTableP
                   </td>
                   <td className="px-4 py-4">
                     <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)}
-                      className="w-full px-4 py-3 bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md outline-none text-text-primary dark:text-white focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all text-sm"/>
+                      className="w-full px-4 py-3 bg-surface-bg border border-hairline rounded-md outline-none text-text-primary focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all text-sm"/>
                   </td>
                   <td className="px-4 py-4">
                     <select value={editRole} onChange={(e) => setEditRole(e.target.value)}
-                      className="w-full px-4 py-3 bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md outline-none text-text-primary dark:text-white focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all text-sm">
+                      className="w-full px-4 py-3 bg-surface-bg border border-hairline rounded-md outline-none text-text-primary focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all text-sm">
                       <option value="IT">IT</option>
                       <option value="doctor">Médico</option>
                       <option value="nurse">Enfermería</option>
@@ -91,15 +91,15 @@ export function UserTable({ users, departments, onUpdate, onDelete }: UserTableP
                   </td>
                   <td className="px-4 py-4">
                     <input type="password" value={editPin} onChange={(e) => setEditPin(e.target.value.replace(/\D/g, ''))} maxLength={PIN_MAX_LENGTH} inputMode="numeric"
-                      className="w-20 px-4 py-3 bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md outline-none text-text-primary dark:text-white focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all text-center text-sm"/>
+                      className="w-20 px-4 py-3 bg-surface-bg border border-hairline rounded-md outline-none text-text-primary focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all text-center text-sm"/>
                   </td>
                   <td className="px-4 py-4 text-right space-x-1">
                     <button onClick={handleUpdate}
-                      className="inline-flex items-center gap-1 text-green-600 hover:text-green-800 font-medium py-1.5 px-3 rounded-full hover:bg-green-50 dark:hover:bg-green-900/20 transition-all hover:-translate-y-[1px]">
+                      className="inline-flex items-center gap-1 text-green-600 hover:text-green-800 font-medium py-1.5 px-3 rounded-full hover:bg-green-50 transition-all hover:-translate-y-[1px]">
                       <Check size={14} /> Guardar
                     </button>
                     <button onClick={() => setEditingUser(null)}
-                      className="inline-flex items-center gap-1 text-text-secondary hover:text-text-primary font-medium py-1.5 px-3 rounded-full hover:bg-surface-bg dark:hover:bg-surface-dark transition-colors">
+                      className="inline-flex items-center gap-1 text-text-secondary hover:text-text-primary font-medium py-1.5 px-3 rounded-full hover:bg-surface-bg transition-colors">
                       <X size={14} /> Cancelar
                     </button>
                   </td>
@@ -117,11 +117,11 @@ export function UserTable({ users, departments, onUpdate, onDelete }: UserTableP
                   <td className="py-3 px-4 text-text-secondary font-mono text-sm">****</td>
                   <td className="px-4 py-4 text-right space-x-1">
                     <button onClick={() => startEdit(user)}
-                      className="inline-flex items-center gap-1 text-brand-600 hover:text-blue-800 font-medium py-1.5 px-3 rounded-full hover:bg-brand-500/10 dark:hover:bg-blue-900/20 transition-all hover:-translate-y-[1px] text-xs">
+                      className="inline-flex items-center gap-1 text-brand-600 hover:text-blue-800 font-medium py-1.5 px-3 rounded-full hover:bg-brand-500/10 transition-all hover:-translate-y-[1px] text-xs">
                       <Pencil size={12} /> Editar
                     </button>
                     <button onClick={() => onDelete(user)}
-                      className="inline-flex items-center gap-1 text-red-600 hover:text-red-800 font-medium py-1.5 px-3 rounded-full hover:bg-red-50 dark:hover:bg-red-900/20 transition-all hover:-translate-y-[1px] text-xs">
+                      className="inline-flex items-center gap-1 text-red-600 hover:text-red-800 font-medium py-1.5 px-3 rounded-full hover:bg-red-50 transition-all hover:-translate-y-[1px] text-xs">
                       <Trash2 size={12} /> Eliminar
                     </button>
                   </td>

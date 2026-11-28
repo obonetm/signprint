@@ -64,8 +64,8 @@ interface DocumentOverlayLayerProps {
 }
 
 const BOX_CLASS: Record<string, string> = {
-  firma: 'border-2 border-dashed border-blue-400 bg-blue-50/20 dark:bg-blue-900/20',
-  iniciales: 'border-2 border-dashed border-blue-400 bg-blue-50/20 dark:bg-blue-900/20',
+  firma: 'border-2 border-dashed border-blue-400 bg-blue-50/20',
+  iniciales: 'border-2 border-dashed border-blue-400 bg-blue-50/20',
   texto: 'border-b-2 border-gray-400 bg-yellow-50/70',
   numero: 'border-b-2 border-gray-400 bg-yellow-50/70',
   desplegable: 'border-b-2 border-gray-400 bg-yellow-50/70',

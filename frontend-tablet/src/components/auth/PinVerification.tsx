@@ -75,7 +75,7 @@ export function PinVerification({ document, title, subtitle, onSuccess, onCancel
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-surface-dark/60 animate-[fadeIn_0.2s_ease-out]">
-      <div className="w-full max-w-sm bg-surface-card dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/20 p-8 flex flex-col items-center animate-[slideUp_0.3s_ease-out] relative">
+      <div className="w-full max-w-sm bg-surface-card rounded-xl border border-hairline p-8 flex flex-col items-center animate-[slideUp_0.3s_ease-out] relative">
         
         {/* Botón de Cancelar */}
         <button 
@@ -90,14 +90,14 @@ export function PinVerification({ document, title, subtitle, onSuccess, onCancel
         <div className="w-16 h-16 bg-brand-500/10 text-brand-500 rounded-full flex items-center justify-center mb-4">
           <Lock size={32} />
         </div>
-        <h2 className="text-xl font-semibold text-text-primary dark:text-white mb-2 text-center">
+        <h2 className="text-xl font-semibold text-text-primary mb-2 text-center">
           {title || 'Identificación de Profesional'}
         </h2>
-        <p className="text-sm text-text-secondary dark:text-text-muted text-center mb-8 px-4">
+        <p className="text-sm text-text-secondary text-center mb-8 px-4">
           {subtitle ? subtitle : (
             <>
               Autorización requerida para abrir: <br/>
-              <strong className="text-text-primary dark:text-white">{document?.filename}</strong>
+              <strong className="text-text-primary">{document?.filename}</strong>
             </>
           )}
         </p>

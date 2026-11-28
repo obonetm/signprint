@@ -8,20 +8,20 @@ export function TotpPrompt({ error, busy, onSubmit, onCancel }: { error?: string
   return (
     <div className="fixed inset-0 z-[99] bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="totp-title">
       <form
-        className="bg-white dark:bg-surface-dark-elevated rounded-xl p-6 max-w-sm w-full space-y-4"
+        className="bg-white rounded-xl p-6 max-w-sm w-full space-y-4"
         onSubmit={e => { e.preventDefault(); if (valid && !busy) onSubmit(code.trim()); }}
       >
         <div className="flex items-center gap-2">
           <ShieldCheck size={22} className="text-brand-500" />
-          <h3 id="totp-title" className="text-lg font-bold text-ink dark:text-white">Verificación en dos pasos</h3>
+          <h3 id="totp-title" className="text-lg font-bold text-ink">Verificación en dos pasos</h3>
         </div>
-        <p className="text-sm text-text-secondary dark:text-text-neutral">
+        <p className="text-sm text-text-secondary">
           Introduzca el código de 6 dígitos de su app de autenticación, o uno de sus códigos de respaldo.
         </p>
         <input
           id="totp-code" autoFocus autoComplete="one-time-code" inputMode="text" maxLength={9} value={code}
           onChange={e => setCode(e.target.value)}
-          className="w-full text-center tracking-widest text-2xl p-3 rounded-lg border border-hairline dark:border-hairline/30 bg-surface-soft dark:bg-surface-dark"
+          className="w-full text-center tracking-widest text-2xl p-3 rounded-lg border border-hairline bg-surface-soft"
         />
         {error && <p className="text-sm text-red-600">{error}</p>}
         <div className="flex justify-end gap-2">

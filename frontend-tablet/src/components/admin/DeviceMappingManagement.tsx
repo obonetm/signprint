@@ -91,22 +91,22 @@ export function DeviceMappingManagement() {
  }
 
  return (
-  <div className="bg-surface-card dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/30 p-8 md:p-10 transition-all duration-200">
+  <div className="bg-surface-card rounded-xl border border-hairline p-8 md:p-10 transition-all duration-200">
   <div className="flex items-center gap-4 mb-8">
-  <div className="w-12 h-12 rounded-full bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+  <div className="w-12 h-12 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center">
   <Monitor size={24} />
   </div>
   <div>
-  <h3 className="text-xl font-semibold text-ink dark:text-white">Enrutamiento de Dispositivos (Kioskos)</h3>
+  <h3 className="text-xl font-semibold text-ink">Enrutamiento de Dispositivos (Kioskos)</h3>
  <p className="text-sm text-text-secondary">
  Asigna los ordenadores (Agentes) a un grupo específico para que sus documentos solo aparezcan en la tableta correspondiente.
  </p>
  </div>
  </div>
 
-  <div className="overflow-x-auto border border-hairline dark:border-hairline/20 rounded-lg">
+  <div className="overflow-x-auto border border-hairline rounded-lg">
   <table className="w-full text-left text-sm">
-  <thead className="bg-surface-soft dark:bg-surface-dark text-text-secondary border-b border-hairline dark:border-hairline/20">
+  <thead className="bg-surface-soft text-text-secondary border-b border-hairline">
   <tr>
   <th className="px-4 py-3 font-semibold">Equipo Origen (PC)</th>
   <th className="px-4 py-3 font-semibold">Grupo de Kiosko Destino</th>
@@ -127,8 +127,8 @@ export function DeviceMappingManagement() {
  const isMapped = !!mapping;
  
  return (
-  <tr key={pc} className="border-b border-hairline dark:border-hairline/20 last:border-0 hover:bg-surface-soft/50 dark:hover:bg-surface-dark/50 transition-colors">
-  <td className="px-4 py-4 font-medium text-text-primary dark:text-white">
+  <tr key={pc} className="border-b border-hairline last:border-0 hover:bg-surface-soft/50 transition-colors">
+  <td className="px-4 py-4 font-medium text-text-primary">
  {pc}
  {!activeOrigins.includes(pc) && isMapped && (
  <span className="ml-2 text-xs bg-surface-bg text-text-secondary px-2 py-0.5 rounded-full">
@@ -142,7 +142,7 @@ export function DeviceMappingManagement() {
  placeholder="Ej: Consulta_1"
  value={editingGroup[pc] ?? ''}
  onChange={(e) => setEditingGroup(prev => ({ ...prev, [pc]: e.target.value }))}
-  className="w-full max-w-xs px-4 py-3 bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md outline-none text-text-primary dark:text-white focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all"
+  className="w-full max-w-xs px-4 py-3 bg-surface-bg border border-hairline rounded-md outline-none text-text-primary focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all"
  />
  </td>
  <td className="py-4 pr-4">
@@ -151,7 +151,7 @@ export function DeviceMappingManagement() {
  placeholder="Ej: HP_LaserJet"
  value={editingPrinter[pc] ?? ''}
  onChange={(e) => setEditingPrinter(prev => ({ ...prev, [pc]: e.target.value }))}
-  className="w-full max-w-xs px-4 py-3 bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md outline-none text-text-primary dark:text-white focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all"
+  className="w-full max-w-xs px-4 py-3 bg-surface-bg border border-hairline rounded-md outline-none text-text-primary focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all"
  />
   </td>
   <td className="px-4 py-4">
@@ -181,9 +181,9 @@ export function DeviceMappingManagement() {
  </tbody>
  </table>
  </div>
- <div className="mt-4 p-4 bg-brand-500/10 text-blue-800 dark:bg-blue-900/20 dark:text-blue-300 rounded-lg text-sm">
+ <div className="mt-4 p-4 bg-brand-500/10 text-blue-800 rounded-lg text-sm">
  <strong>Para configurar una tableta:</strong> Abre la aplicación web en la tableta con el parámetro de URL correspondiente, por ejemplo: 
- <code className="mx-1 px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/40 rounded">http://servidor/?kioskGroup=Consulta_1</code>
+ <code className="mx-1 px-1.5 py-0.5 bg-blue-100 rounded">http://servidor/?kioskGroup=Consulta_1</code>
  </div>
  </div>
  );

@@ -29,53 +29,53 @@ export function DepartmentMasterPanel() {
   } = useDepartments();
 
   return (
-    <div className="bg-surface-card dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/30 p-8 md:p-10 transition-all duration-200">
+    <div className="bg-surface-card rounded-xl border border-hairline p-8 md:p-10 transition-all duration-200">
       <div className="max-w-5xl mx-auto">
         <div className="flex items-center gap-4 mb-8">
-          <div className="w-12 h-12 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+          <div className="w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center">
             <Building2 size={24} />
           </div>
           <div>
-            <h3 className="text-xl font-semibold text-ink dark:text-white">Departamentos (Tenants)</h3>
+            <h3 className="text-xl font-semibold text-ink">Departamentos (Tenants)</h3>
             <p className="text-sm text-text-secondary">Panel Maestro de IT para gestión de departamentos</p>
           </div>
         </div>
 
         {/* Formulario Crear */}
-        <div className="bg-surface-soft dark:bg-surface-dark-elevated rounded-lg p-6 mb-10 border border-surface-border">
+        <div className="bg-surface-soft rounded-lg p-6 mb-10 border border-surface-border">
           <h4 className="text-lg font-semibold text-text-primary mb-4 flex items-center gap-2">
             <Plus size={18} /> Dar de alta nuevo departamento
           </h4>
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
             <div>
-              <label className="block text-sm font-semibold text-text-primary dark:text-white mb-2">Nombre</label>
+              <label className="block text-sm font-semibold text-text-primary mb-2">Nombre</label>
               <input 
                 type="text" 
                 value={newName} 
                 onChange={e => setNewName(e.target.value)} 
                 placeholder="Ej. Traumatología"
-                className="w-full px-4 py-3 bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md outline-none text-text-primary dark:text-white focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all"
+                className="w-full px-4 py-3 bg-surface-bg border border-hairline rounded-md outline-none text-text-primary focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all"
               />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-text-primary dark:text-white mb-2">Código (Slug)</label>
+              <label className="block text-sm font-semibold text-text-primary mb-2">Código (Slug)</label>
               <input 
                 type="text" 
                 value={newSlug} 
                 onChange={e => setNewSlug(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))} 
                 placeholder="ej. trauma"
-                className="w-full px-4 py-3 bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md outline-none text-text-primary dark:text-white focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all"
+                className="w-full px-4 py-3 bg-surface-bg border border-hairline rounded-md outline-none text-text-primary focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all"
               />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-text-primary dark:text-white mb-2">Contraseña</label>
+              <label className="block text-sm font-semibold text-text-primary mb-2">Contraseña</label>
               <input 
                 type="password" 
                 value={newPassword} 
                 onChange={e => setNewPassword(e.target.value)} 
                 placeholder="••••••••"
-                className="w-full px-4 py-3 bg-surface-bg dark:bg-surface-dark border border-hairline dark:border-hairline/20 rounded-md outline-none text-text-primary dark:text-white focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all"
+                className="w-full px-4 py-3 bg-surface-bg border border-hairline rounded-md outline-none text-text-primary focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all"
               />
             </div>
           </div>
@@ -95,9 +95,9 @@ export function DepartmentMasterPanel() {
         {loading ? (
           <div className="py-8 text-center text-text-secondary">Cargando departamentos...</div>
         ) : (
-          <div className="overflow-x-auto border border-hairline dark:border-hairline/20 rounded-lg">
+          <div className="overflow-x-auto border border-hairline rounded-lg">
             <table className="w-full text-left text-sm">
-              <thead className="bg-surface-soft dark:bg-surface-dark text-text-secondary border-b border-hairline dark:border-hairline/20">
+              <thead className="bg-surface-soft text-text-secondary border-b border-hairline">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Departamento</th>
                   <th className="px-4 py-3 font-semibold">Código</th>
@@ -108,7 +108,7 @@ export function DepartmentMasterPanel() {
               </thead>
               <tbody>
                 {departments.map((dept) => (
-                  <tr key={dept.id} className="border-b border-hairline dark:border-hairline/20 last:border-0 hover:bg-surface-soft/50 dark:hover:bg-surface-dark/50 transition-colors">
+                  <tr key={dept.id} className="border-b border-hairline last:border-0 hover:bg-surface-soft/50 transition-colors">
                     {editingDeptId === dept.id ? (
                       <>
                         <td className="px-4 py-4" colSpan={4}>
@@ -147,7 +147,7 @@ export function DepartmentMasterPanel() {
                           <div className="text-xs text-text-muted mt-1">ID: {dept.id.split('-')[0]}...</div>
                         </td>
                         <td className="px-4 py-4">
-                          <span className="bg-surface-strong dark:bg-surface-dark text-text-secondary px-2 py-1 rounded-md font-mono text-xs">
+                          <span className="bg-surface-strong text-text-secondary px-2 py-1 rounded-md font-mono text-xs">
                             {dept.slug}
                           </span>
                         </td>

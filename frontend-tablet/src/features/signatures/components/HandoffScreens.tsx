@@ -9,7 +9,7 @@ import type { SignerTexts } from '../i18n';
  * bandeja de la aplicación): mientras la tablet no está en manos del profesional no hay forma de salir.
  */
 
-const screenClass = 'fixed inset-0 z-[95] flex items-center justify-center p-6 bg-surface-bg dark:bg-surface-dark';
+const screenClass = 'fixed inset-0 z-[95] flex items-center justify-center p-6 bg-surface-bg';
 
 interface HandoverScreenProps {
   role: DocSignerRole;
@@ -27,19 +27,19 @@ export function HandoverScreen({ role, signerName, documentName, requireFullRead
       <div className="max-w-md w-full text-center space-y-5">
         <div className="w-16 h-16 mx-auto rounded-full bg-brand-500/10 text-brand-500 flex items-center justify-center"><HandHelping size={32}/></div>
         <div>
-          <p className="text-sm text-text-secondary dark:text-text-neutral">Entregue la tablet a</p>
-          <h2 id="handover-title" className="text-2xl font-bold text-ink dark:text-white mt-1">{signerName || SIGNER_ROLE_LABEL[role]}</h2>
-          <p className="text-sm text-text-secondary dark:text-text-neutral">{SIGNER_ROLE_LABEL[role]}</p>
+          <p className="text-sm text-text-secondary">Entregue la tablet a</p>
+          <h2 id="handover-title" className="text-2xl font-bold text-ink mt-1">{signerName || SIGNER_ROLE_LABEL[role]}</h2>
+          <p className="text-sm text-text-secondary">{SIGNER_ROLE_LABEL[role]}</p>
         </div>
-        <div className="text-left text-sm rounded-xl border border-hairline dark:border-hairline/30 p-4 space-y-2 bg-surface-card dark:bg-surface-dark-elevated">
-          <p className="text-text-secondary dark:text-text-neutral">Antes de entregarla, compruebe que este documento es de esta persona:</p>
-          <p className="font-semibold text-ink dark:text-white break-all">{documentName}</p>
-          <p className="text-text-secondary dark:text-text-neutral">
+        <div className="text-left text-sm rounded-xl border border-hairline p-4 space-y-2 bg-surface-card">
+          <p className="text-text-secondary">Antes de entregarla, compruebe que este documento es de esta persona:</p>
+          <p className="font-semibold text-ink break-all">{documentName}</p>
+          <p className="text-text-secondary">
             La tablet quedará bloqueada en este documento: solo podrá {requireFullRead ? 'leerlo entero y después firmar' : 'leerlo y firmar'} en sus recuadros. Para recuperarla necesitará su PIN.
           </p>
         </div>
         <div className="flex gap-3 justify-center">
-          <button onClick={onCancel} className="px-5 py-3 rounded-xl text-sm font-medium border border-hairline dark:border-hairline/30 text-text-secondary dark:text-text-muted">Cancelar</button>
+          <button onClick={onCancel} className="px-5 py-3 rounded-xl text-sm font-medium border border-hairline text-text-secondary">Cancelar</button>
           <button id="btn-begin-handoff" onClick={onBegin} className="px-5 py-3 rounded-xl text-sm font-semibold bg-brand-500 text-white">Ya la tiene: empezar</button>
         </div>
       </div>
@@ -53,11 +53,11 @@ export function ReturnScreen({ role, onUnlock, texts }: { role: DocSignerRole; o
     <div className={screenClass} role="dialog" aria-modal="true" aria-labelledby="return-title">
       <div className="max-w-md w-full text-center space-y-5">
         <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center"><Undo2 size={32}/></div>
-        <h2 id="return-title" className="text-2xl font-bold text-ink dark:text-white">{texts.thanks}</h2>
-        <p className="text-lg text-text-secondary dark:text-text-neutral">{texts.handBack}</p>
+        <h2 id="return-title" className="text-2xl font-bold text-ink">{texts.thanks}</h2>
+        <p className="text-lg text-text-secondary">{texts.handBack}</p>
         <p className="text-xs text-text-neutral">{texts.signatureSaved(texts.roles[role])}</p>
         {/* Este botón es para el profesional: va en castellano */}
-        <button id="btn-unlock-handoff" onClick={onUnlock} className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold border border-brand-500/40 text-brand-600 dark:text-brand-400">
+        <button id="btn-unlock-handoff" onClick={onUnlock} className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold border border-brand-500/40 text-brand-600">
           <Lock size={16}/> Soy el profesional: desbloquear
         </button>
       </div>
@@ -98,8 +98,8 @@ export function Magnifier({ file, page, numPages, onPage, speaking, onToggleSpee
   const pageWidth = Math.max(width - 32, 200) * ZOOMS[zoomIndex] / 1.5;
 
   return (
-    <div className="fixed inset-0 z-[96] flex flex-col bg-surface-strong dark:bg-surface-dark" role="dialog" aria-modal="true" aria-label={texts.magnifierLabel}>
-      <div className="flex items-center gap-2 px-4 py-3 border-b bg-surface-card dark:bg-surface-dark-elevated" style={{ borderColor: 'var(--surface-border)' }}>
+    <div className="fixed inset-0 z-[96] flex flex-col bg-surface-strong" role="dialog" aria-modal="true" aria-label={texts.magnifierLabel}>
+      <div className="flex items-center gap-2 px-4 py-3 border-b bg-surface-card" style={{ borderColor: 'var(--surface-border)' }}>
         <button onClick={() => setZoomIndex(i => Math.max(0, i - 1))} disabled={zoomIndex === 0} aria-label={texts.zoomOut} className="w-11 h-11 rounded-lg border border-hairline flex items-center justify-center disabled:opacity-40"><Minus size={20}/></button>
         <span className="text-sm font-semibold w-14 text-center">{Math.round(ZOOMS[zoomIndex] * 100)} %</span>
         <button onClick={() => setZoomIndex(i => Math.min(ZOOMS.length - 1, i + 1))} disabled={zoomIndex === ZOOMS.length - 1} aria-label={texts.zoomIn} className="w-11 h-11 rounded-lg border border-hairline flex items-center justify-center disabled:opacity-40"><Plus size={20}/></button>
@@ -116,7 +116,7 @@ export function Magnifier({ file, page, numPages, onPage, speaking, onToggleSpee
         </PdfDocument>
       </div>
       {numPages > 1 && (
-        <div className="flex items-center justify-center gap-4 py-3 border-t bg-surface-card dark:bg-surface-dark-elevated" style={{ borderColor: 'var(--surface-border)' }}>
+        <div className="flex items-center justify-center gap-4 py-3 border-t bg-surface-card" style={{ borderColor: 'var(--surface-border)' }}>
           <button onClick={() => onPage(Math.max(1, page - 1))} disabled={page === 1} aria-label={texts.previousPage} className="w-12 h-12 rounded-full border border-hairline flex items-center justify-center disabled:opacity-40"><ChevronLeft size={22}/></button>
           <span className="text-base font-medium">{texts.pageOf(page, numPages)}</span>
           <button onClick={() => onPage(Math.min(numPages, page + 1))} disabled={page === numPages} aria-label={texts.nextPage} className="w-12 h-12 rounded-full border border-hairline flex items-center justify-center disabled:opacity-40"><ChevronRight size={22}/></button>

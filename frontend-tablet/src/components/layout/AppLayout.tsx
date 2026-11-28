@@ -50,7 +50,7 @@ export function AppLayout({ children, socketConnected, onLogout, onRefresh, oper
       
       {/* ── Header — Coinbase top-nav-light ─────────────────────────── */}
       <header
-        className="flex items-center justify-between px-4 sm:px-6 h-16 shrink-0 border-b border-hairline bg-surface-card dark:bg-surface-dark sticky top-0 z-50"
+        className="flex items-center justify-between px-4 sm:px-6 h-16 shrink-0 border-b border-hairline bg-surface-card sticky top-0 z-50"
       >
         {/* Branding */}
         <div className="flex items-center gap-3">

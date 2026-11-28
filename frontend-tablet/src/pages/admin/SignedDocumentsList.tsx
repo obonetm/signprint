@@ -41,14 +41,14 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
   const [revoking, setRevoking] = useState<Document | null>(null);
 
   return (
-    <div className="flex h-full bg-surface-soft dark:bg-surface-dark font-sans p-8 overflow-y-auto w-full">
+    <div className="flex h-full bg-surface-soft font-sans p-8 overflow-y-auto w-full">
       {revoking && <RevocationDialog documentId={revoking.id} documentName={revoking.filename} onClose={() => setRevoking(null)}/>}
       <div className="max-w-7xl mx-auto w-full">
         {/* Back Button */}
         <div className="mb-6 block w-full">
           <button
             onClick={onBack}
-            className="inline-flex items-center gap-2 text-text-secondary hover:text-ink dark:text-text-neutral dark:hover:text-white transition-colors font-medium text-sm"
+            className="inline-flex items-center gap-2 text-text-secondary hover:text-ink transition-colors font-medium text-sm"
           >
             <ArrowLeft size={16} /> Volver a la Bandeja
           </button>
@@ -57,12 +57,12 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
         {/* Header */}
         <div className="flex justify-between items-center mb-8">
           <div>
-            <h1 className="text-3xl font-bold text-ink dark:text-white">Documentos Firmados</h1>
+            <h1 className="text-3xl font-bold text-ink">Documentos Firmados</h1>
             <p className="text-text-secondary mt-1">Historial de documentos completados listos para descargar o imprimir</p>
           </div>
           <button
             onClick={() => notify.info("Los documentos firmados ahora se gestionan y sirven de forma segura desde la API privada de Clinical-Print-Air.")}
-            className="bg-surface-strong hover:bg-hairline-soft dark:bg-surface-dark-elevated dark:hover:bg-surface-dark text-text-primary dark:text-text-muted px-5 py-2.5 rounded-xl font-medium flex items-center gap-2 transition-colors border border-hairline dark:border-hairline/50"
+            className="bg-surface-strong hover:bg-hairline-soft text-text-primary px-5 py-2.5 rounded-xl font-medium flex items-center gap-2 transition-colors border border-hairline"
           >
             <ExternalLink size={18} /> Acceder a la Carpeta Local
           </button>
@@ -99,7 +99,7 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
         />
 
         {/* Content */}
-        <div className="bg-white dark:bg-surface-dark-elevated rounded-xl border border-hairline dark:border-hairline/30 overflow-x-auto mb-32">
+        <div className="bg-white rounded-xl border border-hairline overflow-x-auto mb-32">
           {isLoading ? (
             <div className="p-12 flex flex-col items-center justify-center text-text-neutral">
               <Loader2 className="animate-spin mb-4" size={32} />
@@ -107,10 +107,10 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
             </div>
           ) : filteredDocuments.length === 0 ? (
             <div className="p-12 text-center">
-              <div className="bg-surface-soft dark:bg-surface-dark w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+              <div className="bg-surface-soft w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
                 {documents.length === 0 ? <FileText className="text-text-neutral" size={24} /> : <Filter className="text-text-neutral" size={24} />}
               </div>
-              <h3 className="text-lg font-semibold text-ink dark:text-white mb-2">{documents.length === 0 ? 'No hay documentos' : 'Sin resultados'}</h3>
+              <h3 className="text-lg font-semibold text-ink mb-2">{documents.length === 0 ? 'No hay documentos' : 'Sin resultados'}</h3>
               <p className="text-text-secondary max-w-sm mx-auto">
                 {documents.length === 0 ? 'Aún no se ha firmado ningún documento. Los documentos completados aparecerán aquí.' : 'No hay documentos que coincidan con los filtros actuales.'}
               </p>
@@ -118,28 +118,28 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
           ) : (
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-surface-soft dark:bg-surface-dark/50 border-b border-hairline dark:border-hairline/30">
-                  <th className="py-2 px-6 font-semibold text-text-secondary dark:text-text-neutral text-sm uppercase tracking-wider">
+                <tr className="bg-surface-soft border-b border-hairline">
+                  <th className="py-2 px-6 font-semibold text-text-secondary text-sm uppercase tracking-wider">
                     Documento
                   </th>
-                  <th className="py-2 px-6 font-semibold text-text-secondary dark:text-text-neutral text-sm uppercase tracking-wider">
+                  <th className="py-2 px-6 font-semibold text-text-secondary text-sm uppercase tracking-wider">
                     Profesional
                   </th>
-                  <th className="py-2 px-6 font-semibold text-text-secondary dark:text-text-neutral text-sm uppercase tracking-wider">
+                  <th className="py-2 px-6 font-semibold text-text-secondary text-sm uppercase tracking-wider">
                     Fecha de Firma
                   </th>
-                  <th className="py-2 px-6 font-semibold text-text-secondary dark:text-text-neutral text-sm uppercase tracking-wider text-right">
+                  <th className="py-2 px-6 font-semibold text-text-secondary text-sm uppercase tracking-wider text-right">
                     Acciones
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+              <tbody className="divide-y divide-gray-100">
                 {filteredDocuments.map((doc) => (
-                  <tr key={doc.id} className="hover:bg-surface-soft/50 dark:hover:bg-surface-dark-elevated/50 transition-colors">
+                  <tr key={doc.id} className="hover:bg-surface-soft/50 transition-colors">
                     <td className="py-2 px-6">
                       <div className="flex items-center gap-2">
-                        <FileText className="text-green-500 dark:text-green-400" size={16} />
-                        <span className="font-medium text-ink dark:text-white truncate max-w-[200px] md:max-w-[300px]" title={doc.filename}>
+                        <FileText className="text-green-500" size={16} />
+                        <span className="font-medium text-ink truncate max-w-[200px] md:max-w-[300px]" title={doc.filename}>
                           {doc.filename}
                         </span>
                         <span className="text-xs text-text-neutral ml-1">
@@ -161,13 +161,13 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
                       </div>
                     </td>
                     <td className="py-2 px-6">
-                      <div className="flex items-center gap-2 text-sm text-text-primary dark:text-text-muted whitespace-nowrap">
+                      <div className="flex items-center gap-2 text-sm text-text-primary whitespace-nowrap">
                         <User size={14} className="text-text-neutral" />
                         <span className="font-medium">{getOperatorInfo(doc)}</span>
                       </div>
                     </td>
                     <td className="py-2 px-6">
-                      <div className="flex items-center gap-2 text-text-secondary dark:text-text-muted text-sm whitespace-nowrap">
+                      <div className="flex items-center gap-2 text-text-secondary text-sm whitespace-nowrap">
                         <Calendar size={14} />
                         <span>
                           {doc.signedAt 
@@ -183,7 +183,7 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
                       <button
                         onClick={() => handleOpenPdfClick(doc)}
                         disabled={!doc.signedPdfPath}
-                        className="inline-flex items-center gap-1.5 text-brand-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 font-medium text-xs transition-colors bg-brand-500/10 hover:bg-blue-100 dark:bg-brand-500/10 dark:hover:bg-blue-900/50 px-3 py-1.5 rounded-md disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex items-center gap-1.5 text-brand-600 hover:text-blue-800 font-medium text-xs transition-colors bg-brand-500/10 hover:bg-blue-100 px-3 py-1.5 rounded-md disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <ExternalLink size={14} /> Ver PDF
                       </button>
@@ -198,7 +198,7 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
                       )}
                       <button
                         onClick={() => handleDeleteClick(doc)}
-                        className="inline-flex items-center gap-1.5 text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 font-medium text-xs transition-colors bg-red-50 hover:bg-red-100 dark:bg-red-900/30 dark:hover:bg-red-900/50 px-3 py-1.5 rounded-md"
+                        className="inline-flex items-center gap-1.5 text-red-600 hover:text-red-800 font-medium text-xs transition-colors bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-md"
                       >
                         <Trash2 size={14} /> Eliminar
                       </button>

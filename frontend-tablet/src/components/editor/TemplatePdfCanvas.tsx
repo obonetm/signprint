@@ -161,9 +161,9 @@ export function TemplatePdfCanvas({
  }
 
  return (
- <main className="flex-1 relative overflow-auto bg-surface-strong/50 dark:bg-surface-dark p-8 flex justify-center items-start">
+ <main className="flex-1 relative overflow-auto bg-surface-strong/50 p-8 flex justify-center items-start">
  {!pdfSource ? (
- <div className="flex flex-col items-center justify-center h-full text-text-neutral dark:text-text-secondary mt-20 relative w-full">
+ <div className="flex flex-col items-center justify-center h-full text-text-neutral mt-20 relative w-full">
  <FileQuestionIcon className="w-24 h-24 mb-4 opacity-50"/>
  <h3 className="text-lg font-medium">No hay vista previa PDF</h3>
  <p className="text-sm mt-1 text-center max-w-sm">
@@ -171,7 +171,7 @@ export function TemplatePdfCanvas({
  </p>
 
  {/* Si no hay PDF, permitimos un canvas virtual (A4) de 800x1131 px */}
- <div className="mt-8 border border-dashed border-hairline dark:border-hairline/30 w-[800px] h-[1131px] bg-white absolute top-48 z-0 opacity-20 pointer-events-none">
+ <div className="mt-8 border border-dashed border-hairline w-[800px] h-[1131px] bg-white absolute top-48 z-0 opacity-20 pointer-events-none">
  </div>
 
  {/* Capa virtual para arrastrar sin PDF */}
