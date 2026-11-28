@@ -75,7 +75,7 @@ de `spec.py`, se regenera y se hace commit.
 | Fixture | Ámbito | Qué da |
 | --- | --- | --- |
 | `shared_pki` | sesión | `SharedPki`: `cert(n)`, `key(n)`, `asn1_cert(n)`, `chain(n)`, `signer(n)`, `pkcs12(n, pwd)`, `timestamper()`, `validation_context()` |
-| `pki_services` | sesión | `PkiServices` en marcha: `tsa_url`, `url_for()`, `fetcher_backend()`, `http_timestamper()`, `fetch_ocsp(n)` |
+| `pki_services` | sesión | `PkiServices` (HTTP) en marcha: `tsa_url`, `url_for()`, `fetcher_backend()`, `pyhanko_http_timestamper()`, `timestamper_client()`, `fetch_ocsp(n)`, `post()`, `hits` |
 | `pki_seal_signer` | sesión | firmante pyHanko de `department-seal` con su cadena |
 | `pki_timestamper` | sesión | TSA en proceso (`DummyTimeStamper`) con el certificado `tsa` |
 | `pki_trust_roots_file` | sesión | ruta de `trust-roots.pem` (p. ej. para `PADES_TRUST_ROOTS_FILE`) |
@@ -86,6 +86,16 @@ Validar con revocación por OCSP contra el respondedor local:
 vc = shared_pki.validation_context(allow_fetching=True, revocation_mode="hard-fail",
                                    fetcher_backend=pki_services.fetcher_backend())
 ```
+
+`fetcher_backend()` reescribe las URL `http://pki.clinicsign.test/...` al servidor local y rechaza cualquier
+otra: un test nunca consulta un OCSP real.
+
+TSA por HTTPS (como exige el motor): `with PkiServices(shared_pki, tls=True) as s:` y
+`monkeypatch.setattr(main, "build_timestamper", s.timestamper_client)`. El `HTTPTimeStamper` de pyHanko va
+sobre aiohttp, que fija su contexto TLS al importarse, así que no se le puede hacer confiar en la raíz de prueba
+sin tocar internos: `pyhanko_http_timestamper()` solo funciona en HTTP.
+
+Ejemplos completos en `python-pdf-engine/tests/test_shared_pki.py` y `test_pades_lta.py`.
 
 ### jest (backend)
 
@@ -99,7 +109,9 @@ pki.privateKey('tls-server');            // KeyObject
 pki.tlsServerOptions();                  // { key, cert (con la intermedia), ca } para https.createServer
 ```
 
-La ruta se puede cambiar con `CLINICSIGN_TEST_PKI_DIR`.
+También `certificatePem`, `privateKeyPem`, `chainPem`, `chain`, `trustRootsPem`, `entity` (datos del
+manifiesto) y `tlsClientOptions('agent-client')` para mTLS. La ruta se puede cambiar con
+`CLINICSIGN_TEST_PKI_DIR`. Ejemplos en `backend/src/__tests__/test-pki.test.ts`.
 
 ## Servicios TSA y OCSP: por qué en proceso y no en Docker
 
