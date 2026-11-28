@@ -31,11 +31,11 @@ Si se usan webhooks (§2.1), abra también la salida hacia el sistema que los re
 - **Claves de API:** Configuración → Integraciones → *API para el HIS y webhooks*. Cada clave es de un departamento, tiene permisos (`documents:create`, `documents:read`, `webhooks:manage`) y se muestra una sola vez (el servidor guarda su hash). Revocarla es inmediato. Use una clave por sistema que se integre.
 - **Especificación:** `https://<servidor>/api/v1/openapi.json` (OpenAPI 3.1). Operaciones: crear documento (PDF + `templateId`, `externalId` único por departamento y datos del paciente opcionales), listar, consultar estado, descargar el PDF firmado y cancelar un pendiente. Las respuestas no llevan datos del paciente. Límite: `API_V1_RATE_LIMIT_PER_MINUTE` (120) por clave.
 - **Webhooks:** solo hacia los hosts de `WEBHOOK_ALLOWED_HOSTS` (vacío = no se pueden crear) y por HTTPS (`WEBHOOK_ALLOW_HTTP=true` solo en una red interna). Eventos: `document.created`, `.locked`, `.completed`, `.consent_rejected`, `.consent_revoked`, `.cancelled`, `.expired`. Cola persistente con 8 intentos en unas 22 h; el panel muestra las últimas entregas.
-- **Verificación en el receptor:** calcule `HMAC-SHA256(secreto, "<X-CPS-Timestamp>.<cuerpo>")` en hexadecimal y compárelo, en tiempo constante, con `X-CPS-Signature` (`v1=<hex>`). Rechace marcas de tiempo de más de 5 minutos y descarte duplicados por `X-CPS-Delivery`. Responda 2xx en menos de 10 s.
+- **Verificación en el receptor:** calcule `HMAC-SHA256(secreto, "<X-ClinicSign-Timestamp>.<cuerpo>")` en hexadecimal y compárelo, en tiempo constante, con `X-ClinicSign-Signature` (`v1=<hex>`). Rechace marcas de tiempo de más de 5 minutos y descarte duplicados por `X-ClinicSign-Delivery`. Responda 2xx en menos de 10 s.
 
 ```js
-const expected = 'v1=' + crypto.createHmac('sha256', secret).update(`${req.headers['x-cps-timestamp']}.${rawBody}`).digest('hex');
-const received = String(req.headers['x-cps-signature'] ?? '');
+const expected = 'v1=' + crypto.createHmac('sha256', secret).update(`${req.headers['x-clinicsign-timestamp']}.${rawBody}`).digest('hex');
+const received = String(req.headers['x-clinicsign-signature'] ?? '');
 const ok = received.length === expected.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(received));
 ```
 
@@ -55,19 +55,19 @@ Separarlas evita que quien obtenga una copia de los datos tenga también con qu�
 
 ```bash
 # Contraseñas (una vez)
-openssl rand -base64 32 > /root/cps-backup.pass; openssl rand -base64 32 > /root/cps-claves.pass; chmod 600 /root/cps-*.pass
+openssl rand -base64 32 > /root/clinicsign-backup.pass; openssl rand -base64 32 > /root/clinicsign-claves.pass; chmod 600 /root/clinicsign-*.pass
 
 # Copia diaria de datos (cron de root, 02:30). Conserva 30 días (BACKUP_RETENTION_DAYS)
-30 2 * * * cd /opt/clinicsign && BACKUP_DEST=/mnt/nas/cps BACKUP_PASSPHRASE_FILE=/root/cps-backup.pass ./scripts/backup.sh >> /var/log/cps-backup.log 2>&1
+30 2 * * * cd /opt/clinicsign && BACKUP_DEST=/mnt/nas/clinicsign BACKUP_PASSPHRASE_FILE=/root/clinicsign-backup.pass ./scripts/backup.sh >> /var/log/clinicsign-backup.log 2>&1
 
 # Copia de claves (a mano, al instalar y tras cada cambio)
-BACKUP_DEST=/media/usb/cps-claves BACKUP_PASSPHRASE_FILE=/root/cps-claves.pass BACKUP_RETENTION_DAYS=0 ./scripts/backup.sh --keys
+BACKUP_DEST=/media/usb/clinicsign-claves BACKUP_PASSPHRASE_FILE=/root/clinicsign-claves.pass BACKUP_RETENTION_DAYS=0 ./scripts/backup.sh --keys
 ```
 
 **Ensayo trimestral (obligatorio):** compruebe que la copia más reciente se puede restaurar, sin tocar el servicio. Descifra, comprueba las huellas y la integridad de la BD y cuenta documentos y PDF. Guarde la salida como evidencia.
 
 ```bash
-BACKUP_PASSPHRASE_FILE=/root/cps-backup.pass ./scripts/restore.sh /mnt/nas/cps/cps-datos-AAAAMMDD-HHMMSS.tar.gz.enc --drill
+BACKUP_PASSPHRASE_FILE=/root/clinicsign-backup.pass ./scripts/restore.sh /mnt/nas/clinicsign/clinicsign-datos-AAAAMMDD-HHMMSS.tar.gz.enc --drill
 ```
 
 **Restauración real:** igual, con `--yes` en lugar de `--drill`. Para el backend, aparta la BD y los PDF actuales (`*.pre-restore-FECHA`, no se borra nada), pone los de la copia y lo vuelve a arrancar; las migraciones pendientes se aplican solas. Para restaurar las claves en un servidor nuevo, restaure primero la copia de claves (`--yes`) y después la de datos.
@@ -257,7 +257,7 @@ En Docker (detrás del proxy) se aceptan el propio host y los orígenes de `ALLO
 - No inserte ni edite filas de `AuditLog` a mano: la verificación lo detectará como manipulación.
 - **Derechos del paciente (F3):** en la misma pestaña, *Derechos del paciente (RGPD)*. Busque por NHC o DNI/NIE y descargue un ZIP para el derecho de acceso: PDF firmados, `resumen.json` (estado, consentimiento, firmantes e identificación, fecha hasta la que se conserva) y `LEEME.txt` para el paciente. Cada búsqueda o exportación queda en la auditoría como `DATA_SUBJECT_ACCESS`, sin el identificador. La supresión no es posible hasta cumplir el plazo de conservación (`RETENTION_YEARS`); la tabla muestra la fecha por documento. El vector biométrico no se incluye (lo tramita el DPO con los custodios).
 - **Envío al SIEM (F2):** con `SIEM_SYSLOG_HOST` (y `SIEM_SYSLOG_PORT`, `SIEM_SYSLOG_PROTOCOL=udp|tcp`) cada evento se envía por syslog RFC 5424 (facility local0; `warning` para fallos de login, TSA caída o exportaciones; `notice` para cambios de seguridad) con un JSON: id, fecha, departamento, evento, operador (código interno), documento (UUID), posición y hash en la cadena. Solo se envía tras el commit. La descripción, que puede llevar nombres, no se envía salvo `SIEM_INCLUDE_DESCRIPTION=true`. En TCP hay reconexión y una cola de 1000 eventos; si se desborda, el log avisa de cuántos se descartaron (la auditoría en la BD sigue completa). Abra en el cortafuegos la salida hacia el colector y solo hacia él.
-- **Logs técnicos al SIEM:** use el driver de logging de Docker (p. ej. `logging: { driver: syslog, options: { syslog-address: "udp://siem.hospital.local:514", tag: "cps-{{.Name}}" } }` en cada servicio de `docker-compose.override.yml`); ya son JSON sin datos personales (ver *Logs*).
+- **Logs técnicos al SIEM:** use el driver de logging de Docker (p. ej. `logging: { driver: syslog, options: { syslog-address: "udp://siem.hospital.local:514", tag: "clinicsign-{{.Name}}" } }` en cada servicio de `docker-compose.override.yml`); ya son JSON sin datos personales (ver *Logs*).
 
 ### Errores y soporte
 - Cuando algo falla de forma inesperada, el usuario ve un mensaje genérico con una **referencia** de 8 caracteres (también en la cabecera `X-Request-Id`). El detalle real **solo** está en el log del servidor: `docker compose logs backend | grep '"requestId":"<referencia>"'` (todas las líneas de esa petición llevan la misma referencia).

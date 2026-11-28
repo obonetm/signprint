@@ -4,14 +4,14 @@
  * Sin dependencias: usa fetch, FormData y Blob (Node 18+ o navegador). Tipos alineados con
  * GET /api/v1/openapi.json. Incluye la verificación de la firma de los webhooks (D2).
  *
- *   const cps = new ClinicSignClient({ baseUrl: 'https://clinicsign.hospital.local', apiKey: process.env.CPS_API_KEY! });
- *   const doc = await cps.createDocument({ pdf, filename: 'consentimiento.pdf', externalId: 'HIS-123', patient: { nhc: '445566' } });
+ *   const client = new ClinicSignClient({ baseUrl: 'https://clinicsign.hospital.local', apiKey: process.env.CLINICSIGN_API_KEY! });
+ *   const doc = await client.createDocument({ pdf, filename: 'consentimiento.pdf', externalId: 'HIS-123', patient: { nhc: '445566' } });
  */
 
 export type DocumentStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'CANCELLED' | 'MARKING_FOR_DELETION' | 'EXPIRED';
 export type ConsentState = 'GRANTED' | 'REJECTED' | 'REVOKED' | null;
 
-export interface CpsDocument {
+export interface ClinicSignDocument {
   id: string;
   externalId: string | null;
   status: DocumentStatus;
@@ -49,21 +49,21 @@ export const WEBHOOK_EVENTS = [
 ] as const;
 export type WebhookEvent = typeof WEBHOOK_EVENTS[number];
 
-export interface CpsWebhook { id: string; url: string; events: Array<WebhookEvent | '*'>; active: boolean; createdBy: string; createdAt: string }
-export interface WebhookPayload { id: string; event: WebhookEvent; createdAt: string; data: CpsDocument }
+export interface ClinicSignWebhook { id: string; url: string; events: Array<WebhookEvent | '*'>; active: boolean; createdBy: string; createdAt: string }
+export interface WebhookPayload { id: string; event: WebhookEvent; createdAt: string; data: ClinicSignDocument }
 
 /** Error de la API: { error: { code, message } } con el estado HTTP. */
-export class CpsApiError extends Error {
+export class ClinicSignApiError extends Error {
   constructor(public readonly status: number, public readonly code: string, message: string, public readonly retryAfterSeconds?: number) {
     super(message);
-    this.name = 'CpsApiError';
+    this.name = 'ClinicSignApiError';
   }
 }
 
 export interface ClientOptions {
   /** URL del servidor, sin /api/v1 (p. ej. https://clinicsign.hospital.local) */
   baseUrl: string;
-  /** Clave de API del departamento (cps_…) */
+  /** Clave de API del departamento (clinicsign_…) */
   apiKey: string;
   /** fetch alternativo (pruebas, proxy) */
   fetch?: typeof fetch;
@@ -76,7 +76,7 @@ export class ClinicSignClient {
   private readonly f: typeof fetch;
 
   constructor(private readonly opts: ClientOptions) {
-    if (!/^cps_[0-9a-f]{12}_/.test(opts.apiKey)) throw new Error('apiKey no tiene el formato cps_…');
+    if (!/^clinicsign_[0-9a-f]{12}_/.test(opts.apiKey)) throw new Error('apiKey no tiene el formato clinicsign_…');
     this.base = `${opts.baseUrl.replace(/\/+$/, '')}/api/v1`;
     this.f = opts.fetch ?? fetch;
   }
@@ -96,7 +96,7 @@ export class ClinicSignClient {
         message = body.error?.message ?? message;
       } catch { /* cuerpo no JSON */ }
       const retry = Number(res.headers.get('retry-after')) || undefined;
-      throw new CpsApiError(res.status, code, message, retry);
+      throw new ClinicSignApiError(res.status, code, message, retry);
     }
     return res;
   }
@@ -106,7 +106,7 @@ export class ClinicSignClient {
   }
 
   /** Crea un documento para firmar en las tablets del departamento. */
-  async createDocument(input: CreateDocumentInput): Promise<CpsDocument> {
+  async createDocument(input: CreateDocumentInput): Promise<ClinicSignDocument> {
     const form = new FormData();
     const blob = input.pdf instanceof Blob ? input.pdf : new Blob([input.pdf as ArrayBuffer], { type: 'application/pdf' });
     form.append('pdf', blob, input.filename ?? 'documento.pdf');
@@ -115,20 +115,20 @@ export class ClinicSignClient {
     if (input.externalId) form.append('externalId', input.externalId);
     if (input.originPc) form.append('originPc', input.originPc);
     if (input.patient) form.append('patient', JSON.stringify(input.patient));
-    return this.json<CpsDocument>('/documents', { method: 'POST', body: form });
+    return this.json<ClinicSignDocument>('/documents', { method: 'POST', body: form });
   }
 
-  async getDocument(id: string): Promise<CpsDocument> {
-    return this.json<CpsDocument>(`/documents/${encodeURIComponent(id)}`);
+  async getDocument(id: string): Promise<ClinicSignDocument> {
+    return this.json<ClinicSignDocument>(`/documents/${encodeURIComponent(id)}`);
   }
 
   /** Busca por externalId (null si no existe). */
-  async findByExternalId(externalId: string): Promise<CpsDocument | null> {
+  async findByExternalId(externalId: string): Promise<ClinicSignDocument | null> {
     const page = await this.listDocuments({ externalId, limit: 1 });
     return page.items[0] ?? null;
   }
 
-  async listDocuments(q: ListDocumentsQuery = {}): Promise<{ items: CpsDocument[]; nextCursor: string | null }> {
+  async listDocuments(q: ListDocumentsQuery = {}): Promise<{ items: ClinicSignDocument[]; nextCursor: string | null }> {
     const params = new URLSearchParams();
     if (q.status) params.set('status', q.status);
     if (q.externalId) params.set('externalId', q.externalId);
@@ -140,7 +140,7 @@ export class ClinicSignClient {
   }
 
   /** Recorre todas las páginas. */
-  async *iterateDocuments(q: Omit<ListDocumentsQuery, 'cursor'> = {}): AsyncGenerator<CpsDocument, void, undefined> {
+  async *iterateDocuments(q: Omit<ListDocumentsQuery, 'cursor'> = {}): AsyncGenerator<ClinicSignDocument, void, undefined> {
     let cursor: string | undefined;
     do {
       const page = await this.listDocuments({ ...q, cursor });
@@ -156,32 +156,32 @@ export class ClinicSignClient {
     const declared = res.headers.get('x-signed-pdf-sha256');
     if (declared) {
       const actual = await sha256Hex(pdf);
-      if (actual !== declared.toLowerCase()) throw new CpsApiError(502, 'HASH_MISMATCH', 'El PDF recibido no coincide con su huella SHA-256.');
+      if (actual !== declared.toLowerCase()) throw new ClinicSignApiError(502, 'HASH_MISMATCH', 'El PDF recibido no coincide con su huella SHA-256.');
     }
     return { pdf, sha256: declared };
   }
 
-  async cancelDocument(id: string): Promise<CpsDocument> {
-    return this.json<CpsDocument>(`/documents/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+  async cancelDocument(id: string): Promise<ClinicSignDocument> {
+    return this.json<ClinicSignDocument>(`/documents/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
   }
 
   /** Espera a que el documento salga de PENDING/PROCESSING (mejor usar webhooks en producción). */
-  async waitForFinalStatus(id: string, { intervalMs = 10_000, timeoutMs = 3_600_000 } = {}): Promise<CpsDocument> {
+  async waitForFinalStatus(id: string, { intervalMs = 10_000, timeoutMs = 3_600_000 } = {}): Promise<ClinicSignDocument> {
     const end = Date.now() + timeoutMs;
     for (;;) {
       const doc = await this.getDocument(id);
       if (doc.status !== 'PENDING' && doc.status !== 'PROCESSING') return doc;
-      if (Date.now() + intervalMs > end) throw new CpsApiError(408, 'TIMEOUT', 'El documento sigue pendiente.');
+      if (Date.now() + intervalMs > end) throw new ClinicSignApiError(408, 'TIMEOUT', 'El documento sigue pendiente.');
       await new Promise(r => setTimeout(r, intervalMs));
     }
   }
 
-  listWebhooks(): Promise<CpsWebhook[]> {
+  listWebhooks(): Promise<ClinicSignWebhook[]> {
     return this.json('/webhooks');
   }
 
   /** Crea un webhook. El secreto de firma solo se devuelve aquí: guárdelo. */
-  createWebhook(url: string, events: Array<WebhookEvent | '*'>): Promise<{ webhook: CpsWebhook; secret: string }> {
+  createWebhook(url: string, events: Array<WebhookEvent | '*'>): Promise<{ webhook: ClinicSignWebhook; secret: string }> {
     return this.json('/webhooks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, events }) });
   }
 
@@ -211,17 +211,17 @@ function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export interface WebhookHeaders { 'x-cps-signature'?: string | null; 'x-cps-timestamp'?: string | null }
+export interface WebhookHeaders { 'x-clinicsign-signature'?: string | null; 'x-clinicsign-timestamp'?: string | null }
 
 /**
  * Verifica un aviso recibido: firma HMAC-SHA256 de `${timestamp}.${cuerpo}` y antigüedad máxima.
  * Use el cuerpo EXACTO recibido (texto sin reparsear). Devuelve el aviso o lanza un error.
- * Descarte además los duplicados por `payload.id` (= cabecera X-CPS-Delivery): un aviso puede llegar más de una vez.
+ * Descarte además los duplicados por `payload.id` (= cabecera X-ClinicSign-Delivery): un aviso puede llegar más de una vez.
  */
 export async function verifyWebhook(rawBody: string, headers: WebhookHeaders, secret: string, toleranceSeconds = 300, nowMs = Date.now()): Promise<WebhookPayload> {
-  const signature = headers['x-cps-signature'] ?? '';
-  const timestamp = Number(headers['x-cps-timestamp']);
-  if (!Number.isFinite(timestamp)) throw new Error('Falta X-CPS-Timestamp');
+  const signature = headers['x-clinicsign-signature'] ?? '';
+  const timestamp = Number(headers['x-clinicsign-timestamp']);
+  if (!Number.isFinite(timestamp)) throw new Error('Falta X-ClinicSign-Timestamp');
   if (Math.abs(nowMs / 1000 - timestamp) > toleranceSeconds) throw new Error('Aviso demasiado antiguo (o reloj desfasado)');
   const expected = `v1=${await hmacHex(secret, `${timestamp}.${rawBody}`)}`;
   if (!constantTimeEqual(expected, signature)) throw new Error('Firma del webhook no válida');

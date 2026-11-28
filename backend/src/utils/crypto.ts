@@ -54,7 +54,7 @@ function deriveKey(secret: string, salt: Buffer): Buffer {
   return key;
 }
 
-const aad = (context: string) => Buffer.from(`cps:v2:${context}`, 'utf8');
+const aad = (context: string) => Buffer.from(`clinicsign:v2:${context}`, 'utf8');
 
 export function isV2Ciphertext(value: string): boolean {
   return typeof value === 'string' && value.startsWith(V2_PREFIX);

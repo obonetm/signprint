@@ -18,13 +18,13 @@ export function buildOpenApiSpec(baseUrl: string) {
       version: '1.0.0',
       description: [
         'Integración con el HIS: crear documentos para firmar en las tablets, consultar su estado, descargar el PDF firmado y recibir avisos (webhooks).',
-        'Autenticación: `Authorization: Bearer cps_…` (o `X-Api-Key`) con una clave creada por IT en Configuración → Integraciones. Cada clave pertenece a un departamento y tiene permisos: ' + API_SCOPES.join(', ') + '.',
+        'Autenticación: `Authorization: Bearer clinicsign_…` (o `X-Api-Key`) con una clave creada por IT en Configuración → Integraciones. Cada clave pertenece a un departamento y tiene permisos: ' + API_SCOPES.join(', ') + '.',
         'Límite: 120 peticiones por minuto y clave (API_V1_RATE_LIMIT_PER_MINUTE). Las respuestas no contienen datos del paciente.',
       ].join('\n\n'),
     },
     servers: [{ url: `${baseUrl.replace(/\/+$/, '')}/api/v1` }],
     components: {
-      securitySchemes: { apiKey: { type: 'http', scheme: 'bearer', description: 'Clave de API del departamento (cps_…)' } },
+      securitySchemes: { apiKey: { type: 'http', scheme: 'bearer', description: 'Clave de API del departamento (clinicsign_…)' } },
       responses: {
         Error: { description: 'Error', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
       },
@@ -130,8 +130,8 @@ export function buildOpenApiSpec(baseUrl: string) {
         post: {
           summary: 'Aviso de cambio de estado de un documento',
           description: [
-            'Cabeceras: `X-CPS-Event`, `X-CPS-Delivery` (id único: úselo para descartar duplicados), `X-CPS-Timestamp` (segundos Unix) y',
-            '`X-CPS-Signature: v1=<hex>` = HMAC-SHA256(secreto, `${timestamp}.${cuerpo}`). Compruebe la firma en tiempo constante y',
+            'Cabeceras: `X-ClinicSign-Event`, `X-ClinicSign-Delivery` (id único: úselo para descartar duplicados), `X-ClinicSign-Timestamp` (segundos Unix) y',
+            '`X-ClinicSign-Signature: v1=<hex>` = HMAC-SHA256(secreto, `${timestamp}.${cuerpo}`). Compruebe la firma en tiempo constante y',
             'rechace marcas de tiempo de más de 5 minutos. Responda 2xx en menos de 10 s; si no, se reintenta con espera exponencial',
             '(hasta 8 intentos en unas 24 h).',
           ].join(' '),

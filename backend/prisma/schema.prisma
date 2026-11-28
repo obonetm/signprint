@@ -61,7 +61,7 @@ model ApiKey {
   id         String    @id @default(uuid())
   tenantId   String
   name       String
-  /// Parte pública de la clave (cps_xxxxxxxxxxxx): identifica la clave en los listados y para buscarla
+  /// Parte pública de la clave (clinicsign_xxxxxxxxxxxx): identifica la clave en los listados y para buscarla
   prefix     String    @unique
   keyHash    String
   /// Permisos separados por comas: documents:create, documents:read, webhooks:manage

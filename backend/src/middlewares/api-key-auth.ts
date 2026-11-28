@@ -5,7 +5,7 @@ import { authenticateApiKey, type ApiScope } from '../services/api-key.service';
 
 /**
  * D1 · Autenticación de la API v1 con clave de departamento.
- * Cabecera `Authorization: Bearer cps_…` o `X-Api-Key: cps_…`. La clave fija el departamento: aquí no
+ * Cabecera `Authorization: Bearer clinicsign_…` o `X-Api-Key: clinicsign_…`. La clave fija el departamento: aquí no
  * cuenta X-Tenant-Id. Errores en el formato de la API v1: { error: { code, message } }.
  */
 

@@ -5,7 +5,7 @@ FAIL=0
 ok()   { echo "  ✓ $1"; }
 bad()  { echo "  ✗ $1"; FAIL=1; }
 
-for c in cps-backend cps-python-engine cps-frontend cps-proxy; do
+for c in clinicsign-backend clinicsign-python-engine clinicsign-frontend clinicsign-proxy; do
     echo "[$c]"
     if ! docker inspect "$c" >/dev/null 2>&1; then bad "no está en ejecución"; continue; fi
 
@@ -17,7 +17,7 @@ for c in cps-backend cps-python-engine cps-frontend cps-proxy; do
     [ "$STATUS" = "healthy" ] && ok "healthcheck: healthy" || bad "healthcheck: $STATUS"
 
     # Usuario del proceso principal (el proxy arranca como root para enlazar 80/443; sus workers no)
-    if [ "$c" = "cps-proxy" ]; then
+    if [ "$c" = "clinicsign-proxy" ]; then
         docker exec $c ps -o user,comm 2>/dev/null | grep -q '^nginx' && ok "workers de nginx sin privilegios" || bad "no se encontraron workers sin privilegios"
     else
         UID_IN="$(docker exec $c id -u 2>/dev/null)"

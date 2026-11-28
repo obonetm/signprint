@@ -40,8 +40,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-SHARE_HEADER = "CPS-BIOMETRIC-ESCROW-SHARE 1"
-BINDING_PREFIX = "CPS-BIO-v2"
+SHARE_HEADER = "CLINICSIGN-BIOMETRIC-ESCROW-SHARE 1"
+BINDING_PREFIX = "CLINICSIGN-BIO-v2"
 RSA_BITS = 3072
 SAMPLE_CHANNELS = ["t", "x", "y", "p", "tiltX", "tiltY", "altitude", "azimuth", "twist"]
 

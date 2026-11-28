@@ -28,7 +28,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 
 # Límite propio de consultas en el borde (además del del backend, VERIFY_RATE_LIMIT_MAX)
-limit_req_zone $binary_remote_addr zone=cps_verify:10m rate=30r/m;
+limit_req_zone $binary_remote_addr zone=clinicsign_verify:10m rate=30r/m;
 
 server {
     # Puerto propio (ver el paso 5): el único que debe recibir tráfico de Internet
@@ -83,7 +83,7 @@ server {
     # Única ruta de la API publicada: consulta por CSV (solo GET)
     location /api/verify/ {
         limit_except GET { deny all; }
-        limit_req zone=cps_verify burst=10 nodelay;
+        limit_req zone=clinicsign_verify burst=10 nodelay;
         limit_req_status 429;
         proxy_pass http://backend:3000/api/verify/;
         proxy_http_version 1.1;

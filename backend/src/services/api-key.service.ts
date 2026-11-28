@@ -6,7 +6,7 @@ import { audit } from './audit.service';
 /**
  * Claves de la API v1 (plan de evolución, tarea D1).
  *
- * Formato: `cps_<12 hex>_<43 base64url>`. La primera parte (prefijo) es pública: identifica la clave en los
+ * Formato: `clinicsign_<12 hex>_<43 base64url>`. La primera parte (prefijo) es pública: identifica la clave en los
  * listados y sirve para buscarla; la clave entera solo se muestra al crearla y en BD se guarda su SHA-256
  * (256 bits de entropía: un hash rápido basta, como en la clave del agente). Cada clave pertenece a un
  * departamento y tiene permisos (scopes); revocarla es inmediato.
@@ -15,7 +15,7 @@ import { audit } from './audit.service';
 export const API_SCOPES = ['documents:create', 'documents:read', 'webhooks:manage'] as const;
 export type ApiScope = typeof API_SCOPES[number];
 
-const KEY_RE = /^(cps_[0-9a-f]{12})_[A-Za-z0-9_-]{43}$/;
+const KEY_RE = /^(clinicsign_[0-9a-f]{12})_[A-Za-z0-9_-]{43}$/;
 const NAME_MAX = 80;
 const MAX_ACTIVE_KEYS = 20;
 /** lastUsedAt se actualiza como mucho una vez por minuto (no una escritura en BD por petición). */
@@ -52,7 +52,7 @@ export async function createApiKey(tenantId: string, operatorId: string, name: u
   const active = await prisma.apiKey.count({ where: { tenantId, revokedAt: null } });
   if (active >= MAX_ACTIVE_KEYS) throw new AppError(`Máximo ${MAX_ACTIVE_KEYS} claves activas por departamento: revoque alguna antes.`, 409, 'TOO_MANY_KEYS');
 
-  const prefix = `cps_${crypto.randomBytes(6).toString('hex')}`;
+  const prefix = `clinicsign_${crypto.randomBytes(6).toString('hex')}`;
   const key = `${prefix}_${crypto.randomBytes(32).toString('base64url')}`;
   const created = await prisma.apiKey.create({
     data: { tenantId, name: name.trim(), prefix, keyHash: sha256(key).toString('hex'), scopes: validScopes.join(','), createdBy: operatorId },

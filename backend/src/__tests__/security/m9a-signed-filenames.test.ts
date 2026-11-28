@@ -86,7 +86,7 @@ describe('M9-a · nombres de PDF firmados sin datos personales', () => {
     let uploadsDir: string;
     const LEGACY = `${PATIENT.DNI}_${PATIENT.APELLIDO1}_${PATIENT.NHC}_1700000000000_firmado.pdf`;
 
-    beforeEach(() => { uploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cps-m9a-')); });
+    beforeEach(() => { uploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clinicsign-m9a-')); });
     afterEach(() => fs.rmSync(uploadsDir, { recursive: true, force: true }));
 
     const legacyDoc = async (opts: { writeFile?: boolean } = {}) => {

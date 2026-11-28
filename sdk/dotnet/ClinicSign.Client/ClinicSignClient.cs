@@ -2,8 +2,8 @@
 // Sin dependencias externas (HttpClient + System.Text.Json). Incluye la verificación de webhooks (D2).
 //
 //   using var http = new HttpClient();
-//   var cps = new ClinicSignClient(http, new Uri("https://clinicsign.hospital.local"), apiKey);
-//   var doc = await cps.CreateDocumentAsync(File.ReadAllBytes("consentimiento.pdf"), "consentimiento.pdf",
+//   var client = new ClinicSignClient(http, new Uri("https://clinicsign.hospital.local"), apiKey);
+//   var doc = await client.CreateDocumentAsync(File.ReadAllBytes("consentimiento.pdf"), "consentimiento.pdf",
 //       externalId: "HIS-123", patient: new PatientData { Nhc = "445566" });
 
 using System;
@@ -22,14 +22,14 @@ using System.Threading.Tasks;
 
 namespace ClinicSign.Client
 {
-    public sealed class CpsDocument
+    public sealed class ClinicSignDocument
     {
         [JsonPropertyName("id")] public string Id { get; set; } = "";
         [JsonPropertyName("externalId")] public string? ExternalId { get; set; }
         /// <summary>PENDING, PROCESSING, COMPLETED, CANCELLED, MARKING_FOR_DELETION o EXPIRED</summary>
         [JsonPropertyName("status")] public string Status { get; set; } = "";
         [JsonPropertyName("filename")] public string? Filename { get; set; }
-        [JsonPropertyName("template")] public CpsTemplateRef? Template { get; set; }
+        [JsonPropertyName("template")] public ClinicSignTemplateRef? Template { get; set; }
         [JsonPropertyName("createdAt")] public DateTimeOffset CreatedAt { get; set; }
         [JsonPropertyName("signedAt")] public DateTimeOffset? SignedAt { get; set; }
         /// <summary>GRANTED, REJECTED, REVOKED o null (sin firmar)</summary>
@@ -44,7 +44,7 @@ namespace ClinicSign.Client
         public bool IsFinal => Status != "PENDING" && Status != "PROCESSING";
     }
 
-    public sealed class CpsTemplateRef
+    public sealed class ClinicSignTemplateRef
     {
         [JsonPropertyName("id")] public string Id { get; set; } = "";
         [JsonPropertyName("name")] public string? Name { get; set; }
@@ -61,11 +61,11 @@ namespace ClinicSign.Client
 
     public sealed class DocumentPage
     {
-        [JsonPropertyName("items")] public List<CpsDocument> Items { get; set; } = new();
+        [JsonPropertyName("items")] public List<ClinicSignDocument> Items { get; set; } = new();
         [JsonPropertyName("nextCursor")] public string? NextCursor { get; set; }
     }
 
-    public sealed class CpsWebhook
+    public sealed class ClinicSignWebhook
     {
         [JsonPropertyName("id")] public string Id { get; set; } = "";
         [JsonPropertyName("url")] public string Url { get; set; } = "";
@@ -75,7 +75,7 @@ namespace ClinicSign.Client
 
     public sealed class CreatedWebhook
     {
-        [JsonPropertyName("webhook")] public CpsWebhook Webhook { get; set; } = new();
+        [JsonPropertyName("webhook")] public ClinicSignWebhook Webhook { get; set; } = new();
         /// <summary>Secreto de firma: solo se devuelve al crearlo.</summary>
         [JsonPropertyName("secret")] public string Secret { get; set; } = "";
     }
@@ -85,15 +85,15 @@ namespace ClinicSign.Client
         [JsonPropertyName("id")] public string Id { get; set; } = "";
         [JsonPropertyName("event")] public string Event { get; set; } = "";
         [JsonPropertyName("createdAt")] public DateTimeOffset CreatedAt { get; set; }
-        [JsonPropertyName("data")] public CpsDocument Data { get; set; } = new();
+        [JsonPropertyName("data")] public ClinicSignDocument Data { get; set; } = new();
     }
 
     /// <summary>Error de la API: { error: { code, message } } con el estado HTTP.</summary>
-    public sealed class CpsApiException : Exception
+    public sealed class ClinicSignApiException : Exception
     {
         public HttpStatusCode Status { get; }
         public string Code { get; }
-        public CpsApiException(HttpStatusCode status, string code, string message) : base(message) { Status = status; Code = code; }
+        public ClinicSignApiException(HttpStatusCode status, string code, string message) : base(message) { Status = status; Code = code; }
     }
 
     public sealed class ClinicSignClient
@@ -105,10 +105,10 @@ namespace ClinicSign.Client
 
         /// <param name="http">HttpClient compartido de la aplicación (no se libera aquí)</param>
         /// <param name="baseUrl">URL del servidor, sin /api/v1</param>
-        /// <param name="apiKey">Clave de API del departamento (cps_…)</param>
+        /// <param name="apiKey">Clave de API del departamento (clinicsign_…)</param>
         public ClinicSignClient(HttpClient http, Uri baseUrl, string apiKey)
         {
-            if (!apiKey.StartsWith("cps_", StringComparison.Ordinal)) throw new ArgumentException("apiKey no tiene el formato cps_…", nameof(apiKey));
+            if (!apiKey.StartsWith("clinicsign_", StringComparison.Ordinal)) throw new ArgumentException("apiKey no tiene el formato clinicsign_…", nameof(apiKey));
             _http = http;
             _base = new Uri(baseUrl.ToString().TrimEnd('/') + "/api/v1/");
             _apiKey = apiKey;
@@ -137,18 +137,18 @@ namespace ClinicSign.Client
                 }
             }
             catch (JsonException) { /* cuerpo no JSON */ }
-            throw new CpsApiException(res.StatusCode, code, message);
+            throw new ClinicSignApiException(res.StatusCode, code, message);
         }
 
         private async Task<T> JsonAsync<T>(HttpRequestMessage req, CancellationToken ct)
         {
             using var res = await SendAsync(req, ct).ConfigureAwait(false);
             var body = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
-            return JsonSerializer.Deserialize<T>(body, Json) ?? throw new CpsApiException(res.StatusCode, "EMPTY", "Respuesta vacía");
+            return JsonSerializer.Deserialize<T>(body, Json) ?? throw new ClinicSignApiException(res.StatusCode, "EMPTY", "Respuesta vacía");
         }
 
         /// <summary>Crea un documento para firmar en las tablets del departamento.</summary>
-        public Task<CpsDocument> CreateDocumentAsync(byte[] pdf, string filename, string? templateId = null, string? externalId = null,
+        public Task<ClinicSignDocument> CreateDocumentAsync(byte[] pdf, string filename, string? templateId = null, string? externalId = null,
             PatientData? patient = null, string? originPc = null, CancellationToken ct = default)
         {
             var form = new MultipartFormDataContent();
@@ -160,11 +160,11 @@ namespace ClinicSign.Client
             if (externalId != null) form.Add(new StringContent(externalId), "externalId");
             if (originPc != null) form.Add(new StringContent(originPc), "originPc");
             if (patient != null) form.Add(new StringContent(JsonSerializer.Serialize(patient, Json)), "patient");
-            return JsonAsync<CpsDocument>(Request(HttpMethod.Post, "documents", form), ct);
+            return JsonAsync<ClinicSignDocument>(Request(HttpMethod.Post, "documents", form), ct);
         }
 
-        public Task<CpsDocument> GetDocumentAsync(string id, CancellationToken ct = default) =>
-            JsonAsync<CpsDocument>(Request(HttpMethod.Get, "documents/" + Uri.EscapeDataString(id)), ct);
+        public Task<ClinicSignDocument> GetDocumentAsync(string id, CancellationToken ct = default) =>
+            JsonAsync<ClinicSignDocument>(Request(HttpMethod.Get, "documents/" + Uri.EscapeDataString(id)), ct);
 
         public Task<DocumentPage> ListDocumentsAsync(string? status = null, string? externalId = null, DateTimeOffset? since = null,
             int limit = 50, string? cursor = null, CancellationToken ct = default)
@@ -177,7 +177,7 @@ namespace ClinicSign.Client
             return JsonAsync<DocumentPage>(Request(HttpMethod.Get, "documents?" + string.Join("&", q)), ct);
         }
 
-        public async Task<CpsDocument?> FindByExternalIdAsync(string externalId, CancellationToken ct = default) =>
+        public async Task<ClinicSignDocument?> FindByExternalIdAsync(string externalId, CancellationToken ct = default) =>
             (await ListDocumentsAsync(externalId: externalId, limit: 1, ct: ct).ConfigureAwait(false)).Items.FirstOrDefault();
 
         /// <summary>PDF firmado (PAdES); comprueba su SHA-256 con el que declara el servidor.</summary>
@@ -190,16 +190,16 @@ namespace ClinicSign.Client
                 using var sha = SHA256.Create();
                 var actual = string.Concat(sha.ComputeHash(pdf).Select(b => b.ToString("x2", CultureInfo.InvariantCulture)));
                 if (!string.Equals(actual, values.First(), StringComparison.OrdinalIgnoreCase))
-                    throw new CpsApiException(HttpStatusCode.BadGateway, "HASH_MISMATCH", "El PDF recibido no coincide con su huella SHA-256.");
+                    throw new ClinicSignApiException(HttpStatusCode.BadGateway, "HASH_MISMATCH", "El PDF recibido no coincide con su huella SHA-256.");
             }
             return pdf;
         }
 
-        public Task<CpsDocument> CancelDocumentAsync(string id, CancellationToken ct = default) =>
-            JsonAsync<CpsDocument>(Request(HttpMethod.Post, $"documents/{Uri.EscapeDataString(id)}/cancel"), ct);
+        public Task<ClinicSignDocument> CancelDocumentAsync(string id, CancellationToken ct = default) =>
+            JsonAsync<ClinicSignDocument>(Request(HttpMethod.Post, $"documents/{Uri.EscapeDataString(id)}/cancel"), ct);
 
-        public Task<List<CpsWebhook>> ListWebhooksAsync(CancellationToken ct = default) =>
-            JsonAsync<List<CpsWebhook>>(Request(HttpMethod.Get, "webhooks"), ct);
+        public Task<List<ClinicSignWebhook>> ListWebhooksAsync(CancellationToken ct = default) =>
+            JsonAsync<List<ClinicSignWebhook>>(Request(HttpMethod.Get, "webhooks"), ct);
 
         public Task<CreatedWebhook> CreateWebhookAsync(string url, IEnumerable<string> events, CancellationToken ct = default)
         {
@@ -214,16 +214,16 @@ namespace ClinicSign.Client
     }
 
     /// <summary>Verificación de los avisos (webhooks) en el sistema que los recibe.</summary>
-    public static class CpsWebhookVerifier
+    public static class ClinicSignWebhookVerifier
     {
         /// <summary>
-        /// Comprueba X-CPS-Signature = v1=HMAC-SHA256(secreto, "{timestamp}.{cuerpo}") y que X-CPS-Timestamp no tenga más de
-        /// <paramref name="toleranceSeconds"/>. Use el cuerpo exacto recibido. Descarte duplicados por payload.Id (X-CPS-Delivery).
+        /// Comprueba X-ClinicSign-Signature = v1=HMAC-SHA256(secreto, "{timestamp}.{cuerpo}") y que X-ClinicSign-Timestamp no tenga más de
+        /// <paramref name="toleranceSeconds"/>. Use el cuerpo exacto recibido. Descarte duplicados por payload.Id (X-ClinicSign-Delivery).
         /// </summary>
         public static WebhookPayload Verify(string rawBody, string? signatureHeader, string? timestampHeader, string secret, int toleranceSeconds = 300)
         {
             if (!long.TryParse(timestampHeader, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ts))
-                throw new InvalidOperationException("Falta X-CPS-Timestamp");
+                throw new InvalidOperationException("Falta X-ClinicSign-Timestamp");
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             if (Math.Abs(now - ts) > toleranceSeconds) throw new InvalidOperationException("Aviso demasiado antiguo (o reloj desfasado)");
 

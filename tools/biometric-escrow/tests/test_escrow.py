@@ -92,7 +92,7 @@ def test_aad_identica_a_la_del_servidor_y_la_tablet():
     binding = {"documentId": "doc-1", "documentSha256": "a" * 64, "nonce": "N" * 43,
                "signatureSha256": ["b" * 64, "c" * 64], "evidence": [PEN, FINGER]}
     assert escrow.binding_aad(binding) == (
-        f"CPS-BIO-v2\ndoc-1\n{'a' * 64}\n{'N' * 43}\n{'b' * 64},{'c' * 64}\n"
+        f"CLINICSIGN-BIO-v2\ndoc-1\n{'a' * 64}\n{'N' * 43}\n{'b' * 64},{'c' * 64}\n"
         "web-pointer|pen|240|240|1|1;web-pointer|touch|120|62.5|0|0"
     )
 
@@ -133,7 +133,7 @@ def signed_pdf(tmp_path, public_key, declared_evidence=None):
     import pymupdf as fitz
 
     samples = [[i * 4, i, i, 0.2 + (i % 10) / 20, 10, 5, None, None, 0] for i in range(60)]
-    record = {"format": "cps-biometric-capture", "version": 1,
+    record = {"format": "clinicsign-biometric-capture", "version": 1,
               "fields": [{"fieldId": "f1", "channels": escrow.SAMPLE_CHANNELS, "strokes": [{"pointerType": "pen", "samples": samples}]}]}
     real = {"source": "web-pointer", **escrow.compute_stats(record["fields"][0]["strokes"])}
     binding = {"documentId": "doc-9", "documentSha256": "e" * 64, "nonce": "N" * 43,

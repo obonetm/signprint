@@ -4,7 +4,7 @@
  */
 export const MUST_CHANGE_SECRET_CODE = 'MUST_CHANGE_SECRET';
 const STORAGE_KEY = 'must_change_secret';
-export const MUST_CHANGE_SECRET_EVENT = 'cps:must-change-secret';
+export const MUST_CHANGE_SECRET_EVENT = 'clinicsign:must-change-secret';
 
 export const isSecretChangePending = (): boolean => localStorage.getItem(STORAGE_KEY) === '1';
 

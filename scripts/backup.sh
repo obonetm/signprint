@@ -2,8 +2,8 @@
 # Copia de seguridad cifrada de ClinicSign (plan de evolución, tarea F1).
 #
 # Uso (desde la carpeta de la instalación, la del docker-compose.yml):
-#   BACKUP_DEST=/mnt/nas/cps BACKUP_PASSPHRASE_FILE=/root/cps-backup.pass ./scripts/backup.sh          # datos
-#   BACKUP_DEST=/mnt/usb/cps-claves BACKUP_PASSPHRASE_FILE=/root/cps-claves.pass ./scripts/backup.sh --keys  # claves
+#   BACKUP_DEST=/mnt/nas/clinicsign BACKUP_PASSPHRASE_FILE=/root/clinicsign-backup.pass ./scripts/backup.sh          # datos
+#   BACKUP_DEST=/mnt/usb/clinicsign-claves BACKUP_PASSPHRASE_FILE=/root/clinicsign-claves.pass ./scripts/backup.sh --keys  # claves
 #
 # Modo datos (por defecto): base de datos + PDF (uploads). La BD se copia en caliente y de forma coherente con
 #   SQLite `VACUUM INTO` dentro del contenedor del backend (no hace falta parar el servicio).
@@ -18,12 +18,12 @@
 #   BACKUP_DEST             carpeta de destino (obligatoria; un NAS o disco distinto del servidor)
 #   BACKUP_PASSPHRASE_FILE  archivo con la contraseña de cifrado (obligatoria; permisos 600, fuera de BACKUP_DEST)
 #   BACKUP_RETENTION_DAYS   días que se conservan las copias en BACKUP_DEST (por defecto 30; 0 = no borrar)
-#   BACKEND_CONTAINER       contenedor del backend (por defecto cps-backend)
+#   BACKEND_CONTAINER       contenedor del backend (por defecto clinicsign-backend)
 #   La ubicación de los volúmenes se lee del .env (UPLOADS_VOLUME_PATH, DB_VOLUME_PATH, KEYS_VOLUME_PATH,
 #   ENGINE_CERT_DIR, SECRETS_DIR) con los mismos valores por defecto que docker-compose.yml.
 #
 # Programación diaria (cron de root, 02:30):
-#   30 2 * * * cd /opt/clinicsign && BACKUP_DEST=/mnt/nas/cps BACKUP_PASSPHRASE_FILE=/root/cps-backup.pass ./scripts/backup.sh >> /var/log/cps-backup.log 2>&1
+#   30 2 * * * cd /opt/clinicsign && BACKUP_DEST=/mnt/nas/clinicsign BACKUP_PASSPHRASE_FILE=/root/clinicsign-backup.pass ./scripts/backup.sh >> /var/log/clinicsign-backup.log 2>&1
 set -euo pipefail
 umask 077
 
@@ -45,7 +45,7 @@ DB_DIR="$(env_value DB_VOLUME_PATH)";       DB_DIR="${DB_DIR:-./volumes/db}"
 KEYS_DIR="$(env_value KEYS_VOLUME_PATH)";   KEYS_DIR="${KEYS_DIR:-./volumes/keys}"
 CERT_DIR="$(env_value ENGINE_CERT_DIR)";    CERT_DIR="${CERT_DIR:-./volumes/engine-cert}"
 SECRETS="$(env_value SECRETS_DIR)";         SECRETS="${SECRETS:-./secrets}"
-BACKEND="${BACKEND_CONTAINER:-cps-backend}"
+BACKEND="${BACKEND_CONTAINER:-clinicsign-backend}"
 RETENTION="${BACKUP_RETENTION_DAYS:-30}"
 
 mkdir -p "$BACKUP_DEST"
@@ -60,7 +60,7 @@ cleanup() {
 trap cleanup EXIT
 
 if [ "$MODE" = "data" ]; then
-    NAME="cps-datos-$STAMP"
+    NAME="clinicsign-datos-$STAMP"
     mkdir -p "$WORK/$NAME/db"
 
     # Copia coherente de la BD con el servicio en marcha: VACUUM INTO escribe una BD compacta y consistente
@@ -81,7 +81,7 @@ if [ "$MODE" = "data" ]; then
     [ -d "$UPLOADS" ] || die "no existe $UPLOADS"
     cp -a "$UPLOADS" "$WORK/$NAME/uploads"
 else
-    NAME="cps-claves-$STAMP"
+    NAME="clinicsign-claves-$STAMP"
     mkdir -p "$WORK/$NAME"
     log "Copiando secretos, clave biométrica del servidor, certificado del motor, licencia y .env…"
     [ -d "$SECRETS" ] && cp -a "$SECRETS" "$WORK/$NAME/secrets"
@@ -103,7 +103,7 @@ mv "$OUT.part" "$OUT"
 ( cd "$BACKUP_DEST" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256" )
 
 if [ "$RETENTION" -gt 0 ] 2>/dev/null; then
-    PREFIX="cps-datos-"; [ "$MODE" = "keys" ] && PREFIX="cps-claves-"
+    PREFIX="clinicsign-datos-"; [ "$MODE" = "keys" ] && PREFIX="clinicsign-claves-"
     find "$BACKUP_DEST" -maxdepth 1 -type f -name "${PREFIX}*.tar.gz.enc*" -mtime +"$RETENTION" -print -delete | sed 's/^/[backup] borrada por antigüedad: /'
 fi
 

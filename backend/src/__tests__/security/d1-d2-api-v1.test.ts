@@ -32,7 +32,7 @@ describe('D1/D2 · API v1 y webhooks', () => {
   it('la clave solo se muestra al crearla y en BD se guarda su hash', async () => {
     const s = await itSession();
     const key = await newKey(s, ['documents:read']);
-    expect(key).toMatch(/^cps_[0-9a-f]{12}_[A-Za-z0-9_-]{43}$/);
+    expect(key).toMatch(/^clinicsign_[0-9a-f]{12}_[A-Za-z0-9_-]{43}$/);
     const row = await prisma.apiKey.findFirstOrThrow({ where: { tenantId: s.tenant.id } });
     expect(row.keyHash).toBe(crypto.createHash('sha256').update(key).digest('hex'));
     const list = await api().get('/api/settings/api-keys').set('X-Tenant-Id', s.tenant.id).set('Authorization', `Bearer ${s.token}`);
@@ -42,7 +42,7 @@ describe('D1/D2 · API v1 y webhooks', () => {
   it('sin clave, con una clave falsa o revocada responde 401; sin el permiso, 403', async () => {
     const s = await itSession();
     expect((await api().get('/api/v1/documents')).status).toBe(401);
-    expect((await api().get('/api/v1/documents').set('Authorization', 'Bearer cps_000000000000_' + 'a'.repeat(43))).status).toBe(401);
+    expect((await api().get('/api/v1/documents').set('Authorization', 'Bearer clinicsign_000000000000_' + 'a'.repeat(43))).status).toBe(401);
     const key = await newKey(s, ['documents:read']);
     expect((await api().get('/api/v1/documents').set('X-Api-Key', key)).status).toBe(200);
     expect((await upload(key)).status).toBe(403);
@@ -139,8 +139,8 @@ describe('D1/D2 · API v1 y webhooks', () => {
         expect(delivery.nextAttemptAt.getTime()).toBeGreaterThan(Date.now() + 50_000);
 
         const [first] = received;
-        const ts = Number(first.headers['x-cps-timestamp']);
-        expect(first.headers['x-cps-signature']).toBe(signPayload(hook.body.secret, ts, first.body));
+        const ts = Number(first.headers['x-clinicsign-timestamp']);
+        expect(first.headers['x-clinicsign-signature']).toBe(signPayload(hook.body.secret, ts, first.body));
         expect(JSON.parse(first.body)).toMatchObject({ event: 'document.created', data: { id: doc.id, externalId: 'E-9' } });
 
         fail = false;
@@ -148,7 +148,7 @@ describe('D1/D2 · API v1 y webhooks', () => {
         await processQueue();
         delivery = await prisma.webhookDelivery.findFirstOrThrow({ where: { id: delivery.id } });
         expect(delivery).toMatchObject({ status: 'DELIVERED', attempts: 2 });
-        expect(received[1].headers['x-cps-delivery']).toBe(first.headers['x-cps-delivery']);
+        expect(received[1].headers['x-clinicsign-delivery']).toBe(first.headers['x-clinicsign-delivery']);
       } finally {
         server.close();
       }

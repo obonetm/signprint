@@ -123,7 +123,7 @@ describe('captura biométrica (A1)', () => {
     const capture = buildFieldCapture([penStroke(20)], 0, { width: 400, height: 200 }, false, 0);
     const device = { userAgent: 'test', platform: 'iPadOS', maxTouchPoints: 5, devicePixelRatio: 2, screen: { width: 1024, height: 1366 }, nominalPxPerMm: 3.7795 };
     const record = buildBiometricRecord([{ fieldId: 'firma-paciente', capture }], device);
-    expect(record).toMatchObject({ format: 'cps-biometric-capture', version: 1, device });
+    expect(record).toMatchObject({ format: 'clinicsign-biometric-capture', version: 1, device });
     expect(record.fields[0].fieldId).toBe('firma-paciente');
     expect(record.fields[0].channels).toEqual(SAMPLE_CHANNELS);
   });
