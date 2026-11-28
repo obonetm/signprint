@@ -14,15 +14,16 @@ import { AuditLogViewer } from '../../components/admin/AuditLogViewer';
 import { ROLES } from '../../types';
 import { useSession } from '../../contexts/AuthContext';
 
+export type SettingsTab = 'general' | 'appearance' | 'departments' | 'users' | 'devices' | 'integrations' | 'audit';
+
 interface SettingsProps {
   onBack: () => void;
   onLogout: () => void;
+  initialTab?: SettingsTab;
 }
 
-type TabType = 'general' | 'appearance' | 'departments' | 'users' | 'devices' | 'integrations' | 'audit';
-
-export function Settings({ onBack, onLogout }: SettingsProps) {
-  const [activeTab, setActiveTab] = useState<TabType>('general');
+export function Settings({ onBack, onLogout, initialTab = 'general' }: SettingsProps) {
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const { tenantName } = useTenant();
 
   // ── Session ──────────────────────────────────────────────────────────
@@ -65,7 +66,7 @@ export function Settings({ onBack, onLogout }: SettingsProps) {
           {tabs.filter(t => (!t.adminOnly || isAdmin) && (!t.itOnly || isIT)).map(tab => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id as TabType)}
+              onClick={() => setActiveTab(tab.id as SettingsTab)}
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium text-left ${activeTab === tab.id
                   ? 'bg-brand-500/10 text-brand-600 dark:text-brand-400'
                   : 'text-text-secondary hover:bg-surface-soft dark:hover:bg-surface-dark'

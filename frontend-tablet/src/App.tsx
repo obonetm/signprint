@@ -24,16 +24,16 @@ import { useClaimDocument } from './features/documents/hooks/useClaimDocument';
 import { useSocket } from './hooks/useSocket';
 import { useDocuments } from './hooks/useDocuments';
 import { ROLES } from './types';
+import type { SettingsTab } from './pages/admin/Settings';
 import { sessionStore } from './lib/session';
 
 // Fase 10c: las pantallas de administraciÃ³n se descargan al abrirlas (el editor de firma, no: ha de ir sin red)
 const TemplateBuilder = lazyView(() => import('./pages/admin/TemplateBuilder').then(m => m.TemplateBuilder));
 const SignedDocumentsList = lazyView(() => import('./pages/admin/SignedDocumentsList').then(m => m.SignedDocumentsList));
-const AuditLogList = lazyView(() => import('./pages/admin/AuditLogList').then(m => m.AuditLogList));
 const SettingsView = lazyView(() => import('./pages/admin/Settings').then(m => m.Settings));
 const SuperAdminLayout = lazyView(() => import('./components/superadmin/SuperAdminLayout').then(m => m.SuperAdminLayout));
 
-type AppView = 'list' | 'editor' | 'template-builder' | 'signed' | 'settings' | 'audit' | 'it-command-center';
+type AppView = 'list' | 'editor' | 'template-builder' | 'signed' | 'settings' | 'it-command-center';
 
 
 export default function App() {
@@ -78,6 +78,9 @@ export default function App() {
 
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
   const [currentView, setCurrentView] = useState<AppView>('list');
+  // DUP-12: el registro antiguo de operaciones se retiró; el botón abre la auditoría real de Configuración
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
+  const openSettings = (tab: SettingsTab) => { setSettingsTab(tab); setCurrentView('settings'); };
   const [selectedDocument, setSelectedDocument] = useState<Document | null>(null);
   const openEditor = useCallback((doc: Document) => {
     setSelectedDocument(doc);
@@ -154,9 +157,7 @@ export default function App() {
       case 'signed':
         return <SignedDocumentsList onBack={() => setCurrentView('list')} />;
       case 'settings':
-        return <SettingsView onBack={() => setCurrentView('list')} onLogout={() => handleLogout({ clearDepartment: true })} />;
-      case 'audit':
-        return <AuditLogList onBack={() => setCurrentView('list')} />;
+        return <SettingsView initialTab={settingsTab} onBack={() => setCurrentView('list')} onLogout={() => handleLogout({ clearDepartment: true })} />;
       case 'editor':
         return selectedDocument ? <DocumentEditor document={selectedDocument} onClose={handleCloseEditor} /> : null;
       case 'list':
@@ -188,15 +189,17 @@ export default function App() {
               >
                 <LayoutTemplate size={18} />
               </button>
+              {loggedOperatorRole === ROLES.IT && (
+                <button
+                  onClick={() => openSettings('audit')}
+                  className="w-10 h-10 bg-white dark:bg-surface-dark-elevated rounded-full border border-hairline dark:border-hairline/30 flex items-center justify-center text-text-neutral hover:text-orange-500 hover:border-orange-500 transition-colors"
+                  title="Registro de auditoría"
+                >
+                  <ClipboardList size={18} />
+                </button>
+              )}
               <button
-                onClick={() => setCurrentView('audit')}
-                className="w-10 h-10 bg-white dark:bg-surface-dark-elevated rounded-full border border-hairline dark:border-hairline/30 flex items-center justify-center text-text-neutral hover:text-orange-500 hover:border-orange-500 transition-colors"
-                title="Registro de Operaciones"
-              >
-                <ClipboardList size={18} />
-              </button>
-              <button
-                onClick={() => setCurrentView('settings')}
+                onClick={() => openSettings('general')}
                 className="w-10 h-10 bg-white dark:bg-surface-dark-elevated rounded-full border border-hairline dark:border-hairline/30 flex items-center justify-center text-text-neutral hover:text-purple-500 hover:border-purple-500 transition-colors"
                 title="Configuración"
               >
