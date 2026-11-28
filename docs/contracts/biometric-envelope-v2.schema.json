@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:clinicsign:contract:biometric-envelope-v2",
+  "title": "Sobre biométrico v2 (vigente)",
+  "description": "Sobre que la tablet envía con el vector biométrico cifrado de cada firma. Describe lo que EXISTE hoy: es el contenido JSON del sobre; en la red y en la base de datos viaja como base64(JSON) (btoa en la tablet, Buffer base64 en el servidor). Cifrado híbrido: AES-256-GCM para el vector y RSA-OAEP (SHA-256) para envolver la clave AES con la clave pública de custodia del departamento. El `binding` va en claro y es la AAD de AES-GCM; su forma canónica (CLINICSIGN-BIO-v2\\n...) no es JSON y está en backend/src/services/biometric-binding.ts (bindingAad) y su réplica en la tablet. Hay un sobre v1 anterior (sin `v` ni `binding`) que el servidor sigue aceptando solo para documentos reclamados antes de A2: queda fuera de este contrato. Restricciones que JSON Schema no puede expresar: `binding.evidence` y `binding.signatureSha256` tienen la misma longitud; `iv` decodifica a 12 bytes y `ciphertext` a más de 16 bytes (etiqueta GCM). El contrato futuro del Anexo B (ADR-0001, en propuesta) NO es este: ver futuro/biometric-envelope-anexo-b.schema.json.",
+  "x-estado": "vigente",
+  "x-origen": [
+    "frontend-tablet/src/lib/crypto.ts (encryptBiometricData)",
+    "backend/src/services/biometric-key.service.ts (validateEnvelope, BiometricEnvelope)",
+    "backend/src/services/biometric-binding.ts (parseBinding)",
+    "backend/src/services/evidence-level.ts (parseEvidenceSummary)",
+    "tools/biometric-escrow/escrow.py (lectura del custodio)"
+  ],
+  "type": "object",
+  "required": ["v", "keyId", "encryptedKey", "iv", "ciphertext", "binding"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "const": 2 },
+    "keyId": {
+      "description": "SHA-256 del SPKI DER de la clave pública de custodia, 16 primeros caracteres hex (keyIdOf). El servidor admite un v2 sin keyId (clave anterior a A5), pero la tablet siempre lo envía.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "encryptedKey": {
+      "description": "Clave AES-256 (32 bytes) cifrada con RSA-OAEP/SHA-256. Base64 estándar con relleno (no base64url).",
+      "$ref": "#/$defs/base64"
+    },
+    "iv": {
+      "description": "Vector de inicialización de AES-GCM: 12 bytes en base64 estándar (16 caracteres, sin relleno).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{16}$"
+    },
+    "ciphertext": {
+      "description": "Vector biométrico cifrado con AES-256-GCM: datos cifrados + etiqueta de 16 bytes (WebCrypto). Más de 16 bytes decodificados (24 caracteres base64 como mínimo).",
+      "$ref": "#/$defs/base64",
+      "type": "string",
+      "minLength": 24
+    },
+    "binding": { "$ref": "#/$defs/binding" }
+  },
+  "$defs": {
+    "base64": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+    },
+    "sha256Hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "binding": {
+      "description": "Vinculación del vector con el documento (A2). El servidor la comprueba contra su estado sin descifrar; quien descifra comprueba que es la AAD con la que se cifró.",
+      "type": "object",
+      "required": ["documentId", "documentSha256", "nonce", "signatureSha256", "evidence"],
+      "additionalProperties": false,
+      "properties": {
+        "documentId": {
+          "description": "Identificador del documento (uuid en la práctica; el servidor admite 1 a 100 caracteres sin salto de línea).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^\\n]+$"
+        },
+        "documentSha256": {
+          "description": "SHA-256 (hex minúscula) del PDF original tal como lo descargó la tablet.",
+          "$ref": "#/$defs/sha256Hex"
+        },
+        "nonce": {
+          "description": "Nonce de un solo uso entregado al reclamar el documento: 32 bytes en base64url sin relleno.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$"
+        },
+        "signatureSha256": {
+          "description": "SHA-256 (hex) de la imagen de cada campo `firma`, en orden.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/sha256Hex" }
+        },
+        "evidence": {
+          "description": "Resumen de la captura de cada firma, en el mismo orden y con la misma longitud que `signatureSha256`.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/evidenceSummary" }
+        }
+      }
+    },
+    "evidenceSummary": {
+      "description": "Resumen de la captura de un campo de firma (base del nivel de evidencia N1/N2/N3, que calcula siempre el servidor).",
+      "type": "object",
+      "required": ["source", "pointerTypes", "sampleCount", "sampleRateHz", "pressureVaries", "tiltAvailable"],
+      "additionalProperties": false,
+      "properties": {
+        "source": { "const": "web-pointer" },
+        "pointerTypes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": { "enum": ["pen", "touch", "mouse", "unknown"] }
+        },
+        "sampleCount": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+        "sampleRateHz": {
+          "description": "Frecuencia de muestreo; null si no se pudo estimar.",
+          "oneOf": [
+            { "type": "null" },
+            { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 10000 }
+          ]
+        },
+        "pressureVaries": { "type": "boolean" },
+        "tiltAvailable": { "type": "boolean" }
+      }
+    }
+  }
+}

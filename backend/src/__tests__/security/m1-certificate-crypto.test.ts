@@ -12,8 +12,7 @@ import { TsaService } from '../../services/tsa.service';
 import { MAX_CERTIFICATE_BYTES } from '../../routes/certificate.routes';
 
 /** Cifrado AES-CBC del formato anterior a M1, tal como lo escribía el código antiguo. */
-const legacyCbc = (plain: string, secret = process.env.CRYPTO_SECRET!) => {
-  const iv = crypto.randomBytes(16);
+const legacyCbc = (plain: string, secret = process.env.CRYPTO_SECRET!, iv = crypto.randomBytes(16)) => {
   const c = crypto.createCipheriv('aes-256-cbc', crypto.createHash('sha256').update(secret).digest(), iv);
   return `${iv.toString('hex')}:${c.update(plain, 'utf8', 'hex')}${c.final('hex')}`;
 };
@@ -85,7 +84,10 @@ describe('M1 · cifrado AES-GCM', () => {
     expect(isLegacyCiphertext(old)).toBe(true);
     expect(decryptString(old)).toBe('clave-antigua');
     expect(isLegacyCiphertext(encryptString('x'))).toBe(false);
-    expect(() => decryptString(legacyCbc('x', 'otro-secreto-' + 'q'.repeat(20)))).toThrow(CryptoError);
+    // CBC no autentica: con otra clave, el relleno PKCS#7 sale válido por azar ~1 de cada 256 veces. Con un IV
+    // aleatorio este caso fallaba de forma intermitente; con un IV fijo el resultado es determinista.
+    const fixedIv = Buffer.alloc(16, 7);
+    expect(() => decryptString(legacyCbc('x', 'otro-secreto-' + 'q'.repeat(20), fixedIv))).toThrow(CryptoError);
   });
 });
 
