@@ -11,8 +11,7 @@ from unittest.mock import patch
 import pytest
 from pyhanko.sign import signers
 
-import engine_config
-from engine_config import (
+from settings import (
     generate_dev_p12, load_default_signer, load_settings, load_trust_roots, read_secret, resolve_api_key, uses_dev_cert,
 )
 
