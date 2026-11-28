@@ -1,0 +1,7 @@
+# La raíz ignora *.pem y *.key para que nunca entren claves reales. Aquí se versionan a propósito las de la
+# PKI de PRUEBA (ver README.md): se reincluyen solo los archivos que escribe el generador.
+!generated/
+!generated/**/
+!generated/**/*.pem
+!generated/**/*.key
+!generated/*.pem
