@@ -19,8 +19,8 @@ interface UploadParams {
   /** D1: datos del paciente que envía el HIS (JSON como el de Document Intelligence); tienen prioridad */
   patientMetadata?: string;
   /**
-   * T-00.6: quién lo sube (agente, panel o integración) y operador de la auditoría. Hasta ahora la subida del
-   * agente y del panel audita `SYSTEM` y la API v1 el id de su clave; se conserva.
+   * T-00.6: quién lo sube (agente, panel o integración) y operador de la auditoría (ADR-0009: el real:
+   * `INGESTA-LOCAL` para el agente, el operatorId del token en el panel y `API:<clave>` en la API v1).
    */
   actor: DocumentActor;
 }

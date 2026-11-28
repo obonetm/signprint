@@ -7,13 +7,10 @@ import { decodeDeviceToken } from '../../services/device-token.service';
 import * as RevocationService from '../../services/revocation.service';
 import { SocketService } from '../../services/socket.service';
 import { z } from 'zod';
-import { DOCUMENT_STATUS } from '../../constants';
+import { DOCUMENT_STATUS, LOCAL_AGENT_OPERATOR_ID } from '../../constants';
 import { assertPinForSignedDocument } from '../../services/signed-docs-pin';
 import { actorForRole, DocumentActorKind, type DocumentActor } from '../../domain/documentState';
 import { DocumentUploadService } from '../../services/document-upload.service';
-
-/** Operador que `allowLocalhostOrAuth` pone al agente de ingesta autenticado con la clave del departamento. */
-const LOCAL_AGENT_OPERATOR = 'INGESTA-LOCAL';
 
 /** Tamaño de página de GET /api/documents (SEC-2): antes se devolvía el departamento entero. */
 export const DOCUMENT_PAGE_DEFAULT = 200;
@@ -57,12 +54,13 @@ export const uploadDocument = async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'No se ha proporcionado ningún archivo PDF o falta tenant.' });
     }
 
-    // T-00.6: el agente (clave del departamento) o un usuario del panel. La auditoría sigue registrando SYSTEM
+    // T-00.6 / ADR-0009: el agente (clave del departamento, marca `isLocalAgent`) o un usuario del panel; la
+    // auditoría registra el operador real (INGESTA-LOCAL o el operatorId del token), ya no SYSTEM
     let actor: DocumentActor;
     try {
-      actor = req.operatorId === LOCAL_AGENT_OPERATOR
-        ? { kind: DocumentActorKind.AGENT, operatorId: 'SYSTEM' }
-        : actorForRole(req.currentUser?.role, 'SYSTEM');
+      actor = req.isLocalAgent
+        ? { kind: DocumentActorKind.AGENT, operatorId: LOCAL_AGENT_OPERATOR_ID }
+        : actorForRole(req.currentUser?.role, req.operatorId ?? 'UNKNOWN');
     } catch (error) {
       await DocumentUploadService.discardUpload(req.file.path); // multer ya escribió el PDF (L9)
       throw error;

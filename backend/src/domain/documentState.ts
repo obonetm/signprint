@@ -208,6 +208,11 @@ export function resolveTransition(from: string | null, event: DocumentEvent, act
   return rule;
 }
 
+/** ¿Puede este actor provocar el evento desde algún estado? (Distingue «no le toca» de «ahora no se puede».) */
+export function actorMayEver(event: DocumentEvent, actorKind: DocumentActorKind): boolean {
+  return DOCUMENT_TRANSITIONS.some(r => r.event === event && r.actors.includes(actorKind));
+}
+
 /** ¿Está permitida la transición? No lanza. */
 export function canTransition(from: string | null, event: DocumentEvent, actorKind: DocumentActorKind): boolean {
   try {

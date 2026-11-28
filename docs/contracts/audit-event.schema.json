@@ -28,12 +28,12 @@
   "$defs": {
     "sha256Hex": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
     "eventType": {
-      "description": "Catálogo cerrado: la unión `AuditEventType` de audit.service.ts (un test comprueba que coincide). T-00.6 añadirá DOCUMENT_EXPIRING y las tareas siguientes añadirán los suyos: cada alta cambia esta lista y la unión a la vez. El SIEM menciona además DOCUMENT_DELETED, que ningún código emite ni está en la unión.",
+      "description": "Catálogo cerrado: la unión `AuditEventType` de audit.service.ts (un test comprueba que coincide). T-00.6 añadió DOCUMENT_EXPIRING (caducidad B6: el documento se marca para caducar; ADR-0009) y las tareas siguientes añadirán los suyos: cada alta cambia esta lista y la unión a la vez. El SIEM menciona además DOCUMENT_DELETED, que ningún código emite ni está en la unión.",
       "enum": [
         "API_KEY_CREATED", "API_KEY_REVOKED", "ARCHIVE_TIMESTAMP_RENEWED", "AUDIT_CHAIN_SEALED", "AUDIT_EXPORTED",
         "BIOMETRIC_KEY_ROTATED", "CERTIFICATE_UPLOADED", "CONSENT_REJECTED", "CONSENT_REVOCATION_REQUESTED",
         "CONSENT_REVOKED", "DATA_SUBJECT_ACCESS", "DOCUMENT_CANCELLED", "DOCUMENT_DOWNLOADED", "DOCUMENT_EXPIRED",
-        "DOCUMENT_LOCKED", "DOCUMENT_PRINTED", "DOCUMENT_PURGED", "DOCUMENT_RECEIVED", "DOCUMENT_SIGNED",
+        "DOCUMENT_EXPIRING", "DOCUMENT_LOCKED", "DOCUMENT_PRINTED", "DOCUMENT_PURGED", "DOCUMENT_RECEIVED", "DOCUMENT_SIGNED",
         "DOCUMENT_UNLOCKED", "EVIDENCE_LEVEL_OVERRIDE", "IMPERSONATION", "INTELLIGENCE_FAILED", "LOGIN_FAILED",
         "LOGIN_OK", "SECRET_CHANGED", "SETTING_CHANGED", "TEMPLATE_ASSIGNED", "TENANT_CHANGED", "TENANT_DELETED",
         "TEST_CERTIFICATE_ACKNOWLEDGED", "TSA_UNAVAILABLE", "WEBHOOK_CHANGED"

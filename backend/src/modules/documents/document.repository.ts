@@ -4,7 +4,7 @@ import { AppError } from '../../errors';
 import { appendAuditEntry, withAuditTransaction } from '../../services/audit.service';
 import { DOCUMENT_STATUS } from '../../constants';
 import { newSignNonce } from '../../services/biometric-binding';
-import { DocumentActorKind, DocumentEvent, DocumentTransitionError, resolveTransition, TRANSITION_FORBIDDEN, transition, type DocumentActor } from '../../domain/documentState';
+import { actorMayEver, DocumentActorKind, DocumentEvent, DocumentTransitionError, resolveTransition, TRANSITION_FORBIDDEN, transition, type DocumentActor } from '../../domain/documentState';
 
 /**
  * Campos que necesitan la bandeja, el histórico y el editor (AUDITORIA SEC-2). Nunca el vector biométrico
@@ -216,12 +216,14 @@ export class DocumentRepository {
     return withAuditTransaction(tenantId, async (tx) => {
       const current = await tx.document.findFirst({ where: { id, tenantId }, select: { id: true, tenantId: true, status: true } });
       if (!current) throw conflict();
-      // Mismo 409 que antes si el estado ya no admite cancelar (antes lo decidía la condición del updateMany);
-      // si el estado lo admite pero no para este actor, el 403 de la tabla se propaga tal cual
+      // 403 si este actor no cancela nunca (B4). Si cancela, pero no desde el estado actual, el 409 de siempre: el
+      // estado no lo admite, o cambió desde que la ruta lo miró (ADR-0009: la API v1 ve PENDING y una tablet lo
+      // reclama antes de escribir → conflicto, no prohibición)
       try {
         resolveTransition(current.status, DocumentEvent.CANCEL, actor.kind);
       } catch (error) {
-        if (error instanceof DocumentTransitionError && error.code === TRANSITION_FORBIDDEN) throw error;
+        const forbidden = error instanceof DocumentTransitionError && error.code === TRANSITION_FORBIDDEN;
+        if (forbidden && !actorMayEver(DocumentEvent.CANCEL, actor.kind)) throw error;
         throw conflict();
       }
 

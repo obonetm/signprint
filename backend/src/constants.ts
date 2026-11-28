@@ -74,6 +74,23 @@ export const DOCUMENT_STATUS = {
 export type DocumentStatus = typeof DOCUMENT_STATUS[keyof typeof DOCUMENT_STATUS];
 /** Estados en los que el documento sigue en la cola de firma. */
 export const ACTIVE_DOCUMENT_STATUSES: DocumentStatus[] = [DOCUMENT_STATUS.PENDING, DOCUMENT_STATUS.PROCESSING];
+/**
+ * Operador de auditoría del agente de ingesta del PC clínico (autenticado con la clave del departamento). Lo fija
+ * `allowLocalhostOrAuth` junto con la marca `req.isLocalAgent` (ADR-0009: las subidas registran el operador real).
+ */
+export const LOCAL_AGENT_OPERATOR_ID = 'INGESTA-LOCAL';
+
+/**
+ * ADR-0009: operadores que la auditoría usa para el agente, el sistema y el SuperAdmin. Nadie puede crear un
+ * profesional con ellos (se compara sin distinguir mayúsculas): `INGESTA-LOCAL`, los que empiezan por `SYSTEM`
+ * (`SYSTEM`, `SYSTEM_CRON`…) y los que empiezan por `SUPERADMIN:`.
+ */
+export const RESERVED_OPERATOR_ID_MESSAGE = 'Ese ID de profesional está reservado para el sistema (INGESTA-LOCAL, SYSTEM…, SUPERADMIN:…).';
+export function isReservedOperatorId(operatorId: string): boolean {
+  const id = operatorId.trim().toUpperCase();
+  return id === LOCAL_AGENT_OPERATOR_ID || id.startsWith('SYSTEM') || id.startsWith('SUPERADMIN:');
+}
+
 /** Nombre que deja la purga RGPD (M9-b) en un documento purgado; la verificación (A6) lo usa para detectarlo. */
 export const PURGED_FILENAME = '[PURGED].pdf';
 
