@@ -2,6 +2,7 @@ import { Template, TemplateRule } from '@prisma/client';
 import { spawn } from 'child_process';
 
 import { logger } from '../lib/logger';
+import { config } from '../config-schema';
 
 /** Memoria máxima (MB) del proceso que analiza el PDF. */
 const PDF_TEXT_MAX_MEMORY_MB = 256;
@@ -47,12 +48,12 @@ export class DocumentIntelligenceService {
   
   /** Tiempo máximo de la extracción de texto (auditoría M7). Configurable con PDF_TEXT_TIMEOUT_MS. */
   static get textTimeoutMs(): number {
-    return positiveInt(process.env.PDF_TEXT_TIMEOUT_MS, 15_000);
+    return config.pdfTextTimeoutMs;
   }
 
   /** Solo se analizan las primeras páginas: los datos del paciente y las palabras clave están al principio. */
   static get textMaxPages(): number {
-    return positiveInt(process.env.PDF_TEXT_MAX_PAGES, 10);
+    return config.pdfTextMaxPages;
   }
 
   /** Código del proceso de análisis; sustituible en los tests para simular un análisis que no termina. */
@@ -92,6 +93,7 @@ export class DocumentIntelligenceService {
           env: {
             CLINICSIGN_PDF_PARSE_PATH: require.resolve('pdf-parse'),
             CLINICSIGN_PDF_MAX_PAGES: String(this.textMaxPages),
+            // process.env directo a propósito: se copian al hijo solo estas dos variables del sistema (no son configuración)
             ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
             ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
           },
@@ -245,9 +247,4 @@ export class DocumentIntelligenceService {
       .replace(/\s+/g, " ") 
       .trim();
   }
-}
-
-function positiveInt(value: string | undefined, fallback: number): number {
-  const n = Number(value);
-  return Number.isInteger(n) && n > 0 ? n : fallback;
 }

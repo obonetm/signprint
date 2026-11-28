@@ -12,6 +12,7 @@ import { apiError, apiKeyRateLimit, requireApiKey, requireScope } from '../middl
 import { buildOpenApiSpec } from '../services/openapi';
 import webhookV1Routes from './api-v1-webhooks.routes';
 import { DOC_SELECT, toApiDocument } from '../services/api-document';
+import { config } from '../config-schema';
 
 /**
  * API REST v1 (plan de evolución, tarea D1): integración con el HIS u otros sistemas del hospital.
@@ -25,7 +26,7 @@ import { DOC_SELECT, toApiDocument } from '../services/api-document';
 const router = Router();
 
 router.get('/openapi.json', (req, res) => {
-  res.json(buildOpenApiSpec(process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`));
+  res.json(buildOpenApiSpec(config.publicBaseUrl || `${req.protocol}://${req.get('host')}`));
 });
 
 router.use(requireApiKey, apiKeyRateLimit);

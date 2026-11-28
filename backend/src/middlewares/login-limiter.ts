@@ -1,4 +1,5 @@
 import rateLimit from 'express-rate-limit';
+import { config } from '../config-schema';
 
 /**
  * Limitador por IP para los endpoints de login. Solo cuenta las peticiones fallidas
@@ -6,7 +7,7 @@ import rateLimit from 'express-rate-limit';
  * Detrás del proxy la IP real sale de X-Forwarded-For (ver 'trust proxy' en app.ts).
  */
 export function createLoginLimiter(options: { max?: number; windowMs?: number } = {}) {
-  const max = options.max ?? Number(process.env.LOGIN_RATE_LIMIT_MAX || 30);
+  const max = options.max ?? config.loginRateLimitMax;
   return rateLimit({
     windowMs: options.windowMs ?? 15 * 60 * 1000,
     max,

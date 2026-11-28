@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { JWT_SECRET } from '../config';
+import { config } from '../config-schema';
 
 /**
  * Token de dispositivo: lo emite el login de departamento (slug + contraseña) y acredita que la
@@ -33,7 +34,7 @@ export function signDeviceToken(tenant: { id: string; password: string }, tablet
     { tenantId: tenant.id, kind: 'device', pv: passwordFingerprint(tenant.password), tid: tabletId },
     JWT_SECRET,
     {
-      expiresIn: (process.env.DEVICE_TOKEN_TTL || '30d') as jwt.SignOptions['expiresIn'],
+      expiresIn: config.deviceTokenTtl as jwt.SignOptions['expiresIn'],
       issuer: ISSUER,
       audience: AUDIENCE,
     }

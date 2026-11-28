@@ -1,3 +1,4 @@
+import { config } from './config-schema';
 /** Código (slug) del departamento por defecto creado por el seed. Está protegido contra borrado y renombrado. */
 /** CFG-7: nombre del producto en textos visibles (API, 2FA, instalador). Los identificadores técnicos no cambian. */
 export const PRODUCT_NAME = 'ClinicSign';
@@ -24,8 +25,7 @@ export const isValidPin = (pin: unknown): pin is string => typeof pin === 'strin
  * devuelve a PENDING en el cron. Configurable con LOCK_TIMEOUT_MINUTES (por defecto 30 minutos).
  */
 export const lockTimeoutMs = (): number => {
-  const minutes = Number(process.env.LOCK_TIMEOUT_MINUTES);
-  return (Number.isFinite(minutes) && minutes > 0 ? minutes : 30) * 60 * 1000;
+  return config.lockTimeoutMinutes * 60 * 1000;
 };
 
 // SPA-7: antes en cron.service (las importaban un controlador y data-subject, arrastrando node-cron)
@@ -41,8 +41,7 @@ export const MAX_EXPIRATION_HOURS = 720;
  * RETENTION_YEARS (p. ej. si la normativa autonómica exige más).
  */
 export const retentionYears = (): number => {
-  const v = Number(process.env.RETENTION_YEARS);
-  return Number.isInteger(v) && v >= 1 ? v : 5;
+  return config.retentionYears;
 };
 
 /**

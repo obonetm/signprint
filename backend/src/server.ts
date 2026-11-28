@@ -14,6 +14,7 @@ import { upgradeLegacyCiphertexts } from './bootstrap/upgrade-ciphertexts';
 import { renameSignedPdfs } from './bootstrap/rename-signed-pdfs';
 import { sealLegacyAuditLogs } from './bootstrap/seal-audit-chain';
 import { logger } from './lib/logger';
+import { config } from './config-schema';
 
 // La licencia se verificará antes de arrancar el servidor (al final del archivo)
 
@@ -36,7 +37,7 @@ SocketService.init(io);
 // Socket.io: autenticación del handshake y suscripción a la sala del departamento
 registerSocketHandlers(io);
 
-const PORT = process.env.PORT || 3000;
+const PORT = config.port;
 verifyLicense().then(async () => {
   // A partir de aquí una licencia que deje de ser válida pone el servidor en solo lectura, no lo detiene (B2)
   startLicenseMonitor();

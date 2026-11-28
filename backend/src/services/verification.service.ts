@@ -5,6 +5,7 @@ import { isSafeBaseUrl } from './agent-installer.service';
 import { SIGNER_ROLE_LABEL } from './signer-slots';
 import { DOCUMENT_STATUS, PURGED_FILENAME } from '../constants';
 import type { TimestampStatus } from './tsa.service';
+import { config, configFrom } from '../config-schema';
 
 /**
  * Código Seguro de Verificación (plan de evolución, tarea A6).
@@ -47,8 +48,9 @@ let warnedInvalidBase = false;
  * URL que se imprime como QR: VERIFY_BASE_URL (si la verificación se publica por otro nombre, p. ej. un
  * proxy externo) o PUBLIC_BASE_URL. Sin ninguna válida, null: el PDF lleva el CSV sin QR.
  */
-export function verificationUrl(code: string, env: NodeJS.ProcessEnv = process.env): string | null {
-  const configured = (env.VERIFY_BASE_URL || env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
+export function verificationUrl(code: string, env?: NodeJS.ProcessEnv): string | null {
+  const cfg = env ? configFrom(env) : config;
+  const configured = (cfg.verifyBaseUrl || cfg.publicBaseUrl || '').trim().replace(/\/+$/, '');
   if (!configured) return null;
   if (!isSafeBaseUrl(configured)) {
     if (!warnedInvalidBase) {

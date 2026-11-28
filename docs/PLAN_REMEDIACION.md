@@ -10,7 +10,7 @@ Nov 28, 2026 · @Oriol
 > | --- | --- | --- |
 > | T-00.4 CI | `.github/workflows/ci.yml` con jobs por paquete (backend, tablet, motor, custodio, agente, SDK, shellcheck, imágenes Docker) y E2E manual | Postgres de servicio, `e2e-smoke`, protección de rama |
 > | T-00.6 Estados | Estados en `DOCUMENT_STATUS` (`backend/src/constants.ts`); transiciones repartidas por los servicios | `backend/src/domain/` no existe: el módulo único está por hacer |
-> | T-00.7a/b Configuración | Backend validado al arrancar con `backend/src/lib/env-schema.ts` (esquema propio, no zod); motor con `EngineSettings` (`dataclass` en `python-pdf-engine/engine_config.py`, no pydantic) | Decidir si se migra a zod/pydantic o se completa lo existente; Anexo C |
+> | T-00.7a/b Configuración | Backend validado al arrancar con zod (`backend/src/lib/env-schema.ts`, ya era zod; T-00.7a lo pasa a `backend/src/config-schema.ts` + `config.ts` y centraliza la lectura); motor con `EngineSettings` (`dataclass` en `python-pdf-engine/engine_config.py`, no pydantic) | Decidir si se migra a zod/pydantic o se completa lo existente; Anexo C |
 > | T-00.8 Contratos | OpenAPI 3.1 de la API v1 (`backend/src/services/openapi.ts`); vectores dorados compartidos en `shared/contract-vectors.json` | JSON Schema del Anexo B en `docs/contracts/` |
 > | PD-01 Custodia | Captura enriquecida y vínculo del vector al documento con AAD `CLINICSIGN-BIO-v2` (tablet y backend); herramienta `tools/biometric-escrow` (Shamir 2 de 3, descifrado con acta); modo custodia con `BIOMETRIC_SERVER_KEY=false` | El backend aún puede generar y guardar la clave privada (`biometric-key.service.ts`); sobre como adjunto bajo el sello, historial de claves públicas firmado |
 > | PD-03 Valor legal | `TSA_POLICY=strict\|fallback`; PAdES B-LTA opcional (`PADES_LEVEL`) con renovación programada del sello de archivo; avisos de caducidad del certificado | TSA obligatoria con cola y estado propio, autovalidación tras sellar, PKCS#11, control de reloj |
@@ -714,6 +714,25 @@ Toda variable nueva se añade a esta tabla y al esquema de validación (T-00.7a 
 | `LOG_LEVEL` | todos | `info` | `debug` | Nivel de log |
 | `METRICS_ENABLED` | backend, motor | `true` | `false` | Endpoint `/metrics` en red interna |
 | `APP_ENV` | todos | `production` | `development` | Activa las comprobaciones estrictas de producción |
+
+### Estado real en el backend (T-00.7a, 2026-11-28)
+
+El backend valida al arrancar con zod (`backend/src/config-schema.ts`; el arranque, en `config.ts`) y lee su configuración solo con `config`. `.env.example` se genera con `npm run gen:env-example`. T-00.7a no cambia ninguna variable ni valor por defecto: lo que sigue son las diferencias entre esta tabla y el código, para que una persona decida cuáles se cierran y en qué tarea.
+
+| Anexo C | Backend hoy |
+| --- | --- |
+| `DATABASE_URL_FILE` | No existe: se usa `DATABASE_URL` (SQLite) que lee Prisma. Llega con PD-02. |
+| `JWT_SECRET_FILE`, `SUPERADMIN_JWT_SECRET_FILE` | Existen y son obligatorias también en desarrollo. Si coexisten variable y archivo, manda la variable (también en producción). |
+| `CRYPTO_SECRET_FILE` | Existe, pero no se exige al arrancar (falla al cifrar). |
+| `ENGINE_API_KEY_FILE` (≥ 32) | Existe y es obligatoria en producción; la longitud mínima no se comprueba en el backend. |
+| `PYTHON_ENGINE_URL`, `PUBLIC_BASE_URL` | Existen pero son opcionales (defecto `http://localhost:8000`; sin `PUBLIC_BASE_URL` el instalador del agente responde 503 en producción). |
+| `LOG_LEVEL` | Existe; defecto `info` (también en desarrollo). |
+| `APP_ENV` | No existe: el backend usa `NODE_ENV`; el motor, `ENVIRONMENT`. |
+| `TSA_REQUIRED` | No existe: el backend usa `TSA_POLICY=strict\|fallback`. |
+| `PADES_LEVEL` | Solo la lee el motor; valores reales `B-B`/`B-T`/`B-LTA` (el Anexo dice `B-LT`). |
+| `BIOMETRIC_PUBLIC_KEYS_FILE`, `TSA_URLS`, `SIGNER_BACKEND`, `PKCS11_*`, `TLS_*_FILE`, `AGENT_CA_*_FILE`, `AGENT_KEY_LEGACY_UNTIL`, `REDIS_URL`, `AUDIT_ANCHOR_*`, `SMTP_URL_FILE`, `METRICS_ENABLED` | No existen todavía. |
+
+Variables que el backend ya lee y esta tabla no recoge (a añadir cuando se decida): `PORT`, `NODE_ENV`, `STANDALONE_MODE`, `IS_DOCKER`, `TRUST_PROXY`, `ALLOWED_ORIGINS`, `VERIFY_BASE_URL`, los límites `*_RATE_LIMIT_*`, `WEBHOOK_ALLOWED_HOSTS`, `WEBHOOK_ALLOW_HTTP`, `SIEM_*`, `CUPS_SERVER`, `RETENTION_YEARS`, `DISPLAY_TIMEZONE`, `LOCK_TIMEOUT_MINUTES`, `DEVICE_TOKEN_TTL`, `PDF_TEXT_*`, `PADES_RENEW_BEFORE_DAYS`, `ADMIN_2FA_REQUIRED`, `BIOMETRIC_SERVER_KEY`, `BIOMETRIC_KEY_GRACE_HOURS`, `BIOMETRIC_KEYS_DIR`, `LICENSE_*`, `AGENT_DOWNLOADS_DIR` y las credenciales iniciales. Todas están declaradas en el esquema.
 
 ## Decisiones pendientes y riesgos
 

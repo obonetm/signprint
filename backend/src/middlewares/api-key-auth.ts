@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import prisma from '../lib/prisma';
 import { authenticateApiKey, type ApiScope } from '../services/api-key.service';
+import { config } from '../config-schema';
 
 /**
  * D1 · Autenticación de la API v1 con clave de departamento.
@@ -53,7 +54,7 @@ export function requireScope(scope: ApiScope) {
 /** Límite por clave (no por IP: un HIS detrás de un proxy concentra todo su tráfico en una IP). */
 export const apiKeyRateLimit = rateLimit({
   windowMs: 60 * 1000,
-  max: () => Number(process.env.API_V1_RATE_LIMIT_PER_MINUTE) || 120,
+  max: () => config.apiV1RateLimitPerMinute,
   keyGenerator: (req) => `api-key:${req.apiKey?.id ?? 'anon'}`,
   standardHeaders: true,
   legacyHeaders: false,
