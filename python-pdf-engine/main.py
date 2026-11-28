@@ -35,9 +35,9 @@ from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.sign.timestamps import HTTPTimeStamper, TimestampRequestError
 
 from engine_logging import configure_logging
-from engine_config import (
-    EngineSettings, load_default_signer, load_settings, load_trust_roots, parse_tsa_policy, resolve_api_key,
-    resolve_tsa_policy, uses_dev_cert,
+from settings import (
+    EngineSettings, build_default_signer, effective_api_key, load_settings, load_startup_settings, load_trust_roots,
+    parse_tsa_policy,
 )
 
 # ── Logging ────────────────────────────────────────────────────────────────
@@ -45,16 +45,19 @@ from engine_config import (
 configure_logging(os.environ)
 logger = logging.getLogger("pdf-engine")
 
-# ── Seguridad: clave de acceso y certificado por defecto (ver engine_config.py) ──
-ENGINE_API_KEY = resolve_api_key(os.environ)
+# ── Configuración (T-00.7b, ver settings.py) ────────────────────────────────
+# Toda la configuración se valida aquí, al importar: si falta una variable obligatoria o alguna es inválida,
+# el motor no arranca y el error enumera todos los problemas (INT-5: no se falla luego en cada petición).
+SETTINGS = load_startup_settings(os.environ)
+
+# ── Seguridad: clave de acceso y certificado por defecto ──
+ENGINE_API_KEY = effective_api_key(SETTINGS.api)
 # Sin certificado por defecto, el motor solo sella con el certificado del departamento que llega en cada petición
-pades_signer = load_default_signer(os.environ)
+pades_signer = build_default_signer(SETTINGS.default_cert)
 # SEC-9: el certificado por defecto es el autofirmado de pruebas. Se informa en /health y en X-Seal-Info.
-DEV_CERT_ACTIVE = pades_signer is not None and uses_dev_cert(os.environ)
+DEV_CERT_ACTIVE = pades_signer is not None and SETTINGS.default_cert.uses_dev_cert
 # Qué hacer si la TSA no responde: 'strict' (503) o 'fallback' (sellar sin sello de tiempo y avisar)
-TSA_POLICY = resolve_tsa_policy(os.environ)
-# INT-5: TSA y PAdES validados al arrancar (un valor inválido aborta aquí, no en cada petición)
-load_settings(os.environ)
+TSA_POLICY = SETTINGS.tsa_policy
 
 
 def current_settings() -> EngineSettings:
@@ -65,7 +68,7 @@ def current_settings() -> EngineSettings:
 def require_engine_key(x_engine_key: Optional[str] = Header(default=None)) -> None:
     """Autenticación servidor-a-servidor: el backend envía X-Engine-Key. Comparación en tiempo constante."""
     if ENGINE_API_KEY is None:
-        return  # solo desarrollo (resolve_api_key ya avisó)
+        return  # solo desarrollo (effective_api_key ya avisó)
     if not x_engine_key or not hmac.compare_digest(x_engine_key.encode("utf-8"), ENGINE_API_KEY.encode("utf-8")):
         raise HTTPException(status_code=401, detail="Clave del motor no válida o ausente.")
 
@@ -124,7 +127,7 @@ def resolve_signer(cert_file: Optional[UploadFile], cert_pass: Optional[str]) ->
 
 def build_timestamper() -> Optional[HTTPTimeStamper]:
     """Cliente TSA opcional (entornos On-Premise aislados de Internet pueden desactivarlo).
-    La URL ya se validó al arrancar (engine_config.load_settings: solo HTTPS)."""
+    La URL ya se validó al arrancar (settings.EngineSettings: solo HTTPS)."""
     s = current_settings()
     if not s.enable_tsa:
         return None
