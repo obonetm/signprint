@@ -1,0 +1,61 @@
+# ADR-0003: Certificado de sello (.p12 cifrado o HSM/token PKCS#11)
+
+- **Estado:** propuesta
+- **Fecha de la propuesta:** 2026-11-28
+- **Fecha de la decisión:** —
+- **Quién decide:** IT (operación y custodia) y Dirección (coste del HSM y del certificado). **Requiere validación humana**; la obtención del certificado es la tarea H-02.
+- **Tareas que bloquea:** T-03.5 (firma con HSM o PKCS#11). Su aceptación es además criterio de cierre de la fase −1.
+
+## Contexto y problema
+
+El motor firma los PDF con un certificado de sello de la clínica o departamento. Hoy:
+
+- `python-pdf-engine/settings.py:440-475` (`build_default_signer`, `load_default_signer`): carga un `.p12` desde `ENGINE_CERT_FILE` con la contraseña en `ENGINE_CERT_PASSWORD` (puede venir de un Docker secret), usando `SimpleSigner.load_pkcs12_data`. Sin certificado, y solo con `ENGINE_DEV_CERT=true`, genera uno de pruebas (`generate_dev_p12`, línea 410).
+- Por departamento, el backend recibe el `.p12` en `backend/src/controllers/certificate.controller.ts` (línea 16-62): lo guarda como `<tenantId>.p12` (línea 49) y cifra la contraseña con `encryptString` (líneas 59-63).
+- No existe soporte PKCS#11: ni `SIGNER_BACKEND` ni `PKCS11_*` aparecen en el código ni en `docs/IT_DEPLOYMENT_GUIDE.md`. T-03.5 lo añadiría con `pyhanko.sign.pkcs11`.
+
+Con `.p12`, quien tenga acceso al servidor y a la contraseña puede copiar la clave privada de sellado; con HSM la clave no sale del dispositivo.
+
+## Factores de decisión
+
+- Nivel de garantía y exigencia del hospital (¿certificado cualificado de sello electrónico?).
+- Coste del HSM o token, su integración en una instalación on-premise (USB en un host Docker, red del HSM) y su operación.
+- Continuidad: copia de la clave, rotación y caducidad (`certificate-expiry.service.ts` ya avisa de caducidades).
+- Modelo multi-departamento: un certificado por tenant o un HSM con varias claves.
+
+## Opciones consideradas
+
+### Opción A: `.p12` cifrado en reposo (como hoy)
+- A favor: ya implementado; sin hardware; fácil de desplegar.
+- En contra: la clave privada es extraíble; depende de la protección del servidor y de la contraseña.
+
+### Opción B: HSM o token PKCS#11
+- A favor: la clave no sale del dispositivo; mejor para ENS y para auditoría.
+- En contra: coste, hardware y operación; hay que pasar el dispositivo al contenedor del motor; PIN como Docker secret; rendimiento y concurrencia limitados del token.
+
+## Recomendación del plan
+
+HSM en hospitales grandes; `.p12` cifrado como mínimo (soportar ambos, `SIGNER_BACKEND`). Recomendación, no decisión.
+
+## Información que falta para decidir
+
+- [ ] Tipo de certificado que obtendrá el hospital (prestador, nivel cualificado o no) y si el prestador entrega la clave solo en dispositivo cualificado (en ese caso A no es posible).
+- [ ] Si los hospitales objetivo ya disponen de HSM de red o tokens y quién los opera.
+- [ ] Número de departamentos (tenants) y si cada uno tendrá certificado propio.
+- [ ] Requisito del cliente o de la matriz ENS (T-10.4) sobre protección de claves.
+- [ ] Validación del consultor ENS/de seguridad sobre el riesgo residual de A.
+
+## Decisión
+
+_(vacío: la rellena una persona al aceptar o rechazar)_
+
+## Consecuencias
+
+- Al aceptar «ambos» (como recomienda el plan): T-03.5 se ejecuta con `pyhanko.sign.pkcs11` y se conserva el `.p12`; las pruebas deberán usar un token simulado (p. ej. SoftHSM), no hardware real. Ojo: T-00.3 (PKI de prueba) hoy no lo incluye; habría que añadirlo a su orden.
+- Si solo A: T-03.5 se descarta o se aplaza; se documenta el riesgo en la guía de configuración segura (T-10.4).
+
+## Referencias
+
+- `python-pdf-engine/settings.py:410-475`
+- `backend/src/controllers/certificate.controller.ts`, `backend/src/services/certificate-expiry.service.ts`
+- `docs/PLAN_REMEDIACION.md` (PD-03, T-03.5, H-02)
