@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:clinicsign:contract:webhook-delivery",
+  "title": "Entrega de webhook en la cola persistente (vigente)",
+  "description": "Lo más parecido que existe hoy al «mensaje outbox» del Anexo B: la cola persistente de entregas de webhooks (D2), tabla WebhookDelivery de backend/prisma/schema.prisma, procesada por backend/src/services/webhook.service.ts (reintentos con espera exponencial, 8 intentos en unas 22 h). Raíz: fila tal como la lista IT en GET /api/settings/webhook-deliveries (sin el cuerpo, con la URL del webhook). `$defs/payload` es el cuerpo JSON exacto que se firma (HMAC-SHA256, cabecera X-ClinicSign-Signature) y se envía al receptor. NO es el outbox del Anexo B (futuro/outbox-message.schema.json): no hay documentVersion, conector ni idempotencyKey, y los estados son PENDING | DELIVERED | FAILED. Por entrega, el receptor deduplica con la cabecera X-ClinicSign-Delivery (= `id`). Sin datos del paciente. Cambiarlo requiere un ADR (AGENTS.md).",
+  "x-estado": "vigente",
+  "x-origen": [
+    "backend/prisma/schema.prisma (model WebhookDelivery)",
+    "backend/src/services/webhook.service.ts (WEBHOOK_EVENTS, MAX_ATTEMPTS, enqueueEvent, listDeliveries)",
+    "backend/src/services/api-document.ts (toApiDocument)",
+    "backend/src/services/openapi.ts (webhooks.documentEvent)"
+  ],
+  "type": "object",
+  "required": ["id", "webhookId", "event", "status", "attempts", "nextAttemptAt", "lastStatus", "lastError", "createdAt", "deliveredAt", "url"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "webhookId": { "type": "string", "format": "uuid" },
+    "event": { "$ref": "#/$defs/event" },
+    "status": { "enum": ["PENDING", "DELIVERED", "FAILED"], "description": "FAILED: reintentos agotados o webhook desactivado." },
+    "attempts": { "type": "integer", "minimum": 0, "maximum": 8 },
+    "nextAttemptAt": { "type": "string", "format": "date-time" },
+    "lastStatus": { "type": ["integer", "null"], "description": "Código HTTP de la última respuesta; null si no hubo respuesta." },
+    "lastError": { "type": ["string", "null"], "maxLength": 300 },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "deliveredAt": { "type": ["string", "null"], "format": "date-time" },
+    "url": { "type": "string", "format": "uri" }
+  },
+  "$defs": {
+    "event": {
+      "description": "Catálogo WEBHOOK_EVENTS de webhook.service.ts (un test comprueba que coincide).",
+      "enum": [
+        "document.created", "document.locked", "document.completed", "document.consent_rejected",
+        "document.consent_revoked", "document.cancelled", "document.expired"
+      ]
+    },
+    "payload": {
+      "description": "Cuerpo POST al receptor. `data` es el documento tal como lo ve la API v1 (components.schemas.Document de openapi.json; un test valida los ejemplos contra él).",
+      "type": "object",
+      "required": ["id", "event", "createdAt", "data"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "format": "uuid", "description": "Id de la entrega (el mismo que X-ClinicSign-Delivery)." },
+        "event": { "$ref": "#/$defs/event" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "data": {
+          "description": "Documento de la API v1 (toApiDocument). Aquí solo se fijan los campos y sus tipos; los valores permitidos (estado, consentimiento) están en components.schemas.Document de openapi.json.",
+          "type": "object",
+          "required": [
+            "id", "externalId", "status", "filename", "template", "createdAt", "signedAt", "consent", "revokedAt",
+            "revokedByDocumentId", "revokesDocumentId", "verificationCode", "signedPdfSha256", "purged"
+          ],
+          "properties": {
+            "id": { "type": "string", "format": "uuid" },
+            "externalId": { "type": ["string", "null"] },
+            "status": { "type": "string" },
+            "filename": { "type": ["string", "null"] },
+            "template": { "type": ["object", "null"] },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "signedAt": { "type": ["string", "null"], "format": "date-time" },
+            "consent": { "type": ["string", "null"] },
+            "revokedAt": { "type": ["string", "null"], "format": "date-time" },
+            "revokedByDocumentId": { "type": ["string", "null"] },
+            "revokesDocumentId": { "type": ["string", "null"] },
+            "verificationCode": { "type": ["string", "null"] },
+            "signedPdfSha256": { "type": ["string", "null"] },
+            "purged": { "type": "boolean" }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:clinicsign:contract:audit-event",
+  "title": "Evento de auditoría (vigente)",
+  "description": "Registro de la cadena de auditoría de un departamento tal como lo escribe backend/src/services/audit.service.ts (tabla AuditLog). Describe lo que EXISTE hoy; el Anexo B propone otra forma (futuro/audit-event-anexo-b.schema.json). Raíz: registro ENCADENADO completo. `$defs/apiView` es el subconjunto que devuelve GET /api/audit (y el CSV) y `$defs/siemMessage` el mensaje JSON que va dentro de la línea syslog RFC 5424 hacia el SIEM. `hash` = SHA-256 (hex) de JSON.stringify(['v1', id, tenantId, chainSeq, eventType, operatorId, documentId|null, timestamp ISO, description, prevHash]) (computeAuditHash); el primer registro de cada departamento tiene prevHash = 64 ceros. Los registros anteriores al sellado inicial pueden tener chainSeq, prevHash y hash nulos en la base de datos: no son parte de la cadena y quedan fuera de este esquema. `operatorId` y `description` se recortan a 200 y 1000 caracteres y, si se recortan, terminan en «…» (de ahí 201 y 1001). La descripción no debe llevar datos del paciente, secretos ni valores de ajustes (regla del servicio; un esquema no puede comprobarla).",
+  "x-estado": "vigente",
+  "x-origen": [
+    "backend/src/services/audit.service.ts (AuditEventType, computeAuditHash, appendAuditEntry)",
+    "backend/prisma/schema.prisma (model AuditLog)",
+    "backend/src/controllers/audit.controller.ts (PUBLIC_FIELDS)",
+    "backend/src/services/siem.service.ts (formatSyslog)"
+  ],
+  "type": "object",
+  "required": ["id", "tenantId", "documentId", "eventType", "operatorId", "timestamp", "description", "chainSeq", "prevHash", "hash"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "tenantId": { "type": "string", "minLength": 1 },
+    "documentId": { "type": ["string", "null"], "minLength": 1 },
+    "eventType": { "$ref": "#/$defs/eventType" },
+    "operatorId": { "type": "string", "minLength": 1, "maxLength": 201 },
+    "timestamp": { "type": "string", "format": "date-time", "description": "Hora del servidor, ISO 8601 UTC (Date.toISOString)." },
+    "description": { "type": "string", "maxLength": 1001 },
+    "chainSeq": { "type": "integer", "minimum": 1, "description": "Posición en la cadena del departamento (1, 2, 3…)." },
+    "prevHash": { "$ref": "#/$defs/sha256Hex" },
+    "hash": { "$ref": "#/$defs/sha256Hex" }
+  },
+  "$defs": {
+    "sha256Hex": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "eventType": {
+      "description": "Catálogo cerrado: la unión `AuditEventType` de audit.service.ts (un test comprueba que coincide). T-00.6 añadirá DOCUMENT_EXPIRING y las tareas siguientes añadirán los suyos: cada alta cambia esta lista y la unión a la vez. El SIEM menciona además DOCUMENT_DELETED, que ningún código emite ni está en la unión.",
+      "enum": [
+        "API_KEY_CREATED", "API_KEY_REVOKED", "ARCHIVE_TIMESTAMP_RENEWED", "AUDIT_CHAIN_SEALED", "AUDIT_EXPORTED",
+        "BIOMETRIC_KEY_ROTATED", "CERTIFICATE_UPLOADED", "CONSENT_REJECTED", "CONSENT_REVOCATION_REQUESTED",
+        "CONSENT_REVOKED", "DATA_SUBJECT_ACCESS", "DOCUMENT_CANCELLED", "DOCUMENT_DOWNLOADED", "DOCUMENT_EXPIRED",
+        "DOCUMENT_LOCKED", "DOCUMENT_PRINTED", "DOCUMENT_PURGED", "DOCUMENT_RECEIVED", "DOCUMENT_SIGNED",
+        "DOCUMENT_UNLOCKED", "EVIDENCE_LEVEL_OVERRIDE", "IMPERSONATION", "INTELLIGENCE_FAILED", "LOGIN_FAILED",
+        "LOGIN_OK", "SECRET_CHANGED", "SETTING_CHANGED", "TEMPLATE_ASSIGNED", "TENANT_CHANGED", "TENANT_DELETED",
+        "TEST_CERTIFICATE_ACKNOWLEDGED", "TSA_UNAVAILABLE", "WEBHOOK_CHANGED"
+      ]
+    },
+    "apiView": {
+      "description": "Elemento de `items` de GET /api/audit (solo IT, del propio departamento): columnas PUBLIC_FIELDS de audit.controller.ts. No lleva tenantId ni prevHash.",
+      "type": "object",
+      "required": ["id", "timestamp", "eventType", "operatorId", "documentId", "description", "chainSeq", "hash"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/properties/id" },
+        "timestamp": { "$ref": "#/properties/timestamp" },
+        "eventType": { "$ref": "#/$defs/eventType" },
+        "operatorId": { "$ref": "#/properties/operatorId" },
+        "documentId": { "$ref": "#/properties/documentId" },
+        "description": { "$ref": "#/properties/description" },
+        "chainSeq": { "$ref": "#/properties/chainSeq" },
+        "hash": { "$ref": "#/properties/hash" }
+      }
+    },
+    "siemMessage": {
+      "description": "Mensaje JSON de la línea syslog hacia el SIEM (formatSyslog). `description` solo con SIEM_INCLUDE_DESCRIPTION=true. Los nombres difieren de los del registro (ts, event, operator).",
+      "type": "object",
+      "required": ["id", "ts", "tenantId", "event", "operator", "documentId", "chainSeq", "hash"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/properties/id" },
+        "ts": { "$ref": "#/properties/timestamp" },
+        "tenantId": { "$ref": "#/properties/tenantId" },
+        "event": { "$ref": "#/$defs/eventType" },
+        "operator": { "$ref": "#/properties/operatorId" },
+        "documentId": { "$ref": "#/properties/documentId" },
+        "chainSeq": { "$ref": "#/properties/chainSeq" },
+        "hash": { "$ref": "#/properties/hash" },
+        "description": { "$ref": "#/properties/description" }
+      }
+    }
+  }
+}

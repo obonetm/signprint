@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:clinicsign:contract:futuro:outbox-message",
+  "title": "Mensaje outbox del Anexo B (FUTURO, no implementado)",
+  "description": "Traducción a JSON Schema del párrafo «Mensaje outbox» del Anexo B de docs/PLAN_REMEDIACION.md (que lo da como lista de campos; no se ha añadido ninguno). NO existe hoy ninguna cola por documento y conector: no hay conectores HIS (ADR-0006, en propuesta) ni `documentVersion`. Lo más parecido que existe es la cola persistente de webhooks (ver ../webhook-delivery.schema.json), con otros campos y estados (PENDING | DELIVERED | FAILED, no pending | sent | dead). `idempotencyKey` debe ser `documentId:documentVersion:connector`; JSON Schema no puede expresar esa igualdad entre campos, solo la forma. El plan no fija los formatos de id, tenantId, documentId ni connector: se dejan como cadenas no vacías. Cambiarlo requiere un ADR (AGENTS.md).",
+  "x-estado": "futuro",
+  "x-origen": ["docs/PLAN_REMEDIACION.md, Anexo B (Mensaje outbox)"],
+  "type": "object",
+  "required": ["id", "tenantId", "documentId", "documentVersion", "connector", "idempotencyKey", "attempts", "nextAttemptAt", "lastError", "status"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "tenantId": { "type": "string", "minLength": 1 },
+    "documentId": { "type": "string", "minLength": 1 },
+    "documentVersion": { "type": "integer", "minimum": 1 },
+    "connector": { "type": "string", "minLength": 1 },
+    "idempotencyKey": {
+      "description": "documentId:documentVersion:connector",
+      "type": "string",
+      "pattern": "^.+:[0-9]+:.+$"
+    },
+    "attempts": { "type": "integer", "minimum": 0 },
+    "nextAttemptAt": { "type": "string", "format": "date-time" },
+    "lastError": { "type": ["string", "null"] },
+    "status": { "enum": ["pending", "sent", "dead"] }
+  }
+}
