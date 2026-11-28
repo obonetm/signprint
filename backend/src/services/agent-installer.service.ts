@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import type { Request } from 'express';
 import { AppError } from '../errors';
+import { config } from '../config-schema';
 
 /**
  * Generación del instalador del agente Windows (install.bat).
@@ -15,7 +16,7 @@ import { AppError } from '../errors';
 
 export const AGENT_EXE_NAME = 'windows-agent.exe';
 
-export const agentDownloadsDir = (): string => process.env.AGENT_DOWNLOADS_DIR || path.join(process.cwd(), 'downloads');
+export const agentDownloadsDir = (): string => config.agentDownloadsDir;
 
 const LABEL = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
 const BASE_URL_RE = new RegExp(`^https?://${LABEL}(?:\\.${LABEL})*(?::\\d{1,5})?$`);
@@ -32,7 +33,7 @@ export const isSafeBaseUrl = (url: string): boolean => BASE_URL_RE.test(url);
 
 /** En producción con proxy la URL pública debe estar configurada; no se confía en cabeceras del cliente. */
 export function resolveBaseUrl(req: Pick<Request, 'headers' | 'protocol'>): string {
-  const configured = (process.env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
+  const configured = (config.publicBaseUrl || '').trim().replace(/\/+$/, '');
   if (configured) {
     if (!isSafeBaseUrl(configured)) {
       throw new InstallerError('PUBLIC_BASE_URL no es válida (se espera http(s)://host[:puerto]).', 500);
@@ -40,7 +41,7 @@ export function resolveBaseUrl(req: Pick<Request, 'headers' | 'protocol'>): stri
     return configured;
   }
 
-  const productionLike = process.env.NODE_ENV === 'production' && process.env.STANDALONE_MODE !== 'true';
+  const productionLike = config.isProduction && !config.isStandalone;
   if (productionLike) {
     throw new InstallerError('PUBLIC_BASE_URL no está configurada: no se puede generar el instalador.', 503);
   }

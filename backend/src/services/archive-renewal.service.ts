@@ -8,6 +8,7 @@ import { appendAuditEntry, withAuditTransaction } from './audit.service';
 import { parsePadesHeaders } from './tsa.service';
 import { parseHashList } from './verification.service';
 import { ENGINE_KEY_REJECTED_MESSAGE, ENGINE_TIMEOUTS, engineFetch } from '../lib/engine-client';
+import { config } from '../config-schema';
 
 /**
  * E5 · Renovación del sello de tiempo de archivo (PAdES B-LTA).
@@ -20,7 +21,7 @@ import { ENGINE_KEY_REJECTED_MESSAGE, ENGINE_TIMEOUTS, engineFetch } from '../li
  */
 
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
-const renewBeforeDays = () => Math.max(Number(process.env.PADES_RENEW_BEFORE_DAYS) || 180, 1);
+const renewBeforeDays = () => config.padesRenewBeforeDays;
 const sha256 = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex');
 
 /**

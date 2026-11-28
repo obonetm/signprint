@@ -2,6 +2,7 @@
 import dotenv from 'dotenv';
 import pino, { DestinationStream, Logger, LoggerOptions } from 'pino';
 import { requestContext } from './request-context';
+import { config, configFrom } from '../config-schema';
 
 dotenv.config({ quiet: true });
 
@@ -93,10 +94,11 @@ export function redact(value: unknown, depth = 0, seen: WeakSet<object> = new We
 
 const LEVELS = ['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'];
 
-export function resolveLogLevel(env: NodeJS.ProcessEnv = process.env): string {
-  const level = env.LOG_LEVEL?.trim().toLowerCase();
+export function resolveLogLevel(env?: NodeJS.ProcessEnv): string {
+  const cfg = env ? configFrom(env) : config;
+  const level = cfg.logLevelRaw?.trim().toLowerCase();
   if (level && LEVELS.includes(level)) return level;
-  return env.NODE_ENV === 'test' ? 'silent' : 'info';
+  return cfg.nodeEnv === 'test' ? 'silent' : 'info';
 }
 
 /** Salida legible para desarrollo (pino-pretty es dependencia de desarrollo: puede no estar instalado). */
@@ -145,7 +147,7 @@ export function createLogger(options: { level?: string; destination?: Destinatio
   const base = loggerOptions(level);
   if (options.destination) return pino(base, options.destination);
 
-  const wantsPretty = process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test' && level !== 'silent';
+  const wantsPretty = !config.isProduction && config.nodeEnv !== 'test' && level !== 'silent';
   const pretty = wantsPretty ? prettyStream() : undefined;
   // Sin transporte en hilo aparte: la salida por defecto (stdout) es síncrona
   return pretty ? pino(base, pretty) : pino(base);

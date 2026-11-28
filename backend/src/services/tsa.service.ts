@@ -9,6 +9,7 @@ import { errorStatusCode, prop } from '../utils/unknown';
 import type { SignatureElement } from '../types/signature';
 import { parseSealInfo, type SealInfo } from './verification.service';
 import { ENGINE_KEY_REJECTED_MESSAGE, EngineUnreachableError, engineFetch, looksLikePdf } from '../lib/engine-client';
+import { config, configFrom, DEFAULTS, type TsaPolicy } from '../config-schema';
 
 export interface CertificateInfo {
   subject: string;
@@ -33,8 +34,8 @@ export function parseCertificateInfo(raw: unknown): CertificateInfo | null {
 }
 
 /** Política ante la caída de la TSA (L7). Ver docs/IT_DEPLOYMENT_GUIDE.md. */
-export type TsaPolicy = 'strict' | 'fallback';
-export const DEFAULT_TSA_POLICY: TsaPolicy = 'fallback';
+export type { TsaPolicy };
+export const DEFAULT_TSA_POLICY: TsaPolicy = DEFAULTS.TSA_POLICY;
 
 /**
  * Estado del sello de tiempo del PDF firmado (cabecera X-Timestamp-Status del motor):
@@ -71,11 +72,12 @@ export function parsePadesHeaders(headers: Headers): { padesLevel: string | null
 }
 
 /** TSA_POLICY del entorno. Un valor desconocido se trata como 'strict' (nunca se relaja la política por error). */
-export function getTsaPolicy(env: NodeJS.ProcessEnv = process.env): TsaPolicy {
-  const raw = (env.TSA_POLICY ?? '').trim().toLowerCase();
+export function getTsaPolicy(env?: NodeJS.ProcessEnv): TsaPolicy {
+  const configured = (env ? configFrom(env) : config).tsaPolicyRaw;
+  const raw = (configured ?? '').trim().toLowerCase();
   if (raw === '') return DEFAULT_TSA_POLICY;
   if (raw === 'strict' || raw === 'fallback') return raw;
-  logger.error(`[TsaService] TSA_POLICY no válida (${JSON.stringify(env.TSA_POLICY)}): se aplica 'strict'.`);
+  logger.error(`[TsaService] TSA_POLICY no válida (${JSON.stringify(configured)}): se aplica 'strict'.`);
   return 'strict';
 }
 

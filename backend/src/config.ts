@@ -1,10 +1,18 @@
 import dotenv from 'dotenv';
 import { loadFileSecrets } from './secrets';
 import { logger } from './lib/logger';
-import { validateEnv } from './lib/env-schema';
+import { ConfigError, loadConfig } from './config-schema';
 dotenv.config({ quiet: true });
 
-// Secretos montados como archivos (Docker secrets): NOMBRE_FILE=/run/secrets/...
+/**
+ * Arranque de la configuración (T-00.7a). El esquema, los valores por defecto y la lectura tipada están en
+ * `config-schema.ts` (módulo puro); aquí solo están los efectos: cargar `.env`, resolver los secretos por archivo
+ * (Docker secrets: NOMBRE_FILE=/run/secrets/...) y abortar el proceso si la configuración no es válida.
+ *
+ * Fail-fast: si falta una variable obligatoria (JWT_SECRET, SUPERADMIN_JWT_SECRET y, en producción,
+ * ENGINE_API_KEY) o alguna tiene un valor no válido, se listan TODOS los problemas y el proceso termina con
+ * código 1. app.ts importa este módulo el primero, antes de leer nada más.
+ */
 try {
   loadFileSecrets();
 } catch (error) {
@@ -12,31 +20,22 @@ try {
   process.exit(1);
 }
 
-// CFG-3: las variables opcionales con un valor no válido abortan el arranque (antes se ignoraban en silencio)
-const envErrors = validateEnv(process.env);
-if (envErrors.length > 0) {
-  for (const e of envErrors) logger.fatal(`❌ ERROR FATAL: configuración no válida: ${e}`);
-  process.exit(1);
+function load() {
+  try {
+    return loadConfig(process.env);
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      logger.fatal('❌ ERROR FATAL: configuración no válida, el servidor no puede arrancar:');
+      for (const issue of error.issues) logger.fatal(`❌ ${issue}`);
+    } else {
+      logger.fatal(`❌ ERROR FATAL: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    return process.exit(1);
+  }
 }
 
-const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const loaded = load();
 
-// Fail-Fast: Validar que el secreto JWT exista
-if (!process.env.JWT_SECRET) {
-  logger.fatal('❌ ERROR FATAL: No se ha definido JWT_SECRET en las variables de entorno.');
-  logger.fatal('El servidor no puede arrancar de forma segura sin una clave criptográfica.');
-  process.exit(1);
-}
-if (!process.env.SUPERADMIN_JWT_SECRET) {
-  logger.fatal('❌ ERROR FATAL: No se ha definido SUPERADMIN_JWT_SECRET en las variables de entorno.');
-  process.exit(1);
-}
-
-// El motor PDF solo acepta peticiones con esta clave (cabecera X-Engine-Key). En producción es obligatoria.
-if (IS_PRODUCTION && !process.env.ENGINE_API_KEY) {
-  logger.fatal('❌ ERROR FATAL: No se ha definido ENGINE_API_KEY (clave compartida con el motor PDF).');
-  process.exit(1);
-}
-
-export const JWT_SECRET = process.env.JWT_SECRET;
-export const SUPERADMIN_JWT_SECRET = process.env.SUPERADMIN_JWT_SECRET;
+export { config } from './config-schema';
+export const JWT_SECRET: string = loaded.jwtSecret;
+export const SUPERADMIN_JWT_SECRET: string = loaded.superadminJwtSecret;
