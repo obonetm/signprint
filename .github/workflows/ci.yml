@@ -1,6 +1,10 @@
 # Integración continua (Q6). En cada push y pull request: tipos, lint, tests del backend, del frontend y
 # del motor PDF, compilación del frontend y auditoría de dependencias. Los E2E de Playwright necesitan
 # levantar los tres servicios y van en un job manual (Actions → CI → Run workflow).
+#
+# T-00.4: todos los jobs son paralelos entre sí y usan la caché de gestor de paquetes que admiten (npm, pip).
+# Los nombres de los jobs (`name:`) son los nombres de los checks de GitHub: no los renombre sin actualizar la
+# lista de checks obligatorios de docs/agents/LEEME_ARRANQUE.md («Protección de main»).
 name: CI
 
 on:
@@ -31,6 +35,26 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    # T-00.4: PostgreSQL 16 disponible para los tests, todavía sin usar. Los tests actuales siguen usando SQLite
+    # (DATABASE_URL no cambia). Lo consumirá PD-02 (T-02.2) leyendo TEST_POSTGRES_URL. Datos y contraseña son de
+    # usar y tirar: el contenedor vive solo en este runner efímero y no es accesible desde fuera.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: clinicsign_test
+          POSTGRES_PASSWORD: clinicsign_test_ci
+          POSTGRES_DB: clinicsign_test
+        ports:
+          - 5432:5432
+        # GitHub espera a que el servicio esté sano antes de ejecutar los pasos
+        options: >-
+          --health-cmd "pg_isready -U clinicsign_test -d clinicsign_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_POSTGRES_URL: postgresql://clinicsign_test:clinicsign_test_ci@127.0.0.1:5432/clinicsign_test
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -39,6 +63,8 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
+      - name: PostgreSQL de pruebas disponible (aún no lo usan los tests)
+        run: timeout 10 bash -c 'exec 3<>/dev/tcp/127.0.0.1/5432'
       - run: npx prisma generate
       - name: Tipos
         run: npx tsc --noEmit
@@ -163,9 +189,18 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend-tablet/package-lock.json
+            windows-agent/package-lock.json
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            python-pdf-engine/requirements.txt
+            tools/biometric-escrow/requirements.txt
       - name: Instalar dependencias de Node (sin ejecutar scripts de instalación)
         run: |
           (cd backend && npm ci --ignore-scripts)
@@ -220,6 +255,17 @@ jobs:
           echo "SECRETS_DIR=$RUNNER_TEMP/secrets" >> "$GITHUB_ENV"
       - run: docker compose build
 
+  # T-00.4: hueco reservado para el E2E de humo en cada PR. Está vacío a propósito hasta T-09.3 (que lo rellena
+  # y añade la suite nocturna); hoy solo deja constancia y pasa. No duplica el E2E completo manual (job `e2e`).
+  e2e-smoke:
+    name: E2E smoke (vacío hasta T-09.3)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Constancia
+        run: |
+          echo "e2e-smoke vacío hasta T-09.3 (E2E en cada PR y suite nocturna)."
+          echo "El E2E completo es el job manual «E2E (Playwright)»."
+
   e2e:
     name: E2E (Playwright)
     if: github.event_name == 'workflow_dispatch' && inputs.e2e
@@ -241,9 +287,16 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend-tablet/package-lock.json
+            e2e-tests/package-lock.json
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: python-pdf-engine/requirements.txt
       - name: Secretos efímeros
         run: |
           for name in JWT_SECRET SUPERADMIN_JWT_SECRET CRYPTO_SECRET ENGINE_API_KEY; do
