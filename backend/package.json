@@ -16,7 +16,8 @@
     "test": "jest --passWithNoTests",
     "test:watch": "jest --watch",
     "lint": "eslint .",
-    "typecheck:tests": "tsc -p tsconfig.test.json"
+    "typecheck:tests": "tsc -p tsconfig.test.json",
+    "gen:env-example": "ts-node src/config-env-example.ts"
   },
   "pkg": {
     "assets": [
