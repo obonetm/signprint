@@ -89,7 +89,7 @@ Todo el estado vive en el repositorio, no en la memoria de una sesión. Así, cu
 2. Elige tareas `pendiente` cuyas dependencias estén todas `hecha`, por orden de fase y luego de ID.
 3. Aplica los límites de paralelismo (abajo) y delega cada tarea a su agente con `isolation: worktree` y esta orden: «Ejecuta la tarea \<ID> de docs/PLAN\_REMEDIACION.md. Estado en docs/agents/state/\<ID>.md.»
 4. Cuando el agente termina, comprueba la definición de hecho, lanza `security-reviewer` si la columna Revisión incluye SR y actualiza BACKLOG.md.
-5. Fusión: si la tarea no exige revisión humana y la CI y la revisión de seguridad están en verde, activa `gh pr merge --squash --auto`. Si exige revisión humana, etiqueta el PR `necesita-humano` y sigue con otra tarea.
+5. Fusión: si la CI y la revisión de seguridad están en verde, etiqueta el PR `listo-para-fusionar` (y además `necesita-humano` si la tarea exige revisión humana) y sigue con otra tarea. Ningún agente fusiona: sin protección de rama en `main` (plan gratuito de GitHub), todas las PR las fusiona una persona.
 6. Repite hasta que no queden tareas desbloqueadas. Entonces escribe un resumen en `docs/agents/INFORME.md` y termina.
 
 ### Límites de paralelismo
@@ -97,7 +97,7 @@ Todo el estado vive en el repositorio, no en la memoria de una sesión. Así, cu
 - Máximo 3 tareas `en_curso` a la vez.
 - Máximo 1 tarea con marca **Esquema** (toca `schema.prisma` o migraciones) en curso o en revisión. Las migraciones se serializan siempre, para evitar conflictos de orden.
 - Nunca dos tareas del mismo agente sobre el mismo directorio a la vez.
-- Antes de abrir el PR, el agente rebasa su rama sobre `main` y vuelve a ejecutar los tests.
+- Antes de abrir el PR, el agente actualiza su rama con `main` (merge, no rebase) y vuelve a ejecutar los tests.
 
 ### Puntos de control obligatorios
 
