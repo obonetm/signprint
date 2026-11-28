@@ -137,6 +137,7 @@ Con Docker las migraciones se aplican al arrancar. En desarrollo: `cd backend &&
 - La contraseña del certificado y la clave del agente nunca se muestran tras guardarlas; en pantalla solo se indica que están configuradas. Para cambiarlas hay que escribir una nueva. (El envío de documentos por correo está desactivado de momento, por lo que ya no hay configuración SMTP.)
 - Un documento solo lo puede firmar el profesional que lo reclamó. Si otro debe hacerlo, el primero lo libera (o un IT lo libera) y el segundo lo reclama de nuevo.
 - Las actualizaciones en tiempo real (nuevos documentos, bloqueos) requieren sesión iniciada y solo llegan a los usuarios del mismo departamento.
+- **PIN para ver o eliminar documentos firmados** (Configuración → Seguridad y Firma): es un ajuste del departamento que solo IT puede cambiar y que se aplica a todas sus tablets. Con él activo, el servidor solo sirve o elimina un documento firmado si el profesional acaba de introducir su PIN (en los últimos 2 minutos); si no, responde 403 `PIN_REQUIRED` y la tablet lo pide. Los documentos firmados nunca se eliminan antes del plazo de conservación: la eliminación solo cancela documentos sin firmar.
 
 ### Motor PDF y certificado de sellado
 - **Clave del motor:** `ENGINE_API_KEY` (la genera `setup-install.sh`) es obligatoria y debe ser la misma en el backend y en el motor. El motor no es accesible desde fuera de la red interna de Docker ni responde a peticiones sin esa clave.
@@ -148,7 +149,7 @@ Con Docker las migraciones se aplican al arrancar. En desarrollo: `cd backend &&
      - el panel de IT muestra un aviso rojo fijo;
      - cada documento sellado así queda marcado con «CERTIFICADO DE PRUEBAS» en su evento de firma de la auditoría.
 
-     Aunque después se configure un certificado real, el aviso sigue visible, con el número de documentos afectados, mientras el departamento conserve documentos sellados así: hay que volver a firmarlos. Si una instalación de demo pasa a producción, cambie el certificado (opción 1 o 2) y quite `ENGINE_DEV_CERT`.
+     Aunque después se configure un certificado real, el aviso sigue visible, con el número de documentos afectados, mientras el departamento conserve documentos sellados así: hay que volver a firmarlos. Una vez revisados, IT puede pulsar «Marcar como revisado» en el aviso: queda registrado en la auditoría (`TEST_CERTIFICATE_ACKNOWLEDGED`) y el aviso reaparece si se sella otro documento con el certificado de pruebas. El aviso de que el motor *está* sellando con el certificado de pruebas no se puede cerrar. Si una instalación de demo pasa a producción, cambie el certificado (opción 1 o 2) y quite `ENGINE_DEV_CERT`.
 - `certificado_dev.p12` y `generate_cert.py` se eliminaron del repositorio (Q3); si queda una copia antigua de `certificado_dev.p12` en el servidor, bórrela.
 
 ### Instalador del agente Windows

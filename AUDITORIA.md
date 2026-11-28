@@ -818,3 +818,23 @@ Prueba manual en el entorno de desarrollo (Vite, backend y motor reiniciado con 
 **Verificación:**
 - Backend: 625 tests en verde, con solo los 15 fallos previos de Windows; ninguno nuevo frente a la referencia.
 - Frontend: 165 de 166 (el fallo previo); tsc, lint y compilación correctos. El CSS compilado incluye las animaciones y los colores nuevos.
+
+### Fase 11b: decisiones del 2026-11-28
+
+| ID | Decisión | Cambio |
+|---|---|---|
+| CFG-7 | Nombre del producto: **ClinicSign** | Sustituye «FirmaClínica», «Clinical-Print-Air» y «Clinical Print Sign» en todo lo visible (tablet, `/verificar`, hoja de evidencias y adjunto del PDF, título de la API v1, emisor del 2FA para las altas nuevas, agentes HTTP, instalador del agente, herramienta del custodio, scripts, SDK y documentación). `PRODUCT_NAME` en `backend/src/constants.ts` y `frontend-tablet/src/lib/brand.ts`. **Se mantienen a propósito** los identificadores técnicos: emisor y audiencia de los JWT, base IndexedDB `ClinicalPrintSignDB`, formato `cps-evidence`, carpeta de claves biométricas, carpeta de instalación del agente, `SIEM_APP_NAME` y nombres de paquete y *namespace* de los SDK. Los informes de auditoría conservan el nombre de su fecha. |
+| CFG-9 | Quitar el modo oscuro | Fuera las 590 clases `dark:` (49 archivos) y la variante que las desactivaba. CSS compilado de 77 a 65 KB sin cambiar ninguna regla del modo claro (comparados los selectores generados). Los tokens `surface-dark*` se quedan: se usan en el modo claro. |
+| DUP-12 | Retirar la pantalla antigua | `AuditLogList` reconstruía el profesional a partir de los mismos eventos que muestra la auditoría encadenada. El botón flotante (solo IT) abre Configuración en la pestaña Auditoría (`initialTab`). |
+| SEC-7 | PIN validado en el servidor | Ajuste del departamento `require_pin_signed_docs` (solo IT lo cambia; todas las tablets lo ven). Con él activo, descargar o eliminar un documento COMPLETED exige un token emitido hace menos de 120 s (`req.authenticatedAt`, el `iat`); si no, 403 `PIN_REQUIRED` y la tablet pide el PIN. Ni el PDF original de los pendientes (editor de firma) ni la cancelación de pendientes cambian. Tests: `sec7-signed-docs-pin` (8; 2 fallan sin la comprobación) y `signed-docs-pin` en la tablet (2). Probado en el navegador: diálogo del PIN y descarga 200 tras introducirlo. |
+| SEC-9 | IT puede dar por revisado el aviso | `POST /api/health/test-certificate/ack` (IT) guarda la fecha en el ajuste interno `test_certificate_ack_at` y registra `TEST_CERTIFICATE_ACKNOWLEDGED`. `/api/health/details` cuenta solo los documentos sellados con el certificado de pruebas después del reconocimiento (y añade el total y la fecha): el aviso vuelve si se sella otro. Mientras el motor siga sellando así, el aviso no se puede cerrar. |
+
+**Hallazgos de esta ronda:**
+- El botón «Eliminar» de la lista de documentos firmados nunca funciona: `softDelete` solo cancela documentos PENDING o PROCESSING (409 en los demás), por el plazo de conservación. **Pendiente de decisión:** quitar el botón.
+- `h5-h7-engine-client` fallaba con el `backend/.env` de desarrollo que pide el README (dotenv lo leía en el proceso hijo). Corregido: se lanza desde una carpeta vacía.
+
+**Verificación** (Linux, Node 22, Python 3.11):
+- Backend: 660 tests en verde (también los que antes fallaban en Windows); `tsc`, `typecheck:tests` y lint sin avisos. `l7-tsa-certificate` falló una vez en una ejecución completa (la intermitencia ya conocida de `uploads/certs`) y pasó en las tres siguientes.
+- Frontend: 169 de 169; tsc, lint y compilación correctos.
+- Motor: 147. Custodio: 35. SDK TypeScript y .NET compilan. shellcheck sin errores.
+- E2E (Playwright, motor y backend standalone): 15 de 15.
