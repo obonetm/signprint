@@ -10,7 +10,7 @@
 
 El motor firma los PDF con un certificado de sello de la clínica o departamento. Hoy:
 
-- `python-pdf-engine/engine_config.py:104-123`: carga un `.p12` desde `ENGINE_CERT_FILE` con la contraseña en `ENGINE_CERT_PASSWORD` (puede venir de un Docker secret), usando `SimpleSigner.load_pkcs12_data`. Sin certificado, y solo con `ENGINE_DEV_CERT=true`, genera uno de pruebas (`generate_dev_p12`, línea 64).
+- `python-pdf-engine/settings.py:440-475` (`build_default_signer`, `load_default_signer`): carga un `.p12` desde `ENGINE_CERT_FILE` con la contraseña en `ENGINE_CERT_PASSWORD` (puede venir de un Docker secret), usando `SimpleSigner.load_pkcs12_data`. Sin certificado, y solo con `ENGINE_DEV_CERT=true`, genera uno de pruebas (`generate_dev_p12`, línea 410).
 - Por departamento, el backend recibe el `.p12` en `backend/src/controllers/certificate.controller.ts` (línea 16-62): lo guarda como `<tenantId>.p12` (línea 49) y cifra la contraseña con `encryptString` (líneas 59-63).
 - No existe soporte PKCS#11: ni `SIGNER_BACKEND` ni `PKCS11_*` aparecen en el código ni en `docs/IT_DEPLOYMENT_GUIDE.md`. T-03.5 lo añadiría con `pyhanko.sign.pkcs11`.
 
@@ -56,6 +56,6 @@ _(vacío: la rellena una persona al aceptar o rechazar)_
 
 ## Referencias
 
-- `python-pdf-engine/engine_config.py:64-123`
+- `python-pdf-engine/settings.py:410-475`
 - `backend/src/controllers/certificate.controller.ts`, `backend/src/services/certificate-expiry.service.ts`
 - `docs/PLAN_REMEDIACION.md` (PD-03, T-03.5, H-02)

@@ -10,8 +10,8 @@
 
 El valor probatorio a largo plazo de las firmas PAdES depende de un sello de tiempo de un prestador cualificado (reglamento eIDAS). Estado real:
 
-- `python-pdf-engine/engine_config.py:137` fija `DEFAULT_TSA_URL = "https://timestamp.digicert.com"` y la línea 161 lee `TSA_URL` (obliga a HTTPS, línea 162). **La TSA por defecto no es un prestador cualificado de la lista de confianza de la UE.** Hay una sola URL, sin respaldo.
-- `TSA_POLICY=strict|fallback`: el motor la resuelve en `engine_config.py:219` (por defecto `fallback`) y la usa en `python-pdf-engine/main.py:55` y `:241-271`; el backend en `backend/src/services/tsa.service.ts:37` (`DEFAULT_TSA_POLICY = 'fallback'`) y `:75`. Con `fallback`, si la TSA no responde el documento se sella **sin sello de tiempo** (`tsa.service.ts:239`, auditoría `TSA_UNAVAILABLE` en `signature.service.ts:219`).
+- `python-pdf-engine/settings.py:70` fija `DEFAULT_TSA_URL = "https://timestamp.digicert.com"` y la línea 307 lee `TSA_URL` (obliga a HTTPS, líneas 314-317). **La TSA por defecto no es un prestador cualificado de la lista de confianza de la UE.** Hay una sola URL, sin respaldo.
+- `TSA_POLICY=strict|fallback`: el motor la resuelve en `settings.py:389-397` (por defecto `fallback`, línea 77) y la usa en `python-pdf-engine/main.py:60` y `:232-293`; el backend en `backend/src/services/tsa.service.ts:38` (`DEFAULT_TSA_POLICY`, que toma `DEFAULTS.TSA_POLICY = 'fallback'` de `backend/src/config-schema.ts:82`) y `:76`. Con `fallback`, si la TSA no responde el documento se sella **sin sello de tiempo** (`tsa.service.ts:240-242`, auditoría `TSA_UNAVAILABLE` en `signature.service.ts:219`).
 - La orden T-03.2 introduce `TSA_REQUIRED` y `TSA_URLS` (lista ordenada) y el estado `PENDIENTE_SELLO_TIEMPO`. Hace falta saber qué proveedores habrá, con qué protocolo y credenciales.
 
 ## Factores de decisión
@@ -57,7 +57,7 @@ _(vacío: la rellena una persona al aceptar o rechazar)_
 
 ## Referencias
 
-- `python-pdf-engine/engine_config.py:133-172, 219-227`; `python-pdf-engine/main.py:55, 131, 241-271`
-- `backend/src/services/tsa.service.ts`, `backend/src/services/signature.service.ts:214-221`, `backend/src/lib/env-schema.ts:61`
+- `python-pdf-engine/settings.py:70-77, 299-339, 389-397`; `python-pdf-engine/main.py:60, 128-134, 232-293`
+- `backend/src/services/tsa.service.ts`, `backend/src/services/signature.service.ts:214-221`, `backend/src/config-schema.ts:82, 144`
 - `docs/PLAN_REMEDIACION.md` (PD-03), `docs/EIPD_FIRMA_BIOMETRICA.md`
 - Reglamento (UE) 910/2014 (eIDAS), RFC 3161

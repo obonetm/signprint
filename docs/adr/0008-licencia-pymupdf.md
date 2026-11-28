@@ -13,7 +13,7 @@ El motor PDF usa PyMuPDF, publicado con licencia AGPL-3.0 (o licencia comercial 
 
 Uso real en el repositorio (comprobado):
 
-- Dependencia: `python-pdf-engine/requirements.txt:3` (`PyMuPDF==2.0`; el número de versión es inusual respecto a las versiones publicadas de PyMuPDF que conozco, **verificar que es correcto**). El README la cita (líneas 27 y 36).
+- Dependencia: `python-pdf-engine/requirements.txt:3` (`PyMuPDF==2.0`, versión real comprobada en T-00.5: instala PyMuPDF 2.0 con MuPDF 1.28.5 y arrastra `pymupdf-layout`, `pymupdf4llm` y `onnxruntime`, unos 190 MB que el motor no usa; ver `docs/LICENCIAS.md`, obonetm/signprint#5). El README la cita (líneas 27 y 36).
 - Se importa en `python-pdf-engine/main.py` (11 apariciones de `fitz`), `python-pdf-engine/pdf_evidence.py` (12) y `python-pdf-engine/pdf_stamps.py` (17), y en las pruebas de `python-pdf-engine/tests/`.
 - Operaciones que dependen de ella: apertura y composición de PDF (`fitz.open`), aplanado de firmas, inserción de texto e imágenes (`insert_text` en `main.py:744, 763`; `insert_image` en `pdf_stamps.py:121`), hoja de evidencias (`pdf_evidence.py`) y adjuntos.
 - `pypdf`, `pikepdf` y `pypdfium2` **no** están en `requirements.txt`. La sustitución sería una reescritura de las tres piezas citadas.
