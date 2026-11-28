@@ -26,7 +26,7 @@ import urllib.error
 import urllib.request
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Optional, Tuple
+from typing import Any, Self
 
 import requests
 from asn1crypto import tsp
@@ -55,7 +55,7 @@ class OcspResponder:
         """RFC 6960 §4.2.2.2: la propia CA o un respondedor delegado emitido por ella."""
         return spec.BY_NAME[issuer].ocsp_signer or issuer
 
-    def respond(self, issuer: str, der_request: bytes, now: Optional[dt.datetime] = None) -> bytes:
+    def respond(self, issuer: str, der_request: bytes, now: dt.datetime | None = None) -> bytes:
         if issuer not in self.pki.names or not self.pki.manifest["entities"][issuer]["isCa"]:
             return self._unsuccessful(ocsp.OCSPResponseStatus.UNAUTHORIZED)
         try:
@@ -75,7 +75,7 @@ class OcspResponder:
             # La petición es de otra CA: este respondedor no está autorizado a contestarla
             return self._unsuccessful(ocsp.OCSPResponseStatus.UNAUTHORIZED)
 
-        this_update = (now or dt.datetime.now(dt.timezone.utc)).replace(microsecond=0)
+        this_update = (now or dt.datetime.now(dt.UTC)).replace(microsecond=0)
         next_update = this_update + OCSP_VALIDITY
         subject = next(
             (n for n in self.pki.issued_by(issuer) if self.pki.cert(n).serial_number == request.serial_number), None
@@ -111,9 +111,9 @@ class OcspResponder:
 
 
 class _Handler(BaseHTTPRequestHandler):
-    services: "PkiServices"  # se fija en la subclase que crea PkiServices.start()
+    services: PkiServices  # se fija en la subclase que crea PkiServices.start()
 
-    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - firma de la clase base
+    def log_message(self, format: str, *args: Any) -> None:
         return  # sin ruido en la salida de los tests
 
     def _reply(self, status: int, body: bytes = b"", content_type: str = "text/plain; charset=utf-8") -> None:
@@ -123,7 +123,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _body(self, content_type: str) -> Optional[bytes]:
+    def _body(self, content_type: str) -> bytes | None:
         if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != content_type:
             self._reply(415, f"Se esperaba {content_type}".encode())
             return None
@@ -133,7 +133,7 @@ class _Handler(BaseHTTPRequestHandler):
             return None
         return self.rfile.read(length)
 
-    def do_POST(self) -> None:  # noqa: N802 - nombre impuesto por http.server
+    def do_POST(self) -> None:
         path = self.path.split("?")[0]
         if path == spec.TSA_PATH:
             body = self._body("application/timestamp-query")
@@ -159,7 +159,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
         self._reply(404)
 
-    def do_GET(self) -> None:  # noqa: N802 - nombre impuesto por http.server
+    def do_GET(self) -> None:
         path = self.path.split("?")[0]
         if path.startswith("/certs/") and path.endswith(".cer"):
             name = path[len("/certs/"):-len(".cer")]
@@ -190,11 +190,11 @@ class PkiServices:
         self.ocsp = OcspResponder(pki)
         self.timestamper = pki.timestamper()
         self.hits: Counter[str] = Counter()
-        self._server: Optional[ThreadingHTTPServer] = None
-        self._thread: Optional[threading.Thread] = None
+        self._server: ThreadingHTTPServer | None = None
+        self._thread: threading.Thread | None = None
 
     # ── Ciclo de vida ───────────────────────────────────────────────────────
-    def start(self) -> "PkiServices":
+    def start(self) -> Self:
         handler = type("PkiHandler", (_Handler,), {"services": self})
         server = _Server(("127.0.0.1", 0), handler)
         if self.tls:
@@ -215,10 +215,10 @@ class PkiServices:
             self._thread.join(timeout=5)
         self._server = self._thread = None
 
-    def __enter__(self) -> "PkiServices":
+    def __enter__(self) -> Self:
         return self.start()
 
-    def __exit__(self, *exc: Any) -> None:
+    def __exit__(self, *exc: object) -> None:
         self.stop()
 
     # ── Direcciones ─────────────────────────────────────────────────────────
@@ -241,12 +241,12 @@ class PkiServices:
         return self.base_url + aia_url[len(prefix):]
 
     @property
-    def ca_file(self) -> Optional[str]:
+    def ca_file(self) -> str | None:
         """Archivo de confianza para clientes HTTPS (None en HTTP)."""
         return str(self.pki.trust_roots_path) if self.tls else None
 
     # ── Clientes ────────────────────────────────────────────────────────────
-    def post(self, url: str, body: bytes, content_type: str) -> Tuple[int, str, bytes]:
+    def post(self, url: str, body: bytes, content_type: str) -> tuple[int, str, bytes]:
         """POST directo (sin proxies del entorno) al servidor local. Devuelve (estado, content-type, cuerpo)."""
         handlers: list = [urllib.request.ProxyHandler({})]
         if self.tls:
@@ -259,14 +259,17 @@ class PkiServices:
         except urllib.error.HTTPError as err:
             return err.code, err.headers.get("Content-Type", ""), err.read()
 
-    def fetch_ocsp(self, name: str, algorithm: hashes.HashAlgorithm = hashes.SHA1(),
-                   nonce: Optional[bytes] = None) -> ocsp.OCSPResponse:
-        """Consulta por HTTP el estado de `name` en la URL OCSP de su AIA."""
+    def fetch_ocsp(self, name: str, algorithm: hashes.HashAlgorithm | None = None,
+                   nonce: bytes | None = None) -> ocsp.OCSPResponse:
+        """Consulta por HTTP el estado de `name` en la URL OCSP de su AIA (CertID con SHA-1 por defecto, como
+        la mayoría de clientes)."""
         issuer = self.pki.issuer_of(name)
         url = self.pki.ocsp_url(name)
         if issuer is None or url is None:
             raise ValueError(f"'{name}' no tiene URL OCSP")
-        builder = ocsp.OCSPRequestBuilder().add_certificate(self.pki.cert(name), self.pki.cert(issuer), algorithm)
+        builder = ocsp.OCSPRequestBuilder().add_certificate(
+            self.pki.cert(name), self.pki.cert(issuer), algorithm or hashes.SHA1()
+        )
         builder = builder.add_extension(x509.OCSPNonce(nonce or os.urandom(16)), critical=False)
         der = builder.build().public_bytes(serialization.Encoding.DER)
         status, content_type, body = self.post(self.url_for(url), der, "application/ocsp-request")
@@ -319,11 +322,17 @@ def _make_fetcher_backend(services: PkiServices) -> Any:
     reescrita a este servidor y sin proxies del entorno. Una URL ajena a la PKI de prueba falla."""
     from pyhanko_certvalidator.fetchers.api import FetcherBackend, Fetchers, FetchLimits
     from pyhanko_certvalidator.fetchers.common_utils import FetchBudget
-    from pyhanko_certvalidator.fetchers.requests_fetchers.cert_fetch_client import RequestsCertificateFetcher
-    from pyhanko_certvalidator.fetchers.requests_fetchers.crl_client import RequestsCRLFetcher
-    from pyhanko_certvalidator.fetchers.requests_fetchers.ocsp_client import RequestsOCSPFetcher
+    from pyhanko_certvalidator.fetchers.requests_fetchers.cert_fetch_client import (
+        RequestsCertificateFetcher,
+    )
+    from pyhanko_certvalidator.fetchers.requests_fetchers.crl_client import (
+        RequestsCRLFetcher,
+    )
+    from pyhanko_certvalidator.fetchers.requests_fetchers.ocsp_client import (
+        RequestsOCSPFetcher,
+    )
 
-    def _send(method: str, url: str, timeout: float, headers: dict, data: Optional[bytes] = None) -> Any:
+    def _send(method: str, url: str, timeout: float, headers: dict, data: bytes | None = None) -> Any:
         def task() -> requests.Response:
             try:
                 target = services.url_for(url)

@@ -14,12 +14,15 @@ import ipaddress
 import json
 import tempfile
 from pathlib import Path
-from typing import Dict, List, Optional
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from cryptography.x509.oid import AuthorityInformationAccessOID, ExtendedKeyUsageOID, NameOID
+from cryptography.x509.oid import (
+    AuthorityInformationAccessOID,
+    ExtendedKeyUsageOID,
+    NameOID,
+)
 
 from . import spec
 
@@ -89,14 +92,14 @@ def _add_profile_extensions(builder: x509.CertificateBuilder, entity: spec.Entit
     raise ValueError(f"Perfil desconocido: {p}")
 
 
-def _san(entity: spec.EntitySpec) -> Optional[x509.SubjectAlternativeName]:
-    names: List[x509.GeneralName] = [x509.DNSName(d) for d in entity.dns_names]
+def _san(entity: spec.EntitySpec) -> x509.SubjectAlternativeName | None:
+    names: list[x509.GeneralName] = [x509.DNSName(d) for d in entity.dns_names]
     names += [x509.IPAddress(ipaddress.ip_address(ip)) for ip in entity.ip_addresses]
     return x509.SubjectAlternativeName(names) if names else None
 
 
 def build_certificate(entity: spec.EntitySpec, key: rsa.RSAPrivateKey, issuer_key: rsa.RSAPrivateKey,
-                      issuer_cert: Optional[x509.Certificate]) -> x509.Certificate:
+                      issuer_cert: x509.Certificate | None) -> x509.Certificate:
     subject = _name(entity)
     issuer_name = issuer_cert.subject if issuer_cert is not None else subject
     builder = (
@@ -132,9 +135,9 @@ def _pem(cert: x509.Certificate) -> bytes:
     return cert.public_bytes(serialization.Encoding.PEM)
 
 
-def _load_or_create_keys(keys_dir: Path, new_keys: bool) -> Dict[str, rsa.RSAPrivateKey]:
+def _load_or_create_keys(keys_dir: Path, new_keys: bool) -> dict[str, rsa.RSAPrivateKey]:
     keys_dir.mkdir(parents=True, exist_ok=True)
-    keys: Dict[str, rsa.RSAPrivateKey] = {}
+    keys: dict[str, rsa.RSAPrivateKey] = {}
     for entity in spec.ENTITIES:
         path = keys_dir / f"{entity.name}.key"
         if path.exists() and not new_keys:
@@ -151,7 +154,7 @@ def _load_or_create_keys(keys_dir: Path, new_keys: bool) -> Dict[str, rsa.RSAPri
     return keys
 
 
-def _manifest(certs: Dict[str, x509.Certificate]) -> dict:
+def _manifest(certs: dict[str, x509.Certificate]) -> dict:
     entities = {}
     for entity in spec.ENTITIES:
         cert = certs[entity.name]
@@ -185,10 +188,10 @@ def _manifest(certs: Dict[str, x509.Certificate]) -> dict:
     }
 
 
-def generate(output: Path = DEFAULT_OUTPUT, *, new_keys: bool = False, keys_dir: Optional[Path] = None) -> None:
+def generate(output: Path = DEFAULT_OUTPUT, *, new_keys: bool = False, keys_dir: Path | None = None) -> None:
     """Escribe la PKI en `output`. Las claves se leen de `keys_dir` (por defecto output/keys)."""
     keys = _load_or_create_keys(keys_dir or output / "keys", new_keys)
-    certs: Dict[str, x509.Certificate] = {}
+    certs: dict[str, x509.Certificate] = {}
     for entity in spec.ENTITIES:  # ENTITIES está en orden topológico (emisor antes que emitido)
         issuer_cert = certs[entity.issuer] if entity.issuer else None
         issuer_key = keys[entity.issuer] if entity.issuer else keys[entity.name]
@@ -208,12 +211,12 @@ def generate(output: Path = DEFAULT_OUTPUT, *, new_keys: bool = False, keys_dir:
     )
 
 
-def check(output: Path = DEFAULT_OUTPUT) -> List[str]:
+def check(output: Path = DEFAULT_OUTPUT) -> list[str]:
     """Regenera en un directorio temporal con las claves versionadas y devuelve los archivos que difieren."""
     with tempfile.TemporaryDirectory() as tmp:
         fresh = Path(tmp)
         generate(fresh, keys_dir=output / "keys")
-        drift: List[str] = []
+        drift: list[str] = []
         expected = [f for f in DERIVED_FILES]
         for d in DERIVED_DIRS:
             expected += [f"{d}/{p.name}" for p in sorted((fresh / d).iterdir())]

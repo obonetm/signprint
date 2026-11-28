@@ -11,7 +11,7 @@ import datetime as dt
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any
 
 from asn1crypto import keys as asn1_keys
 from asn1crypto import x509 as asn1_x509
@@ -44,17 +44,17 @@ class SharedPki:
             raise FileNotFoundError(
                 f"No existe {manifest_path}. Genere la PKI de prueba con `python tests/pki/generate.py`."
             )
-        self.manifest: Dict[str, Any] = json.loads(manifest_path.read_text(encoding="utf-8"))
-        self._entities: Dict[str, Dict[str, Any]] = self.manifest["entities"]
-        self._certs: Dict[str, x509.Certificate] = {}
-        self._keys: Dict[str, rsa.RSAPrivateKey] = {}
+        self.manifest: dict[str, Any] = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self._entities: dict[str, dict[str, Any]] = self.manifest["entities"]
+        self._certs: dict[str, x509.Certificate] = {}
+        self._keys: dict[str, rsa.RSAPrivateKey] = {}
 
     # ── Archivos ────────────────────────────────────────────────────────────
     @property
-    def names(self) -> List[str]:
+    def names(self) -> list[str]:
         return list(self._entities)
 
-    def _entity(self, name: str) -> Dict[str, Any]:
+    def _entity(self, name: str) -> dict[str, Any]:
         try:
             return self._entities[name]
         except KeyError:
@@ -90,31 +90,31 @@ class SharedPki:
             self._keys[name] = key
         return self._keys[name]
 
-    def issuer_of(self, name: str) -> Optional[str]:
-        issuer: Optional[str] = self._entity(name)["issuer"]
+    def issuer_of(self, name: str) -> str | None:
+        issuer: str | None = self._entity(name)["issuer"]
         return issuer
 
-    def chain_names(self, name: str) -> List[str]:
+    def chain_names(self, name: str) -> list[str]:
         """Desde `name` hasta la raíz, ambos incluidos."""
         out = [name]
         while (issuer := self.issuer_of(out[-1])) is not None:
             out.append(issuer)
         return out
 
-    def chain(self, name: str) -> List[x509.Certificate]:
+    def chain(self, name: str) -> list[x509.Certificate]:
         return [self.cert(n) for n in self.chain_names(name)]
 
-    def issued_by(self, issuer: str) -> List[str]:
+    def issued_by(self, issuer: str) -> list[str]:
         return [n for n, e in self._entities.items() if e["issuer"] == issuer]
 
-    def revocation(self, name: str) -> Optional[RevocationInfo]:
+    def revocation(self, name: str) -> RevocationInfo | None:
         info = self._entity(name)["revocation"]
         if info is None:
             return None
         return RevocationInfo(dt.datetime.fromisoformat(info["revokedAt"]), x509.ReasonFlags(info["reason"]))
 
-    def ocsp_url(self, name: str) -> Optional[str]:
-        url: Optional[str] = self._entity(name)["ocspUrl"]
+    def ocsp_url(self, name: str) -> str | None:
+        url: str | None = self._entity(name)["ocspUrl"]
         return url
 
     def pkcs12(self, name: str, password: str) -> bytes:
@@ -135,7 +135,7 @@ class SharedPki:
         )
         return asn1_keys.PrivateKeyInfo.load(der)
 
-    def signer(self, name: str = "department-seal") -> "SimpleSigner":
+    def signer(self, name: str = "department-seal") -> SimpleSigner:
         """Firmante de pyHanko con su cadena (intermedias y raíz) en el registro de certificados."""
         from pyhanko.sign import signers
         from pyhanko_certvalidator.registry import SimpleCertificateStore
@@ -145,7 +145,7 @@ class SharedPki:
             signing_cert=self.asn1_cert(name), signing_key=self.asn1_key(name), cert_registry=registry
         )
 
-    def timestamper(self, fixed_dt: Optional[dt.datetime] = None) -> "DummyTimeStamper":
+    def timestamper(self, fixed_dt: dt.datetime | None = None) -> DummyTimeStamper:
         """TSA RFC 3161 en proceso (pyHanko DummyTimeStamper) con el certificado `tsa` y su cadena."""
         from pyhanko.sign.timestamps import DummyTimeStamper
         from pyhanko_certvalidator.registry import SimpleCertificateStore
@@ -155,7 +155,7 @@ class SharedPki:
             tsa_cert=self.asn1_cert("tsa"), tsa_key=self.asn1_key("tsa"), certs_to_embed=chain, fixed_dt=fixed_dt
         )
 
-    def validation_context(self, **kwargs: Any) -> "ValidationContext":
+    def validation_context(self, **kwargs: Any) -> ValidationContext:
         """Contexto de pyHanko que confía SOLO en la raíz de prueba (y conoce las intermedias).
 
         Por defecto sin descargas; pase `fetcher_backend=services.fetcher_backend()` y

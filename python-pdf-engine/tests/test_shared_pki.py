@@ -5,9 +5,10 @@ import asyncio
 import datetime as dt
 import hashlib
 import io
-import ssl
 import socket
+import ssl
 
+import main
 import pymupdf as fitz
 import pytest
 from asn1crypto import tsp
@@ -26,9 +27,7 @@ from pyhanko.sign.validation.generic_cms import validate_tst_signed_data
 from pyhanko.sign.validation.status import TimestampSignatureStatus
 from pyhanko_certvalidator import CertificateValidator
 
-import main
-
-NOW = dt.datetime.now(dt.timezone.utc)
+NOW = dt.datetime.now(dt.UTC)
 
 
 def _blank_pdf() -> bytes:
@@ -143,11 +142,11 @@ def test_tls_de_servidor_con_la_pki(shared_pki):
         port = int(services.base_url.rsplit(":", 1)[1])
         context = ssl.create_default_context(cafile=str(shared_pki.trust_roots_path))
         for host in ("localhost", "127.0.0.1"):
-            with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
-                with context.wrap_socket(raw, server_hostname=host) as tls:
-                    assert tls.version() in ("TLSv1.2", "TLSv1.3")
-                    peer = x509.load_der_x509_certificate(tls.getpeercert(binary_form=True))
-                    assert peer == shared_pki.cert("tls-server")
+            with socket.create_connection(("127.0.0.1", port), timeout=5) as raw, \
+                    context.wrap_socket(raw, server_hostname=host) as tls:
+                assert tls.version() in ("TLSv1.2", "TLSv1.3")
+                peer = x509.load_der_x509_certificate(tls.getpeercert(binary_form=True))
+                assert peer == shared_pki.cert("tls-server")
 
 
 # ── TSA RFC 3161 ──────────────────────────────────────────────────────────────
@@ -237,9 +236,8 @@ def test_el_ocsp_de_la_ca_de_agentes_responde(shared_pki, pki_services):
 
 
 def test_el_ocsp_responde_unknown_a_un_serie_que_no_emitio(shared_pki):
-    from cryptography.hazmat.primitives import serialization
-
     from clinicsign_test_pki.services import OcspResponder
+    from cryptography.hazmat.primitives import serialization
 
     issuer = shared_pki.asn1_cert("intermediate-ca")
     # Petición bien formada para la CA intermedia, pero con un número de serie que esta nunca emitió

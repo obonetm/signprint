@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from clinicsign_test_pki import generator  # noqa: E402
+from clinicsign_test_pki import generator
 
 
 def main() -> int:

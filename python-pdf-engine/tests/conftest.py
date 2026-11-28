@@ -4,7 +4,7 @@ from pathlib import Path
 
 # PKI de prueba compartida (tests/pki/ en la raíz del repositorio): fixtures shared_pki, pki_services, ...
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests" / "pki"))
-from clinicsign_test_pki.pytest_plugin import (  # noqa: E402,F401
+from clinicsign_test_pki.pytest_plugin import (  # noqa: F401 - fixtures que pytest descubre por nombre
     pki_seal_signer,
     pki_services,
     pki_timestamper,

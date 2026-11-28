@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import datetime as dt
 from dataclasses import dataclass
-from typing import Optional, Tuple
 
 from cryptography import x509
 
@@ -32,7 +31,7 @@ AIA_BASE_URL = "http://pki.clinicsign.test"
 
 RSA_KEY_SIZE = 3072
 
-_UTC = dt.timezone.utc
+_UTC = dt.UTC
 NOT_BEFORE = dt.datetime(2026, 1, 1, tzinfo=_UTC)
 ROOT_NOT_AFTER = dt.datetime(2046, 1, 1, tzinfo=_UTC)
 SUB_CA_NOT_AFTER = dt.datetime(2041, 1, 1, tzinfo=_UTC)
@@ -62,20 +61,20 @@ class EntitySpec:
     profile: str  # root-ca | sub-ca | seal | tls-server | tls-client | tsa | ocsp
     serial: int
     not_after: dt.datetime
-    issuer: Optional[str] = None  # None = autofirmado (raíz)
-    organizational_unit: Optional[str] = None
-    dns_names: Tuple[str, ...] = ()
-    ip_addresses: Tuple[str, ...] = ()
-    revocation: Optional[Revocation] = None
+    issuer: str | None = None  # None = autofirmado (raíz)
+    organizational_unit: str | None = None
+    dns_names: tuple[str, ...] = ()
+    ip_addresses: tuple[str, ...] = ()
+    revocation: Revocation | None = None
     # Solo CA: quién firma las respuestas OCSP de los certificados que emite (None = la propia CA)
-    ocsp_signer: Optional[str] = None
+    ocsp_signer: str | None = None
 
     @property
     def is_ca(self) -> bool:
         return self.profile in ("root-ca", "sub-ca")
 
 
-ENTITIES: Tuple[EntitySpec, ...] = (
+ENTITIES: tuple[EntitySpec, ...] = (
     EntitySpec(
         name="root-ca",
         description="CA raíz de pruebas (ancla de confianza de todos los tests)",
@@ -183,7 +182,7 @@ def ca_issuers_url(issuer_name: str) -> str:
 TSA_PATH = "/tsa"
 
 
-def chain_names(name: str) -> Tuple[str, ...]:
+def chain_names(name: str) -> tuple[str, ...]:
     """Nombres desde el certificado hasta la raíz, ambos incluidos."""
     out = [name]
     current = BY_NAME[name]
