@@ -5,6 +5,7 @@ import asyncio
 import datetime as dt
 import hashlib
 import io
+import shutil
 import socket
 import ssl
 
@@ -21,6 +22,7 @@ from cryptography.x509 import ocsp
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.pdf_utils.reader import PdfFileReader
 from pyhanko.sign import fields, signers
+from pyhanko.sign.timestamps.common_utils import TimestampRequestError
 from pyhanko.sign.validation import validate_pdf_signature
 from pyhanko.sign.validation.dss import DocumentSecurityStore
 from pyhanko.sign.validation.generic_cms import validate_tst_signed_data
@@ -62,6 +64,28 @@ def _online_context(shared_pki, pki_services):
 
 def test_lo_versionado_coincide_con_el_generador():
     assert generator.check() == []
+
+
+def test_check_detecta_archivos_que_no_produce_el_generador(tmp_path):
+    # tests/pki/.gitignore reincluye keys/*.key: una clave real dejada ahí entraría en git, así que check() la
+    # marca como sobrante (y lo mismo con cualquier otro archivo de más en generated/)
+    copy = tmp_path / "generated"
+    shutil.copytree(generator.DEFAULT_OUTPUT, copy)
+    (copy / "keys" / "clave-real.key").write_bytes(b"-----BEGIN PRIVATE KEY-----\n")
+    (copy / "certs" / "otro.pem").write_bytes(b"-----BEGIN CERTIFICATE-----\n")
+    (copy / "suelto.p12").write_bytes(b"\x30")
+    (copy / "keys" / "tsa.key").unlink()
+    before = sorted(p.relative_to(copy).as_posix() for p in copy.rglob("*"))
+
+    drift = generator.check(copy)
+
+    assert "keys/clave-real.key (sobra)" in drift
+    assert "certs/otro.pem (sobra)" in drift
+    assert "suelto.p12 (sobra)" in drift
+    assert "keys/tsa.key (falta)" in drift
+    assert "certs/tsa.pem" in drift  # con otra clave de la TSA, su certificado cambia
+    # check() no escribe nada: no repone la clave que falta
+    assert sorted(p.relative_to(copy).as_posix() for p in copy.rglob("*")) == before
 
 
 def test_contiene_todas_las_entidades_de_la_orden(shared_pki):
@@ -303,13 +327,39 @@ def test_pdf_firmado_con_el_sello_revocado_no_valida(shared_pki, pki_services, p
     assert not status.bottom_line
 
 
+def test_httptimestamper_sin_sesion_no_confia_en_la_raiz_de_prueba(shared_pki):
+    # Sin `session`, HTTPTimeStamper usa el bundle de certifi: la confianza en la TSA local la da la sesión
+    digest = hashlib.sha256(b"documento de prueba").digest()
+    with PkiServices(shared_pki, tls=True) as services:
+        client = main.HTTPTimeStamper(services.tsa_url, https=True, timeout=5)
+        with pytest.raises(TimestampRequestError) as excinfo:
+            asyncio.run(client.async_timestamp(digest, "sha256"))
+        assert services.hits["tsa"] == 0
+    chain = []
+    exc: BaseException | None = excinfo.value
+    while exc is not None:
+        chain.append(exc)
+        exc = exc.__cause__ or exc.__context__
+    assert any(isinstance(e, ssl.SSLCertVerificationError) for e in chain), chain
+
+
 def test_el_motor_sella_con_la_tsa_local_por_https(shared_pki, pki_seal_signer, monkeypatch):
-    # TSA por HTTPS con el certificado tls-server de la PKI de prueba (el motor solo admite TSA en HTTPS)
+    # TSA por HTTPS con el certificado tls-server de la PKI de prueba (el motor solo admite TSA en HTTPS), con el
+    # mismo cliente que el motor: HTTPTimeStamper de pyHanko sobre aiohttp, confiando en la raíz de prueba por
+    # medio de su parámetro `session`
+    built = []
+
+    def build_timestamper():
+        built.append(services.pyhanko_http_timestamper())
+        return built[-1]
+
     with PkiServices(shared_pki, tls=True) as services:
         monkeypatch.setenv("PADES_LEVEL", "B-T")
-        monkeypatch.setattr(main, "build_timestamper", services.timestamper_client)
+        monkeypatch.setattr(main, "build_timestamper", build_timestamper)
         out, status = main.seal_pdf_with_status(io.BytesIO(_blank_pdf()), pki_seal_signer, tsa_policy="strict")
         assert status == main.TIMESTAMP_STAMPED
+        assert len(built) == 1 and type(built[0]) is main.HTTPTimeStamper
+        assert built[0].url.startswith("https://")
         # pyHanko pide un sello de prueba para reservar el tamaño de la firma y después el definitivo
         assert services.hits["tsa"] >= 1
 

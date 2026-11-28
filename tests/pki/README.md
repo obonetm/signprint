@@ -54,6 +54,11 @@ root-ca ─┬─ intermediate-ca ─┬─ department-seal          sello PAdES
 Con las claves fijas, todo lo demás es determinista: `python tests/pki/generate.py --check` regenera en un
 directorio temporal y compara byte a byte, y el test `test_shared_pki.py` del motor hace lo mismo en la CI.
 
+La raíz del repositorio ignora `*.pem` y `*.key`; `tests/pki/.gitignore` reincluye solo
+`generated/{certs,chains}/*.pem`, `generated/keys/*.key` y `generated/trust-roots.pem`. Como eso dejaría entrar
+en git cualquier clave copiada en `generated/keys/`, `--check` también marca como «(sobra)» todo archivo de
+`generated/` que el generador no produce (en keys/, solo vale `<entidad de spec.py>.key`), y falla.
+
 ## Uso
 
 ### Regenerar
@@ -90,10 +95,15 @@ vc = shared_pki.validation_context(allow_fetching=True, revocation_mode="hard-fa
 `fetcher_backend()` reescribe las URL `http://pki.clinicsign.test/...` al servidor local y rechaza cualquier
 otra: un test nunca consulta un OCSP real.
 
-TSA por HTTPS (como exige el motor): `with PkiServices(shared_pki, tls=True) as s:` y
-`monkeypatch.setattr(main, "build_timestamper", s.timestamper_client)`. El `HTTPTimeStamper` de pyHanko va
-sobre aiohttp, que fija su contexto TLS al importarse, así que no se le puede hacer confiar en la raíz de prueba
-sin tocar internos: `pyhanko_http_timestamper()` solo funciona en HTTP.
+TSA por HTTPS (como exige el motor), con el mismo cliente que usa el motor: `with PkiServices(shared_pki,
+tls=True) as s:` y `monkeypatch.setattr(main, "build_timestamper", s.pyhanko_http_timestamper)`. Devuelve un
+`HTTPTimeStamper` de pyHanko que confía solo en la raíz de prueba mediante su parámetro público `session`
+(pyHanko 0.38): una `LazySession` que crea `aiohttp.ClientSession(connector=aiohttp.TCPConnector(
+ssl=ssl.create_default_context(cafile=...)))`. La sesión se crea perezosamente porque aiohttp 3.14 exige un
+bucle de asyncio en marcha y `sign_pdf` abre el suyo con `asyncio.run`: pasar una `ClientSession` construida
+fuera del bucle da `RuntimeError: no running event loop`. Sin `session`, `HTTPTimeStamper` confía en el bundle
+de certifi (ni en el almacén del sistema ni en esta raíz). `PkiServices.stop()` cierra las sesiones.
+`timestamper_client()` es un transporte alternativo con urllib (pyHanko arma y comprueba la petición).
 
 Ejemplos completos en `python-pdf-engine/tests/test_shared_pki.py` y `test_pades_lta.py`.
 
@@ -102,7 +112,7 @@ Ejemplos completos en `python-pdf-engine/tests/test_shared_pki.py` y `test_pades
 `backend/src/__tests__/test-pki.ts`:
 
 ```ts
-import { loadTestPki } from '../test-pki';
+import { loadTestPki } from './test-pki';   // desde un test de backend/src/__tests__/
 const pki = loadTestPki();
 pki.certificate('department-seal');      // X509Certificate de node:crypto
 pki.privateKey('tls-server');            // KeyObject

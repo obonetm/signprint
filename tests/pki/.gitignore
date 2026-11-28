@@ -1,7 +1,12 @@
 # La raíz ignora *.pem y *.key para que nunca entren claves reales. Aquí se versionan a propósito las de la
-# PKI de PRUEBA (ver README.md): se reincluyen solo los archivos que escribe el generador.
+# PKI de PRUEBA (ver README.md): se reincluyen solo las rutas que escribe el generador. Un archivo de más en
+# generated/ (p. ej. una clave real dejada en keys/) lo detecta `generate.py --check` y el test
+# test_check_detecta_archivos_que_no_produce_el_generador.
 !generated/
-!generated/**/
-!generated/**/*.pem
-!generated/**/*.key
-!generated/*.pem
+!generated/certs/
+!generated/chains/
+!generated/keys/
+!generated/certs/*.pem
+!generated/chains/*.pem
+!generated/keys/*.key
+!generated/trust-roots.pem

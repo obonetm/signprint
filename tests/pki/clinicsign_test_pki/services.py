@@ -192,6 +192,7 @@ class PkiServices:
         self.hits: Counter[str] = Counter()
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
+        self._tsa_sessions: list[Any] = []
 
     # ── Ciclo de vida ───────────────────────────────────────────────────────
     def start(self) -> Self:
@@ -214,6 +215,9 @@ class PkiServices:
         if self._thread is not None:
             self._thread.join(timeout=5)
         self._server = self._thread = None
+        sessions, self._tsa_sessions = self._tsa_sessions, []
+        for session in sessions:
+            asyncio.run(session.close_all())
 
     def __enter__(self) -> Self:
         return self.start()
@@ -278,14 +282,23 @@ class PkiServices:
         return ocsp.load_der_ocsp_response(body)
 
     def pyhanko_http_timestamper(self) -> Any:
-        """El cliente TSA de pyHanko que usa el motor (HTTPTimeStamper, sobre aiohttp), contra la TSA local.
-        Solo en HTTP: aiohttp fija su contexto TLS al importarse y no hay forma pública de que confíe en la
-        raíz de prueba. Para HTTPS use `timestamper_client()`."""
+        """El cliente TSA de pyHanko que usa el motor (`HTTPTimeStamper`, sobre aiohttp) contra la TSA local.
+
+        En HTTPS confía solo en la raíz de prueba gracias al parámetro público `session` de `HTTPTimeStamper`
+        (pyHanko 0.38): se le pasa una `LazySession` cuya `aiohttp.ClientSession` lleva
+        `TCPConnector(ssl=ssl.create_default_context(cafile=<raíz de prueba>))`. No sirve construir la
+        `ClientSession` aquí: aiohttp 3.14 exige un bucle de asyncio en marcha y `sign_pdf` abre el suyo con
+        `asyncio.run`, así que la sesión se crea dentro de ese bucle (ver `_TrustingLazySession`). Sin `session`,
+        `HTTPTimeStamper` confía en el bundle de certifi, no en el almacén del sistema ni en esta raíz.
+        Las sesiones se cierran en `stop()`."""
         from pyhanko.sign.timestamps import HTTPTimeStamper
 
-        if self.tls:
-            raise RuntimeError("HTTPTimeStamper de pyHanko no confía en la raíz de prueba: use timestamper_client()")
-        return HTTPTimeStamper(self.tsa_url, timeout=10)
+        if not self.tls:
+            return HTTPTimeStamper(self.tsa_url, timeout=10)
+        assert self.ca_file is not None
+        session = _trusting_lazy_session(self.ca_file)
+        self._tsa_sessions.append(session)
+        return HTTPTimeStamper(self.tsa_url, https=True, timeout=10, session=session)
 
     def timestamper_client(self) -> Any:
         """Cliente TSA (pyHanko TimeStamper) que habla HTTP o HTTPS con la TSA local confiando solo en la raíz de
@@ -315,6 +328,40 @@ class PkiServices:
     def fetcher_backend(self) -> Any:
         """FetcherBackend de pyHanko que resuelve OCSP y caIssuers de la PKI de prueba en este servidor."""
         return _make_fetcher_backend(self)
+
+
+def _trusting_lazy_session(cafile: str) -> Any:
+    """`LazySession` de pyHanko (el tipo que `HTTPTimeStamper` acepta en `session` además de `ClientSession`) que
+    crea, dentro del bucle de asyncio en curso, una `aiohttp.ClientSession` que confía solo en `cafile`."""
+    import aiohttp
+    from pyhanko_certvalidator.fetchers.aiohttp_fetchers.util import LazySession
+
+    class _TrustingLazySession(LazySession):
+        def __init__(self) -> None:
+            super().__init__()
+            self._current: tuple[asyncio.AbstractEventLoop, aiohttp.ClientSession] | None = None
+            self._created: list[aiohttp.ClientSession] = []
+
+        def get_session(self) -> aiohttp.ClientSession:
+            # Una ClientSession pertenece al bucle que la creó: cada sign_pdf (asyncio.run) necesita la suya.
+            loop = asyncio.get_running_loop()
+            if self._current is None or self._current[0] is not loop:
+                context = ssl.create_default_context(cafile=cafile)
+                # force_close: sin conexiones vivas en el pool, la sesión se puede cerrar después en otro bucle
+                session = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=context, force_close=True))
+                self._current = (loop, session)
+                self._created.append(session)
+            return self._current[1]
+
+        async def close(self) -> None:
+            await self.close_all()
+
+        async def close_all(self) -> None:
+            created, self._created, self._current = self._created, [], None
+            for session in created:
+                await session.close()
+
+    return _TrustingLazySession()
 
 
 def _make_fetcher_backend(services: PkiServices) -> Any:

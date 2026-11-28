@@ -12,6 +12,7 @@ from __future__ import annotations
 import filecmp
 import ipaddress
 import json
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -211,18 +212,31 @@ def generate(output: Path = DEFAULT_OUTPUT, *, new_keys: bool = False, keys_dir:
     )
 
 
+def expected_files(fresh: Path) -> set[str]:
+    """Rutas (relativas a generated/) que escribe el generador: derivados y una clave por entidad de spec."""
+    files = set(DERIVED_FILES) | {f"keys/{e.name}.key" for e in spec.ENTITIES}
+    for d in DERIVED_DIRS:
+        files |= {f"{d}/{p.name}" for p in (fresh / d).iterdir()}
+    return files
+
+
 def check(output: Path = DEFAULT_OUTPUT) -> list[str]:
-    """Regenera en un directorio temporal con las claves versionadas y devuelve los archivos que difieren."""
+    """Regenera en un directorio temporal con las claves versionadas y devuelve los archivos que difieren o
+    faltan, y cualquier archivo de `output` que el generador no produce (p. ej. una clave real dejada en keys/,
+    que el .gitignore de tests/pki dejaría entrar en git). No escribe nada en `output`."""
     with tempfile.TemporaryDirectory() as tmp:
         fresh = Path(tmp)
-        generate(fresh, keys_dir=output / "keys")
-        drift: list[str] = []
-        expected = [f for f in DERIVED_FILES]
-        for d in DERIVED_DIRS:
-            expected += [f"{d}/{p.name}" for p in sorted((fresh / d).iterdir())]
-            present = {p.name for p in (output / d).iterdir()} if (output / d).exists() else set()
-            drift += [f"{d}/{n} (sobra)" for n in sorted(present - {p.name for p in (fresh / d).iterdir()})]
-        for rel in expected:
-            if not (output / rel).exists() or not filecmp.cmp(fresh / rel, output / rel, shallow=False):
+        key_files = {f"keys/{e.name}.key" for e in spec.ENTITIES}
+        (fresh / "keys").mkdir()
+        for rel in key_files:
+            if (output / rel).is_file():
+                shutil.copyfile(output / rel, fresh / rel)
+        generate(fresh)
+        expected = expected_files(fresh)
+        present = {p.relative_to(output).as_posix() for p in output.rglob("*") if not p.is_dir()} if output.exists() else set()
+        drift = [f"{rel} (sobra)" for rel in sorted(present - expected)]
+        drift += [f"{rel} (falta)" for rel in sorted(key_files - present)]
+        for rel in sorted(expected - key_files):
+            if not (output / rel).is_file() or not filecmp.cmp(fresh / rel, output / rel, shallow=False):
                 drift.append(rel)
         return drift

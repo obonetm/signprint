@@ -104,8 +104,15 @@ describe('PKI de prueba compartida (helper de Node)', () => {
       try {
         const agent = pki.tlsClientOptions('agent-client');
         await expect(get(server, agent)).resolves.toBe(JSON.stringify({ cn: 'Agente PC-PRUEBAS-01' }));
+        // Con rejectUnauthorized el servidor de Node corta la conexión sin alerta TLS: el cliente solo ve
+        // ECONNRESET y el motivo queda en authorizationError del socket del servidor (tlsClientError)
+        const rejected = new Promise<string | Error | undefined>((resolve) => {
+          server.once('tlsClientError', (_err: Error, socket: TLSSocket) => resolve(socket.authorizationError));
+        });
         const seal = pki.tlsClientOptions('department-seal');
-        await expect(get(server, seal)).rejects.toThrow();
+        await expect(get(server, seal)).rejects.toMatchObject({ code: 'ECONNRESET' });
+        // X509_V_ERR_INVALID_PURPOSE: el sello (EKU documentSigning) no vale para autenticar clientes TLS
+        await expect(rejected).resolves.toBe('INVALID_PURPOSE');
       } finally {
         await close(server);
       }
