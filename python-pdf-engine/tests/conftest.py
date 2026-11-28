@@ -1,4 +1,16 @@
 import os
+import sys
+from pathlib import Path
+
+# PKI de prueba compartida (tests/pki/ en la raíz del repositorio): fixtures shared_pki, pki_services, ...
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests" / "pki"))
+from clinicsign_test_pki.pytest_plugin import (  # noqa: E402,F401
+    pki_seal_signer,
+    pki_services,
+    pki_timestamper,
+    pki_trust_roots_file,
+    shared_pki,
+)
 
 # El motor exige ENGINE_API_KEY al importarse (salvo en desarrollo): se fija ANTES de importar main
 ENGINE_KEY = "test-engine-key-" + "k" * 32

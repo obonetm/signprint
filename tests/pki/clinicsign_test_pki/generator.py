@@ -168,6 +168,8 @@ def _manifest(certs: Dict[str, x509.Certificate]) -> dict:
             "privateKey": f"keys/{entity.name}.key",
             "chain": f"chains/{entity.name}.pem" if entity.issuer is not None else None,
             "ocspUrl": spec.ocsp_url(entity.issuer) if entity.issuer and entity.profile != "ocsp" else None,
+            # Solo CA: quién firma las respuestas OCSP de lo que emite
+            "ocspSigner": (entity.ocsp_signer or entity.name) if entity.is_ca else None,
             "revocation": None if entity.revocation is None else {
                 "revokedAt": entity.revocation.revoked_at.isoformat(),
                 "reason": entity.revocation.reason.value,
