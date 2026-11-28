@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { config } from '../config-schema';
 
 /**
  * Cifrado de secretos guardados en BD (contraseña del certificado P12, contraseña SMTP).
@@ -32,7 +33,7 @@ export class CryptoError extends Error {
 }
 
 function getSecret(): string {
-  const secret = process.env.CRYPTO_SECRET;
+  const secret = config.cryptoSecret;
   if (!secret) {
     throw new CryptoError('No se ha definido CRYPTO_SECRET en las variables de entorno.');
   }

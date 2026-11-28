@@ -6,6 +6,7 @@ import { audit } from './audit.service';
 import { encryptString, decryptString } from '../utils/crypto';
 import { DOC_SELECT, toApiDocument } from './api-document';
 import { DOCUMENT_STATUS } from '../constants';
+import { config } from '../config-schema';
 
 /**
  * D2 · Webhooks firmados: avisan al HIS (u otro sistema) de cada cambio de estado de un documento.
@@ -40,7 +41,7 @@ const BATCH = 20;
 const MAX_ERROR = 300;
 
 function allowedHosts(): string[] {
-  return (process.env.WEBHOOK_ALLOWED_HOSTS || '').split(',').map(h => h.trim().toLowerCase()).filter(Boolean);
+  return config.webhookAllowedHosts;
 }
 
 export function isHostAllowed(host: string, list = allowedHosts()): boolean {
@@ -52,7 +53,7 @@ export function validateWebhookUrl(raw: unknown): string {
   if (typeof raw !== 'string' || raw.length > 500) throw new AppError('URL no válida.', 400, 'INVALID_URL');
   let url: URL;
   try { url = new URL(raw); } catch { throw new AppError('URL no válida.', 400, 'INVALID_URL'); }
-  const httpAllowed = process.env.WEBHOOK_ALLOW_HTTP === 'true';
+  const httpAllowed = config.webhookAllowHttp;
   if (url.protocol !== 'https:' && !(httpAllowed && url.protocol === 'http:')) {
     throw new AppError('El webhook debe usar HTTPS (o WEBHOOK_ALLOW_HTTP=true en una red interna).', 400, 'INVALID_URL');
   }

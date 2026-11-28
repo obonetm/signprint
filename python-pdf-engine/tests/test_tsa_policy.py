@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pytest
 
 import main
-from engine_config import DEFAULT_TSA_POLICY, parse_tsa_policy, resolve_tsa_policy
+from settings import DEFAULT_TSA_POLICY, parse_tsa_policy, resolve_tsa_policy
 
 ELEMENTS = json.dumps([{"tipo": "texto", "valor": "Dr. Prueba", "x": 10, "y": 10, "pagina": 1}])
 

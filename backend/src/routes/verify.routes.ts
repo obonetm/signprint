@@ -3,6 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { sendError } from '../errors';
 import { logger } from '../lib/logger';
 import { findPublicVerification, normalizeVerificationCode } from '../services/verification.service';
+import { config } from '../config-schema';
 
 /**
  * Verificación pública de documentos firmados por su CSV (plan de evolución, A6).
@@ -18,7 +19,7 @@ const router = Router();
 
 const verifyLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: Number(process.env.VERIFY_RATE_LIMIT_MAX || 30),
+  max: config.verifyRateLimitMax,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Demasiadas consultas de verificación desde esta dirección. Espere un minuto.' },

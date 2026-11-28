@@ -7,14 +7,15 @@ import { Router } from 'express';
 import { loginSuperAdmin, changeSuperAdminPassword, getTenants, createTenant, updateTenant, deleteTenant, getGlobalTemplates } from '../controllers/superadmin.controller';
 import { requireSuperAdmin, requireSuperAdminAllowingPendingChange } from '../middlewares/require-superadmin';
 import { createLoginLimiter } from '../middlewares/login-limiter';
+import { config } from '../config-schema';
 
 const router = Router();
 
-router.post('/login', createLoginLimiter({ max: Number(process.env.SUPERADMIN_LOGIN_RATE_LIMIT_MAX || 10) }), loginSuperAdmin);
+router.post('/login', createLoginLimiter({ max: config.superadminLoginRateLimitMax }), loginSuperAdmin);
 
 // Cambio de contraseña: lo único que admite una cuenta con la contraseña inicial pendiente de cambio (H-1)
 // E2: verificación en dos pasos de la propia cuenta de SuperAdmin (admitida también sin TOTP si es obligatoria)
-const saLimiter = createLoginLimiter({ max: Number(process.env.SUPERADMIN_LOGIN_RATE_LIMIT_MAX || 10) });
+const saLimiter = createLoginLimiter({ max: config.superadminLoginRateLimitMax });
 router.get('/me/totp', requireSuperAdminAllowingPendingChange, async (req, res, next) => {
   try { res.json(await twoFactorStatus('superAdmin', req.currentUser!.id)); } catch (e) { next(e); }
 });
@@ -39,7 +40,7 @@ router.post('/me/totp/disable', saLimiter, requireSuperAdmin, async (req, res, n
     res.json(await twoFactorStatus('superAdmin', admin.id));
   } catch (e) { next(e); }
 });
-router.post('/change-password', createLoginLimiter({ max: Number(process.env.SUPERADMIN_LOGIN_RATE_LIMIT_MAX || 10) }), requireSuperAdminAllowingPendingChange, changeSuperAdminPassword);
+router.post('/change-password', createLoginLimiter({ max: config.superadminLoginRateLimitMax }), requireSuperAdminAllowingPendingChange, changeSuperAdminPassword);
 
 // Rutas protegidas para SuperAdministrador
 router.use(requireSuperAdmin);
