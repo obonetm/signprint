@@ -1,7 +1,7 @@
 import type { AuditLog, Document, Prisma } from '@prisma/client';
 import type { DbTx } from '../lib/prisma';
 import { AppError } from '../errors';
-import { appendAuditEntry, type AuditEventType } from '../services/audit.service';
+import { appendAuditEntry, currentAuditTransactionTenant, type AuditEventType } from '../services/audit.service';
 import { DOCUMENT_STATUS, ROLES, type DocumentStatus } from '../constants';
 
 /**
@@ -85,8 +85,13 @@ export const DocumentActorKind = {
   AGENT: 'AGENT',
   /** Sistema externo con una clave de la API v1 (HIS). */
   INTEGRATION: 'INTEGRATION',
-  /** Profesional con sesión (doctor, nurse, administrative). */
+  /** Profesional sanitario con sesión: doctor o nurse (los que reclaman, liberan y firman en la tablet). */
   PROFESSIONAL: 'PROFESSIONAL',
+  /**
+   * Personal administrativo con sesión (rol `administrative`). Por las rutas, hoy solo sube PDF desde el panel
+   * (`USER_ROLES`); no reclama, libera, firma, cancela ni pide revocaciones, y la tabla lo reproduce.
+   */
+  ADMINISTRATIVE: 'ADMINISTRATIVE',
   /** Perfil IT del departamento (o SuperAdmin suplantándolo). */
   IT: 'IT',
   /** Tareas automáticas del servidor (cron). */
@@ -102,11 +107,22 @@ export interface DocumentActor {
   operatorId: string;
 }
 
-/** Actor de una sesión de usuario: IT o, cualquier otro rol, profesional (el de menos privilegios). */
-export const actorForRole = (role: string | undefined, operatorId: string): DocumentActor => ({
-  kind: role === ROLES.IT ? DocumentActorKind.IT : DocumentActorKind.PROFESSIONAL,
-  operatorId,
-});
+const ACTOR_BY_ROLE: Readonly<Record<string, DocumentActorKind>> = {
+  [ROLES.IT]: DocumentActorKind.IT,          // también el SuperAdmin que suplanta a IT (checkRole le pone el rol IT)
+  [ROLES.DOCTOR]: DocumentActorKind.PROFESSIONAL,
+  [ROLES.NURSE]: DocumentActorKind.PROFESSIONAL,
+  [ROLES.ADMINISTRATIVE]: DocumentActorKind.ADMINISTRATIVE,
+};
+
+/**
+ * Actor de una sesión de usuario, a partir del rol autenticado (`req.currentUser.role`, nunca del cuerpo).
+ * Un rol desconocido o ausente no se asimila a ninguno: lanza 403.
+ */
+export function actorForRole(role: string | undefined, operatorId: string): DocumentActor {
+  const kind = role !== undefined && Object.prototype.hasOwnProperty.call(ACTOR_BY_ROLE, role) ? ACTOR_BY_ROLE[role] : undefined;
+  if (!kind) throw new DocumentTransitionError('El rol de la sesión no puede cambiar el estado de los documentos.', 403, TRANSITION_FORBIDDEN);
+  return { kind, operatorId };
+}
 
 /** Actor del cron (el operador de auditoría que ya usaba). */
 export const SYSTEM_CRON_ACTOR: DocumentActor = { kind: DocumentActorKind.SYSTEM, operatorId: 'SYSTEM_CRON' };
@@ -123,16 +139,16 @@ export interface DocumentTransitionRule {
   auditEventType: AuditEventType;
 }
 
-const { AGENT, INTEGRATION, PROFESSIONAL, IT, SYSTEM } = DocumentActorKind;
+const { AGENT, INTEGRATION, PROFESSIONAL, ADMINISTRATIVE, IT, SYSTEM } = DocumentActorKind;
 
 /**
  * Transiciones permitidas. Las marcadas «Dn» no están en el Anexo A: son comportamiento actual que se conserva
  * hasta que una persona decida (lista en docs/agents/state/T-00.6.md, «Discrepancias»).
  */
 export const DOCUMENT_TRANSITIONS: readonly DocumentTransitionRule[] = [
-  // Anexo A «PDF subido por agente o API → RECIBIDO». D7: también sube el panel (profesional o IT).
+  // Anexo A «PDF subido por agente o API → RECIBIDO». D7: también sube el panel (cualquier rol de USER_ROLES).
   // PENDING agrupa RECIBIDO, PENDIENTE_IDENTIFICACION y LISTO_PARA_FIRMA hasta T-04.1.
-  { from: null, event: DocumentEvent.UPLOAD, to: DocumentState.PENDING, actors: [AGENT, INTEGRATION, PROFESSIONAL, IT], auditEventType: 'DOCUMENT_RECEIVED' },
+  { from: null, event: DocumentEvent.UPLOAD, to: DocumentState.PENDING, actors: [AGENT, INTEGRATION, PROFESSIONAL, ADMINISTRATIVE, IT], auditEventType: 'DOCUMENT_RECEIVED' },
   // D6: el documento de revocación B5 lo genera el servidor a petición de un profesional o IT.
   { from: null, event: DocumentEvent.CREATE_REVOCATION, to: DocumentState.PENDING, actors: [PROFESSIONAL, IT], auditEventType: 'DOCUMENT_RECEIVED' },
   // Anexo A «abierto en tablet y paciente confirmado → EN_FIRMA» (profesional). D3: la ruta también admite IT.
@@ -204,8 +220,13 @@ export function canTransition(from: string | null, event: DocumentEvent, actorKi
 
 // ── Escritura ───────────────────────────────────────────────────────────────
 
-/** Campos que se escriben junto con el estado. `status` nunca: lo fija la tabla. */
-export type TransitionData = Omit<Prisma.DocumentUpdateManyMutationInput, 'status'>;
+/**
+ * Campos que se escriben junto con el estado. Nunca `status` (lo fija la tabla) ni `id` o `tenantId`; `version`
+ * solo como `{ increment }` (OCC). Se comprueba también en tiempo de ejecución.
+ */
+export type TransitionData = Omit<Prisma.DocumentUpdateManyMutationInput, 'status' | 'id' | 'tenantId' | 'version'> & {
+  version?: { increment: number };
+};
 /** Condiciones de concurrencia adicionales (OCC). El id, el departamento y el estado de origen los pone el módulo. */
 export type TransitionWhere = Omit<Prisma.DocumentWhereInput, 'id' | 'tenantId' | 'status'>;
 
@@ -229,9 +250,31 @@ export interface DocumentRef {
   status: string;
 }
 
-function assertNoStatus(fields: object | undefined): void {
-  if (fields && Object.prototype.hasOwnProperty.call(fields, 'status')) {
-    throw new Error('[documentState] `status` no se pasa en data/where: lo fija la tabla de transiciones.');
+const has = (fields: object, key: string) => Object.prototype.hasOwnProperty.call(fields, key);
+
+/** Campos que nunca se aceptan de quien llama: el estado lo fija la tabla y el id y el departamento, el módulo. */
+const PROTECTED_FIELDS = ['status', 'id', 'tenantId'] as const;
+
+function assertNoProtectedFields(fields: object | undefined, where: 'data' | 'where'): void {
+  if (!fields) return;
+  for (const key of PROTECTED_FIELDS) {
+    if (has(fields, key)) throw new Error(`[documentState] \`${key}\` no se pasa en ${where}: lo fija el módulo de estados.`);
+  }
+  // `version` es la condición OCC en `where`; en `data` solo puede incrementarse
+  if (where === 'data' && has(fields, 'version')) {
+    const version: unknown = (fields as { version?: unknown }).version;
+    const ok = typeof version === 'object' && version !== null && Object.keys(version).length === 1
+      && typeof (version as { increment?: unknown }).increment === 'number';
+    if (!ok) throw new Error('[documentState] `version` solo se puede incrementar ({ increment: n }).');
+  }
+}
+
+/** La transacción de auditoría en curso tiene que ser la del departamento del documento. */
+function assertAuditTransactionOf(tenantId: unknown): void {
+  const current = currentAuditTransactionTenant();
+  if (current === undefined) throw new Error('[documentState] fuera de withAuditTransaction: la transición no quedaría auditada.');
+  if (typeof tenantId !== 'string' || tenantId !== current) {
+    throw new Error('[documentState] el documento no es del departamento de la transacción de auditoría en curso.');
   }
 }
 
@@ -250,9 +293,10 @@ export async function transition(
   if (CREATION_EVENTS.includes(event)) {
     throw new DocumentTransitionError(`El evento ${event} crea documentos: use createDocument().`, 409, TRANSITION_NOT_ALLOWED);
   }
+  assertAuditTransactionOf(doc.tenantId);
   const rule = resolveTransition(doc.status, event, actor.kind);
-  assertNoStatus(options.data);
-  assertNoStatus(options.where);
+  assertNoProtectedFields(options.data, 'data');
+  assertNoProtectedFields(options.where, 'where');
 
   const { count } = await tx.document.updateMany({
     where: { ...options.where, id: doc.id, tenantId: doc.tenantId, status: rule.from as DocumentState },
@@ -270,8 +314,11 @@ export async function transition(
   return { from: rule.from as DocumentState, to: rule.to, auditLog };
 }
 
-/** Datos del documento nuevo. `status` nunca: el estado inicial lo fija la tabla según el evento. */
-export type NewDocumentData = Omit<Prisma.DocumentUncheckedCreateInput, 'status'>;
+/**
+ * Datos del documento nuevo. Nunca `status` (el estado inicial lo fija la tabla), `id` ni `version`; `tenantId`
+ * tiene que ser el de la transacción de auditoría en curso.
+ */
+export type NewDocumentData = Omit<Prisma.DocumentUncheckedCreateInput, 'status' | 'id' | 'version'>;
 
 /**
  * Crea un documento en el estado inicial que fija la tabla para `event` y audita su creación, dentro de una
@@ -284,17 +331,20 @@ export async function createDocument(
   actor: DocumentActor,
   data: NewDocumentData,
   description: string,
-): Promise<{ document: Document; auditLog: AuditLog }> {
+): Promise<{ created: Document; auditLog: AuditLog }> {
+  assertAuditTransactionOf(data.tenantId);
   const rule = resolveTransition(null, event, actor.kind);
-  assertNoStatus(data);
+  for (const key of ['status', 'id', 'version']) {
+    if (has(data, key)) throw new Error(`[documentState] \`${key}\` no se pasa al crear: lo fija el módulo de estados.`);
+  }
 
-  const document = await tx.document.create({ data: { ...data, status: rule.to } });
+  const created = await tx.document.create({ data: { ...data, status: rule.to } });
   const auditLog = await appendAuditEntry(tx, {
-    tenantId: document.tenantId,
-    documentId: document.id,
+    tenantId: created.tenantId,
+    documentId: created.id,
     eventType: rule.auditEventType,
     operatorId: actor.operatorId,
     description,
   });
-  return { document, auditLog };
+  return { created, auditLog };
 }

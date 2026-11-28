@@ -157,7 +157,7 @@ export async function createRevocation(input: CreateRevocationInput) {
     return await withAuditTransaction(tenantId, async (tx) => {
       // T-00.6: createDocument fija el estado inicial (PENDING) y audita la creación en el documento nuevo
       // (DOCUMENT_RECEIVED, evento nuevo: antes solo quedaba la entrada del original). Sin datos del paciente
-      const { document: created } = await createDocument(tx, DocumentEvent.CREATE_REVOCATION, actor, {
+      const { created } = await createDocument(tx, DocumentEvent.CREATE_REVOCATION, actor, {
         tenantId,
         originPc: original.originPc,
         filename: `Revocacion - ${original.filename}`,

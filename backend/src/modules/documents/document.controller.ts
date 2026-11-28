@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { DOCUMENT_STATUS } from '../../constants';
 import { assertPinForSignedDocument } from '../../services/signed-docs-pin';
 import { actorForRole, DocumentActorKind, type DocumentActor } from '../../domain/documentState';
+import { DocumentUploadService } from '../../services/document-upload.service';
 
 /** Operador que `allowLocalhostOrAuth` pone al agente de ingesta autenticado con la clave del departamento. */
 const LOCAL_AGENT_OPERATOR = 'INGESTA-LOCAL';
@@ -57,9 +58,15 @@ export const uploadDocument = async (req: Request, res: Response) => {
     }
 
     // T-00.6: el agente (clave del departamento) o un usuario del panel. La auditoría sigue registrando SYSTEM
-    const actor: DocumentActor = req.operatorId === LOCAL_AGENT_OPERATOR
-      ? { kind: DocumentActorKind.AGENT, operatorId: 'SYSTEM' }
-      : actorForRole(req.currentUser?.role, 'SYSTEM');
+    let actor: DocumentActor;
+    try {
+      actor = req.operatorId === LOCAL_AGENT_OPERATOR
+        ? { kind: DocumentActorKind.AGENT, operatorId: 'SYSTEM' }
+        : actorForRole(req.currentUser?.role, 'SYSTEM');
+    } catch (error) {
+      await DocumentUploadService.discardUpload(req.file.path); // multer ya escribió el PDF (L9)
+      throw error;
+    }
     const document = await DocumentService.processUpload(req.tenantId, req.body, req.file, actor);
 
     return res.status(201).json({
@@ -163,7 +170,8 @@ export const processSignature = async (req: Request, res: Response) => {
       privacyNoticeSha256, // F7: qué texto informativo mostró la tablet
       signers, // B1: identificación de cada firmante distinto del profesional
       handoff, // B3: cómo fue el turno de cada firmante con la tablet bloqueada
-      consentDecision // B4: negativa del paciente o su representante
+      consentDecision, // B4: negativa del paciente o su representante
+      req.currentUser?.role // T-00.6: el actor de la máquina de estados sale del rol autenticado
     );
 
     return res.status(200).json({
@@ -185,8 +193,8 @@ export const deleteDocument = async (req: Request, res: Response) => {
 
     if (!tenantId) return res.status(401).json({ error: 'Tenant requerido.' });
 
-    // La ruta solo admite IT (checkRole([ROLES.IT]))
-    await DocumentService.deleteDocument(id, tenantId, { kind: DocumentActorKind.IT, operatorId });
+    // T-00.6: el actor sale del rol autenticado (la ruta solo admite IT; el SuperAdmin que suplanta, también IT)
+    await DocumentService.deleteDocument(id, tenantId, actorForRole(req.currentUser?.role, operatorId));
 
     return res.status(200).json({ message: 'Documento eliminado exitosamente.' });
   } catch (error: unknown) {

@@ -4,7 +4,7 @@ import { AppError } from '../../errors';
 import { appendAuditEntry, withAuditTransaction } from '../../services/audit.service';
 import { DOCUMENT_STATUS } from '../../constants';
 import { newSignNonce } from '../../services/biometric-binding';
-import { DocumentActorKind, DocumentEvent, canTransition, transition, type DocumentActor } from '../../domain/documentState';
+import { DocumentActorKind, DocumentEvent, DocumentTransitionError, resolveTransition, TRANSITION_FORBIDDEN, transition, type DocumentActor } from '../../domain/documentState';
 
 /**
  * Campos que necesitan la bandeja, el histórico y el editor (AUDITORIA SEC-2). Nunca el vector biométrico
@@ -215,8 +215,15 @@ export class DocumentRepository {
     const conflict = () => new AppError('Conflicto de concurrencia: el documento no existe o ya no se puede cancelar.', 409);
     return withAuditTransaction(tenantId, async (tx) => {
       const current = await tx.document.findFirst({ where: { id, tenantId }, select: { id: true, tenantId: true, status: true } });
-      // Mismo 409 que antes si no existe o ya no se puede cancelar (antes lo decidía la condición del updateMany)
-      if (!current || !canTransition(current.status, DocumentEvent.CANCEL, actor.kind)) throw conflict();
+      if (!current) throw conflict();
+      // Mismo 409 que antes si el estado ya no admite cancelar (antes lo decidía la condición del updateMany);
+      // si el estado lo admite pero no para este actor, el 403 de la tabla se propaga tal cual
+      try {
+        resolveTransition(current.status, DocumentEvent.CANCEL, actor.kind);
+      } catch (error) {
+        if (error instanceof DocumentTransitionError && error.code === TRANSITION_FORBIDDEN) throw error;
+        throw conflict();
+      }
 
       const result = await transition(tx, current, DocumentEvent.CANCEL, actor, {
         data: {

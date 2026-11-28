@@ -131,10 +131,19 @@ export function withAuditLock<T>(tenantId: string, fn: () => Promise<T>): Promis
 // F2: registros escritos en la transacción en curso; se envían al SIEM solo tras el commit
 const committedForSiem = new AsyncLocalStorage<AuditLog[]>();
 
+// T-00.6: departamento de la transacción de auditoría en curso (la más interna), para que el dominio compruebe
+// que el documento que cambia es de ese departamento
+const transactionTenant = new AsyncLocalStorage<string>();
+
 export function withAuditTransaction<T>(tenantId: string, fn: (tx: DbTx) => Promise<T>): Promise<T> {
   const written: AuditLog[] = [];
-  return withAuditLock(tenantId, () => committedForSiem.run(written, () => prisma.$transaction(fn)))
+  return withAuditLock(tenantId, () => committedForSiem.run(written, () => transactionTenant.run(tenantId, () => prisma.$transaction(fn))))
     .then(result => { forwardAuditToSiem(written); return result; });
+}
+
+/** Departamento de la transacción de `withAuditTransaction` en curso, o `undefined` si no hay ninguna. */
+export function currentAuditTransactionTenant(): string | undefined {
+  return transactionTenant.getStore();
 }
 
 /** Añade un registro al final de la cadena del departamento. Exige estar dentro de `withAuditTransaction`. Lanza. */

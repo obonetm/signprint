@@ -84,7 +84,8 @@ export class DocumentService {
     privacyNoticeSha256?: unknown,
     signers?: unknown,
     handoff?: unknown,
-    consentDecision?: unknown
+    consentDecision?: unknown,
+    actorRole?: string
   ) {
     // ── Validaciones de entrada ──────────────────────────────────────
     // B4: con la negativa verbal puede no haber ninguna firma ni valor (pero sí una lista)
@@ -117,7 +118,7 @@ export class DocumentService {
       BiometricKeyService.validateEnvelope(encryptedVector);
     }
 
-    const result = await SignatureService.processSignature(id, tenantId, elements, version, encryptedVector, operatorId, tabletId, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision);
+    const result = await SignatureService.processSignature(id, tenantId, elements, version, encryptedVector, operatorId, tabletId, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision, actorRole);
     SocketService.emitDocument(tenantId, 'document:completed', result.updatedDocument);
     return result;
   }

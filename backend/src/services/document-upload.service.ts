@@ -173,7 +173,7 @@ export class DocumentUploadService {
     }
 
     const document = await withAuditTransaction(tenantId, async (tx) => {
-      const { document: created } = await createDocument(tx, DocumentEvent.UPLOAD, actor, {
+      const { created } = await createDocument(tx, DocumentEvent.UPLOAD, actor, {
         tenantId,
         originPc,
         filename,

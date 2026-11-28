@@ -5,7 +5,7 @@ import ts from 'typescript';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
 import {
-  canTransition, createDocument, CREATION_EVENTS, DOCUMENT_ACTOR_KINDS, DOCUMENT_EVENTS, DOCUMENT_STATES,
+  actorForRole, canTransition, createDocument, CREATION_EVENTS, DOCUMENT_ACTOR_KINDS, DOCUMENT_EVENTS, DOCUMENT_STATES,
   DOCUMENT_TRANSITIONS, DocumentTransitionError, FINAL_DOCUMENT_STATES, resolveTransition, transition,
   TRANSITION_FORBIDDEN, TRANSITION_NOT_ALLOWED,
   type DocumentActorKind, type DocumentEvent, type TransitionData,
@@ -14,6 +14,9 @@ import { DOCUMENT_STATUS } from '../../constants';
 import { verifyAuditChain, withAuditTransaction } from '../../services/audit.service';
 import { expirePendingDocuments } from '../../services/cron.service';
 import { SocketService } from '../../services/socket.service';
+import { SignatureService } from '../../services/signature.service';
+import { TsaService } from '../../services/tsa.service';
+import { DocumentService } from '../../modules/documents/document.service';
 import type { Test } from 'supertest';
 
 // El motor Python no forma parte del test: la firma devuelve un PDF cualquiera
@@ -31,11 +34,11 @@ jest.mock('../../services/tsa.service', () => ({
 // ── Especificación ──────────────────────────────────────────────────────────
 const STATES = ['PENDING', 'PROCESSING', 'COMPLETED', 'CANCELLED', 'MARKING_FOR_DELETION', 'EXPIRED'];
 const EVENTS = ['UPLOAD', 'CREATE_REVOCATION', 'CLAIM', 'RELEASE', 'RELEASE_STALE_LOCK', 'SIGN', 'CANCEL', 'MARK_EXPIRED', 'EXPIRE'];
-const ACTORS = ['AGENT', 'INTEGRATION', 'PROFESSIONAL', 'IT', 'SYSTEM'];
+const ACTORS = ['AGENT', 'INTEGRATION', 'PROFESSIONAL', 'ADMINISTRATIVE', 'IT', 'SYSTEM'];
 
 /** [desde (null = el documento no existe), evento, hacia, actores, evento de auditoría] */
 const EXPECTED: Array<[string | null, string, string, string[], string]> = [
-  [null, 'UPLOAD', 'PENDING', ['AGENT', 'INTEGRATION', 'PROFESSIONAL', 'IT'], 'DOCUMENT_RECEIVED'],
+  [null, 'UPLOAD', 'PENDING', ['AGENT', 'INTEGRATION', 'PROFESSIONAL', 'ADMINISTRATIVE', 'IT'], 'DOCUMENT_RECEIVED'],
   [null, 'CREATE_REVOCATION', 'PENDING', ['PROFESSIONAL', 'IT'], 'DOCUMENT_RECEIVED'],
   ['PENDING', 'CLAIM', 'PROCESSING', ['PROFESSIONAL', 'IT'], 'DOCUMENT_LOCKED'],
   ['PROCESSING', 'RELEASE', 'PENDING', ['PROFESSIONAL', 'IT'], 'DOCUMENT_UNLOCKED'],
@@ -109,6 +112,23 @@ describe('T-00.6 · tabla de la máquina de estados', () => {
   });
 });
 
+describe('T-00.6 · actor a partir del rol autenticado (M1)', () => {
+  it.each([
+    ['IT', 'IT'], ['doctor', 'PROFESSIONAL'], ['nurse', 'PROFESSIONAL'], ['administrative', 'ADMINISTRATIVE'],
+  ])('%s → %s', (role, kind) => {
+    expect(actorForRole(role, 'OP')).toEqual({ kind, operatorId: 'OP' });
+  });
+
+  it.each([[undefined], ['SUPERADMIN'], ['admin'], ['Doctor'], ['constructor'], ['__proto__'], ['']])('rol %p: 403, no se asimila a ninguno', (role) => {
+    expect(() => actorForRole(role, 'OP')).toThrow(expect.objectContaining({ statusCode: 403, code: TRANSITION_FORBIDDEN }));
+  });
+
+  it('administrative solo puede subir PDF, como hoy por las rutas', () => {
+    const allowed = EVENTS.filter(e => [null, ...STATES].some(f => canTransition(f, e as DocumentEvent, 'ADMINISTRATIVE')));
+    expect(allowed).toEqual(['UPLOAD']);
+  });
+});
+
 describe('T-00.6 · matriz completa estados × eventos × actores (decisión del módulo)', () => {
   const froms: Array<string | null> = [null, ...STATES, 'ESTADO_DESCONOCIDO'];
 
@@ -165,9 +185,9 @@ describe('T-00.6 · transition() y createDocument() sobre la base de datos', () 
         { kind: actor as DocumentActorKind, operatorId: `OP-${actor}` },
         { tenantId: t.tenant.id, originPc: 'PC-T006', filename: `crear-${event}-${actor}.pdf` }, `Creado por ${actor}`));
       if (want.allowed) {
-        const { document, auditLog } = await run();
-        expect(document.status).toBe(want.to);
-        expect(auditLog).toMatchObject({ documentId: document.id, eventType: want.audit, operatorId: `OP-${actor}`, description: `Creado por ${actor}` });
+        const { created, auditLog } = await run();
+        expect(created.status).toBe(want.to);
+        expect(auditLog).toMatchObject({ documentId: created.id, eventType: want.audit, operatorId: `OP-${actor}`, description: `Creado por ${actor}` });
       } else {
         await expect(run()).rejects.toMatchObject({ statusCode: want.status, code: want.code });
         expect(await prisma.document.count({ where: { filename: `crear-${event}-${actor}.pdf` } })).toBe(0);
@@ -220,6 +240,60 @@ describe('T-00.6 · transition() y createDocument() sobre la base de datos', () 
     expect((await prisma.document.findUniqueOrThrow({ where: { id: doc.id } })).status).toBe('PENDING');
   });
 
+  it('B2: un documento de otro departamento que la transacción de auditoría se rechaza antes de escribir', async () => {
+    const other = await makeTenant();
+    const foreign = await prisma.document.create({ data: { tenantId: other.tenant.id, originPc: 'PC', filename: 'ajeno-b2.pdf' } });
+    await expect(withAuditTransaction(t.tenant.id, tx => transition(tx, foreign, 'CANCEL', { kind: 'IT', operatorId: 'IT' }, { description: 'x' })))
+      .rejects.toThrow(/departamento/);
+    await expect(withAuditTransaction(t.tenant.id, tx => createDocument(tx, 'UPLOAD', { kind: 'AGENT', operatorId: 'SYSTEM' },
+      { tenantId: other.tenant.id, originPc: 'PC', filename: 'creado-ajeno-b2.pdf' }, 'x'))).rejects.toThrow(/departamento/);
+    expect((await prisma.document.findUniqueOrThrow({ where: { id: foreign.id } })).status).toBe('PENDING');
+    expect(await prisma.document.count({ where: { filename: 'creado-ajeno-b2.pdf' } })).toBe(0);
+    expect(await prisma.auditLog.count({ where: { tenantId: other.tenant.id } })).toBe(0);
+  });
+
+  it('B2: fuera de withAuditTransaction no hay transición (no quedaría auditada)', async () => {
+    const doc = await newDoc('PENDING');
+    await expect(prisma.$transaction(tx => transition(tx, doc, 'CANCEL', { kind: 'IT', operatorId: 'IT' }, { description: 'x' })))
+      .rejects.toThrow(/withAuditTransaction/);
+    await expect(prisma.$transaction(tx => createDocument(tx, 'UPLOAD', { kind: 'AGENT', operatorId: 'SYSTEM' },
+      { tenantId: t.tenant.id, originPc: 'PC', filename: 'sin-auditoria.pdf' }, 'x'))).rejects.toThrow(/withAuditTransaction/);
+    expect((await prisma.document.findUniqueOrThrow({ where: { id: doc.id } })).status).toBe('PENDING');
+    expect(await prisma.document.count({ where: { filename: 'sin-auditoria.pdf' } })).toBe(0);
+  });
+
+  it.each([
+    ['tenantId en data', { data: { tenantId: 'otro' } }, /tenantId/],
+    ['id en data', { data: { id: 'otro' } }, /`id`/],
+    ['version fijada en data', { data: { version: 99 } }, /version/],
+    ['version con set en data', { data: { version: { set: 1 } } }, /version/],
+    ['version con increment y algo más', { data: { version: { increment: 1, set: 1 } } }, /version/],
+    ['tenantId en where', { where: { tenantId: 'otro' } }, /tenantId/],
+    ['id en where', { where: { id: 'otro' } }, /`id`/],
+    ['status en where', { where: { status: 'COMPLETED' } }, /status/],
+  ])('B3: rechaza en tiempo de ejecución %s', async (_label, extra, message) => {
+    const doc = await newDoc('PENDING');
+    const options = { description: 'x', ...extra } as unknown as Parameters<typeof transition>[4];
+    await expect(withAuditTransaction(t.tenant.id, tx => transition(tx, doc, 'CLAIM', { kind: 'PROFESSIONAL', operatorId: 'ENF' }, options)))
+      .rejects.toThrow(message);
+    expect((await prisma.document.findUniqueOrThrow({ where: { id: doc.id } })).status).toBe('PENDING');
+    expect(await auditsOf(doc.id)).toHaveLength(0);
+  });
+
+  it('B3: admite version como { increment } en data y como condición OCC en where', async () => {
+    const doc = await newDoc('PENDING', { version: 4 });
+    const result = await withAuditTransaction(t.tenant.id, tx => transition(tx, doc, 'CLAIM', { kind: 'PROFESSIONAL', operatorId: 'ENF' },
+      { where: { version: 4 }, data: { version: { increment: 1 } }, description: 'x' }));
+    expect(result?.to).toBe('PROCESSING');
+    expect((await prisma.document.findUniqueOrThrow({ where: { id: doc.id } })).version).toBe(5);
+  });
+
+  it.each([['id', { id: 'fijado' }], ['version', { version: 7 }]])('B3: createDocument rechaza %s', async (key, extra) => {
+    await expect(withAuditTransaction(t.tenant.id, tx => createDocument(tx, 'UPLOAD', { kind: 'AGENT', operatorId: 'SYSTEM' },
+      { tenantId: t.tenant.id, originPc: 'PC', filename: `b3-${key}.pdf`, ...(extra as object) }, 'x'))).rejects.toThrow(new RegExp(key));
+    expect(await prisma.document.count({ where: { filename: `b3-${key}.pdf` } })).toBe(0);
+  });
+
   it('transition() no acepta eventos de creación', async () => {
     const doc = await newDoc('PENDING');
     await expect(withAuditTransaction(t.tenant.id, tx => transition(tx, doc, 'UPLOAD', { kind: 'AGENT', operatorId: 'SYSTEM' }, { description: 'x' })))
@@ -244,8 +318,10 @@ const RAW_SQL = /^\$(executeRaw|queryRaw)(Unsafe)?$/;
  *  - `document.update/updateMany` con `status` en `data`, o con un `data` que no se puede comprobar (variable,
  *    spread de algo que no es un objeto literal, clave calculada);
  *  - escrituras anidadas desde otro modelo (`documents: { update… }`);
- *  - el modelo usado por un alias (`const m = prisma.document`) o con corchetes;
- *  - SQL en bruto que menciona Document y status.
+ *  - el modelo usado por un alias (`const m = prisma.document`), con corchetes o desestructurado: cualquier
+ *    desestructuración con clave `document` (`const { document } = prisma`, `$transaction(async ({ document: d }) …)`);
+ *  - SQL en bruto que menciona Document y status, y todo `$executeRaw*`/`$queryRaw*` cuyo SQL no se puede leer:
+ *    argumento que no es un literal o una plantilla (variable, `Prisma.sql` guardado antes), alias o corchetes.
  */
 function findDirectStatusWrites(source: string, file: string): string[] {
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
@@ -305,9 +381,29 @@ function findDirectStatusWrites(source: string, file: string): string[] {
         at(node, 'escritura anidada de Document desde otro modelo');
       }
     }
+    // B1: desestructurar `document` (del cliente, de `tx` o de cualquier objeto) esconde el modelo a este análisis
+    if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
+      const key = node.propertyName ?? node.name;
+      const name = ts.isIdentifier(key) || ts.isStringLiteral(key) ? key.text : null;
+      if (name === null && !ts.isObjectBindingPattern(key) && !ts.isArrayBindingPattern(key)) at(node, 'desestructuración con clave calculada: podría ser el modelo Document');
+      else if (name === 'document') at(node, 'desestructuración con clave `document`: podría ser el modelo Document (no se puede comprobar)');
+    }
     if (ts.isPropertyAccessExpression(node) && RAW_SQL.test(node.name.text)) {
-      const text = node.parent.getText(sf);
-      if (/document/i.test(text) && /status/i.test(text)) at(node, 'SQL en bruto sobre Document.status');
+      const parent = node.parent;
+      const sqlMentionsStatus = (text: string) => /document/i.test(text) && /status/i.test(text);
+      if (ts.isTaggedTemplateExpression(parent) && parent.tag === node) {
+        if (sqlMentionsStatus(parent.getText(sf))) at(node, 'SQL en bruto sobre Document.status');
+      } else if (ts.isCallExpression(parent) && parent.expression === node) {
+        const sql = parent.arguments[0] ? unwrap(parent.arguments[0]) : undefined;
+        const readable = !!sql && (ts.isStringLiteral(sql) || ts.isNoSubstitutionTemplateLiteral(sql) || ts.isTemplateExpression(sql) || ts.isTaggedTemplateExpression(sql));
+        if (!readable) at(node, `${node.name.text} con un SQL que no es un literal ni una plantilla: no se puede comprobar`);
+        else if (sqlMentionsStatus(parent.getText(sf))) at(node, 'SQL en bruto sobre Document.status');
+      } else {
+        at(node, `${node.name.text} sin llamarlo directamente (alias): no se puede comprobar`);
+      }
+    }
+    if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && RAW_SQL.test(node.argumentExpression.text)) {
+      at(node, `${node.argumentExpression.text} con corchetes: no se puede comprobar`);
     }
     ts.forEachChild(node, visit);
   };
@@ -357,6 +453,13 @@ describe('T-00.6 · guardián: Document.status solo se escribe en domain/documen
     ['escritura anidada', `prisma.tenant.update({ where: { id }, data: { documents: { updateMany: { where: {}, data: { status: 'X' } } } } })`],
     ['SQL en bruto', 'prisma.$executeRaw`UPDATE "Document" SET status = ${s}`'],
     ['SQL en bruto (Unsafe)', `prisma.$executeRawUnsafe('UPDATE Document SET status = ?', s)`],
+    // B1 (revisión SR de la PR #10)
+    ['modelo desestructurado del cliente', `const { document } = prisma; await document.update({ where: { id }, data: { status: 'X' } })`],
+    ['modelo desestructurado en la transacción', `await prisma.$transaction(async ({ document: d }) => d.updateMany({ where: {}, data: { status: 'X' } }))`],
+    ['SQL Unsafe en una variable', `const q = 'UPDATE Document SET status = 1'; await prisma.$executeRawUnsafe(q)`],
+    ['Prisma.sql en una variable', 'const q = Prisma.sql`UPDATE "Document" SET status = ${s}`; await prisma.$executeRaw(q)'],
+    ['$executeRawUnsafe con corchetes', `await prisma['$executeRawUnsafe']('UPDATE Document SET status = 1')`],
+    ['$executeRaw por alias', `const run = prisma.$executeRawUnsafe; await run(q)`],
   ])('detecta: %s', (_label, code) => {
     expect(findDirectStatusWrites(code, 'muestra.ts')).not.toEqual([]);
   });
@@ -368,6 +471,8 @@ describe('T-00.6 · guardián: Document.status solo se escribe en domain/documen
     ['estado de otros modelos', `tx.webhookDelivery.update({ where: { id }, data: { status: 'DELIVERED' } })`],
     ['relación de lectura', `prisma.auditLog.findMany({ include: { document: { select: { id: true } } } })`],
     ['SQL en bruto sin Document', 'prisma.$queryRaw`SELECT 1`'],
+    ['SQL Unsafe literal sin Document', `prisma.$queryRawUnsafe('SELECT 1')`],
+    ['desestructurar otra clave', `const { created, auditLog } = await createDocument(tx, e, a, d, 'x')`],
   ])('no da falsos positivos: %s', (_label, code) => {
     expect(findDirectStatusWrites(code, 'muestra.ts')).toEqual([]);
   });
@@ -377,7 +482,7 @@ describe('T-00.6 · guardián: Document.status solo se escribe en domain/documen
 
 describe('T-00.6 · flujos existentes a través de la máquina de estados', () => {
   let t: Awaited<ReturnType<typeof makeTenant>>;
-  let nurse: string; let nurse2: string; let itToken: string; let apiKey: string;
+  let nurse: string; let nurse2: string; let itToken: string; let adminToken: string; let apiKey: string;
   const as = (token: string) => (r: Test) => r.set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${token}`);
   const events = async (documentId: string) =>
     (await prisma.auditLog.findMany({ where: { documentId }, orderBy: { chainSeq: 'asc' } })).map(l => [l.eventType, l.operatorId]);
@@ -392,12 +497,13 @@ describe('T-00.6 · flujos existentes a través de la máquina de estados', () =
 
   beforeAll(async () => {
     t = await makeTenant();
-    for (const [op, role, pin] of [['T6-ENF', 'nurse', '1357'], ['T6-ENF2', 'nurse', '2468'], ['T6-IT', 'IT', '9753']]) {
+    for (const [op, role, pin] of [['T6-ENF', 'nurse', '1357'], ['T6-ENF2', 'nurse', '2468'], ['T6-IT', 'IT', '9753'], ['T6-ADM', 'administrative', '8642']]) {
       await makeUser(t.tenant.id, role, { operatorId: op, pin });
     }
     nurse = await sessionFor(t.tenant, t.password, 'T6-ENF', '1357');
     nurse2 = await sessionFor(t.tenant, t.password, 'T6-ENF2', '2468');
     itToken = await sessionFor(t.tenant, t.password, 'T6-IT', '9753');
+    adminToken = await sessionFor(t.tenant, t.password, 'T6-ADM', '8642');
     const key = await as(itToken)(api().post('/api/settings/api-keys')).send({ name: 'HIS', scopes: ['documents:create', 'documents:read'] });
     expect(key.status).toBe(201);
     apiKey = key.body.key;
@@ -463,6 +569,59 @@ describe('T-00.6 · flujos existentes a través de la máquina de estados', () =
     expect(await events(doc.id)).toEqual([
       ['DOCUMENT_LOCKED', 'T6-ENF'], ['DOCUMENT_UNLOCKED', 'T6-IT'], ['DOCUMENT_LOCKED', 'T6-ENF'], ['DOCUMENT_CANCELLED', 'T6-IT'],
     ]);
+  });
+
+  it('M1: administrative sube desde el panel y no reclama, libera, firma, cancela ni pide revocaciones', async () => {
+    const up = await as(adminToken)(api().post('/api/documents/upload')).field('originPc', 'PC-ADM').field('filename', 'adm.pdf')
+      .attach('pdf', MINIMAL_PDF, { filename: 'adm.pdf', contentType: 'application/pdf' });
+    expect(up.status).toBe(201);
+    const id = up.body.document.id as string;
+    expect(await statusOf(id)).toBe('PENDING');
+    expect(await events(id)).toEqual([['DOCUMENT_RECEIVED', 'SYSTEM']]);
+
+    expect((await claim(adminToken, id)).status).toBe(403);
+    expect((await as(adminToken)(api().delete(`/api/documents/${id}`))).status).toBe(403);
+    expect((await as(adminToken)(api().post('/api/documents/revocations')).send({ documentId: id })).status).toBe(403);
+    expect((await claim(nurse, id)).status).toBe(200);
+    expect((await as(adminToken)(api().delete(`/api/documents/${id}/claim`))).status).toBe(403);
+    expect((await as(adminToken)(api().post(`/api/documents/${id}/sign`)).set('X-Device-Token', deviceTokenOf(adminToken)).send({ elements: [] })).status).toBe(403);
+    expect(await statusOf(id)).toBe('PROCESSING');
+  });
+
+  it('M1: la firma toma el actor del rol autenticado (administrative, IT o sin rol: 403 antes de llamar al motor)', async () => {
+    const flatten = TsaService.flattenAndSignPdf as jest.Mock;
+    for (const role of ['administrative', 'IT', undefined]) {
+      const doc = await pdfDoc({ status: 'PROCESSING', lockedByOperatorId: 'T6-ADM', lockedByTabletId: 'TAB-ADM', version: 2 });
+      const calls = flatten.mock.calls.length;
+      await expect(SignatureService.processSignature(doc.id, t.tenant.id,
+        [{ tipo: 'firma', valor: 'data:image/png;base64,iVBORw0KGgo=', x: 1, y: 1, width: 10, height: 10, pagina: 1 }],
+        undefined, undefined, 'T6-ADM', 'TAB-ADM', undefined, undefined, undefined, undefined, undefined, role))
+        .rejects.toMatchObject({ statusCode: 403, code: TRANSITION_FORBIDDEN });
+      expect(flatten.mock.calls.length).toBe(calls);
+      expect(await statusOf(doc.id)).toBe('PROCESSING');
+      expect(await events(doc.id)).toEqual([]);
+    }
+  });
+
+  it('M1/B4: la cancelación toma el actor del rol y distingue 403 (actor) de 409 (estado)', async () => {
+    const pending = await pdfDoc();
+    await expect(DocumentService.deleteDocument(pending.id, t.tenant.id, actorForRole('doctor', 'T6-ENF')))
+      .rejects.toMatchObject({ statusCode: 403, code: TRANSITION_FORBIDDEN });
+    await expect(DocumentService.deleteDocument(pending.id, t.tenant.id, actorForRole('administrative', 'T6-ADM')))
+      .rejects.toMatchObject({ statusCode: 403, code: TRANSITION_FORBIDDEN });
+    expect(await statusOf(pending.id)).toBe('PENDING');
+
+    // La integración no cancela lo que se está firmando: 403 de la tabla, no el 409 genérico
+    const processing = await pdfDoc({ status: 'PROCESSING' });
+    await expect(DocumentService.deleteDocument(processing.id, t.tenant.id, { kind: 'INTEGRATION', operatorId: 'API:HIS' }))
+      .rejects.toMatchObject({ statusCode: 403, code: TRANSITION_FORBIDDEN });
+    expect(await statusOf(processing.id)).toBe('PROCESSING');
+
+    // Un firmado no se cancela: el 409 de siempre
+    const completed = await pdfDoc({ status: 'COMPLETED' });
+    await expect(DocumentService.deleteDocument(completed.id, t.tenant.id, actorForRole('IT', 'T6-IT')))
+      .rejects.toMatchObject({ statusCode: 409, message: 'Conflicto de concurrencia: el documento no existe o ya no se puede cancelar.' });
+    for (const d of [pending, processing, completed]) expect(await events(d.id)).toEqual([]);
   });
 
   it('caducidad: los dos pasos se auditan sin datos del paciente', async () => {
