@@ -55,7 +55,6 @@ function validatorOf(file: string, def?: string): ValidateFunction {
   return compiled.get(key)!;
 }
 const schemaPath = (name: string) => path.join(CONTRACTS, `${name}.schema.json`);
-const errorsOf = (v: ValidateFunction) => JSON.stringify(v.errors, null, 1);
 
 beforeAll(() => { for (const f of [...vigentes, ...futuros]) ajv.addSchema(readJson(f)); });
 afterAll(async () => { await prisma.$disconnect(); removeTestDb(); });
