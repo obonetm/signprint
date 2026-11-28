@@ -10,7 +10,8 @@ import { isPinRequiredError, loadRequirePinSetting } from '../../../lib/signed-d
 export function useSignedDocuments() {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [pendingAction, setPendingAction] = useState<{type: 'view' | 'delete', doc: Document} | null>(null);
+  // Documento a abrir en cuanto se introduzca el PIN (los firmados no se eliminan: plazo de conservación)
+  const [pendingDoc, setPendingDoc] = useState<Document | null>(null);
 
   // Filtros
   const [searchTerm, setSearchTerm] = useState('');
@@ -77,7 +78,7 @@ export function useSignedDocuments() {
     } catch (error) {
       if (await isPinRequiredError(error)) {
         setRequirePin(true);
-        setPendingAction({ type: 'view', doc });
+        setPendingDoc(doc);
         return;
       }
       console.error('Error al descargar el documento:', error);
@@ -85,50 +86,20 @@ export function useSignedDocuments() {
     }
   }, []);
 
-  const executeDelete = useCallback(async (doc: Document) => {
-    const id = doc.id;
-    if (window.confirm('¿Estás seguro de que deseas eliminar este documento? Esta acción no se puede deshacer.')) {
-      try {
-        await api.delete(`${API_BASE}/api/documents/${id}`);
-        setDocuments(docs => docs.filter(doc => doc.id !== id));
-      } catch (error) {
-        if (await isPinRequiredError(error)) {
-          setRequirePin(true);
-          setPendingAction({ type: 'delete', doc });
-          return;
-        }
-        console.error('Error al eliminar el documento:', error);
-        notify.error('Error al eliminar el documento');
-      }
-    }
-  }, []);
-
   const handleOpenPdfClick = useCallback((doc: Document) => {
     if (requirePin) {
-      setPendingAction({ type: 'view', doc });
+      setPendingDoc(doc);
     } else {
       executeOpenPdf(doc);
     }
   }, [executeOpenPdf, requirePin]);
 
-  const handleDeleteClick = useCallback((doc: Document) => {
-    if (requirePin) {
-      setPendingAction({ type: 'delete', doc });
-    } else {
-      executeDelete(doc);
-    }
-  }, [executeDelete, requirePin]);
-
   const handlePinSuccess = useCallback(() => {
-    if (pendingAction) {
-      if (pendingAction.type === 'view') {
-        executeOpenPdf(pendingAction.doc);
-      } else if (pendingAction.type === 'delete') {
-        executeDelete(pendingAction.doc);
-      }
-      setPendingAction(null);
+    if (pendingDoc) {
+      executeOpenPdf(pendingDoc);
+      setPendingDoc(null);
     }
-  }, [pendingAction, executeOpenPdf, executeDelete]);
+  }, [pendingDoc, executeOpenPdf]);
 
   const getOperatorInfo = useCallback((doc: Document) => {
     if (!doc.auditLogs || doc.auditLogs.length === 0) return 'Ninguno';
@@ -163,8 +134,8 @@ export function useSignedDocuments() {
     documents,
     filteredDocuments,
     isLoading,
-    pendingAction,
-    setPendingAction,
+    pendingDoc,
+    setPendingDoc,
     searchTerm,
     setSearchTerm,
     templateFilter,
@@ -177,7 +148,6 @@ export function useSignedDocuments() {
     uniquePcs,
     uniqueOperators,
     handleOpenPdfClick,
-    handleDeleteClick,
     handlePinSuccess,
     getOperatorInfo,
     hasMore: nextCursor !== null,

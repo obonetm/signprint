@@ -53,7 +53,7 @@ export function GeneralSettingsTab({ isAdmin, tenantName }: GeneralSettingsTabPr
       const { data } = await api.put<{ version: number }>(`/api/settings/${REQUIRE_PIN_SIGNED_DOCS_SETTING}`, { value: String(checked), version: requirePinVersion });
       setRequirePinActions(checked);
       setRequirePinVersion(data?.version);
-      notify.success(checked ? 'Se pedirá el PIN para ver o eliminar documentos firmados' : 'Ya no se pedirá el PIN para ver o eliminar documentos firmados');
+      notify.success(checked ? 'Se pedirá el PIN para ver documentos firmados' : 'Ya no se pedirá el PIN para ver documentos firmados');
     } catch (err: unknown) {
       notify.error(apiErrorMessage(err, 'No se pudo guardar el ajuste.'));
     } finally {
@@ -113,7 +113,7 @@ export function GeneralSettingsTab({ isAdmin, tenantName }: GeneralSettingsTabPr
               <div className={`dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform ${requirePinActions ? 'transform translate-x-4' : ''}`}></div>
             </div>
             <span className="text-sm font-medium text-text-primary">
-              Solicitar PIN al ver o eliminar documentos firmados
+              Solicitar PIN al ver documentos firmados
             </span>
           </label>
           <p className="text-xs text-text-secondary">

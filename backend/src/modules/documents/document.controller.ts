@@ -177,7 +177,6 @@ export const deleteDocument = async (req: Request, res: Response) => {
 
     if (!tenantId) return res.status(401).json({ error: 'Tenant requerido.' });
 
-    await assertPinForSignedDocument(tenantId, id, req.authenticatedAt); // SEC-7
     await DocumentService.deleteDocument(id, tenantId, operatorId);
 
     return res.status(200).json({ message: 'Documento eliminado exitosamente.' });

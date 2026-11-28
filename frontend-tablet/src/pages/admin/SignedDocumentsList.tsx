@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, ExternalLink, Loader2, FileText, Calendar, Trash2, User, Filter, FileX2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Loader2, FileText, Calendar, User, Filter, FileX2 } from 'lucide-react';
 import { RevocationDialog } from '../../components/documents/RevocationDialog';
 import type { Document } from '../../types';
 import { PinVerification } from '../../components/auth/PinVerification';
@@ -20,8 +20,8 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
     hasMore,
     isLoadingMore,
     loadMore,
-    pendingAction,
-    setPendingAction,
+    pendingDoc,
+    setPendingDoc,
     searchTerm,
     setSearchTerm,
     templateFilter,
@@ -34,7 +34,6 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
     uniquePcs,
     uniqueOperators,
     handleOpenPdfClick,
-    handleDeleteClick,
     handlePinSuccess,
     getOperatorInfo
   } = useSignedDocuments();
@@ -197,12 +196,6 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
                           <FileX2 size={14} /> Revocar
                         </button>
                       )}
-                      <button
-                        onClick={() => handleDeleteClick(doc)}
-                        className="inline-flex items-center gap-1.5 text-red-600 hover:text-red-800 font-medium text-xs transition-colors bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-md"
-                      >
-                        <Trash2 size={14} /> Eliminar
-                      </button>
                     </td>
                   </tr>
                 ))}
@@ -225,17 +218,13 @@ export function SignedDocumentsList({ onBack }: SignedDocumentsListProps) {
         </div>
       </div>
 
-      {pendingAction && (
-        <PinVerification 
-          document={pendingAction.doc}
-          title={pendingAction.type === 'delete' ? 'Eliminar Documento' : 'Ver Documento'}
-          subtitle={
-            pendingAction.type === 'delete' 
-              ? 'Introduce tu PIN para confirmar la eliminación.'
-              : 'Introduce tu PIN para ver este documento firmado.'
-          }
+      {pendingDoc && (
+        <PinVerification
+          document={pendingDoc}
+          title="Ver Documento"
+          subtitle="Introduce tu PIN para ver este documento firmado."
           onSuccess={handlePinSuccess}
-          onCancel={() => setPendingAction(null)}
+          onCancel={() => setPendingDoc(null)}
         />
       )}
     </div>

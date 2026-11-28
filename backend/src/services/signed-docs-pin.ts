@@ -3,16 +3,17 @@ import { AppError } from '../errors';
 import { DOCUMENT_STATUS } from '../constants';
 
 /**
- * SEC-7 · «Solicitar PIN al ver o eliminar documentos firmados», validado en el servidor.
+ * SEC-7 · «Solicitar PIN al ver documentos firmados», validado en el servidor.
  *
  * Antes era una preferencia de cada tablet (localStorage) que solo comprobaba el cliente. Ahora es un ajuste
- * del departamento que solo IT puede cambiar. Con el ajuste activo, ver (descargar) o eliminar un documento
- * firmado exige que el token de la petición se haya emitido hace menos de PIN_STEP_UP_SECONDS con el PIN, es
+ * del departamento que solo IT puede cambiar. Con el ajuste activo, ver (descargar) un documento firmado
+ * exige que el token de la petición se haya emitido hace menos de PIN_STEP_UP_SECONDS con el PIN, es
  * decir, que la tablet acabe de pedirlo (PinVerification vuelve a iniciar sesión con el PIN y guarda el token
  * nuevo). Si no, 403 PIN_REQUIRED y la tablet lo pide.
  *
  * Solo afecta a los documentos firmados (COMPLETED): el editor de firma descarga el PDF original de los
- * documentos pendientes y no debe pedir el PIN otra vez. Es la regla que ya aplicaba la tablet.
+ * documentos pendientes y no debe pedir el PIN otra vez. Los firmados no se pueden eliminar (la eliminación
+ * solo cancela documentos sin firmar, por el plazo de conservación), así que el borrado no lo comprueba.
  */
 export const REQUIRE_PIN_SIGNED_DOCS_SETTING = 'require_pin_signed_docs';
 export const PIN_STEP_UP_SECONDS = 120;

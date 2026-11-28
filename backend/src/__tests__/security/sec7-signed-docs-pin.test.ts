@@ -8,12 +8,12 @@ import { JWT_AUDIENCE, JWT_ISSUER } from '../../lib/auth-session';
 import { isRecentAuthentication, PIN_STEP_UP_SECONDS, REQUIRE_PIN_SIGNED_DOCS_SETTING } from '../../services/signed-docs-pin';
 
 /**
- * SEC-7: «Solicitar PIN al ver o eliminar documentos firmados» lo valida el servidor. Antes era una preferencia
+ * SEC-7: «Solicitar PIN al ver documentos firmados» lo valida el servidor. Antes era una preferencia
  * de cada tablet (localStorage) y bastaba con no pedir el PIN en el cliente para saltárselo.
  */
 const UPLOADS = path.join(process.cwd(), 'uploads');
 
-describe('SEC-7 · PIN para ver o eliminar documentos firmados', () => {
+describe('SEC-7 · PIN para ver documentos firmados', () => {
   let tenant: { id: string; slug: string };
   let password: string;
   let itUser: { id: string; operatorId: string; tokenVersion: number };
@@ -89,13 +89,10 @@ describe('SEC-7 · PIN para ver o eliminar documentos firmados', () => {
     expect((await auth(pinToken)(api().get(`/api/documents/${id}/download`))).status).toBe(200);
   });
 
-  it('con el ajuste, eliminar un firmado pide antes el PIN reciente (y aun con PIN no se borra: conservación)', async () => {
+  it('un documento firmado no se puede eliminar, con o sin PIN (plazo de conservación)', async () => {
     await setRequirePin('true');
     const id = await makeDocument('COMPLETED');
-    const denied = await auth(oldToken)(api().delete(`/api/documents/${id}`));
-    expect(denied.status).toBe(403);
-    expect(denied.body.code).toBe('PIN_REQUIRED');
-    // Con el PIN llega al servicio, que solo cancela documentos sin firmar: un firmado nunca se elimina
+    expect((await auth(oldToken)(api().delete(`/api/documents/${id}`))).status).toBe(409);
     const pinToken = await sessionFor(tenant, password, itUser.operatorId, itPin);
     expect((await auth(pinToken)(api().delete(`/api/documents/${id}`))).status).toBe(409);
     expect((await prisma.document.findUnique({ where: { id } }))?.status).toBe('COMPLETED');

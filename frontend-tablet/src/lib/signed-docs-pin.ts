@@ -1,7 +1,7 @@
 import api from './api';
 
 /**
- * SEC-7: «Solicitar PIN al ver o eliminar documentos firmados» es un ajuste del departamento que valida el
+ * SEC-7: «Solicitar PIN al ver documentos firmados» es un ajuste del departamento que valida el
  * servidor (403 PIN_REQUIRED si la sesión no acaba de introducir el PIN). La tablet lo lee para pedir el PIN
  * antes de la acción; si aun así el servidor lo exige, lo pide al recibir la respuesta.
  */
