@@ -3,7 +3,8 @@ import { Lock, FileKey2, AlertTriangle } from 'lucide-react';
 import api from '../../lib/api';
 import { apiErrorMessage } from '../../lib/api-error';
 import { PrivacyNoticeSettings } from './PrivacyNoticeSettings';
-import { sessionStore } from '../../lib/session';
+import { notify } from '../../lib/notify';
+import { loadRequirePinSetting, REQUIRE_PIN_SIGNED_DOCS_SETTING } from '../../lib/signed-docs-pin';
 
 interface GeneralSettingsTabProps {
   isAdmin: boolean;
@@ -20,6 +21,8 @@ interface CertificateStatus {
 
 export function GeneralSettingsTab({ isAdmin, tenantName }: GeneralSettingsTabProps) {
   const [requirePinActions, setRequirePinActions] = useState(false);
+  const [requirePinVersion, setRequirePinVersion] = useState<number | undefined>(undefined);
+  const [requirePinSaving, setRequirePinSaving] = useState(false);
   const [certFile, setCertFile] = useState<File | null>(null);
   const [certPass, setCertPass] = useState('');
   const [certUploading, setCertUploading] = useState(false);
@@ -37,14 +40,25 @@ export function GeneralSettingsTab({ isAdmin, tenantName }: GeneralSettingsTabPr
     if (isAdmin) loadCertStatus();
   }, [isAdmin, loadCertStatus]);
 
+  // SEC-7: ajuste del departamento guardado y validado en el servidor (antes, una preferencia de cada tablet)
   useEffect(() => {
-    const savedRequirePin = sessionStore.get('require_pin_signed_docs') === 'true';
-    setRequirePinActions(savedRequirePin);
+    loadRequirePinSetting()
+      .then(s => { setRequirePinActions(s.enabled); setRequirePinVersion(s.version); })
+      .catch(() => { /* sin datos: se muestra desactivado */ });
   }, [tenantName]);
 
-  const handleTogglePinActions = (checked: boolean) => {
-    setRequirePinActions(checked);
-    sessionStore.set('require_pin_signed_docs', String(checked));
+  const handleTogglePinActions = async (checked: boolean) => {
+    setRequirePinSaving(true);
+    try {
+      const { data } = await api.put<{ version: number }>(`/api/settings/${REQUIRE_PIN_SIGNED_DOCS_SETTING}`, { value: String(checked), version: requirePinVersion });
+      setRequirePinActions(checked);
+      setRequirePinVersion(data?.version);
+      notify.success(checked ? 'Se pedirá el PIN para ver o eliminar documentos firmados' : 'Ya no se pedirá el PIN para ver o eliminar documentos firmados');
+    } catch (err: unknown) {
+      notify.error(apiErrorMessage(err, 'No se pudo guardar el ajuste.'));
+    } finally {
+      setRequirePinSaving(false);
+    }
   };
 
   const handleUploadCert = async () => {
@@ -92,16 +106,19 @@ export function GeneralSettingsTab({ isAdmin, tenantName }: GeneralSettingsTabPr
         </div>
 
         <div className="space-y-6 max-w-sm">
-          <label className="flex items-center gap-3 cursor-pointer mb-2">
+          <label className={`flex items-center gap-3 mb-2 ${isAdmin ? 'cursor-pointer' : 'cursor-not-allowed opacity-70'}`}>
             <div className="relative">
-              <input type="checkbox" className="sr-only" checked={requirePinActions} onChange={(e) => handleTogglePinActions(e.target.checked)} />
+              <input type="checkbox" className="sr-only" checked={requirePinActions} disabled={!isAdmin || requirePinSaving} onChange={(e) => void handleTogglePinActions(e.target.checked)} />
               <div className={`block w-10 h-6 rounded-full transition-colors ${requirePinActions ? 'bg-brand-500' : 'bg-gray-300'}`}></div>
               <div className={`dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform ${requirePinActions ? 'transform translate-x-4' : ''}`}></div>
             </div>
             <span className="text-sm font-medium text-text-primary">
-              Solicitar PIN al ver o eliminar documentos
+              Solicitar PIN al ver o eliminar documentos firmados
             </span>
           </label>
+          <p className="text-xs text-text-secondary">
+            Se aplica a todas las tablets del departamento y lo comprueba el servidor.{!isAdmin && ' Solo IT puede cambiarlo.'}
+          </p>
         </div>
       </div>
 

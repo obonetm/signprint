@@ -48,6 +48,7 @@ export function checkRole(roles: readonly string[], options: CheckRoleOptions = 
         }
         req.currentUser = { id: 'superadmin', role: ROLES.IT, name: `SuperAdmin - ${superAdmin.name}` };
         req.operatorId = `SUPERADMIN:${superAdmin.name}`;
+        req.authenticatedAt = superAdmin.iat;
         await audit({
           tenantId: req.tenantId,
           eventType: 'IMPERSONATION',
@@ -117,6 +118,7 @@ export function checkRole(roles: readonly string[], options: CheckRoleOptions = 
       // Fallback para rutas legacy que usan el header X-Operator-Id internamente,
       // seteamos el operatorId en un custom prop por si acaso.
       req.operatorId = user.operatorId;
+      req.authenticatedAt = decoded.iat;
 
       next();
     } catch (err) {

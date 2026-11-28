@@ -1,5 +1,6 @@
 import { AGENT_KEY_SETTING } from './agent-key.service';
 import { ROLES } from '../constants';
+import { REQUIRE_PIN_SIGNED_DOCS_SETTING } from './signed-docs-pin';
 
 /**
  * Política de los ajustes por departamento (tabla Setting):
@@ -18,9 +19,10 @@ import { ROLES } from '../constants';
  */
 export const PRIVACY_NOTICE_SETTING = 'signature_privacy_notice';
 
-export const WRITABLE_SETTING_KEYS = new Set(['center_name', 'printer_name', PRIVACY_NOTICE_SETTING]);
+export const WRITABLE_SETTING_KEYS = new Set(['center_name', 'printer_name', PRIVACY_NOTICE_SETTING, REQUIRE_PIN_SIGNED_DOCS_SETTING]);
 export const SECRET_SETTING_KEYS = new Set(['smtp_pass', 'p12_password', AGENT_KEY_SETTING]);
-export const PUBLIC_SETTING_KEYS = new Set(['center_name', PRIVACY_NOTICE_SETTING]);
+// SEC-7: público para que la tablet sepa que debe pedir el PIN; solo IT puede cambiarlo (PUT exige IT)
+export const PUBLIC_SETTING_KEYS = new Set(['center_name', PRIVACY_NOTICE_SETTING, REQUIRE_PIN_SIGNED_DOCS_SETTING]);
 
 /** El contexto autenticado liga el valor cifrado a SU ajuste y SU departamento. */
 export const settingContext = (key: string, tenantId: string): string => `${key}:${tenantId}`;

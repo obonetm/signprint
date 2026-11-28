@@ -13,7 +13,7 @@ const DEVICE_KEYS = ['current_tenant_id', 'device_token'] as const;
  * Claves que no se borran con la sesión: el nombre del departamento (lo gestiona TenantContext), la identidad de la
  * tablet (se conserva al volver a emparejarla) y las preferencias.
  */
-type PersistentKey = 'current_tenant_name' | 'device_tablet_id' | 'require_pin_signed_docs';
+type PersistentKey = 'current_tenant_name' | 'device_tablet_id';
 
 export type SessionKey = typeof OPERATOR_KEYS[number] | typeof DEVICE_KEYS[number] | PersistentKey;
 

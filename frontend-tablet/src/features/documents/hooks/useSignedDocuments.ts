@@ -4,7 +4,7 @@ import api, { API_BASE } from '../../../lib/api';
 import type { Document, AuditLog } from '../../../types';
 import { notify } from '../../../lib/notify';
 import { DOCUMENT_STATUS } from '../../../types';
-import { sessionStore } from '../../../lib/session';
+import { isPinRequiredError, loadRequirePinSetting } from '../../../lib/signed-docs-pin';
 
 
 export function useSignedDocuments() {
@@ -21,6 +21,12 @@ export function useSignedDocuments() {
   // SEC-2: el servidor devuelve los documentos por páginas; el cursor de la siguiente llega en X-Next-Cursor
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+
+  // SEC-7: el ajuste lo guarda y lo valida el servidor; aquí solo sirve para pedir el PIN antes de la acción
+  const [requirePin, setRequirePin] = useState(false);
+  useEffect(() => {
+    loadRequirePinSetting().then(s => setRequirePin(s.enabled)).catch(() => { /* si falla, el servidor lo pedirá */ });
+  }, []);
 
   const fetchPage = useCallback(async (cursor: string | null, signal?: AbortSignal) => {
     const response = await api.get<Document[]>(`${API_BASE}/api/documents`, {
@@ -58,9 +64,9 @@ export function useSignedDocuments() {
     }
   }, [nextCursor, isLoadingMore, fetchPage]);
 
-  const executeOpenPdf = useCallback(async (docId: string) => {
+  const executeOpenPdf = useCallback(async (doc: Document) => {
     try {
-      const url = `${API_BASE}/api/documents/${docId}/download`;
+      const url = `${API_BASE}/api/documents/${doc.id}/download`;
       const response = await api.get(url, { responseType: 'blob' });
       const blobUrl = URL.createObjectURL(response.data);
       window.open(blobUrl, '_blank');
@@ -69,17 +75,28 @@ export function useSignedDocuments() {
         URL.revokeObjectURL(blobUrl);
       }, 10000);
     } catch (error) {
+      if (await isPinRequiredError(error)) {
+        setRequirePin(true);
+        setPendingAction({ type: 'view', doc });
+        return;
+      }
       console.error('Error al descargar el documento:', error);
       notify.error('Error al descargar el documento firmado. Verifica tu conexión o sesión.');
     }
   }, []);
 
-  const executeDelete = useCallback(async (id: string) => {
+  const executeDelete = useCallback(async (doc: Document) => {
+    const id = doc.id;
     if (window.confirm('¿Estás seguro de que deseas eliminar este documento? Esta acción no se puede deshacer.')) {
       try {
         await api.delete(`${API_BASE}/api/documents/${id}`);
         setDocuments(docs => docs.filter(doc => doc.id !== id));
       } catch (error) {
+        if (await isPinRequiredError(error)) {
+          setRequirePin(true);
+          setPendingAction({ type: 'delete', doc });
+          return;
+        }
         console.error('Error al eliminar el documento:', error);
         notify.error('Error al eliminar el documento');
       }
@@ -87,29 +104,27 @@ export function useSignedDocuments() {
   }, []);
 
   const handleOpenPdfClick = useCallback((doc: Document) => {
-    const requirePin = sessionStore.get('require_pin_signed_docs') === 'true';
     if (requirePin) {
       setPendingAction({ type: 'view', doc });
     } else {
-      executeOpenPdf(doc.id);
+      executeOpenPdf(doc);
     }
-  }, [executeOpenPdf]);
+  }, [executeOpenPdf, requirePin]);
 
   const handleDeleteClick = useCallback((doc: Document) => {
-    const requirePin = sessionStore.get('require_pin_signed_docs') === 'true';
     if (requirePin) {
       setPendingAction({ type: 'delete', doc });
     } else {
-      executeDelete(doc.id);
+      executeDelete(doc);
     }
-  }, [executeDelete]);
+  }, [executeDelete, requirePin]);
 
   const handlePinSuccess = useCallback(() => {
     if (pendingAction) {
       if (pendingAction.type === 'view') {
-        executeOpenPdf(pendingAction.doc.id);
+        executeOpenPdf(pendingAction.doc);
       } else if (pendingAction.type === 'delete') {
-        executeDelete(pendingAction.doc.id);
+        executeDelete(pendingAction.doc);
       }
       setPendingAction(null);
     }
