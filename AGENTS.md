@@ -38,7 +38,8 @@ Ante la duda, para y pregunta (issue `necesita-humano`); nunca improvises en seg
 - `npx tsc --noEmit` y `npm run lint` limpios en backend/ y frontend-tablet/.
 - `npx jest`, `npm test` y `pytest` en verde; tests nuevos para todo comportamiento nuevo.
 - `docker compose up -d --build` y `./scripts/verify-containers.sh` en verde.
-- Rama rebasada sobre main y tests repetidos tras el rebase.
+- Rama actualizada con main (`git fetch origin main && git merge origin/main`; nunca rebase: no se permite
+  `git push --force`) y tests repetidos tras la actualización.
 - Documentación afectada actualizada (README, docs/IT_DEPLOYMENT_GUIDE.md, .env.example, Anexo C).
 - PR con: resumen, decisiones, riesgos, cómo probarlo a mano y checklist de aceptación.
   Título `<ID>: <título>`; etiquetas `agente`, `fase-X` y, si procede, `seguridad` o `esquema`.
@@ -55,6 +56,23 @@ Ante la duda, para y pregunta (issue `necesita-humano`); nunca improvises en seg
 - Cambiar contratos de docs/contracts/ o el Anexo A sin un ADR aceptado.
 - `git push --force` a ramas ajenas, fusionar PR con revisión H, o usar `--admin`.
 - Llamar a servicios externos reales (TSA, HIS, OCSP) desde tests: usa la PKI y simuladores de tests/.
+
+## Fusión: siempre la hace una persona
+`main` no tiene protección de rama (repositorio privado en el plan gratuito de GitHub). Por eso
+ningún agente fusiona PR, ni siquiera las que solo exigen CI. Cuando la CI está en verde y la
+revisión de seguridad (si la pide la tarea) no tiene hallazgos críticos ni altos, el orquestador
+pone la etiqueta `listo-para-fusionar` y una persona la fusiona. Nunca hagas push a `main`.
+
+## Herramientas de GitHub y Docker según dónde corras
+- **GitHub.** Si `gh` funciona (`gh auth status`), úsalo. En las sesiones de Claude Code en la nube
+  no se usa `gh`: usa las herramientas de GitHub de la sesión (crear y leer PR, issues y etiquetas,
+  estado de la CI). Para listar las PR de los agentes, lista las PR del repositorio y filtra por la
+  etiqueta `agente`. Una etiqueta que no existe se crea al ponerla en una PR o un issue.
+- **Docker.** Antes de `docker compose`, comprueba `docker info`. Si el demonio no responde y estás en
+  una sesión en la nube, arráncalo y espera a que responda:
+  `(dockerd > /tmp/dockerd.log 2>&1 &) && timeout 90 bash -c 'until docker info >/dev/null 2>&1; do sleep 2; done'`
+  En un Mac, abre Docker Desktop.
+- **Ramas.** En la nube solo se suben las ramas `pd-*` de las tareas y `agents/estado`; nunca `main`.
 
 ## Terminología y diseño
 - Usa siempre «IT» en lugar de «admin» para el rol o perfil de administración del sistema (regla de .agents/AGENTS.md).

@@ -46,7 +46,9 @@ Compruébelo después dentro de Claude Code con `/config` (opción *Continue aut
 for l in agente seguridad esquema necesita-humano fase-m1 fase-0 fase-1 fase-2 fase-3; do gh label create "$l" --force; done
 ```
 
-En la web de GitHub, *Settings → Branches* (o *Rules*): proteja `main` exigiendo PR, CI en verde y prohibiendo el push directo. No proteja `agents/estado`.
+Proteger `main` (PR y CI obligatorias) exige GitHub Pro o un repositorio público. Con el plan gratuito y el repositorio privado no se puede, así que **ningún agente fusiona**: el orquestador deja las PR listas con la etiqueta `listo-para-fusionar` y las fusiona una persona (`AGENTS.md`, «Fusión»). Si en el futuro activa la protección, no proteja `agents/estado`.
+
+La etiqueta `listo-para-fusionar` se crea sola la primera vez que el orquestador la usa.
 
 ## 5. Fusionar el paquete
 
@@ -109,3 +111,12 @@ El script relanza el orquestador ronda a ronda. Si se agota el límite de uso, e
 - La fuente de verdad del estado es `docs/agents/BACKLOG.md` en la rama `agents/estado`. La copia que queda en `main` es solo la inicial.
 - Las órdenes de cada tarea están en `docs/PLAN_REMEDIACION.md`. Si cambia el plan, actualice ese archivo con un PR.
 - El paquete está escrito para la versión actual de Claude Code. Si alguna opción no existe o se llama distinto en la suya, ajústela antes de dejarlo sin vigilancia.
+
+## Opción B: ejecutar los agentes en Claude Code en la nube
+
+En lugar de una máquina propia, cada ronda del orquestador puede ejecutarse en una sesión de Claude Code en la nube con el entorno «signprint», lanzada por una tarea programada (por ejemplo, cada 3 horas). El estado está en la rama `agents/estado`, así que cada sesión continúa donde lo dejó la anterior.
+
+- El entorno instala las dependencias al empezar cada sesión. Docker lo arranca el propio agente (`AGENTS.md`, «Herramientas de GitHub y Docker según dónde corras»).
+- En la nube no se usa `gh`: los agentes usan las herramientas de GitHub de la sesión.
+- Si se agota el límite de uso, la ronda termina y la siguiente programada continúa.
+- No hace falta `run-orchestrator.sh` ni `tmux`. Los pasos 1, 3, 6 a 8 de esta guía no aplican; el 4 (etiquetas) y el 9 (seguimiento) sí.

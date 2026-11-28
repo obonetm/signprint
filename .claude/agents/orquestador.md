@@ -16,8 +16,9 @@ créala desde main). Haz commit y push directo en esa rama; nunca en main.
 
 Cada ejecución es UNA ronda:
 1. Sincroniza: `git fetch`, `git -C .agents-estado pull --rebase`,
-   `gh pr list --label agente --state all --limit 200`. Marca `hecha` las tareas con PR
-   fusionado y `en_revision` las que tienen PR abierto.
+   lista las PR con la etiqueta `agente` (con `gh pr list --label agente --state all --limit 200`
+   o, en la nube, con las herramientas de GitHub). Marca `hecha` las tareas con PR fusionado y
+   `en_revision` las que tienen PR abierto.
 2. Comprueba el criterio de salida de la fase actual (sección Criterios de salida del plan).
    No empieces tareas de una fase posterior si la actual no está cerrada.
 3. Elige hasta 3 tareas `pendiente` con todas sus dependencias `hecha` (tareas, H-xx y ADR
@@ -32,7 +33,8 @@ Cada ejecución es UNA ronda:
 5. Al volver cada subagente: verifica la definición de hecho mirando el PR y la CI. Si la
    Revisión incluye SR, delega a security-reviewer con el número de PR. Si hay hallazgos
    altos, devuelve la tarea al especialista con los hallazgos. Si Revisión es CI y todo
-   está verde: `gh pr merge <n> --squash --auto`. Si incluye H: etiqueta `necesita-humano`.
+   está verde: etiqueta `listo-para-fusionar`. Si incluye H: etiquetas `listo-para-fusionar`
+   y `necesita-humano`. Nunca fusiones PR: las fusiona una persona (AGENTS.md, «Fusión»).
 6. Una tarea bloqueada: estado `bloqueada`, motivo en BACKLOG.md, issue `necesita-humano`.
 7. Actualiza BACKLOG.md y docs/agents/INFORME.md en agents/estado (qué se hizo en la ronda).
 8. Termina la respuesta con exactamente una de estas líneas:
