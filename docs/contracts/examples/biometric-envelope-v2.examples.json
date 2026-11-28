@@ -1,0 +1,706 @@
+{
+  "$comment": "Ejemplos de docs/contracts/biometric-envelope-v2.schema.json. Los valores cifrados son bytes aleatorios sin significado (no hay datos reales). El test comprueba además que el servidor (validateEnvelope) acepta el base64 de cada ejemplo válido.",
+  "valid": [
+    {
+      "nombre": "firma con lápiz y firma con el dedo",
+      "valor": {
+        "v": 2,
+        "keyId": "3f9a1c7d52be0e48",
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW",
+        "binding": {
+          "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "documentSha256": "abababababababababababababababababababababababababababababababab",
+          "nonce": "Xrfglpj0o68pzhGhKz2c2HUVWTRcd_P8K2vsvRTiqY8",
+          "signatureSha256": [
+            "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+          ],
+          "evidence": [
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "pen"
+              ],
+              "sampleCount": 240,
+              "sampleRateHz": 240,
+              "pressureVaries": true,
+              "tiltAvailable": true
+            },
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "touch"
+              ],
+              "sampleCount": 120,
+              "sampleRateHz": 62.5,
+              "pressureVaries": false,
+              "tiltAvailable": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nombre": "una firma, frecuencia de muestreo desconocida (null) y dos tipos de puntero",
+      "valor": {
+        "v": 2,
+        "keyId": "3f9a1c7d52be0e48",
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW",
+        "binding": {
+          "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "documentSha256": "abababababababababababababababababababababababababababababababab",
+          "nonce": "Xrfglpj0o68pzhGhKz2c2HUVWTRcd_P8K2vsvRTiqY8",
+          "signatureSha256": [
+            "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+          ],
+          "evidence": [
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "pen",
+                "touch"
+              ],
+              "sampleCount": 240,
+              "sampleRateHz": null,
+              "pressureVaries": true,
+              "tiltAvailable": true
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "nombre": "sobre v1 (sin v ni binding)",
+      "motivo": "el v1 queda fuera del contrato vigente",
+      "valor": {
+        "keyId": "3f9a1c7d52be0e48",
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW"
+      }
+    },
+    {
+      "nombre": "versión 3",
+      "motivo": "v debe ser 2",
+      "valor": {
+        "v": 3,
+        "keyId": "3f9a1c7d52be0e48",
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW",
+        "binding": {
+          "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "documentSha256": "abababababababababababababababababababababababababababababababab",
+          "nonce": "Xrfglpj0o68pzhGhKz2c2HUVWTRcd_P8K2vsvRTiqY8",
+          "signatureSha256": [
+            "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+          ],
+          "evidence": [
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "pen"
+              ],
+              "sampleCount": 240,
+              "sampleRateHz": 240,
+              "pressureVaries": true,
+              "tiltAvailable": true
+            },
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "touch"
+              ],
+              "sampleCount": 120,
+              "sampleRateHz": 62.5,
+              "pressureVaries": false,
+              "tiltAvailable": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nombre": "sin keyId",
+      "motivo": "keyId es obligatorio para quien produce el sobre",
+      "valor": {
+        "v": 2,
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW",
+        "binding": {
+          "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "documentSha256": "abababababababababababababababababababababababababababababababab",
+          "nonce": "Xrfglpj0o68pzhGhKz2c2HUVWTRcd_P8K2vsvRTiqY8",
+          "signatureSha256": [
+            "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+          ],
+          "evidence": [
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "pen"
+              ],
+              "sampleCount": 240,
+              "sampleRateHz": 240,
+              "pressureVaries": true,
+              "tiltAvailable": true
+            },
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "touch"
+              ],
+              "sampleCount": 120,
+              "sampleRateHz": 62.5,
+              "pressureVaries": false,
+              "tiltAvailable": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nombre": "keyId con formato del Anexo B",
+      "motivo": "keyId es un hash de 16 hex, no bio-AAAA-MM",
+      "valor": {
+        "v": 2,
+        "keyId": "bio-2026-11",
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW",
+        "binding": {
+          "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "documentSha256": "abababababababababababababababababababababababababababababababab",
+          "nonce": "Xrfglpj0o68pzhGhKz2c2HUVWTRcd_P8K2vsvRTiqY8",
+          "signatureSha256": [
+            "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+          ],
+          "evidence": [
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "pen"
+              ],
+              "sampleCount": 240,
+              "sampleRateHz": 240,
+              "pressureVaries": true,
+              "tiltAvailable": true
+            },
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "touch"
+              ],
+              "sampleCount": 120,
+              "sampleRateHz": 62.5,
+              "pressureVaries": false,
+              "tiltAvailable": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nombre": "clave envuelta en base64url",
+      "motivo": "encryptedKey es base64 estándar (+ y /), no base64url",
+      "valor": {
+        "v": 2,
+        "keyId": "3f9a1c7d52be0e48",
+        "encryptedKey": "AB-_",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW",
+        "binding": {
+          "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "documentSha256": "abababababababababababababababababababababababababababababababab",
+          "nonce": "Xrfglpj0o68pzhGhKz2c2HUVWTRcd_P8K2vsvRTiqY8",
+          "signatureSha256": [
+            "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+          ],
+          "evidence": [
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "pen"
+              ],
+              "sampleCount": 240,
+              "sampleRateHz": 240,
+              "pressureVaries": true,
+              "tiltAvailable": true
+            },
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "touch"
+              ],
+              "sampleCount": 120,
+              "sampleRateHz": 62.5,
+              "pressureVaries": false,
+              "tiltAvailable": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nombre": "iv de 16 bytes",
+      "motivo": "iv debe ser de 12 bytes (16 caracteres base64)",
+      "valor": {
+        "v": 2,
+        "keyId": "3f9a1c7d52be0e48",
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "MVTFJp8VvIW4IbJhJKCGLw==",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW",
+        "binding": {
+          "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "documentSha256": "abababababababababababababababababababababababababababababababab",
+          "nonce": "Xrfglpj0o68pzhGhKz2c2HUVWTRcd_P8K2vsvRTiqY8",
+          "signatureSha256": [
+            "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+          ],
+          "evidence": [
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "pen"
+              ],
+              "sampleCount": 240,
+              "sampleRateHz": 240,
+              "pressureVaries": true,
+              "tiltAvailable": true
+            },
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "touch"
+              ],
+              "sampleCount": 120,
+              "sampleRateHz": 62.5,
+              "pressureVaries": false,
+              "tiltAvailable": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nombre": "texto cifrado demasiado corto",
+      "motivo": "ciphertext tiene que superar la etiqueta GCM de 16 bytes",
+      "valor": {
+        "v": 2,
+        "keyId": "3f9a1c7d52be0e48",
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "kihpdhXyHSLCLb2S",
+        "binding": {
+          "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "documentSha256": "abababababababababababababababababababababababababababababababab",
+          "nonce": "Xrfglpj0o68pzhGhKz2c2HUVWTRcd_P8K2vsvRTiqY8",
+          "signatureSha256": [
+            "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+          ],
+          "evidence": [
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "pen"
+              ],
+              "sampleCount": 240,
+              "sampleRateHz": 240,
+              "pressureVaries": true,
+              "tiltAvailable": true
+            },
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "touch"
+              ],
+              "sampleCount": 120,
+              "sampleRateHz": 62.5,
+              "pressureVaries": false,
+              "tiltAvailable": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nombre": "campo del Anexo B (wrappedKey)",
+      "motivo": "campo no definido en el sobre vigente",
+      "valor": {
+        "v": 2,
+        "keyId": "3f9a1c7d52be0e48",
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW",
+        "binding": {
+          "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "documentSha256": "abababababababababababababababababababababababababababababababab",
+          "nonce": "Xrfglpj0o68pzhGhKz2c2HUVWTRcd_P8K2vsvRTiqY8",
+          "signatureSha256": [
+            "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+          ],
+          "evidence": [
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "pen"
+              ],
+              "sampleCount": 240,
+              "sampleRateHz": 240,
+              "pressureVaries": true,
+              "tiltAvailable": true
+            },
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "touch"
+              ],
+              "sampleCount": 120,
+              "sampleRateHz": 62.5,
+              "pressureVaries": false,
+              "tiltAvailable": false
+            }
+          ]
+        },
+        "wrappedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP"
+      }
+    },
+    {
+      "nombre": "sin binding",
+      "motivo": "el sobre v2 siempre lleva binding",
+      "valor": {
+        "v": 2,
+        "keyId": "3f9a1c7d52be0e48",
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW"
+      }
+    },
+    {
+      "nombre": "hash del PDF en mayúsculas",
+      "motivo": "documentSha256 es hex en minúscula",
+      "valor": {
+        "v": 2,
+        "keyId": "3f9a1c7d52be0e48",
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW",
+        "binding": {
+          "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "documentSha256": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+          "nonce": "Xrfglpj0o68pzhGhKz2c2HUVWTRcd_P8K2vsvRTiqY8",
+          "signatureSha256": [
+            "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+          ],
+          "evidence": [
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "pen"
+              ],
+              "sampleCount": 240,
+              "sampleRateHz": 240,
+              "pressureVaries": true,
+              "tiltAvailable": true
+            },
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "touch"
+              ],
+              "sampleCount": 120,
+              "sampleRateHz": 62.5,
+              "pressureVaries": false,
+              "tiltAvailable": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nombre": "nonce de longitud incorrecta",
+      "motivo": "nonce son 32 bytes en base64url (43 caracteres)",
+      "valor": {
+        "v": 2,
+        "keyId": "3f9a1c7d52be0e48",
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW",
+        "binding": {
+          "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "documentSha256": "abababababababababababababababababababababababababababababababab",
+          "nonce": "corto",
+          "signatureSha256": [
+            "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+          ],
+          "evidence": [
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "pen"
+              ],
+              "sampleCount": 240,
+              "sampleRateHz": 240,
+              "pressureVaries": true,
+              "tiltAvailable": true
+            },
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "touch"
+              ],
+              "sampleCount": 120,
+              "sampleRateHz": 62.5,
+              "pressureVaries": false,
+              "tiltAvailable": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nombre": "lista de firmas vacía",
+      "motivo": "signatureSha256 necesita al menos un hash",
+      "valor": {
+        "v": 2,
+        "keyId": "3f9a1c7d52be0e48",
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW",
+        "binding": {
+          "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "documentSha256": "abababababababababababababababababababababababababababababababab",
+          "nonce": "Xrfglpj0o68pzhGhKz2c2HUVWTRcd_P8K2vsvRTiqY8",
+          "signatureSha256": [],
+          "evidence": []
+        }
+      }
+    },
+    {
+      "nombre": "hash de firma que no es SHA-256",
+      "motivo": "cada elemento de signatureSha256 son 64 hex",
+      "valor": {
+        "v": 2,
+        "keyId": "3f9a1c7d52be0e48",
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW",
+        "binding": {
+          "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "documentSha256": "abababababababababababababababababababababababababababababababab",
+          "nonce": "Xrfglpj0o68pzhGhKz2c2HUVWTRcd_P8K2vsvRTiqY8",
+          "signatureSha256": [
+            "h1",
+            "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+          ],
+          "evidence": [
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "pen"
+              ],
+              "sampleCount": 240,
+              "sampleRateHz": 240,
+              "pressureVaries": true,
+              "tiltAvailable": true
+            },
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "touch"
+              ],
+              "sampleCount": 120,
+              "sampleRateHz": 62.5,
+              "pressureVaries": false,
+              "tiltAvailable": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nombre": "fuente de captura desconocida",
+      "motivo": "source solo admite web-pointer",
+      "valor": {
+        "v": 2,
+        "keyId": "3f9a1c7d52be0e48",
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW",
+        "binding": {
+          "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "documentSha256": "abababababababababababababababababababababababababababababababab",
+          "nonce": "Xrfglpj0o68pzhGhKz2c2HUVWTRcd_P8K2vsvRTiqY8",
+          "signatureSha256": [
+            "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+          ],
+          "evidence": [
+            {
+              "source": "usb-pad",
+              "pointerTypes": [
+                "pen"
+              ],
+              "sampleCount": 240,
+              "sampleRateHz": 240,
+              "pressureVaries": true,
+              "tiltAvailable": true
+            },
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "touch"
+              ],
+              "sampleCount": 120,
+              "sampleRateHz": 62.5,
+              "pressureVaries": false,
+              "tiltAvailable": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nombre": "tipo de puntero desconocido",
+      "motivo": "pointerTypes solo admite pen, touch, mouse, unknown",
+      "valor": {
+        "v": 2,
+        "keyId": "3f9a1c7d52be0e48",
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW",
+        "binding": {
+          "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "documentSha256": "abababababababababababababababababababababababababababababababab",
+          "nonce": "Xrfglpj0o68pzhGhKz2c2HUVWTRcd_P8K2vsvRTiqY8",
+          "signatureSha256": [
+            "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+          ],
+          "evidence": [
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "stylus"
+              ],
+              "sampleCount": 240,
+              "sampleRateHz": 240,
+              "pressureVaries": true,
+              "tiltAvailable": true
+            },
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "touch"
+              ],
+              "sampleCount": 120,
+              "sampleRateHz": 62.5,
+              "pressureVaries": false,
+              "tiltAvailable": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nombre": "cero muestras",
+      "motivo": "sampleCount mínimo 1",
+      "valor": {
+        "v": 2,
+        "keyId": "3f9a1c7d52be0e48",
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW",
+        "binding": {
+          "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "documentSha256": "abababababababababababababababababababababababababababababababab",
+          "nonce": "Xrfglpj0o68pzhGhKz2c2HUVWTRcd_P8K2vsvRTiqY8",
+          "signatureSha256": [
+            "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+          ],
+          "evidence": [
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "pen"
+              ],
+              "sampleCount": 0,
+              "sampleRateHz": 240,
+              "pressureVaries": true,
+              "tiltAvailable": true
+            },
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "touch"
+              ],
+              "sampleCount": 120,
+              "sampleRateHz": 62.5,
+              "pressureVaries": false,
+              "tiltAvailable": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nombre": "frecuencia de muestreo negativa",
+      "motivo": "sampleRateHz debe ser > 0 o null",
+      "valor": {
+        "v": 2,
+        "keyId": "3f9a1c7d52be0e48",
+        "encryptedKey": "733WSAPiNrDCxL4eSRracuEu2FXiJA7YK3f/wkm7/Clbs7xnYqPIMfGNnGvgjM+WW3RNmDswcdV1IPx3GkPNm2KWkaVbihcHuEQxvi1ptiViKwenbWnDCCF6v9mZ7g/N08uFc9/87CJvsH9hmb4u8hdkPPgcrlxym8I4WQtNIHh9k6tl9itL160IE4WhBbNB+VadGFXJvlP+Ddh0DzOZlLpxvraev9w8bRF7Bh4k4K7w0vvQtnF1KQNCBOKM34oh34p8Erk4+G+0WL4GiM8IEaELTsEisPKgPDAaSUXWDjtdbkM8JVOErmyzxPQ5Awd0FOYTxOIlHl/EyDCtebfi79p2K2iFhA+amCfd7Q1h4RFkLp6CHIM1orxerdv7HcEh7fbUvdKoM9qvv9b5z75cN4IV1hGvNUm3Tv2AJuZYzr3GM+5+72LEnuliymN51bkgKPP4CBYjUw4/H3AitpvV7BOJsb6w1jwlfrGIwnI/pXuiDPj5cBOfNOeVS9zXzwmP",
+        "iv": "cSEHOn3p81Mi8MY5",
+        "ciphertext": "vgDkLW4QeTJIM5Ozxc5sybSGc5w0anpK1V4p7VolnLvaUjQsk4/rR7uhOYLBHdSieR5oLC8i8u8GkYranlucLkyVQSSTysa+XLjBjK3vzf0Y+rb2lHRliO7jVt+goirW",
+        "binding": {
+          "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "documentSha256": "abababababababababababababababababababababababababababababababab",
+          "nonce": "Xrfglpj0o68pzhGhKz2c2HUVWTRcd_P8K2vsvRTiqY8",
+          "signatureSha256": [
+            "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+          ],
+          "evidence": [
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "pen"
+              ],
+              "sampleCount": 240,
+              "sampleRateHz": 240,
+              "pressureVaries": true,
+              "tiltAvailable": true
+            },
+            {
+              "source": "web-pointer",
+              "pointerTypes": [
+                "touch"
+              ],
+              "sampleCount": 120,
+              "sampleRateHz": -1,
+              "pressureVaries": false,
+              "tiltAvailable": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

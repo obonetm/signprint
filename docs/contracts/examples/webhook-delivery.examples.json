@@ -1,0 +1,208 @@
+{
+  "$comment": "Ejemplos de docs/contracts/webhook-delivery.schema.json. Sin datos de paciente. Con `def: \"payload\"` el caso se valida contra $defs/payload (cuerpo POST al receptor) y su `data` contra components.schemas.Document de openapi.json.",
+  "valid": [
+    {
+      "nombre": "entrega pendiente con un reintento fallido",
+      "valor": {
+        "id": "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+        "webhookId": "1e2d3c4b-5a69-4788-9a0b-c1d2e3f4a5b6",
+        "event": "document.completed",
+        "status": "PENDING",
+        "attempts": 2,
+        "nextAttemptAt": "2026-11-28T08:30:00.000Z",
+        "lastStatus": 503,
+        "lastError": "HTTP 503",
+        "createdAt": "2026-11-28T08:21:48.200Z",
+        "deliveredAt": null,
+        "url": "https://his.hospital.example/clinicsign/avisos"
+      }
+    },
+    {
+      "nombre": "entrega realizada",
+      "valor": {
+        "id": "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+        "webhookId": "1e2d3c4b-5a69-4788-9a0b-c1d2e3f4a5b6",
+        "event": "document.completed",
+        "status": "DELIVERED",
+        "attempts": 3,
+        "nextAttemptAt": "2026-11-28T08:30:00.000Z",
+        "lastStatus": 200,
+        "lastError": null,
+        "createdAt": "2026-11-28T08:21:48.200Z",
+        "deliveredAt": "2026-11-28T08:25:10.000Z",
+        "url": "https://his.hospital.example/clinicsign/avisos"
+      }
+    },
+    {
+      "nombre": "entrega abandonada tras 8 intentos",
+      "valor": {
+        "id": "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+        "webhookId": "1e2d3c4b-5a69-4788-9a0b-c1d2e3f4a5b6",
+        "event": "document.completed",
+        "status": "FAILED",
+        "attempts": 8,
+        "nextAttemptAt": "2026-11-28T08:30:00.000Z",
+        "lastStatus": null,
+        "lastError": "sin respuesta en 10 s",
+        "createdAt": "2026-11-28T08:21:48.200Z",
+        "deliveredAt": null,
+        "url": "https://his.hospital.example/clinicsign/avisos"
+      }
+    },
+    {
+      "def": "payload",
+      "nombre": "cuerpo de document.completed",
+      "valor": {
+        "id": "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+        "event": "document.completed",
+        "createdAt": "2026-11-28T08:21:48.200Z",
+        "data": {
+          "id": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "externalId": "HIS-2026-000123",
+          "status": "COMPLETED",
+          "filename": "consentimiento.pdf",
+          "template": {
+            "id": "2b8f6a10-93c4-4d5e-a7b1-6e0c9d4f3a28",
+            "name": "Consentimiento informado"
+          },
+          "createdAt": "2026-11-28T08:15:30.000Z",
+          "signedAt": "2026-11-28T08:21:47.903Z",
+          "consent": "GRANTED",
+          "revokedAt": null,
+          "revokedByDocumentId": null,
+          "revokesDocumentId": null,
+          "verificationCode": "K7M2-QX4P-9TRB",
+          "signedPdfSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "purged": false
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "nombre": "estado del outbox del Anexo B",
+      "motivo": "los estados vigentes son PENDING, DELIVERED y FAILED",
+      "valor": {
+        "id": "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+        "webhookId": "1e2d3c4b-5a69-4788-9a0b-c1d2e3f4a5b6",
+        "event": "document.completed",
+        "status": "sent",
+        "attempts": 2,
+        "nextAttemptAt": "2026-11-28T08:30:00.000Z",
+        "lastStatus": 503,
+        "lastError": "HTTP 503",
+        "createdAt": "2026-11-28T08:21:48.200Z",
+        "deliveredAt": null,
+        "url": "https://his.hospital.example/clinicsign/avisos"
+      }
+    },
+    {
+      "nombre": "evento desconocido",
+      "motivo": "event pertenece a WEBHOOK_EVENTS",
+      "valor": {
+        "id": "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+        "webhookId": "1e2d3c4b-5a69-4788-9a0b-c1d2e3f4a5b6",
+        "event": "document.signed",
+        "status": "PENDING",
+        "attempts": 2,
+        "nextAttemptAt": "2026-11-28T08:30:00.000Z",
+        "lastStatus": 503,
+        "lastError": "HTTP 503",
+        "createdAt": "2026-11-28T08:21:48.200Z",
+        "deliveredAt": null,
+        "url": "https://his.hospital.example/clinicsign/avisos"
+      }
+    },
+    {
+      "nombre": "más de 8 intentos",
+      "motivo": "la cola abandona al octavo intento",
+      "valor": {
+        "id": "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+        "webhookId": "1e2d3c4b-5a69-4788-9a0b-c1d2e3f4a5b6",
+        "event": "document.completed",
+        "status": "PENDING",
+        "attempts": 9,
+        "nextAttemptAt": "2026-11-28T08:30:00.000Z",
+        "lastStatus": 503,
+        "lastError": "HTTP 503",
+        "createdAt": "2026-11-28T08:21:48.200Z",
+        "deliveredAt": null,
+        "url": "https://his.hospital.example/clinicsign/avisos"
+      }
+    },
+    {
+      "nombre": "URL que no es una URL",
+      "motivo": "url es un URI",
+      "valor": {
+        "id": "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+        "webhookId": "1e2d3c4b-5a69-4788-9a0b-c1d2e3f4a5b6",
+        "event": "document.completed",
+        "status": "PENDING",
+        "attempts": 2,
+        "nextAttemptAt": "2026-11-28T08:30:00.000Z",
+        "lastStatus": 503,
+        "lastError": "HTTP 503",
+        "createdAt": "2026-11-28T08:21:48.200Z",
+        "deliveredAt": null,
+        "url": "no es una url"
+      }
+    },
+    {
+      "nombre": "campo del outbox futuro (idempotencyKey)",
+      "motivo": "la cola vigente no tiene idempotencyKey",
+      "valor": {
+        "id": "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+        "webhookId": "1e2d3c4b-5a69-4788-9a0b-c1d2e3f4a5b6",
+        "event": "document.completed",
+        "status": "PENDING",
+        "attempts": 2,
+        "nextAttemptAt": "2026-11-28T08:30:00.000Z",
+        "lastStatus": 503,
+        "lastError": "HTTP 503",
+        "createdAt": "2026-11-28T08:21:48.200Z",
+        "deliveredAt": null,
+        "url": "https://his.hospital.example/clinicsign/avisos",
+        "idempotencyKey": "x:1:his"
+      }
+    },
+    {
+      "def": "payload",
+      "nombre": "cuerpo sin data",
+      "motivo": "el cuerpo lleva siempre el documento",
+      "valor": {
+        "id": "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+        "event": "document.completed",
+        "createdAt": "2026-11-28T08:21:48.200Z"
+      }
+    },
+    {
+      "def": "payload",
+      "nombre": "cuerpo con evento desconocido",
+      "motivo": "event pertenece a WEBHOOK_EVENTS",
+      "valor": {
+        "id": "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+        "event": "document.deleted",
+        "createdAt": "2026-11-28T08:21:48.200Z",
+        "data": {
+          "id": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+          "externalId": "HIS-2026-000123",
+          "status": "COMPLETED",
+          "filename": "consentimiento.pdf",
+          "template": {
+            "id": "2b8f6a10-93c4-4d5e-a7b1-6e0c9d4f3a28",
+            "name": "Consentimiento informado"
+          },
+          "createdAt": "2026-11-28T08:15:30.000Z",
+          "signedAt": "2026-11-28T08:21:47.903Z",
+          "consent": "GRANTED",
+          "revokedAt": null,
+          "revokedByDocumentId": null,
+          "revokesDocumentId": null,
+          "verificationCode": "K7M2-QX4P-9TRB",
+          "signedPdfSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "purged": false
+        }
+      }
+    }
+  ]
+}
