@@ -1,4 +1,4 @@
-# Reglas para agentes — Clinical Print Sign
+# Reglas para agentes — ClinicSign
 
 Producto de firma de documentos clínicos en tablet, on-premise, para hospitales.
 Los errores aquí pueden exponer datos de pacientes o invalidar firmas con valor legal.
@@ -55,6 +55,11 @@ Ante la duda, para y pregunta (issue `necesita-humano`); nunca improvises en seg
 - Cambiar contratos de docs/contracts/ o el Anexo A sin un ADR aceptado.
 - `git push --force` a ramas ajenas, fusionar PR con revisión H, o usar `--admin`.
 - Llamar a servicios externos reales (TSA, HIS, OCSP) desde tests: usa la PKI y simuladores de tests/.
+
+## Terminología y diseño
+- Usa siempre «IT» en lugar de «admin» para el rol o perfil de administración del sistema (regla de .agents/AGENTS.md).
+- Interfaz de la tablet: sigue la guía visual de .agents/coinbase-DESIGN.md y los tokens de frontend-tablet/src/index.css. No hay modo oscuro.
+- El nombre del producto es ClinicSign: en el código sale de `PRODUCT_NAME` (backend/src/constants.ts y frontend-tablet/src/lib/brand.ts).
 
 ## Estilo
 - TypeScript estricto; Python tipado y ruff; nombres y comentarios en inglés, documentación en español.
