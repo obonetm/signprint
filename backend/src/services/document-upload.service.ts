@@ -5,7 +5,7 @@ import { DocumentIntelligenceService } from './document-intelligence.service';
 import { appendAuditEntry, withAuditTransaction, type AuditEntry } from './audit.service';
 import { uploadDocumentSchema } from '../schemas/document.schema';
 import { logger } from '../lib/logger';
-import { DOCUMENT_STATUS } from '../constants';
+import { createDocument, DocumentEvent, type DocumentActor } from '../domain/documentState';
 
 interface UploadParams {
   tenantId: string;
@@ -18,8 +18,11 @@ interface UploadParams {
   externalId?: string;
   /** D1: datos del paciente que envía el HIS (JSON como el de Document Intelligence); tienen prioridad */
   patientMetadata?: string;
-  /** D1: quién lo crea, para la auditoría (por defecto SYSTEM: el agente) */
-  createdBy?: string;
+  /**
+   * T-00.6: quién lo sube (agente, panel o integración) y operador de la auditoría. Hasta ahora la subida del
+   * agente y del panel audita `SYSTEM` y la API v1 el id de su clave; se conserva.
+   */
+  actor: DocumentActor;
 }
 
 export class DocumentUploadService {
@@ -95,7 +98,7 @@ export class DocumentUploadService {
 
   private static async registerUpload(params: UploadParams) {
     const { tenantId, originPc, filename, templateId, filePath, fileStorageName, externalId, patientMetadata } = params;
-    const createdBy = params.createdBy ?? 'SYSTEM';
+    const { actor } = params;
 
     if (externalId && await prisma.document.findFirst({ where: { tenantId, externalId }, select: { id: true } })) {
       throw new AppError('Ya existe un documento con ese externalId en el departamento.', 409, 'DUPLICATE_EXTERNAL_ID');
@@ -155,18 +158,13 @@ export class DocumentUploadService {
     });
     const deviceGroup = mapping?.kioskGroup || null;
 
-    // 5. Inserción en Prisma: documento y eventos de auditoría en la misma transacción (cadena M10)
-    const auditEvents: Omit<AuditEntry, 'documentId'>[] = [];
-
-    auditEvents.push({
-      tenantId,
-      eventType: 'DOCUMENT_RECEIVED',
-      operatorId: createdBy,
-      description: `Documento recibido desde ${originPc}. ${resolvedTemplateId ? (matchReason || 'Plantilla identificada automáticamente.') : 'Requiere asignación manual.'}`
-    });
+    // 5. Inserción en Prisma: documento y eventos de auditoría en la misma transacción (cadena M10).
+    // T-00.6: createDocument fija el estado inicial (PENDING) y registra DOCUMENT_RECEIVED
+    const receivedDescription = `Documento recibido desde ${originPc}. ${resolvedTemplateId ? (matchReason || 'Plantilla identificada automáticamente.') : 'Requiere asignación manual.'}`;
+    const followUpEvents: Omit<AuditEntry, 'documentId'>[] = [];
 
     if (intelligenceFailed) {
-      auditEvents.push({
+      followUpEvents.push({
         tenantId,
         eventType: 'INTELLIGENCE_FAILED',
         operatorId: 'SYSTEM',
@@ -175,20 +173,17 @@ export class DocumentUploadService {
     }
 
     const document = await withAuditTransaction(tenantId, async (tx) => {
-      const created = await tx.document.create({
-        data: {
-          tenantId,
-          originPc,
-          filename,
-          templateId: resolvedTemplateId,
-          pdfFilePath: fileStorageName,
-          extractedMetadata,
-          deviceGroup,
-          externalId: externalId ?? null,
-          status: DOCUMENT_STATUS.PENDING
-        }
-      });
-      for (const event of auditEvents) {
+      const { document: created } = await createDocument(tx, DocumentEvent.UPLOAD, actor, {
+        tenantId,
+        originPc,
+        filename,
+        templateId: resolvedTemplateId,
+        pdfFilePath: fileStorageName,
+        extractedMetadata,
+        deviceGroup,
+        externalId: externalId ?? null,
+      }, receivedDescription);
+      for (const event of followUpEvents) {
         await appendAuditEntry(tx, { ...event, documentId: created.id });
       }
       return tx.document.findUniqueOrThrow({

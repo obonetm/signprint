@@ -35,6 +35,7 @@ export type AuditEventType =
   | 'DOCUMENT_UNLOCKED'
   | 'DOCUMENT_SIGNED'
   | 'DOCUMENT_CANCELLED'
+  | 'DOCUMENT_EXPIRING'          // T-00.6: vencido el plazo de firma, el documento se marca para caducar (B6)
   | 'DOCUMENT_EXPIRED'
   | 'DOCUMENT_PURGED'
   | 'DOCUMENT_DOWNLOADED'

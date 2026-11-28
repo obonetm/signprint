@@ -56,11 +56,12 @@ export const TENANT_PASSWORD_MIN_LENGTH = 10;
 export const SUPERADMIN_PASSWORD_MIN_LENGTH = 12;
 
 /**
- * Estados de un documento (Q2). `Document.status` es un String en SQLite: estos son los únicos valores
- * que escribe el backend. Espejo en `frontend-tablet/src/types/index.ts`: si se cambian aquí, cambiarlos allí.
+ * Estados de un documento (Q2). `Document.status` es un String en SQLite (Prisma 5 no admite enum en SQLite):
+ * estos son los únicos valores que escribe el backend. Espejo en `frontend-tablet/src/types/index.ts`: si se
+ * cambian aquí, cambiarlos allí. Un estado nuevo exige un ADR (Anexo A del plan).
  *
- * PENDING → PROCESSING (bloqueado por una tablet) → COMPLETED; PENDING/PROCESSING → CANCELLED (borrado por IT);
- * PENDING sin firmar → MARKING_FOR_DELETION → EXPIRED (cron); PROCESSING abandonado → PENDING (cron).
+ * T-00.6: las transiciones, quién puede provocarlas y su auditoría están en `domain/documentState.ts`, que los
+ * reexporta como `DocumentState` y es el único que escribe `status` (lo vigila t00-6-document-state.test.ts).
  */
 export const DOCUMENT_STATUS = {
   PENDING: 'PENDING',

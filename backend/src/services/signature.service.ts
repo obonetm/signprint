@@ -10,6 +10,7 @@ import { appendAuditEntry, withAuditTransaction } from './audit.service';
 import { AppError } from '../errors';
 import { logger } from '../lib/logger';
 import { DOCUMENT_STATUS } from '../constants';
+import { DocumentActorKind, DocumentEvent, transition } from '../domain/documentState';
 import { errorCode } from '../utils/unknown';
 import { BiometricKeyService } from './biometric-key.service';
 import { assertBindingMatches, fileSha256, sha256Hex, signatureHashes } from './biometric-binding';
@@ -356,11 +357,13 @@ export class SignatureService {
     let result;
     try {
       result = await withAuditTransaction(tenantId, async (tx) => {
-        const { count } = await tx.document.updateMany({
+        // T-00.6: transición SIGN (PROCESSING → COMPLETED) con el OCC de siempre y DOCUMENT_SIGNED en la misma
+        // transacción. La auditoría de la firma va ahora antes de CONSENT_REVOKED del original (B5)
+        const signed = await transition(tx, document, DocumentEvent.SIGN, {
+          kind: DocumentActorKind.PROFESSIONAL,
+          operatorId: document.lockedByOperatorId ?? document.lockedByTabletId ?? 'UNKNOWN',
+        }, {
           where: {
-            id: documentId,
-            tenantId,
-            status: DOCUMENT_STATUS.PROCESSING,
             lockedByOperatorId: operatorId,
             lockedByTabletId: tabletId,
             // A2: el nonce comprobado sigue siendo el del reclamo (nadie liberó y volvió a reclamar entre medias)
@@ -368,7 +371,6 @@ export class SignatureService {
             ...(expectedVersion !== undefined ? { version: expectedVersion } : {}),
           },
           data: {
-            status: DOCUMENT_STATUS.COMPLETED,
             signedAt,
             signedPdfPath: signedRelPath,
             lockedByTabletId: null,
@@ -388,22 +390,6 @@ export class SignatureService {
             version: { increment: 1 },
             ...(encryptedVector ? { encryptedVector } : {}),
           },
-        });
-
-        if (count === 0) {
-          throw conflictError();
-        }
-
-        if (revokes) await markOriginalRevoked(tx, tenantId, documentId, revokes, signedAt, lockOperator, verificationCode);
-        await createSignatureSlots(tx, tenantId, documentId, signerSlots, tabletId, signedAt);
-
-        const updatedDocument = await tx.document.findUniqueOrThrow({ where: { id: documentId } });
-
-        const auditLog = await appendAuditEntry(tx, {
-          tenantId,
-          documentId,
-          eventType: 'DOCUMENT_SIGNED',
-          operatorId: document.lockedByOperatorId ?? document.lockedByTabletId ?? 'UNKNOWN',
           description: [
             'Documento firmado exitosamente y sellado de forma inmutable.',
             `Tableta: ${document.lockedByTabletId ?? 'desconocida'}.`,
@@ -419,6 +405,16 @@ export class SignatureService {
             ...(seal?.testCertificate ? [TEST_CERTIFICATE_MARK] : []),
           ].filter(Boolean).join(' '),
         });
+
+        if (!signed) {
+          throw conflictError();
+        }
+
+        if (revokes) await markOriginalRevoked(tx, tenantId, documentId, revokes, signedAt, lockOperator, verificationCode);
+        await createSignatureSlots(tx, tenantId, documentId, signerSlots, tabletId, signedAt);
+
+        const updatedDocument = await tx.document.findUniqueOrThrow({ where: { id: documentId } });
+        const auditLog = signed.auditLog;
 
         await appendSecondaryAudit(tx, tenantId, documentId, lockOperator, consent, evidenceDecision, timestamp);
 

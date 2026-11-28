@@ -13,6 +13,7 @@ import { buildOpenApiSpec } from '../services/openapi';
 import webhookV1Routes from './api-v1-webhooks.routes';
 import { DOC_SELECT, toApiDocument } from '../services/api-document';
 import { config } from '../config-schema';
+import { DocumentActorKind, type DocumentActor } from '../domain/documentState';
 
 /**
  * API REST v1 (plan de evolución, tarea D1): integración con el HIS u otros sistemas del hospital.
@@ -47,6 +48,9 @@ const createSchema = z.object({
   originPc: z.string().max(60).optional(),
   patient: z.string().max(2000).optional(),
 });
+
+/** T-00.6: actor de la máquina de estados; el operador de la auditoría es el de la clave (como hasta ahora). */
+const integrationActor = (req: Request): DocumentActor => ({ kind: DocumentActorKind.INTEGRATION, operatorId: req.operatorId ?? 'SYSTEM' });
 
 function zodMessage(error: z.ZodError): string {
   return error.issues.map(i => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ');
@@ -88,7 +92,7 @@ router.post('/documents', requireScope('documents:create'), pdfUpload.single('pd
       originPc: body.originPc || 'API',
       filename: body.filename || file.originalname || 'documento.pdf',
       templateId: body.templateId,
-    }, file, { externalId: body.externalId, patientMetadata, createdBy: req.operatorId });
+    }, file, integrationActor(req), { externalId: body.externalId, patientMetadata });
     const document = await prisma.document.findUniqueOrThrow({ where: { id: created.id }, select: DOC_SELECT });
     res.status(201).location(`/api/v1/documents/${document.id}`).json(toApiDocument(document));
   } catch (error) {
@@ -174,7 +178,7 @@ router.post('/documents/:id/cancel', requireScope('documents:create'), async (re
       return apiError(res, 409, 'NOT_CANCELLABLE', `No se puede cancelar: ${why}.`);
     }
     // La cancelación ya registra DOCUMENT_CANCELLED (una sola entrada en la cadena de auditoría)
-    await DocumentService.deleteDocument(doc.id, req.tenantId, req.operatorId!, 'Documento pendiente cancelado por la API v1.');
+    await DocumentService.deleteDocument(doc.id, req.tenantId, integrationActor(req), 'Documento pendiente cancelado por la API v1.');
     const updated = await prisma.document.findUniqueOrThrow({ where: { id: doc.id }, select: DOC_SELECT });
     res.json(toApiDocument(updated));
   } catch (error) {

@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma';
 import { appendAuditEntry, withAuditTransaction } from './audit.service';
+import { DocumentEvent, SYSTEM_CRON_ACTOR, transition } from '../domain/documentState';
 import {
   lockTimeoutMs, DOCUMENT_STATUS, PURGED_FILENAME, MIN_EXPIRATION_HOURS, MAX_EXPIRATION_HOURS, PENDING_EXPIRATION_HOURS, retentionYears,
 } from '../constants';
@@ -29,18 +30,21 @@ export async function expirePendingDocuments(now: Date = new Date()): Promise<nu
   // 1. B6: cada documento caduca a las horas de su plantilla (12 por defecto). Candidatos: los que superan el mínimo
   const candidates = await prisma.document.findMany({
     where: { status: DOCUMENT_STATUS.PENDING, createdAt: { lt: new Date(now.getTime() - MIN_EXPIRATION_HOURS * hourMs) } },
-    select: { id: true, createdAt: true, template: { select: { expirationHours: true } } },
+    select: { id: true, tenantId: true, status: true, createdAt: true, template: { select: { expirationHours: true } } },
   });
-  const due = candidates
-    .filter(d => d.createdAt.getTime() < now.getTime() - expirationHoursOf(d.template) * hourMs)
-    .map(d => d.id);
+  const due = candidates.filter(d => d.createdAt.getTime() < now.getTime() - expirationHoursOf(d.template) * hourMs);
 
-  // Bloqueo distribuido (OCC): marcar atómicamente los documentos a borrar (solo si siguen PENDING)
-  if (due.length > 0) {
-    await prisma.document.updateMany({
-      where: { id: { in: due }, status: DOCUMENT_STATUS.PENDING },
-      data: { status: DOCUMENT_STATUS.MARKING_FOR_DELETION }
-    });
+  // Bloqueo distribuido (OCC): marcar atómicamente cada documento a borrar (solo si sigue PENDING).
+  // T-00.6: transición MARK_EXPIRED, una por documento y auditada (DOCUMENT_EXPIRING); antes era un updateMany
+  // masivo sin auditoría. Si un documento falla, el resto se marca igual y él se reintenta en la próxima pasada
+  for (const doc of due) {
+    try {
+      await withAuditTransaction(doc.tenantId, tx => transition(tx, doc, DocumentEvent.MARK_EXPIRED, SYSTEM_CRON_ACTOR, {
+        description: `Plazo de firma de ${expirationHoursOf(doc.template)} horas vencido: el documento se marca para caducar y se borrará su archivo.`,
+      }));
+    } catch (error) {
+      logger.error({ err: error }, `[Cron] No se pudo marcar para caducar el documento ${doc.id}`);
+    }
   }
 
   // 2. Todos los marcados, recién o en una pasada anterior que no terminó
@@ -59,22 +63,11 @@ export async function expirePendingDocuments(now: Date = new Date()): Promise<nu
         await fs.promises.unlink(filePath).catch((e: NodeJS.ErrnoException) => { if (e.code !== 'ENOENT') throw e; });
       }
 
-      const done = await withAuditTransaction(doc.tenantId, async (tx) => {
-        const { count } = await tx.document.updateMany({
-          where: { id: doc.id, status: DOCUMENT_STATUS.MARKING_FOR_DELETION },
-          data: { status: DOCUMENT_STATUS.EXPIRED, pdfFilePath: null } // el archivo ya no existe físicamente
-        });
-        if (count === 0) return false; // otra instancia ya lo cerró
-
-        await appendAuditEntry(tx, {
-          tenantId: doc.tenantId,
-          documentId: doc.id,
-          eventType: 'DOCUMENT_EXPIRED',
-          operatorId: 'SYSTEM_CRON',
-          description: `El documento caducó tras ${expirationHoursOf(doc.template)} horas sin ser firmado. Archivo físico eliminado automáticamente.`
-        });
-        return true;
-      });
+      // T-00.6: transición EXPIRE (MARKING_FOR_DELETION → EXPIRED) con DOCUMENT_EXPIRED; null si otra instancia ya lo cerró
+      const done = await withAuditTransaction(doc.tenantId, async (tx) => (await transition(tx, doc, DocumentEvent.EXPIRE, SYSTEM_CRON_ACTOR, {
+        data: { pdfFilePath: null }, // el archivo ya no existe físicamente
+        description: `El documento caducó tras ${expirationHoursOf(doc.template)} horas sin ser firmado. Archivo físico eliminado automáticamente.`,
+      })) !== null);
 
       if (done) {
         expired++;
@@ -108,30 +101,19 @@ export async function releaseStaleLocks(now: Date = new Date(), timeoutMs: numbe
   let released = 0;
   for (const doc of stale) {
     try {
-      const done = await withAuditTransaction(doc.tenantId, async (tx) => {
-        // OCC: si se firmó o liberó mientras tanto, la versión ya no coincide y no se toca
-        const { count } = await tx.document.updateMany({
-          where: { id: doc.id, status: DOCUMENT_STATUS.PROCESSING, version: doc.version },
-          data: {
-            status: DOCUMENT_STATUS.PENDING,
-            lockedByTabletId: null,
-            lockedByOperatorId: null,
-            lockedAt: null,
-            signNonceHash: null,
-            version: { increment: 1 }
-          }
-        });
-        if (count === 0) return false;
-
-        await appendAuditEntry(tx, {
-          tenantId: doc.tenantId,
-          documentId: doc.id,
-          eventType: 'DOCUMENT_UNLOCKED',
-          operatorId: 'SYSTEM_CRON',
-          description: `Bloqueo abandonado liberado automáticamente (tableta ${doc.lockedByTabletId ?? 'desconocida'}, operador ${doc.lockedByOperatorId ?? 'desconocido'}, bloqueado desde ${doc.lockedAt?.toISOString() ?? 'fecha desconocida'}).`
-        });
-        return true;
-      });
+      // T-00.6: transición RELEASE_STALE_LOCK (PROCESSING → PENDING) con DOCUMENT_UNLOCKED.
+      // OCC: si se firmó o liberó mientras tanto, la versión ya no coincide y no se toca (devuelve null)
+      const done = await withAuditTransaction(doc.tenantId, async (tx) => (await transition(tx, doc, DocumentEvent.RELEASE_STALE_LOCK, SYSTEM_CRON_ACTOR, {
+        where: { version: doc.version },
+        data: {
+          lockedByTabletId: null,
+          lockedByOperatorId: null,
+          lockedAt: null,
+          signNonceHash: null,
+          version: { increment: 1 }
+        },
+        description: `Bloqueo abandonado liberado automáticamente (tableta ${doc.lockedByTabletId ?? 'desconocida'}, operador ${doc.lockedByOperatorId ?? 'desconocido'}, bloqueado desde ${doc.lockedAt?.toISOString() ?? 'fecha desconocida'}).`,
+      })) !== null);
 
       if (done) {
         released++;
