@@ -3,6 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { logger } from '../lib/logger';
 import { sendError } from '../errors';
 import { requireDeviceOrUser } from '../middlewares/device-auth';
+import { config } from '../config-schema';
 
 const router = Router();
 
@@ -15,7 +16,7 @@ const LEVELS = ['INFO', 'WARN', 'ERROR'] as const;
 // Una tablet envía como mucho un lote cada pocos segundos; el límite solo frena abusos
 const telemetryLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: Number(process.env.TELEMETRY_RATE_LIMIT_MAX || 60),
+  max: config.telemetryRateLimitMax,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Demasiados envíos de telemetría desde esta dirección. Inténtelo más tarde.' },

@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import type { DbClient } from '../lib/prisma';
 import { DEFAULT_TENANT_SLUG, isValidPin, PIN_RULE_MESSAGE, ROLES } from '../constants';
+import { config, configFrom } from '../config-schema';
 
 /**
  * Datos iniciales de la instalación (departamento por defecto, perfil IT y SuperAdmin).
@@ -35,15 +36,15 @@ const randomPassword = (bytes: number) => crypto.randomBytes(bytes).toString('ba
 const clean = (v: string | undefined) => (v && v.trim() !== '' ? v : undefined);
 
 export async function seedInitialData(prisma: DbClient, options: SeedOptions = {}): Promise<GeneratedCredential[]> {
-  const env = options.env ?? process.env;
+  const cfg = options.env ? configFrom(options.env) : config;
   const log = options.log ?? (() => {});
-  const demo = env.SEED_DEMO === 'true';
+  const demo = cfg.seedDemo;
   const generated: GeneratedCredential[] = [];
 
   // ── Departamento por defecto ──
   let tenant = await prisma.tenant.findUnique({ where: { slug: DEFAULT_TENANT_SLUG } });
   if (!tenant) {
-    const fixed = clean(env.DEFAULT_TENANT_PASSWORD);
+    const fixed = clean(cfg.defaultTenantPassword);
     const password = fixed ?? (demo ? DEMO_TENANT_PASSWORD : randomPassword(12));
     tenant = await prisma.tenant.create({
       data: {
@@ -62,7 +63,7 @@ export async function seedInitialData(prisma: DbClient, options: SeedOptions = {
   // ── Perfil IT inicial: solo si el departamento no tiene ninguno (no se "resucita" una cuenta borrada) ──
   const itCount = await prisma.user.count({ where: { tenantId: tenant.id, role: ROLES.IT } });
   if (itCount === 0) {
-    const fixedPin = clean(env.INITIAL_IT_PIN);
+    const fixedPin = clean(cfg.initialItPin);
     if (fixedPin && !isValidPin(fixedPin)) {
       throw new Error(`INITIAL_IT_PIN no es válido. ${PIN_RULE_MESSAGE}`);
     }
@@ -114,8 +115,8 @@ export async function seedInitialData(prisma: DbClient, options: SeedOptions = {
 
   // ── SuperAdmin inicial: solo si no existe ninguno ──
   if ((await prisma.superAdmin.count()) === 0) {
-    const username = clean(env.SUPERADMIN_USERNAME) ?? 'admin';
-    const fixed = clean(env.SUPERADMIN_INITIAL_PASSWORD);
+    const username = clean(cfg.superadminUsername) ?? 'admin';
+    const fixed = clean(cfg.superadminInitialPassword);
     const password = fixed ?? (demo ? DEMO_SUPERADMIN_PASSWORD : randomPassword(15));
     await prisma.superAdmin.create({
       data: { username, name: 'Global IT Administrator', password: await bcrypt.hash(password, 10), mustChangeSecret: !demo },

@@ -1,6 +1,5 @@
 import crypto from 'crypto';
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 import prisma from '../lib/prisma';
 import { AppError } from '../errors';
@@ -8,6 +7,7 @@ import { ensurePrivateDirSync, PRIVATE_FILE_MODE } from '../utils/secure-fs';
 import { logger } from '../lib/logger';
 import { bindingAad, parseBinding, type BiometricBinding } from './biometric-binding';
 import { appendAuditEntry, withAuditTransaction } from './audit.service';
+import { config, configFrom } from '../config-schema';
 
 /**
  * Claves para el cifrado híbrido del vector biométrico de la firma.
@@ -59,7 +59,7 @@ function badRequest(message: string): Error {
 }
 
 function resolveKeysDir(): string {
-  return process.env.BIOMETRIC_KEYS_DIR || path.join(os.homedir(), '.clinicsign', 'keys');
+  return config.biometricKeysDir;
 }
 
 /** Identificador de una clave pública: SHA-256 del SPKI DER (16 primeros hex). Igual en tools/biometric-escrow. */
@@ -69,9 +69,8 @@ export function keyIdOf(publicKey: crypto.KeyObject): string {
 }
 
 /** Periodo durante el que se aceptan vectores cifrados con una clave sustituida (firmas en cola offline). */
-export function keyGraceMs(env: NodeJS.ProcessEnv = process.env): number {
-  const hours = Number(env.BIOMETRIC_KEY_GRACE_HOURS);
-  return (Number.isFinite(hours) && hours >= 0 ? hours : 72) * 60 * 60 * 1000;
+export function keyGraceMs(env?: NodeJS.ProcessEnv): number {
+  return (env ? configFrom(env) : config).biometricKeyGraceHours * 60 * 60 * 1000;
 }
 
 class BiometricKeyServiceClass {
@@ -92,7 +91,7 @@ class BiometricKeyServiceClass {
     this.privateKey = null;
     this.legacy = null;
 
-    const generationAllowed = (process.env.BIOMETRIC_SERVER_KEY ?? '').trim().toLowerCase() !== 'false';
+    const generationAllowed = config.biometricServerKeyGeneration;
     if (!fs.existsSync(privatePath) && !fs.existsSync(legacyPublicPath) && generationAllowed) {
       const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: MIN_RSA_BITS });
       const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });

@@ -1,10 +1,11 @@
 import { PrismaClient } from '@prisma/client';
 import { tenantFilter } from './tenant-filter';
 import path from 'path';
+import { config } from '../config-schema';
 
 let dbOptions = {};
 
-if (process.env.STANDALONE_MODE === 'true') {
+if (config.isStandalone) {
   // En pkg, Prisma busca el dev.db dentro del snapshot (read-only).
   // Forzamos a usar el dev.db real del disco físico usando una ruta absoluta.
   // Reemplazamos contrabarras por barras normales para que SQLite lo parsee bien en la URL

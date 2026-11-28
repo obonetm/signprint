@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { validateEnv } from '../../lib/env-schema';
+import { validateEnv } from '../../config-schema';
 
 /** AUDITORIA CFG-3: un valor de configuración no válido impide arrancar en vez de ignorarse en silencio. */
 describe('CFG-3 · validación de las variables de entorno', () => {
