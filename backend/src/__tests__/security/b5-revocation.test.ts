@@ -111,6 +111,11 @@ describe('B5 · revocación del consentimiento', () => {
 
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { documentId: original.id, eventType: 'CONSENT_REVOCATION_REQUESTED' } });
     expect(audit.description).toContain(rev.id);
+    // T-00.6: la creación del documento de revocación también se audita, en él y sin datos del paciente
+    const created = await prisma.auditLog.findMany({ where: { documentId: rev.id } });
+    expect(created.map(l => l.eventType)).toEqual(['DOCUMENT_RECEIVED']);
+    expect(created[0].description).toContain(original.id);
+    expect(created[0].description).not.toMatch(/anestesia|Paciente Ficticio|12345678Z/i);
 
     // Una sola revocación pendiente por documento
     const again = await request({ documentId: original.id });
