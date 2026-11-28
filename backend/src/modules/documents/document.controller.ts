@@ -4,12 +4,13 @@ import { sendError } from '../../errors';
 import { audit } from '../../services/audit.service';
 import { FilenameUtils } from '../../utils/filename.utils';
 import { decodeDeviceToken } from '../../services/device-token.service';
-import { ROLES } from '../../constants';
 import * as RevocationService from '../../services/revocation.service';
 import { SocketService } from '../../services/socket.service';
 import { z } from 'zod';
-import { DOCUMENT_STATUS } from '../../constants';
+import { DOCUMENT_STATUS, LOCAL_AGENT_OPERATOR_ID } from '../../constants';
 import { assertPinForSignedDocument } from '../../services/signed-docs-pin';
+import { actorForRole, DocumentActorKind, type DocumentActor } from '../../domain/documentState';
+import { DocumentUploadService } from '../../services/document-upload.service';
 
 /** Tamaño de página de GET /api/documents (SEC-2): antes se devolvía el departamento entero. */
 export const DOCUMENT_PAGE_DEFAULT = 200;
@@ -53,7 +54,18 @@ export const uploadDocument = async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'No se ha proporcionado ningún archivo PDF o falta tenant.' });
     }
 
-    const document = await DocumentService.processUpload(req.tenantId, req.body, req.file);
+    // T-00.6 / ADR-0009: el agente (clave del departamento, marca `isLocalAgent`) o un usuario del panel; la
+    // auditoría registra el operador real (INGESTA-LOCAL o el operatorId del token), ya no SYSTEM
+    let actor: DocumentActor;
+    try {
+      actor = req.isLocalAgent
+        ? { kind: DocumentActorKind.AGENT, operatorId: LOCAL_AGENT_OPERATOR_ID }
+        : actorForRole(req.currentUser?.role, req.operatorId ?? 'UNKNOWN');
+    } catch (error) {
+      await DocumentUploadService.discardUpload(req.file.path); // multer ya escribió el PDF (L9)
+      throw error;
+    }
+    const document = await DocumentService.processUpload(req.tenantId, req.body, req.file, actor);
 
     return res.status(201).json({
       message: 'Documento subido e inicializado exitosamente.',
@@ -102,7 +114,8 @@ export const claimDocument = async (req: Request, res: Response) => {
   }
 
   try {
-    const { updatedDocument, auditLog, signNonce } = await DocumentService.claimDocument(id, tenantId, tabletId, operatorId);
+    const actor = actorForRole(req.currentUser?.role, operatorId);
+    const { updatedDocument, auditLog, signNonce } = await DocumentService.claimDocument(id, tenantId, tabletId, actor);
 
     return res.status(200).json({
       message: `Documento bloqueado exitosamente por la tableta ${tabletId}.`,
@@ -126,8 +139,8 @@ export const releaseDocument = async (req: Request, res: Response) => {
   }
 
   try {
-    const isIT = req.currentUser?.role === ROLES.IT;
-    const document = await DocumentService.releaseDocument(id, tenantId, operatorId, isIT);
+    // Solo quien lo reclamó o un perfil IT (el actor IT puede liberar el bloqueo de otro)
+    const document = await DocumentService.releaseDocument(id, tenantId, actorForRole(req.currentUser?.role, operatorId));
     return res.status(200).json({ message: 'Documento liberado.', document });
   } catch (error: unknown) {
     return sendError(res, error, 'No se pudo liberar el documento.');
@@ -155,7 +168,8 @@ export const processSignature = async (req: Request, res: Response) => {
       privacyNoticeSha256, // F7: qué texto informativo mostró la tablet
       signers, // B1: identificación de cada firmante distinto del profesional
       handoff, // B3: cómo fue el turno de cada firmante con la tablet bloqueada
-      consentDecision // B4: negativa del paciente o su representante
+      consentDecision, // B4: negativa del paciente o su representante
+      req.currentUser?.role // T-00.6: el actor de la máquina de estados sale del rol autenticado
     );
 
     return res.status(200).json({
@@ -177,7 +191,8 @@ export const deleteDocument = async (req: Request, res: Response) => {
 
     if (!tenantId) return res.status(401).json({ error: 'Tenant requerido.' });
 
-    await DocumentService.deleteDocument(id, tenantId, operatorId);
+    // T-00.6: el actor sale del rol autenticado (la ruta solo admite IT; el SuperAdmin que suplanta, también IT)
+    await DocumentService.deleteDocument(id, tenantId, actorForRole(req.currentUser?.role, operatorId));
 
     return res.status(200).json({ message: 'Documento eliminado exitosamente.' });
   } catch (error: unknown) {
@@ -227,7 +242,7 @@ export const createRevocation = async (req: Request, res: Response) => {
   const operatorId = req.operatorId;
   if (!tenantId || !operatorId) return res.status(401).json({ error: 'Sesión no válida.' });
   try {
-    const document = await RevocationService.createRevocation({ tenantId, operatorId, documentId: req.body?.documentId, csv: req.body?.csv });
+    const document = await RevocationService.createRevocation({ tenantId, actor: actorForRole(req.currentUser?.role, operatorId), documentId: req.body?.documentId, csv: req.body?.csv });
     SocketService.emitDocument(tenantId, 'document:new', document);
     return res.status(201).json({ message: 'Documento de revocación creado: está en la bandeja para que el paciente lo firme.', document });
   } catch (error: unknown) {

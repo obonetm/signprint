@@ -6,6 +6,7 @@ import { AppError } from '../errors';
 import { logger } from '../lib/logger';
 import { DOCUMENT_STATUS, PURGED_FILENAME } from '../constants';
 import { appendAuditEntry, withAuditTransaction } from './audit.service';
+import { createDocument, DocumentEvent, type DocumentActor } from '../domain/documentState';
 import { normalizeVerificationCode } from './verification.service';
 import { ensurePrivateDirSync } from '../utils/secure-fs';
 import { ENGINE_KEY_REJECTED_MESSAGE, engineFetch, looksLikePdf } from '../lib/engine-client';
@@ -101,7 +102,8 @@ async function renderRevocationPdf(body: object): Promise<Buffer> {
 
 export interface CreateRevocationInput {
   tenantId: string;
-  operatorId: string;
+  /** T-00.6: profesional o IT que la pide; su operador queda en la auditoría. */
+  actor: DocumentActor;
   /** Documento a revocar: por id (listado de firmados) o por su CSV (la copia del paciente). */
   documentId?: unknown;
   csv?: unknown;
@@ -109,7 +111,8 @@ export interface CreateRevocationInput {
 
 /** Crea el documento de revocación (PENDIENTE) vinculado al original. */
 export async function createRevocation(input: CreateRevocationInput) {
-  const { tenantId, operatorId } = input;
+  const { tenantId, actor } = input;
+  const { operatorId } = actor;
   let where: { id: string } | { verificationCode: string };
   if (typeof input.documentId === 'string' && /^[\w-]{1,100}$/.test(input.documentId)) {
     where = { id: input.documentId };
@@ -152,20 +155,20 @@ export async function createRevocation(input: CreateRevocationInput) {
 
   try {
     return await withAuditTransaction(tenantId, async (tx) => {
-      const document = await tx.document.create({
-        data: {
-          tenantId,
-          originPc: original.originPc,
-          filename: `Revocacion - ${original.filename}`,
-          pdfFilePath: rel,
-          templateId,
-          // Los datos del paciente del original permiten proponer su identificación al firmar
-          extractedMetadata: original.extractedMetadata,
-          deviceGroup: original.deviceGroup,
-          revokesDocumentId: original.id,
-        },
-        include: { template: true },
-      });
+      // T-00.6: createDocument fija el estado inicial (PENDING) y audita la creación en el documento nuevo
+      // (DOCUMENT_RECEIVED, evento nuevo: antes solo quedaba la entrada del original). Sin datos del paciente
+      const { created } = await createDocument(tx, DocumentEvent.CREATE_REVOCATION, actor, {
+        tenantId,
+        originPc: original.originPc,
+        filename: `Revocacion - ${original.filename}`,
+        pdfFilePath: rel,
+        templateId,
+        // Los datos del paciente del original permiten proponer su identificación al firmar
+        extractedMetadata: original.extractedMetadata,
+        deviceGroup: original.deviceGroup,
+        revokesDocumentId: original.id,
+      }, `Documento de revocación generado por el servidor para el consentimiento del documento ${original.id}; pendiente de la firma del paciente.`);
+      const document = await tx.document.findUniqueOrThrow({ where: { id: created.id }, include: { template: true } });
       await appendAuditEntry(tx, {
         tenantId,
         documentId: original.id,

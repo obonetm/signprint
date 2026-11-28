@@ -31,6 +31,7 @@ propuesta ──► aceptada ──► sustituida (por un ADR posterior)
 | [0006](0006-conector-his-inicial.md) | Conector HIS inicial | propuesta | IT del hospital + Dirección | T-04.5c, T-04.5d |
 | [0007](0007-alta-disponibilidad.md) | Alta disponibilidad | propuesta | Dirección + IT | T-02.6 |
 | [0008](0008-licencia-pymupdf.md) | Licencia de PyMuPDF (AGPL-3.0) | propuesta | Dirección (con asesoría jurídica) | Todo el motor PDF |
+| [0009](0009-maquina-de-estados-estado-real.md) | Máquina de estados del documento: estado real y decisiones del issue #11 | aceptada (2026-11-28) | El usuario (responsable del producto), issue #11 | T-00.6 |
 
 Fuente de la lista y del orden: tabla «Decisiones pendientes y riesgos» de [../PLAN_REMEDIACION.md](../PLAN_REMEDIACION.md). Fecha de redacción de todos los ADR: 2026-11-28.
 

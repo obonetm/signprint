@@ -32,6 +32,21 @@
       }
     },
     {
+      "nombre": "tercer registro: caducidad marcada por el cron (DOCUMENT_EXPIRING, T-00.6)",
+      "valor": {
+        "id": "3c2b1a09-8f7e-4d6c-a5b4-c3d2e1f0a9b8",
+        "tenantId": "7c1e4b9a-2d63-4f08-8a51-9b6e0d3f4c27",
+        "documentId": "4e6a8c0b-2d4f-4a6b-8c0d-2e4f6a8b0c1d",
+        "eventType": "DOCUMENT_EXPIRING",
+        "operatorId": "SYSTEM_CRON",
+        "timestamp": "2026-11-28T09:00:00.412Z",
+        "description": "Plazo de firma de 12 horas vencido: el documento se marca para caducar y se borrará su archivo.",
+        "chainSeq": 3,
+        "prevHash": "53d9bee789faa98fe861efda086ed222b4cec8b5dbb1dcb9e6f41aae1754ca2d",
+        "hash": "2f01a7a7e208850a9e249dd8abee342120bf1a2ae139ba594705f8db6d45d484"
+      }
+    },
+    {
       "def": "apiView",
       "nombre": "elemento de GET /api/audit",
       "valor": {
@@ -83,7 +98,7 @@
         "id": "9d8e7f60-5a4b-4c3d-b2a1-0f9e8d7c6b5a",
         "tenantId": "7c1e4b9a-2d63-4f08-8a51-9b6e0d3f4c27",
         "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
-        "eventType": "DOCUMENT_EXPIRING",
+        "eventType": "DOCUMENT_DELETED",
         "operatorId": "TAB-0007",
         "timestamp": "2026-11-28T08:21:47.903Z",
         "description": "Documento firmado y sellado.",

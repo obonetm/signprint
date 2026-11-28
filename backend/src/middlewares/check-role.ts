@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import prisma from '../lib/prisma';
 import { verifyAgentKey } from '../services/agent-key.service';
 import { audit } from '../services/audit.service';
-import { MUST_CHANGE_SECRET_CODE, MUST_CHANGE_SECRET_MESSAGE, ROLES } from '../constants';
+import { LOCAL_AGENT_OPERATOR_ID, MUST_CHANGE_SECRET_CODE, MUST_CHANGE_SECRET_MESSAGE, ROLES } from '../constants';
 import { logger } from '../lib/logger';
 import {
   bearerToken, checkSuperAdminAccount, sendGateFailure, sessionStillOpen, userGates, verifySuperAdminToken, verifyUserToken,
@@ -139,7 +139,9 @@ export function allowLocalhostOrAuth(roles: readonly string[]) {
     // El agente de ingesta se autentica con la clave de SU departamento (generada por IT, ver
     // agent-key.service). No existe ningún secreto global ni valor por defecto.
     if (agentToken && req.tenantId && await verifyAgentKey(req.tenantId, agentToken)) {
-      req.operatorId = 'INGESTA-LOCAL'; // Fallback para los logs
+      // ADR-0009: marca tipada (no la cadena del operador) y operador de auditoría reservado del agente
+      req.isLocalAgent = true;
+      req.operatorId = LOCAL_AGENT_OPERATOR_ID;
       next();
       return;
     }

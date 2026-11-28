@@ -67,8 +67,11 @@ describe('L5 · cron robusto', () => {
     it('una segunda pasada no vuelve a procesar ni a auditar', async () => {
       const old = await doc({ createdAt: new Date(Date.now() - 13 * HOUR) });
       await expirePendingDocuments();
+      const events = async () => (await prisma.auditLog.findMany({ where: { documentId: old.id }, orderBy: { chainSeq: 'asc' } })).map(l => l.eventType);
+      // T-00.6: la caducidad audita sus dos transiciones (marcar y cerrar); antes la primera no se auditaba
+      expect(await events()).toEqual(['DOCUMENT_EXPIRING', 'DOCUMENT_EXPIRED']);
       expect(await expirePendingDocuments()).toBe(0);
-      expect(await prisma.auditLog.count({ where: { documentId: old.id } })).toBe(1);
+      expect(await events()).toEqual(['DOCUMENT_EXPIRING', 'DOCUMENT_EXPIRED']);
     });
   });
 
