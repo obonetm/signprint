@@ -9,7 +9,7 @@ Nov 28, 2026 · @Oriol
 > | Tarea o PD | Qué existe ya | Qué falta o hay que ajustar |
 > | --- | --- | --- |
 > | T-00.4 CI | `.github/workflows/ci.yml` con jobs por paquete (backend, tablet, motor, custodio, agente, SDK, shellcheck, imágenes Docker) y E2E manual | Postgres de servicio, `e2e-smoke`, protección de rama |
-> | T-00.6 Estados | Estados en `DOCUMENT_STATUS` (`backend/src/constants.ts`); transiciones repartidas por los servicios | `backend/src/domain/` no existe: el módulo único está por hacer |
+> | T-00.6 Estados | Estados en `DOCUMENT_STATUS` (`backend/src/constants.ts`); desde T-00.6, tabla de transiciones y `transition()` en `backend/src/domain/documentState.ts`, único que escribe el estado (test guardián) | Estados del Anexo A que dependen de otras tareas o de ADR; discrepancias con el código en la subsección «Estado real» del Anexo A |
 > | T-00.7a/b Configuración | Backend validado al arrancar con zod (`backend/src/lib/env-schema.ts`, ya era zod; T-00.7a lo pasa a `backend/src/config-schema.ts` + `config.ts` y centraliza la lectura); motor con `EngineSettings` (`dataclass` en `python-pdf-engine/engine_config.py`, no pydantic) | Decidir si se migra a zod/pydantic o se completa lo existente; Anexo C |
 > | T-00.8 Contratos | OpenAPI 3.1 de la API v1 (`backend/src/services/openapi.ts`); vectores dorados compartidos en `shared/contract-vectors.json` | JSON Schema del Anexo B en `docs/contracts/` |
 > | PD-01 Custodia | Captura enriquecida y vínculo del vector al documento con AAD `CLINICSIGN-BIO-v2` (tablet y backend); herramienta `tools/biometric-escrow` (Shamir 2 de 3, descifrado con acta); modo custodia con `BIOMETRIC_SERVER_KEY=false` | El backend aún puede generar y guardar la clave privada (`biometric-key.service.ts`); sobre como adjunto bajo el sello, historial de claves públicas firmado |
@@ -622,6 +622,23 @@ La tabla siguiente es la especificación completa de la máquina de estados (el 
 | `SELLADO`, `ENTREGADO` | vence la retención sin bloqueo legal | `PURGADO` | sistema |
 
 Estados finales: `ANULADO`, `RECHAZADO` y `PURGADO`. La ampliación a B-LTA (T-03.3) no cambia el estado: crea una versión nueva del PDF.
+
+### Estado real en el backend (T-00.6, 2026-11-28)
+
+La máquina de estados vive en `backend/src/domain/documentState.ts`: estados, eventos, actores, tabla de transiciones con el evento de auditoría de cada una, `transition()` (con la condición atómica sobre el estado de origen y la auditoría en la misma transacción de la cadena de hash) y `createDocument()` para el estado inicial. Es el único código que escribe `Document.status`; lo vigila `backend/src/__tests__/security/t00-6-document-state.test.ts`, que además recorre la matriz completa de estados × eventos × actores. T-00.6 no cambia el comportamiento visible: modela lo que el código hace hoy. Lo que sigue son las diferencias con la tabla de arriba, para que una persona decida cuáles se cierran y en qué tarea. Detalle e inventario en `docs/agents/state/T-00.6.md`.
+
+**Esquema.** Prisma 5.22 no admite `enum` en SQLite (error P1012), así que no hay migración: `Document.status` sigue siendo `String` y el estado se valida en el dominio. Un estado no reconocido en la BD no rompe nada: cualquier transición desde él se rechaza sin tocar la fila.
+
+| Código (valor en BD y API) | Anexo A | Diferencia |
+| --- | --- | --- |
+| `PENDING` | `RECIBIDO`, `PENDIENTE_IDENTIFICACION`, `LISTO_PARA_FIRMA` | No se distinguen hasta T-04.1: un documento sin plantilla también está `PENDING` |
+| `PROCESSING` | `EN_FIRMA` | — |
+| `COMPLETED` | `FIRMADO`, `SELLANDO`, `SELLADO` y también `RECHAZADO` | Firma y sellado son síncronos; sin TSA se sella sin sello de tiempo (`TSA_UNAVAILABLE`), no hay `PENDIENTE_SELLO_TIEMPO`. La negativa del paciente (B4) es `COMPLETED` con `consentDecision = 'REJECTED'` y se sella |
+| `CANCELLED` | `ANULADO` | Solo anula IT (panel) o la integración (API v1, solo si está `PENDING`); el profesional no |
+| `MARKING_FOR_DELETION`, `EXPIRED` | — | Caducidad B6 de los no firmados, en dos pasos auditados (`DOCUMENT_EXPIRING`, `DOCUMENT_EXPIRED`) |
+| (marca `filename = '[PURGED].pdf'`) | `PURGADO` | La purga RGPD no cambia el estado y purga también documentos no firmados |
+
+Transiciones del código que la tabla de arriba no recoge (se conservan): liberación de un bloqueo abandonado por el sistema (L5) y por IT; reclamo por IT; cancelación por la integración; subida desde el panel; creación del documento de revocación (B5) por un profesional o IT. Estados de la tabla de arriba que aún no existen y su tarea: `RECIBIDO`/`PENDIENTE_IDENTIFICACION` (T-04.1), `CONFLICTO` (T-07.3a), `SELLANDO` y `PENDIENTE_SELLO_TIEMPO` (T-03.2/T-03.2b y ADR-0002), `ERROR_SELLADO` (T-03.4), `ENTREGADO` (T-04.5); `RECHAZADO` y `PURGADO` como estados necesitan una decisión humana porque cambiarían la API v1, los webhooks y la verificación.
 
 ## Anexo B: contratos de datos y API
 
