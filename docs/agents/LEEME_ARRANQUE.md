@@ -1,6 +1,6 @@
 # Paquete de arranque — Plan de remediación con Claude Code
 
-Este paquete lleva el plan del documento a un repositorio listo para que los agentes de Claude Code trabajen solos. Contiene:
+Este paquete deja el repositorio listo para que los agentes de Claude Code trabajen solos. Contiene:
 
 | Ruta | Qué es |
 | --- | --- |
@@ -11,7 +11,6 @@ Este paquete lleva el plan del documento a un repositorio listo para que los age
 | `docs/PLAN_REMEDIACION.md` | El plan completo con el backlog al final |
 | `docs/agents/BACKLOG.md` | Estado inicial de las 98 tareas |
 | `docs/agents/state/_PLANTILLA.md` | Plantilla del diario de cada tarea |
-| `maquina/` | Ajustes para la máquina donde corren los agentes (no van al repo) |
 
 ## 1. Requisitos
 
@@ -20,22 +19,14 @@ Este paquete lleva el plan del documento a un repositorio listo para que los age
 - Claude Code instalado y con sesión iniciada (`claude` y luego `/login`). Siga el método de instalación de la documentación oficial.
 - Zona horaria de la máquina en la suya (`sudo timedatectl set-timezone Europe/Madrid`): el script calcula la hora de restablecimiento del límite con ella.
 
-## 2. Copiar el paquete al repositorio
+## 2. Paquete instalado en el repositorio
+
+Ya está hecho con la PR de `pd-00/bootstrap`: `AGENTS.md` y `CLAUDE.md` en la raíz, `.claude/`, `scripts/agents/` (ejecutables), `docs/PLAN_REMEDIACION.md`, `docs/agents/` y las líneas `.agents-estado/` y `.agents-logs/` en `.gitignore`. Este LEEME vive en `docs/agents/LEEME_ARRANQUE.md`.
+
+En la máquina de los agentes basta con clonar el repositorio:
 
 ```bash
-cd ~/ruta/al/repositorio          # el repo de Clinical Print Sign, ya clonado
-git checkout main && git pull
-git checkout -b pd-00/bootstrap
-unzip ~/Descargas/clinical-print-sign-agentes.zip -d /tmp/kit
-cp -r /tmp/kit/.claude /tmp/kit/scripts /tmp/kit/docs /tmp/kit/AGENTS.md .
-```
-
-- Si el repo **ya tiene** `CLAUDE.md`, no lo sustituya: añada al principio la línea `@AGENTS.md`. Si no lo tiene: `cp /tmp/kit/CLAUDE.md .`
-- Añada al `.gitignore` las líneas de `maquina/gitignore-anadir.txt`:
-
-```bash
-cat /tmp/kit/maquina/gitignore-anadir.txt >> .gitignore
-chmod +x scripts/agents/*.sh
+git clone git@github.com:obonetm/signprint.git && cd signprint
 ```
 
 ## 3. Ajustes de la máquina (una vez)
@@ -44,7 +35,7 @@ Active la continuación automática al llegar al límite de uso. Si `~/.claude/s
 
 ```bash
 mkdir -p ~/.claude
-[ -f ~/.claude/settings.json ] || cp /tmp/kit/maquina/claude-user-settings.json ~/.claude/settings.json
+[ -f ~/.claude/settings.json ] || echo '{ "autoContinueAtUsageLimit": true }' > ~/.claude/settings.json
 ```
 
 Compruébelo después dentro de Claude Code con `/config` (opción *Continue automatically at usage limit*). Si su versión usa otro nombre, actívela desde ahí.
@@ -57,16 +48,9 @@ for l in agente seguridad esquema necesita-humano fase-m1 fase-0 fase-1 fase-2 f
 
 En la web de GitHub, *Settings → Branches* (o *Rules*): proteja `main` exigiendo PR, CI en verde y prohibiendo el push directo. No proteja `agents/estado`.
 
-## 5. Subir el paquete
+## 5. Fusionar el paquete
 
-```bash
-git add -A
-git commit -m "pd-00: paquete de arranque de agentes"
-git push -u origin pd-00/bootstrap
-gh pr create --fill --label agente --label fase-m1
-```
-
-Revise el PR y fusiónelo usted (es una tarea humana, H-00).
+Revise la PR de `pd-00/bootstrap` y fusiónela usted (es una tarea humana, H-00).
 
 ## 6. Primera sesión, a mano y vigilada
 

@@ -1,8 +1,26 @@
-# Clinical Print Sign — Plan de remediación y robustez
+# ClinicSign — Plan de remediación y robustez
 
 Nov 28, 2026 · @Oriol
 
 > **Nota del paquete de arranque.** En este paquete, los archivos de configuración de Claude Code (AGENTS.md, CLAUDE.md, `.claude/`, `scripts/agents/`, plantillas) ya vienen creados. En T-00.1 el orquestador solo comprueba que están en su sitio y son correctos, crea la rama `agents/estado` y sube allí `docs/agents/BACKLOG.md`.
+
+> **Estado real del código (2026-11-28).** Este plan se escribió a partir del README. El repositorio ya tiene parte de lo que pide: cada tarea de reconocimiento (T-xx.0) debe partir de esta tabla, comprobarla en el código y ajustar las órdenes de su PD en lugar de rehacer lo que existe. Detalle de cada punto en `AUDITORIA.md`, `docs/FUNCIONALIDADES.md` y `docs/PLAN_EVOLUCION_FIRMA.md`. El producto se llama ClinicSign: los identificadores `clinicsign-*`, `clinicsign_…`, `X-ClinicSign-*` y `CLINICSIGN-BIO-v2` que cita esta tabla llegan a `main` con la PR obonetm/signprint#1 (hasta entonces, `cps-*`).
+>
+> | Tarea o PD | Qué existe ya | Qué falta o hay que ajustar |
+> | --- | --- | --- |
+> | T-00.4 CI | `.github/workflows/ci.yml` con jobs por paquete (backend, tablet, motor, custodio, agente, SDK, shellcheck, imágenes Docker) y E2E manual | Postgres de servicio, `e2e-smoke`, protección de rama |
+> | T-00.6 Estados | Estados en `DOCUMENT_STATUS` (`backend/src/constants.ts`); transiciones repartidas por los servicios | `backend/src/domain/` no existe: el módulo único está por hacer |
+> | T-00.7a/b Configuración | Backend validado al arrancar con `backend/src/lib/env-schema.ts` (esquema propio, no zod); motor con `EngineSettings` (`dataclass` en `python-pdf-engine/engine_config.py`, no pydantic) | Decidir si se migra a zod/pydantic o se completa lo existente; Anexo C |
+> | T-00.8 Contratos | OpenAPI 3.1 de la API v1 (`backend/src/services/openapi.ts`); vectores dorados compartidos en `shared/contract-vectors.json` | JSON Schema del Anexo B en `docs/contracts/` |
+> | PD-01 Custodia | Captura enriquecida y vínculo del vector al documento con AAD `CLINICSIGN-BIO-v2` (tablet y backend); herramienta `tools/biometric-escrow` (Shamir 2 de 3, descifrado con acta); modo custodia con `BIOMETRIC_SERVER_KEY=false` | El backend aún puede generar y guardar la clave privada (`biometric-key.service.ts`); sobre como adjunto bajo el sello, historial de claves públicas firmado |
+> | PD-03 Valor legal | `TSA_POLICY=strict\|fallback`; PAdES B-LTA opcional (`PADES_LEVEL`) con renovación programada del sello de archivo; avisos de caducidad del certificado | TSA obligatoria con cola y estado propio, autovalidación tras sellar, PKCS#11, control de reloj |
+> | PD-04 HIS | API v1 con claves por departamento (`clinicsign_…`), `externalId` y datos del paciente; webhooks firmados (`X-ClinicSign-*`) con cola persistente y reintentos; SDK TypeScript y .NET; extracción de NHC/DNI del texto del PDF | Confirmación de identidad en la tablet, QR/DataMatrix, conectores FHIR/HL7/carpeta (pendiente del ADR y de H-04) |
+> | PD-05 Agente Windows | `AGENT_KEY` por departamento; `install.bat` con SHA-256 del ejecutable; subida robusta (120 s, `Retry-After`, sin duplicar lo ya subido); `AGENT_CA_FILE` | Identidad por equipo con mTLS, servicio y MSI, impresora virtual, actualización firmada |
+> | PD-06 TLS | Proxy nginx con HSTS y CSP; certificados autofirmados de `setup-install.sh` | PKI interna, ACME, guía MDM, alertas de caducidad TLS |
+> | PD-07 Offline | Cola de firmas en IndexedDB con reenvío también sin Background Sync; los conflictos ya no guardan firmas ni tokens; inventario de dispositivos con bloqueo de tablet perdida | Cifrado de la cola, límites de caché, control de desfase de reloj |
+> | PD-08 Auditoría | Cadena de hash por departamento (`chainSeq`, `prevHash`, `hash`) con verificación y exportación CSV desde el panel de IT | Solo anexión en BD, lotes Merkle, ancla externa con TSA, verificador independiente |
+> | PD-09 Menores | Cambio obligatorio de las credenciales iniciales; 2FA TOTP para IT y SuperAdmin (obligatorio con `ADMIN_2FA_REQUIRED`); logs JSON con pino y redacción de datos personales; 15 E2E de Playwright | `/setup` con token de un solo uso (hoy las credenciales iniciales salen en el log), `--legacy-peer-deps`, `@smoke`, métricas, SBOM |
+> | PD-10 RGPD/ENS | Conservación configurable (`RETENTION_YEARS`, 5 años) con purga diaria; texto informativo antes de firmar, copiado a las evidencias; derecho de acceso por NHC o DNI con exportación ZIP; borrador técnico de EIPD en `docs/EIPD_FIRMA_BIOMETRICA.md` | Retención por tipo documental, firma sin biometría, matriz ENS |
 
 ## Resumen y cómo usar este plan
 

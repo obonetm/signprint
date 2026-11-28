@@ -2,11 +2,13 @@
 # Bucle del orquestador con espera automática al límite de uso.
 # Uso: tmux new -s agentes './scripts/agents/run-orchestrator.sh'
 set -uo pipefail
-ROOT=$(git rev-parse --show-toplevel); cd "$ROOT"
+ROOT=$(git rev-parse --show-toplevel); cd "$ROOT" || exit 1
 ESTADO="$ROOT/.agents-estado"
 LOGS="$ROOT/.agents-logs"; mkdir -p "$LOGS"
 PROMPT="Ejecuta una ronda del orquestador según AGENTS.md y docs/PLAN_REMEDIACION.md. Relee $ESTADO/docs/agents/BACKLOG.md y los diarios antes de actuar. Si alguna tarea quedó interrumpida (en_curso sin PR), reanúdala desde su Siguiente paso."
 FALLOS=0
+# GNU date (en macOS, gdate de coreutils) para interpretar la hora de fin del límite de uso
+DATE_CMD=$(command -v gdate || command -v date)
 
 [ -d "$ESTADO" ] || git worktree add "$ESTADO" agents/estado
 
@@ -25,7 +27,7 @@ while true; do
   if grep -qiE 'usage limit|session limit|weekly limit|limit reached|hit your .*limit' "$OUT"; then
     HORA=$(grep -oiE 'resets? (at )?[^".]{1,40}' "$OUT" | head -1 | sed -E 's/^resets? (at )?//I; s/\(.*\)//')
     ESPERA=1800
-    if [ -n "$HORA" ] && OBJ=$(date -d "$HORA" +%s 2>/dev/null); then
+    if [ -n "$HORA" ] && OBJ=$("$DATE_CMD" -d "$HORA" +%s 2>/dev/null); then
       AHORA=$(date +%s); [ "$OBJ" -le "$AHORA" ] && OBJ=$((OBJ + 86400))
       ESPERA=$((OBJ - AHORA + 180))
     fi
