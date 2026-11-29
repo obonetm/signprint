@@ -871,7 +871,7 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 
 - **Depende de:** tareas que deben estar hechas antes de empezar.
 - **Tamaño:** S pequeña, M mediana, L grande.
-- **Esquema:** Sí = crea una migración de base de datos. Las migraciones van de una en una.
+- **Esquema:** Sí = crea una migración de base de datos. Una PR puede llevar varias migraciones del mismo bloque de trabajo.
 - **Revisión:** CI = basta con la CI; SR = además revisión de seguridad; H = además revisión humana antes de fusionar.
 - **Estado:** comprobado en el código el 2026-11-29. *Aplazada* = fuera de las fases actuales por decisión («Decisión sobre el HIS», en «Alcance del piloto»).
 
