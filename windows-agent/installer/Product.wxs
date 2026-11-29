@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSI del agente ClinicSign (PD-05, T-05.4b), WiX v4. Se compila con installer/build-msi.ps1 (job de GitHub Actions
+  «windows-agent-msi»). SIN COMPILAR NI PROBAR en este entorno (sin Windows con WiX): ver docs/GUIA_DESPLIEGUE_AGENTE.md.
+
+  Propiedades (instalación silenciosa por GPO o Intune):
+    SERVER_URL        https://servidor (obligatoria)
+    ENROLLMENT_CODE   código de un solo uso de IT (15 min). Oculto en el registro de msiexec. Sin él, se instala sin registrar.
+    CA_FILE           ruta a la CA del hospital en el PC (opcional; la usa el agente para confiar en el TLS del servidor)
+    SPOOL_DIR         carpeta que vigila el agente (por defecto C:\ProgramData\ClinicalPrintSign\spool)
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="ClinicSign Agente de impresión" Manufacturer="ClinicSign" Version="$(var.AgentVersion)"
+           UpgradeCode="6B1F3D2A-8C47-4E0B-9A55-2D7E91C0F4A8" Scope="perMachine" Language="3082" InstallerVersion="500">
+    <MajorUpgrade DowngradeErrorMessage="Ya hay una versión más reciente del agente instalada." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="SERVER_URL" Secure="yes" />
+    <Property Id="ENROLLMENT_CODE" Secure="yes" Hidden="yes" />
+    <Property Id="CA_FILE" Secure="yes" />
+    <Property Id="SPOOL_DIR" Secure="yes" Value="C:\ProgramData\ClinicalPrintSign\spool" />
+    <Property Id="POWERSHELLEXE" Value="powershell.exe" />
+
+    <!-- Sin servidor no hay instalación: evita un agente que arranca sin saber a dónde enviar -->
+    <Launch Condition="SERVER_URL" Message="Falta la propiedad SERVER_URL (https://servidor). Ejemplo: msiexec /i ClinicSignAgent.msi /qn SERVER_URL=https://clinicsign.hospital.local ENROLLMENT_CODE=XXXX-XXXX-XXXX-XXXX" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="ClinicSign Agent">
+        <Component Id="AgentExe" Guid="*">
+          <File Id="WindowsAgentExe" Source="$(var.StagingDir)\windows-agent.exe" KeyPath="yes" />
+        </Component>
+        <Component Id="ServiceWrapper" Guid="*">
+          <File Id="ServiceExe" Name="ClinicSignAgent.exe" Source="$(var.StagingDir)\WinSW-x64.exe" KeyPath="yes" />
+          <File Id="ServiceXml" Name="ClinicSignAgent.xml" Source="$(var.StagingDir)\ClinicSignAgent.xml" />
+        </Component>
+        <Component Id="Scripts" Guid="*">
+          <File Id="ConfigureScript" Name="configure.ps1" Source="$(var.StagingDir)\configure.ps1" KeyPath="yes" />
+          <File Id="ServiceScript" Name="install-service.ps1" Source="$(var.StagingDir)\install-service.ps1" />
+          <File Id="PrinterScript" Name="install-printer.ps1" Source="$(var.StagingDir)\install-printer.ps1" />
+        </Component>
+        <Component Id="UpdateKey" Guid="*">
+          <File Id="UpdateKeyPem" Name="update-key.pem" Source="$(var.StagingDir)\update-key.pem" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Agent" Title="Agente de impresión" Level="1">
+      <ComponentRef Id="AgentExe" />
+      <ComponentRef Id="ServiceWrapper" />
+      <ComponentRef Id="Scripts" />
+      <ComponentRef Id="UpdateKey" />
+    </Feature>
+
+    <!-- 1. Configuración y carpetas. Los parámetros van validados por lista blanca en configure.ps1 -->
+    <CustomAction Id="ConfigureAgent" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="check"
+        ExeCommand="&quot;[POWERSHELLEXE]&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]configure.ps1&quot; -ServerUrl &quot;[SERVER_URL]&quot; -InstallDir &quot;[INSTALLFOLDER]&quot; -SpoolDir &quot;[SPOOL_DIR]&quot; -CaFile &quot;[CA_FILE]&quot;" />
+    <!-- 2. Registro con el código de un solo uso (la clave se genera en este PC y se guarda cifrada con DPAPI) -->
+    <CustomAction Id="EnrollAgent" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="check"
+        ExeCommand="&quot;[INSTALLFOLDER]windows-agent.exe&quot; --enroll [ENROLLMENT_CODE]" />
+    <!-- 0. Servicio de Windows (WinSW), idempotente. Va PRIMERO: la cuenta virtual «NT SERVICE\ClinicSignAgent» que usan
+         las ACL de la clave del agente y de la carpeta de impresión solo existe con el servicio registrado -->
+    <CustomAction Id="InstallService" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="check"
+        ExeCommand="&quot;[POWERSHELLEXE]&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]install-service.ps1&quot; -InstallDir &quot;[INSTALLFOLDER]&quot;" />
+    <CustomAction Id="StartService" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="check"
+        ExeCommand="&quot;[INSTALLFOLDER]ClinicSignAgent.exe&quot; start" />
+    <CustomAction Id="StopService" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="ignore"
+        ExeCommand="&quot;[INSTALLFOLDER]ClinicSignAgent.exe&quot; stop" />
+    <CustomAction Id="UninstallService" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="ignore"
+        ExeCommand="&quot;[INSTALLFOLDER]ClinicSignAgent.exe&quot; uninstall" />
+
+    <InstallExecuteSequence>
+      <Custom Action="StopService" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; OR UPGRADINGPRODUCTCODE" />
+      <Custom Action="UninstallService" After="StopService" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="InstallService" After="InstallFiles" Condition="NOT REMOVE" />
+      <Custom Action="ConfigureAgent" After="InstallService" Condition="NOT REMOVE" />
+      <Custom Action="EnrollAgent" After="ConfigureAgent" Condition="NOT REMOVE AND ENROLLMENT_CODE" />
+      <Custom Action="StartService" After="EnrollAgent" Condition="NOT REMOVE" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

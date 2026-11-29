@@ -1,0 +1,71 @@
+# Compilación y firma del MSI del agente Windows (PD-05, T-05.4c).
+#
+# Manual (Actions → Windows agent MSI → Run workflow) o al publicar una etiqueta `agent-vX.Y.Z`. No corre en las PR:
+# un runner Windows cuesta el doble de minutos y el MSI solo hace falta al publicar una versión.
+#
+# Variables del repositorio (Settings → Secrets and variables → Actions → Variables), que fija una persona (H-07):
+#   WINSW_SHA256            SHA-256 de WinSW-x64.exe (v2.12.0) comprobado en la release oficial
+#   UPDATE_PUBLIC_KEY_PEM   clave pública Ed25519 con la que el agente verifica las actualizaciones (no es secreta)
+# Secretos (opcionales; sin ellos el MSI sale SIN FIRMAR y el job lo avisa):
+#   CODE_SIGN_PFX_BASE64    certificado de firma de código (.pfx en base64)
+#   CODE_SIGN_PFX_PASSWORD  su contraseña
+# Ningún valor secreto está en este archivo.
+#
+# SIN EJECUTAR todavía (no había runner Windows con WiX al escribirlo): el primer disparo manual lo valida.
+name: Windows agent MSI
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión del agente (X.Y.Z)'
+        required: true
+        type: string
+  push:
+    tags:
+      - 'agent-v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-agent-msi-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows-agent-msi:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Versión
+        id: version
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $v = if ($env:INPUT_VERSION) { $env:INPUT_VERSION } else { $env:REF_NAME -replace '^agent-v', '' }
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Versión no válida: $v" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Compilar el MSI
+        shell: pwsh
+        working-directory: windows-agent
+        env:
+          WINSW_SHA256: ${{ vars.WINSW_SHA256 }}
+          UPDATE_PUBLIC_KEY_PEM: ${{ vars.UPDATE_PUBLIC_KEY_PEM }}
+          CODE_SIGN_PFX_BASE64: ${{ secrets.CODE_SIGN_PFX_BASE64 }}
+          CODE_SIGN_PFX_PASSWORD: ${{ secrets.CODE_SIGN_PFX_PASSWORD }}
+        run: ./installer/build-msi.ps1 -Version '${{ steps.version.outputs.version }}'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClinicSignAgent-${{ steps.version.outputs.version }}
+          path: windows-agent/dist/
+          if-no-files-found: error
