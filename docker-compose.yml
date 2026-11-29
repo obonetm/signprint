@@ -69,6 +69,10 @@ services:
       - CUPS_SERVER=${CUPS_SERVER:-}
       # Si la TSA no responde: fallback (sellar sin sello de tiempo y auditar TSA_UNAVAILABLE) o strict (503)
       - TSA_POLICY=${TSA_POLICY:-fallback}
+      # T-03.6: control de deriva del reloj. Servidores NTP del hospital (host[:puerto], separados por comas; vacío =
+      # no configurado) y deriva máxima (ms) antes de avisar. Solo requiere salida UDP 123 hacia ellos; no publica puertos
+      - NTP_SERVERS=${NTP_SERVERS:-}
+      - NTP_MAX_DRIFT_MS=${NTP_MAX_DRIFT_MS:-1000}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - SUPERADMIN_USERNAME=${SUPERADMIN_USERNAME:-}
       - SUPERADMIN_INITIAL_PASSWORD=${SUPERADMIN_INITIAL_PASSWORD:-}

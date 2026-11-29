@@ -41,6 +41,27 @@ const timeZone = optional(z.string().refine(tz => {
   }
 }, 'no es una zona horaria IANA válida (p. ej. Europe/Madrid)'));
 
+/** Máximo de servidores NTP consultables (se consultan en paralelo en cada comprobación). */
+export const NTP_MAX_SERVERS = 5;
+const NTP_SERVER = /^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::(\d{1,5}))?$/;
+
+/** Separa NTP_SERVERS (`host[:puerto]` separados por comas); descarta los elementos vacíos. */
+export const splitNtpServers = (value: string | undefined): string[] =>
+  (value ?? '').split(',').map(s => s.trim()).filter(Boolean);
+
+/** T-03.6: lista `host[:puerto]` de servidores NTP, separados por comas (IPv4 o nombre DNS; sin IPv6 literal). */
+const ntpServers = optional(z.string().superRefine((v, ctx) => {
+  const list = splitNtpServers(v);
+  if (list.length > NTP_MAX_SERVERS) ctx.addIssue({ code: 'custom', message: `como máximo ${NTP_MAX_SERVERS} servidores` });
+  for (const entry of list) {
+    const m = NTP_SERVER.exec(entry);
+    const port = m?.[1] === undefined ? 123 : Number(m[1]);
+    if (!m || port < 1 || port > 65535) {
+      ctx.addIssue({ code: 'custom', message: `«${entry}» no es host[:puerto] (use nombres o IPv4 separados por comas, p. ej. ntp1.hospital.local,10.0.0.5:123)` });
+    }
+  }
+}));
+
 /**
  * Variable que el backend lee pero que hoy no se valida: se declara para que el catálogo esté completo y para que
  * ningún código lea `process.env` por su cuenta. Endurecerla cambiaría el comportamiento (ver el diario de T-00.7a).
@@ -67,6 +88,7 @@ export const DEFAULTS = {
   PDF_TEXT_TIMEOUT_MS: 15_000,
   PDF_TEXT_MAX_PAGES: 10,
   PADES_RENEW_BEFORE_DAYS: 180,
+  NTP_MAX_DRIFT_MS: 1000,
   DEVICE_TOKEN_TTL: '30d',
   LOGIN_RATE_LIMIT_MAX: 30,
   SUPERADMIN_LOGIN_RATE_LIMIT_MAX: 10,
@@ -122,6 +144,9 @@ export const envSchema = z.object({
   PDF_TEXT_TIMEOUT_MS: positiveInt(1000, 600_000),
   PDF_TEXT_MAX_PAGES: positiveInt(1, 1000),
   PADES_RENEW_BEFORE_DAYS: positiveInt(1, 3650),
+  // Control de reloj (T-03.6)
+  NTP_SERVERS: ntpServers,
+  NTP_MAX_DRIFT_MS: positiveInt(1, 3_600_000),
   // Sesiones y límites
   DEVICE_TOKEN_TTL: optional(z.string().regex(/^\d+(ms|s|m|h|d|w|y)?$/, 'use un número con unidad: 30d, 12h, 90m…')),
   LOGIN_RATE_LIMIT_MAX: positiveInt(),
@@ -255,6 +280,11 @@ export function createConfig(getEnv: () => NodeJS.ProcessEnv) {
     get pdfTextMaxPages(): number { return positiveIntOr(raw('PDF_TEXT_MAX_PAGES'), DEFAULTS.PDF_TEXT_MAX_PAGES); },
     get padesRenewBeforeDays(): number { return Math.max(Number(raw('PADES_RENEW_BEFORE_DAYS')) || DEFAULTS.PADES_RENEW_BEFORE_DAYS, 1); },
     get tsaPolicyRaw(): string | undefined { return raw('TSA_POLICY'); },
+
+    // Control de reloj (T-03.6): lista vacía = comprobación no configurada
+    get ntpServers(): string[] { return splitNtpServers(raw('NTP_SERVERS')); },
+    /** Deriva máxima tolerada (ms) entre el reloj del servidor y el NTP antes de avisar. */
+    get ntpMaxDriftMs(): number { return positiveIntOr(raw('NTP_MAX_DRIFT_MS'), DEFAULTS.NTP_MAX_DRIFT_MS); },
 
     // Sesiones y límites
     get deviceTokenTtl(): string { return raw('DEVICE_TOKEN_TTL') || DEFAULTS.DEVICE_TOKEN_TTL; },
