@@ -7,6 +7,7 @@ import { removeTestDb } from '../test-db';
 import { api, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
 import { loadTestPki } from '../test-pki';
 import { generateAgentKey } from '../../services/agent-key.service';
+import { runAsTenant } from '../../lib/tenant-context';
 
 /**
  * T-05.2b: subida del agente con certificado de cliente. En producción nginx verifica el certificado y lo pasa en
@@ -103,7 +104,7 @@ describe('T-05.2 · identidad del agente por certificado (mTLS)', () => {
   });
 
   it('retirada progresiva de AGENT_KEY: vale hasta AGENT_KEY_LEGACY_UNTIL y después se rechaza', async () => {
-    const agentKey = await generateAgentKey(a.tenant.id);
+    const agentKey = await runAsTenant(a.tenant.id, () => generateAgentKey(a.tenant.id));
     const legacy = (pdf: Buffer) => api().post('/api/documents/upload').set('X-Tenant-Id', a.tenant.id).set('X-Local-Agent-Token', agentKey)
       .field('filename', 'l.pdf').field('originPc', 'PC-LEGACY').attach('pdf', pdf, { filename: 'l.pdf', contentType: 'application/pdf' });
 

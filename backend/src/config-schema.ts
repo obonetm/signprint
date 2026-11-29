@@ -308,6 +308,9 @@ export function createConfig(getEnv: () => NodeJS.ProcessEnv) {
     get apiV1RateLimitPerMinute(): number { return Number(raw('API_V1_RATE_LIMIT_PER_MINUTE')) || DEFAULTS.API_V1_RATE_LIMIT_PER_MINUTE; },
     get licenseCheckIntervalMs(): number { return Number(raw('LICENSE_CHECK_INTERVAL_MS')) || DEFAULTS.LICENSE_CHECK_INTERVAL_MS; },
     get licensePublicKeyPath(): string | undefined { return raw('LICENSE_PUBLIC_KEY_PATH') || undefined; },
+    /** T-05.1: rutas de la clave y del certificado de la CA de agentes (Docker secrets); undefined si no hay CA */
+    get agentCaKeyFile(): string | undefined { return raw('AGENT_CA_KEY_FILE') || undefined; },
+    get agentCaCertFile(): string | undefined { return raw('AGENT_CA_CERT_FILE') || undefined; },
     get agentDownloadsDir(): string { return raw('AGENT_DOWNLOADS_DIR') || path.join(process.cwd(), 'downloads'); },
 
     // Interruptores

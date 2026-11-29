@@ -5,6 +5,7 @@ import path from 'path';
 import { removeTestDb } from '../test-db';
 import { api, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
 import { generateAgentKey } from '../../services/agent-key.service';
+import { runAsTenant } from '../../lib/tenant-context';
 
 /** T-05.3b: el agente envía Idempotency-Key (sha256-<hex>); el mismo PDF del mismo agente se rechaza como duplicado. */
 describe('T-05.3b · rechazo de duplicados por hash y agente', () => {
@@ -22,7 +23,7 @@ describe('T-05.3b · rechazo de duplicados por hash y agente', () => {
     t = await makeTenant();
     await makeUser(t.tenant.id, 'IT', { operatorId: 'IT-1', pin: '1111' });
     await sessionFor(t.tenant, t.password, 'IT-1', '1111');
-    agentKey = await generateAgentKey(t.tenant.id);
+    agentKey = await runAsTenant(t.tenant.id, () => generateAgentKey(t.tenant.id));
     uploadDirs.push(path.join(process.cwd(), 'uploads', t.tenant.id));
   });
 

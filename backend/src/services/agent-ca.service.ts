@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import * as x509 from '@peculiar/x509';
 import { AppError } from '../errors';
+import { config } from '../config-schema';
 
 /**
  * CA intermedia de agentes (PD-05, T-05.1): emite el certificado de cliente (mTLS) de cada agente Windows a partir de
@@ -29,8 +30,8 @@ interface LoadedCa {
 let cached: { key: string; cert: string; ca: Promise<LoadedCa> } | null = null;
 
 function readConfigured(): { keyFile: string; certFile: string } {
-  const keyFile = process.env.AGENT_CA_KEY_FILE;
-  const certFile = process.env.AGENT_CA_CERT_FILE;
+  const keyFile = config.agentCaKeyFile;
+  const certFile = config.agentCaCertFile;
   if (!keyFile || !certFile) {
     throw new AppError('La CA de agentes no está configurada (AGENT_CA_KEY_FILE y AGENT_CA_CERT_FILE).', 503, 'AGENT_CA_NOT_CONFIGURED');
   }
