@@ -160,6 +160,8 @@ export const envSchema = z.object({
   BIOMETRIC_KEY_GRACE_HOURS: positiveInt(0),
   BIOMETRIC_KEYS_DIR: text,
   AGENT_DOWNLOADS_DIR: text,
+  AGENT_CA_KEY_FILE: text,                // T-05.1: ruta de la clave de la CA de agentes (Docker secret)
+  AGENT_CA_CERT_FILE: text,               // T-05.1: ruta del certificado de la CA de agentes
   // Interruptores
   ADMIN_2FA_REQUIRED: bool,
   WEBHOOK_ALLOW_HTTP: bool,
