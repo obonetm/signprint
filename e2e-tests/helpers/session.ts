@@ -119,3 +119,20 @@ export async function loginDoctorInBrowser(page: Page, request: APIRequestContex
   }, { it, user });
   await page.goto(API_BASE);
 }
+
+/**
+ * Abre un documento para firmarlo como el médico de las pruebas: inicia su sesión, pulsa la tarjeta y confirma con su
+ * PIN. IT no reclama documentos (D3, ADR-0009): con su sesión la tarjeta abre la vista previa de solo lectura.
+ */
+export async function openAsDoctor(page: Page, request: APIRequestContext, documentId: string): Promise<void> {
+  await loginDoctorInBrowser(page, request);
+  const card = page.locator(`article#doc-card-${documentId}`);
+  await card.waitFor({ state: 'visible', timeout: 10000 });
+  await card.click();
+  const identification = page.getByRole('heading', { name: 'Identificación' });
+  if (await identification.isVisible({ timeout: 3000 }).catch(() => false)) {
+    for (const digit of E2E_DOCTOR.pin) await page.getByRole('button', { name: digit, exact: true }).click();
+    const accept = page.getByRole('button', { name: 'Aceptar' });
+    if (await accept.isEnabled().catch(() => false)) await accept.click();
+  }
+}

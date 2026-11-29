@@ -6,6 +6,7 @@ import { KioskLayout } from './components/layout/KioskLayout';
 import { DocumentList } from './components/dashboard/DocumentList';
 import { FilterPanel } from './components/dashboard/FilterPanel';
 import { DocumentEditor } from './features/signatures/components/DocumentEditor';
+import { DocumentPreview } from './features/documents/components/DocumentPreview';
 import { ProfessionalLogin } from './components/auth/ProfessionalLogin';
 import { DepartmentLogin } from './components/auth/DepartmentLogin';
 import { SuperAdminLogin } from './components/auth/SuperAdminLogin';
@@ -33,7 +34,7 @@ const SignedDocumentsList = lazyView(() => import('./pages/it/SignedDocumentsLis
 const SettingsView = lazyView(() => import('./pages/it/Settings').then(m => m.Settings));
 const SuperAdminLayout = lazyView(() => import('./components/superadmin/SuperAdminLayout').then(m => m.SuperAdminLayout));
 
-type AppView = 'list' | 'editor' | 'template-builder' | 'signed' | 'settings' | 'it-command-center';
+type AppView = 'list' | 'editor' | 'preview' | 'template-builder' | 'signed' | 'settings' | 'it-command-center';
 
 
 export default function App() {
@@ -86,7 +87,14 @@ export default function App() {
     setSelectedDocument(doc);
     setCurrentView('editor');
   }, []);
-  const { docToVerify, setDocToVerify, selectDocument: handleSelectDocument } = useClaimDocument(isAdmin, loggedOperatorId, openEditor);
+  const { docToVerify, setDocToVerify, selectDocument: handleSelectDocument } = useClaimDocument(openEditor);
+  // D3 (ADR-0009): IT no reclama documentos para firma; los abre en una vista previa de solo lectura
+  const handlePreviewDocument = useCallback((id: string) => {
+    const doc = allDocuments.find(d => d.id === id);
+    if (!doc) return;
+    setSelectedDocument(doc);
+    setCurrentView('preview');
+  }, [allDocuments]);
 
   const handleCloseEditor = useCallback(() => {
     setSelectedDocument(null);
@@ -158,8 +166,8 @@ export default function App() {
         return <SignedDocumentsList onBack={() => setCurrentView('list')} />;
       case 'settings':
         return <SettingsView initialTab={settingsTab} onBack={() => setCurrentView('list')} onLogout={() => handleLogout({ clearDepartment: true })} />;
-      case 'editor':
-        return selectedDocument ? <DocumentEditor document={selectedDocument} onClose={handleCloseEditor} /> : null;
+      case 'preview':
+        return selectedDocument ? <DocumentPreview document={selectedDocument} onClose={handleCloseEditor} /> : null;
       case 'list':
       default:
         return (
@@ -170,7 +178,7 @@ export default function App() {
               <DocumentList
                 {...documentListProps}
                 activeFilter={activeFilter}
-                onSelectDocument={handleSelectDocument}
+                onSelectDocument={handlePreviewDocument}
               />
             </div>
 

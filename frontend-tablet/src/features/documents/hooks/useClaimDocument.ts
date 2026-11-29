@@ -16,28 +16,23 @@ function tabletIdentity(): string {
 }
 
 /**
- * Abrir un documento para firmarlo: en modo quiosco primero se pide el PIN; después se reclama en el servidor
+ * Abrir un documento para firmarlo: primero se pide el PIN del profesional; después se reclama en el servidor
  * (queda bloqueado para este profesional y esta tablet) y se abre el editor. Antes vivía dentro de App.tsx (fase 10c).
+ * Solo para profesionales sanitarios: IT no reclama documentos (D3, ADR-0009) y los abre en DocumentPreview.
  */
-export function useClaimDocument(isAdmin: boolean, loggedOperatorId: string | null, onClaimed: (doc: Document) => void) {
+export function useClaimDocument(onClaimed: (doc: Document) => void) {
   // Documento pendiente de verificar el PIN (modo quiosco)
   const [docToVerify, setDocToVerify] = useState<string | null>(null);
 
   const selectDocument = useCallback(async (id: string, operatorId?: string) => {
-    // Si no es Admin (Kiosko) y no nos han pasado un operatorId, pedir PIN
-    if (!isAdmin && !operatorId) {
+    // Sin un profesional confirmado con su PIN no se reclama nada (L2): nunca un operador por defecto
+    if (!operatorId) {
       setDocToVerify(id);
       return;
     }
 
     const tabletId = tabletIdentity();
-    // Sin profesional identificado no se reclama ni se firma nada (L2): nunca un operador por defecto
-    const finalOperatorId = operatorId || loggedOperatorId || sessionStore.get('current_operator_id');
-    if (!finalOperatorId) {
-      notify.error('No hay ningún profesional identificado. Inicie sesión para abrir el documento.');
-      setDocToVerify(null);
-      return;
-    }
+    const finalOperatorId = operatorId;
 
     try {
       const { data } = await api.post<{ document: Document; signNonce?: string }>(
@@ -52,7 +47,7 @@ export function useClaimDocument(isAdmin: boolean, loggedOperatorId: string | nu
       notify.error(apiErrorMessage(err, 'Error al intentar abrir el documento. Es posible que ya no esté disponible.'));
       setDocToVerify(null);
     }
-  }, [isAdmin, loggedOperatorId, onClaimed]);
+  }, [onClaimed]);
 
   return { docToVerify, setDocToVerify, selectDocument };
 }

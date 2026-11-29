@@ -186,6 +186,7 @@ Con Docker las migraciones se aplican al arrancar. En desarrollo: `cd backend &&
 ### Ajustes, firma y tiempo real
 - La contraseña del certificado y la clave del agente nunca se muestran tras guardarlas; en pantalla solo se indica que están configuradas. Para cambiarlas hay que escribir una nueva. (El envío de documentos por correo está desactivado de momento, por lo que ya no hay configuración SMTP.)
 - Un documento solo lo puede firmar el profesional que lo reclamó. Si otro debe hacerlo, el primero lo libera (o un IT lo libera) y el segundo lo reclama de nuevo.
+- **IT no reclama ni firma documentos** (D3, ADR-0009): en su bandeja, al tocar un documento pendiente se abre una **vista previa de solo lectura** que no lo bloquea (la descarga queda en la auditoría como `DOCUMENT_DOWNLOADED`). IT sí puede asignar la plantilla a un documento sin ella, liberar el bloqueo de otro y cancelar.
 - Las actualizaciones en tiempo real (nuevos documentos, bloqueos) requieren sesión iniciada y solo llegan a los usuarios del mismo departamento.
 - **PIN para ver documentos firmados** (Configuración → Seguridad y Firma): es un ajuste del departamento que solo IT puede cambiar y que se aplica a todas sus tablets. Con él activo, el servidor solo sirve un documento firmado si el profesional acaba de introducir su PIN (en los últimos 2 minutos); si no, responde 403 `PIN_REQUIRED` y la tablet lo pide. Los documentos firmados no se pueden eliminar antes del plazo de conservación (los borra la purga automática al vencer): la eliminación solo cancela documentos sin firmar.
 

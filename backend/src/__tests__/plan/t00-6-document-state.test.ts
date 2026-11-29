@@ -43,7 +43,7 @@ const ACTORS = ['AGENT', 'INTEGRATION', 'PROFESSIONAL', 'ADMINISTRATIVE', 'IT', 
 const EXPECTED: Array<[string | null, string, string, string[], string]> = [
   [null, 'UPLOAD', 'PENDING', ['AGENT', 'INTEGRATION', 'PROFESSIONAL', 'ADMINISTRATIVE', 'IT'], 'DOCUMENT_RECEIVED'],
   [null, 'CREATE_REVOCATION', 'PENDING', ['PROFESSIONAL', 'IT'], 'DOCUMENT_RECEIVED'],
-  ['PENDING', 'CLAIM', 'PROCESSING', ['PROFESSIONAL', 'IT'], 'DOCUMENT_LOCKED'],
+  ['PENDING', 'CLAIM', 'PROCESSING', ['PROFESSIONAL'], 'DOCUMENT_LOCKED'],
   ['PROCESSING', 'RELEASE', 'PENDING', ['PROFESSIONAL', 'IT'], 'DOCUMENT_UNLOCKED'],
   ['PROCESSING', 'RELEASE_STALE_LOCK', 'PENDING', ['SYSTEM'], 'DOCUMENT_UNLOCKED'],
   ['PROCESSING', 'SIGN', 'COMPLETED', ['PROFESSIONAL'], 'DOCUMENT_SIGNED'],
@@ -582,6 +582,21 @@ describe('T-00.6 · flujos existentes a través de la máquina de estados', () =
     expect(await events(doc.id)).toEqual([
       ['DOCUMENT_LOCKED', 'T6-ENF'], ['DOCUMENT_UNLOCKED', 'T6-IT'], ['DOCUMENT_LOCKED', 'T6-ENF'], ['DOCUMENT_CANCELLED', 'T6-IT'],
     ]);
+  });
+
+  it('D3: IT recibe 403 al reclamar; el documento sigue pendiente y puede verlo sin bloquearlo', async () => {
+    const doc = await pdfDoc();
+    const denied = await claim(itToken, doc.id);
+    expect(denied.status).toBe(403);
+    expect(await statusOf(doc.id)).toBe('PENDING');
+    expect(await events(doc.id)).toEqual([]);
+    // La vista previa de IT descarga el PDF sin reclamarlo: queda auditada y el documento no cambia de estado
+    const preview = await as(itToken)(api().get(`/api/documents/${doc.id}/download`));
+    expect(preview.status).toBe(200);
+    expect(await statusOf(doc.id)).toBe('PENDING');
+    expect(await events(doc.id)).toEqual([['DOCUMENT_DOWNLOADED', 'T6-IT']]);
+    // Un profesional sigue pudiendo reclamarlo
+    expect((await claim(nurse, doc.id)).status).toBe(200);
   });
 
   it('M1: administrative sube desde el panel y no reclama, libera, firma, cancela ni pide revocaciones', async () => {

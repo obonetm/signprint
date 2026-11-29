@@ -1,10 +1,10 @@
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
-import { agentKeyFor } from '../helpers/session';
+import { agentKeyFor, openAsDoctor } from '../helpers/session';
 import { SignaturePage } from '../pages/Signature.page';
 import fs from 'fs';
 import path from 'path';
 
-import { API_BASE, FRONTEND_URL } from '../helpers/env';
+import { API_BASE } from '../helpers/env';
 
 test.describe('Flujo Clínico End-to-End', () => {
 
@@ -64,10 +64,8 @@ test.describe('Flujo Clínico End-to-End', () => {
       });
       expect(uploadRes.status()).toBe(201);
       const testDocId = (await uploadRes.json()).document.id;
-      await page.goto(FRONTEND_URL);
-      const card = page.locator(`article#doc-card-${testDocId}`);
-      await expect(card).toBeVisible({ timeout: 10000 });
-      await card.click();
+      // Solo un profesional sanitario reclama el documento para firmarlo (D3)
+      await openAsDoctor(page, request, testDocId);
     }
 
     // Con la sesión del profesional iniciada, el documento se abre en el editor sin firmas

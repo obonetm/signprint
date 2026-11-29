@@ -159,10 +159,9 @@ export const DOCUMENT_TRANSITIONS: readonly DocumentTransitionRule[] = [
   { from: null, event: DocumentEvent.UPLOAD, to: DocumentState.PENDING, actors: [AGENT, INTEGRATION, PROFESSIONAL, ADMINISTRATIVE, IT], auditEventType: 'DOCUMENT_RECEIVED' },
   // D6: el documento de revocación B5 lo genera el servidor a petición de un profesional o IT.
   { from: null, event: DocumentEvent.CREATE_REVOCATION, to: DocumentState.PENDING, actors: [PROFESSIONAL, IT], auditEventType: 'DOCUMENT_RECEIVED' },
-  // Anexo A «abierto en tablet y paciente confirmado → EN_FIRMA» (profesional). D3: la ruta también admite IT. El
-  // ADR-0009 decide quitárselo, pero el panel de IT de la tablet abre los documentos reclamándolos (App.tsx,
-  // useClaimDocument): se mantiene hasta que se decida cómo los ve IT sin reclamarlos.
-  { from: DocumentState.PENDING, event: DocumentEvent.CLAIM, to: DocumentState.PROCESSING, actors: [PROFESSIONAL, IT], auditEventType: 'DOCUMENT_LOCKED' },
+  // Anexo A «abierto en tablet y paciente confirmado → EN_FIRMA» (profesional). D3 (ADR-0009): IT no reclama documentos
+  // para firma; los ve en la vista previa de solo lectura de la tablet (DocumentPreview), que no los bloquea.
+  { from: DocumentState.PENDING, event: DocumentEvent.CLAIM, to: DocumentState.PROCESSING, actors: [PROFESSIONAL], auditEventType: 'DOCUMENT_LOCKED' },
   // Anexo A «cerrado sin firmar → LISTO_PARA_FIRMA» (profesional). D2: IT puede liberar el bloqueo de otro.
   { from: DocumentState.PROCESSING, event: DocumentEvent.RELEASE, to: DocumentState.PENDING, actors: [PROFESSIONAL, IT], auditEventType: 'DOCUMENT_UNLOCKED' },
   // D1: bloqueo abandonado (L5), lo libera el cron. No está en el Anexo A.

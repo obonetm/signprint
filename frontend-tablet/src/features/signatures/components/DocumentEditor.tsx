@@ -1,8 +1,8 @@
-import { useRef, useState, useEffect } from 'react';
-import { pdfjs } from 'react-pdf';
+import { useState } from 'react';
 import { PostSignActions } from './PostSignActions';
 import type { Document } from '../../../types/index';
 import { useDocumentEditorPdf } from '../hooks/useDocumentEditorPdf';
+import { useContainerWidth } from '../hooks/useContainerWidth';
 import { useDocumentEditor } from '../hooks/useDocumentEditor';
 import { useReadAloud } from '../hooks/useReadAloud';
 import { DocumentOverlayLayer } from './DocumentOverlayLayer';
@@ -15,33 +15,9 @@ import { SignerProgressChips } from './SignerProgressChips';
 import { EditorActionBar, ProfessionalActions, SignerActions } from './EditorActionBar';
 import { EditorOverlays } from './EditorOverlays';
 
-pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.mjs',
-  import.meta.url,
-).toString();
-
 interface DocumentEditorProps {
   document: Document;
   onClose: () => void;
-}
-
-/** Ancho disponible del contenedor del PDF (la página se ajusta a él). */
-function useContainerWidth() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState<number>(0);
-
-  useEffect(() => {
-    const container = ref.current;
-    if (!container) return;
-    const observer = new ResizeObserver(([entry]) => {
-      setWidth(entry.contentRect.width);
-    });
-    observer.observe(container);
-    setWidth(container.clientWidth);
-    return () => observer.disconnect();
-  }, []);
-
-  return [ref, width] as const;
 }
 
 export function DocumentEditor({ document, onClose }: DocumentEditorProps) {
