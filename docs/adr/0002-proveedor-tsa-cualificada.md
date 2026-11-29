@@ -1,8 +1,8 @@
 # ADR-0002: Proveedor de TSA cualificada (principal y respaldo)
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha de la propuesta:** 2026-11-28
-- **Fecha de la decisión:** —
+- **Fecha de la decisión:** 2026-11-28
 - **Quién decide:** Dirección (contrato y coste) con IT (conectividad y operación). **Requiere validación humana**; la contratación es la tarea H-02.
 - **Tareas que bloquea:** T-03.2 (TSA obligatoria con cola: T-03.2a, T-03.2b, T-03.2c). Condiciona el cierre de la fase −1 (ADR-0002 `aceptada`) y T-08.3 (sello de tiempo de las anclas de auditoría).
 
@@ -48,7 +48,16 @@ Dos proveedores, principal y respaldo (opción B). Recomendación, no decisión.
 
 ## Decisión
 
-_(vacío: la rellena una persona al aceptar o rechazar)_
+**Aceptada el 2026-11-28 por obonetm** (en la sesión de orquestación, a propuesta del orquestador).
+
+1. **Opción B: dos prestadores cualificados, principal y respaldo** (`TSA_URLS`, lista ordenada). Los candidatos son FNMT y Camerfirma, pero antes hay que confirmarlos en la lista de confianza de la UE y contratarlos (H-02). Este ADR no avala a ningún prestador concreto.
+2. **Si no responde ninguna TSA, se espera.** El documento queda «pendiente de sello» y se reintenta. En producción nunca se entrega un documento sin sello de tiempo (`TSA_REQUIRED=true`). La política `fallback`, que hoy es la predeterminada, queda solo para desarrollo y demo.
+3. **La TSA por defecto actual (DigiCert) no es cualificada.** No se usa en producción, y T-03.2 cambia el valor predeterminado.
+
+Siguen pendientes, y no bloquean el inicio de T-03.2:
+- tarifas, SLA y credenciales de los prestadores (H-02);
+- confirmación de IT de que el hospital permite la salida HTTPS hacia las dos TSA;
+- revisión del DPD sobre la TSA como encargada del tratamiento.
 
 ## Consecuencias
 

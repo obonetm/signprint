@@ -23,9 +23,9 @@ propuesta ──► aceptada ──► sustituida (por un ADR posterior)
 
 | ADR | Título | Estado | Decide | Bloquea |
 | --- | --- | --- | --- | --- |
-| [0001](0001-algoritmo-sobre-biometrico.md) | Algoritmo del sobre biométrico | propuesta | DPD + IT (con la dirección técnica) | T-01.2a (plan: T-01.2) |
-| [0002](0002-proveedor-tsa-cualificada.md) | Proveedor de TSA cualificada | propuesta | Dirección + IT | T-03.2 (a, b y c) |
-| [0003](0003-certificado-de-sello.md) | Certificado de sello: .p12 o HSM/PKCS#11 | propuesta | IT + Dirección | T-03.5 |
+| [0001](0001-algoritmo-sobre-biometrico.md) | Algoritmo del sobre biométrico | aceptada | DPD + IT (con la dirección técnica) | T-01.2a (plan: T-01.2) |
+| [0002](0002-proveedor-tsa-cualificada.md) | Proveedor de TSA cualificada | aceptada | Dirección + IT | T-03.2 (a, b y c) |
+| [0003](0003-certificado-de-sello.md) | Certificado de sello: .p12 o HSM/PKCS#11 | aceptada | IT + Dirección | T-03.5 |
 | [0004](0004-ca-del-tls.md) | CA del TLS | propuesta | IT | T-06.2 (el plan dice T-06.1) |
 | [0005](0005-lenguaje-del-agente-windows.md) | Lenguaje del agente Windows | propuesta | Dirección técnica + IT | T-05.4 (a, b, c, d) |
 | [0006](0006-conector-his-inicial.md) | Conector HIS inicial | propuesta | IT del hospital + Dirección | T-04.5c, T-04.5d |
