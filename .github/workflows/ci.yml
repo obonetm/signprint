@@ -3,7 +3,7 @@
 # levantar los tres servicios y van en un job manual (Actions → CI → Run workflow).
 #
 # T-00.4: todos los jobs son paralelos entre sí y usan la caché de gestor de paquetes que admiten (npm, pip).
-# `main` no usa checks obligatorios (decisión del 2026-11-29): la CI informa y la fusión la decide una persona.
+# `main` tiene checks obligatorios (ruleset «Proteger main»): si cambia el nombre de un job, actualice el ruleset.
 #
 # Ahorro de minutos de Actions (GitHub cobra cada job redondeado al minuto hacia arriba):
 # - Una PR o un push que solo cambia documentación (`*.md` y docs/, salvo docs/contracts/) no lanza la CI.
@@ -24,8 +24,7 @@
 name: CI
 
 on:
-  # Solo documentación: no se lanza nada. Los tests sí leen docs/contracts/, que se vuelve a incluir.
-  # (Sin checks obligatorios en main no hace falta que cada job informe aunque no se ejecute.)
+  # push a main, solo documentación: no se lanza nada. Los tests sí leen docs/contracts/, que se vuelve a incluir.
   push:
     branches: [main]
     paths:
@@ -33,13 +32,10 @@ on:
       - '!**/*.md'
       - '!docs/**'
       - 'docs/contracts/**'
+  # En las PR se lanza siempre (también si solo cambia documentación): los checks obligatorios de main deben informar.
+  # El job del filtro (segundos) decide; los jobs que salta cuentan como superados.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - '**'
-      - '!**/*.md'
-      - '!docs/**'
-      - 'docs/contracts/**'
   schedule:
     # Lunes 04:17 UTC: ejecución completa semanal (filtros que se hayan quedado cortos y CVE nuevas)
     - cron: '17 4 * * 1'

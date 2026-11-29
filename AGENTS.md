@@ -14,8 +14,10 @@ Estas reglas valen para cualquier persona o sesión de Claude Code que trabaje e
 
 ## Cambios
 - Trabaja en una rama creada desde main actualizado y entra por PR. Nunca hagas push a `main`.
-- `main` no tiene protección de rama ni checks obligatorios (decisión del 2026-11-29): la fusión la hace o la
-  autoriza una persona, con la CI de la PR en verde. Una PR que solo cambia documentación no lanza la CI.
+- `main` está protegida por el ruleset «Proteger main» (comprobado el 2026-11-29): sin borrado ni push forzado, solo por PR
+  con los hilos de revisión resueltos y con checks obligatorios (filtro, backend, frontend, motor PDF, custodio e imágenes
+  Docker; un job que el filtro salta cuenta como superado). La fusión la hace o la autoriza una persona, con la CI en verde.
+  Si cambias el nombre de un job de la CI, actualiza también el ruleset.
 - Si el plan contradice el código real, no lo fuerces: documenta la discrepancia y pregunta.
 
 ## Definición de hecho (antes de pedir la fusión)
@@ -33,8 +35,10 @@ Estas reglas valen para cualquier persona o sesión de Claude Code que trabaje e
 - Usar `any` nuevo, `// @ts-ignore` o `# type: ignore` sin justificarlo en el PR.
 - Añadir dependencias sin justificar en el PR: para qué, licencia, mantenimiento y alternativa.
   Prohibidas las licencias AGPL/GPL nuevas sin ADR.
-- Leer, crear o versionar secretos, .env, certificados reales, bases de datos o PDF reales
-  (la PKI de prueba de tests/pki es solo para tests).
+- Leer o versionar secretos, .env, certificados reales, bases de datos o PDF reales
+  (la PKI de prueba de tests/pki es solo para tests). Excepción (decisión del 2026-11-29): en una máquina de
+  desarrollo se pueden generar secretos locales nuevos (`openssl rand`, como `setup-install.sh`) para levantar
+  los contenedores, sin mostrar ni registrar sus valores y sin tocar secretos que ya existan.
 - Escribir en logs datos de pacientes, vectores biométricos, tokens, contraseñas o claves.
 - Implementar criptografía propia: usa WebCrypto, cryptography, pyHanko o librerías auditadas.
 - Cambiar contratos de docs/contracts/ o el Anexo A sin un ADR aceptado.
