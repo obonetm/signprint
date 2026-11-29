@@ -4,7 +4,7 @@
 #
 # T-00.4: todos los jobs son paralelos entre sí y usan la caché de gestor de paquetes que admiten (npm, pip).
 # Los nombres de los jobs (`name:`) son los nombres de los checks de GitHub: no los renombre sin actualizar la
-# lista de checks obligatorios de docs/agents/LEEME_ARRANQUE.md («Protección de main»).
+# lista de checks obligatorios de docs/PROTECCION_MAIN.md.
 name: CI
 
 on:
