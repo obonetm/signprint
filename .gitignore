@@ -22,8 +22,6 @@ license.key
 # clave PÚBLICA de verificación de licencias (la necesita la imagen del backend)
 !backend/keys/public_key.pem
 *.db
-*.db-journal
-*.sqlite
 # PDF de pacientes
 uploads/
 # PDF de pacientes en el agente

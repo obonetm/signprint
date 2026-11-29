@@ -25,7 +25,7 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | Preparación | −1 | 6 | 3 | 0 | 0 | Cerrada; quedan flecos (enum de estado en la BD, prueba de 1 h). |
 | PD-01 | 0 | 7 | 0 | 0 | 0 | Cerrado: sin privada en el servidor, sobre v2 con `alg`, adjunto bajo el sello y ceremonia de claves. Pendiente aparte: Shamir con librería auditada. |
 | PD-03 | 0 | 9 | 0 | 0 | 0 | Cerrado: B-LT por defecto, TSA de respaldo, sellado pendiente con reintentos, autovalidación y ampliación LTA con versiones. T-03.5 (HSM) descartada. |
-| PD-02 | 1 | 5 | 0 | 5 | 0 | PostgreSQL 16 con RLS forzada y contexto por consulta (ADR-0011), copias con pg_dump y prueba de restauración, archivado WAL con pgBackRest y prueba de PITR (T-02.0 a T-02.5b; ADR-0012). La migración de datos desde SQLite (T-02.4) se retiró: nunca hubo una instalación con SQLite. Falta jsonb (T-02.1d) y escalado horizontal (T-02.6). |
+| PD-02 | 1 | 5 | 0 | 5 | 0 | PostgreSQL 16 con RLS forzada y contexto por consulta (ADR-0011), copias con pg_dump y prueba de restauración, archivado WAL con pgBackRest y prueba de PITR (T-02.0 a T-02.5b; ADR-0012). T-02.4 (migración de datos) se retiró: no había ninguna instalación con datos que migrar. Falta jsonb (T-02.1d) y escalado horizontal (T-02.6). |
 | PD-05 | 1 | 0 | 2 | 11 | 0 | Agente con clave por departamento y subida robusta; sin mTLS ni servicio. |
 | PD-06 | 1 | 0 | 3 | 2 | 0 | TLS 1.2/1.3 y HSTS; sin PKI ni guía MDM. |
 | PD-09 | 1 | 0 | 3 | 5 | 0 | TOTP y logs JSON; credenciales en el log, sin E2E automático. |
@@ -42,7 +42,7 @@ Lo más importante según el estado real:
 
 1. **La fase 0 está cerrada** (T-03.5, HSM, descartada: ADR-0003 modificado). Sin clave privada biométrica en el servidor, sellado B-LT con TSA de respaldo, sellado pendiente cuando la TSA cae y autovalidación. Queda contratar las dos TSA cualificadas y el certificado de sello (H-02) y configurar `TSA_URLS` y `PADES_TRUST_ROOTS_FILE`.
 2. **PyMuPDF (AGPL-3.0) sustituido** (ADR-0008, 2026-11-29) por reportlab y pypdf, sin dependencias comerciales: el motor queda con licencias permisivas y T-01.3 desbloqueada. De paso, los campos de las páginas giradas caen donde los ve la tablet y la raya «—» de la hoja de evidencias se dibuja bien.
-3. **PD-02 (PostgreSQL) está casi cerrado**: PostgreSQL 16 con RLS, copias y recuperación a un instante. Falta jsonb (T-02.1d), el escalado horizontal (T-02.6) y el enum de estado en la BD (T-00.6). Ya no bloquea PD-07, PD-08 ni parte de PD-04 y PD-05. El modo standalone con SQLite está retirado.
+3. **PD-02 (PostgreSQL) está casi cerrado**: PostgreSQL 16 con RLS, copias y recuperación a un instante. Falta jsonb (T-02.1d), el escalado horizontal (T-02.6) y el enum de estado en la BD (T-00.6). Ya no bloquea PD-07, PD-08 ni parte de PD-04 y PD-05.
 4. **Mucho de las fases 1 a 3 ya existe con otro diseño** (API v1 para el HIS, cola de webhooks, inventario de tablets, derecho de acceso, EIPD): las órdenes se ajustan a lo que hay en lugar de rehacerlo (ver «Desfases» de cada PD).
 5. **Sin integración con el HIS por ahora** (decisión sobre el HIS): PD-04 se reduce a identificar al paciente, con la confirmación en la tablet activable desde el panel de IT.
 6. **Todas las decisiones abiertas están tomadas** (2026-11-29): ADR-0004, 0005, 0007 y 0008 aceptados, ADR-0010 nuevo, la decisión sobre el HIS («Alcance del piloto») y las decisiones de la sección «Decisiones y riesgos».
@@ -162,13 +162,11 @@ Alternativa descartada: un HSM en el servidor. Protege la clave de robo, pero el
 
 ## PD-02 Migración a PostgreSQL y aislamiento multi-tenant
 
-**Prioridad: alta · Fase 1.** PostgreSQL 16 con Row-Level Security sustituye a SQLite y convierte el aislamiento entre departamentos en una garantía de la base de datos, no solo del código.
+**Prioridad: alta · Fase 1.** PostgreSQL 16 con Row-Level Security convierte el aislamiento entre departamentos en una garantía de la base de datos, no solo del código.
 
 ### Problema
 
-- SQLite admite un solo escritor: con muchas tablets, WebSocket y subidas simultáneas aparecen `SQLITE_BUSY` y latencias.
 - No hay alta disponibilidad ni posibilidad de varias instancias del backend.
-- Copiar `volumes/db` en caliente puede producir una copia corrupta.
 - El aislamiento entre tenants depende de que cada consulta Prisma recuerde filtrar por `tenantId`. Un olvido es una fuga de datos clínicos entre departamentos.
 
 ### Solución propuesta
@@ -180,29 +178,26 @@ Alternativa descartada: un HSM en el servidor. Protege la clave de robo, pero el
 5. **Preparado para escalar**: backend sin estado (sesiones en JWT, nada en memoria), adaptador Redis de Socket.io para varias instancias, y PgBouncer si se superan unas decenas de conexiones.
 6. **Ficheros PDF fuera de la BD**, en `volumes/uploads` con nombre = hash, o en un almacenamiento S3 on-premise (MinIO) si el volumen crece. La BD guarda solo metadatos y hash.
 
-Se mantiene SQLite solo para desarrollo rápido si el equipo lo quiere; la CI debe ejecutar los tests contra PostgreSQL.
-
 ### Desfases con el código (2026-11-29)
 
 - T-02.3: la extensión de Prisma ya existe; hay que endurecerla (sin contexto no debe consultar, no respetar `tenantId` explícito ajeno, cubrir `/api/v1`, Socket.io y cron), no crearla.
-- T-02.1 no menciona el modo standalone (ejecutable con SQLite) ni el `Dockerfile`: **decidido:** el standalone se retira al pasar a PostgreSQL.
+- T-02.1 no menciona el modo standalone (ejecutable sin Docker) ni el `Dockerfile`: **decidido:** el standalone se retira al pasar a PostgreSQL.
 
 ### Tareas
 
-1. **T-02.0 Reconocimiento.** Orden: «Inventaria backend/prisma/schema.prisma: modelos, cuáles tienen tenantId, índices, tipos específicos de SQLite y consultas `$queryRaw`. Lista en docs/archivo/pd-02-recon.md cada consulta Prisma que no filtra por tenantId y por qué.»
+1. **T-02.0 Reconocimiento.** Orden: «Inventaria backend/prisma/schema.prisma: modelos, cuáles tienen tenantId, índices, tipos específicos de la BD anterior y consultas `$queryRaw`. Lista en docs/archivo/pd-02-recon.md cada consulta Prisma que no filtra por tenantId y por qué.»
    - **Estado (2026-11-29): Hecha.** Inventario en docs/archivo/pd-02-recon.md.
 2. **T-02.1 Proveedor PostgreSQL.** Orden: «Cambia el datasource de Prisma a postgresql. Añade el servicio `db` (postgres:16-alpine) a docker-compose.yml con healthcheck, volumen `volumes/pg`, contraseña como Docker secret y sin `ports`. Regenera las migraciones como línea base nueva (`0001_init_postgres`). Convierte ids a uuid, fechas a timestamptz y campos JSON a jsonb.»
-   - **Estado (2026-11-29): Hecha, salvo jsonb.** Datasource `postgresql`, ids y claves ajenas `uuid` (salvo `Device.id`, que fija la tablet), fechas `timestamptz(3)` y línea base `0001_init_postgres` (sustituye a las 22 migraciones SQLite). Servicio `db` (postgres:16-alpine) como UID 70, solo lectura, sin capacidades, sin puertos y solo en la red interna `clinicsign-db`; datos en `PG_VOLUME_PATH` (`./volumes/pg`). La contraseña es el Docker secret `db_password` y `backend/docker-entrypoint.sh` compone `DATABASE_URL` (ver Anexo C). Un id que no es un UUID responde 404 (P2023). **Desfase:** los campos JSON siguen como texto: pasarlos a `jsonb` cambia sus tipos en todo el código y queda para **T-02.1d**. El modo standalone ya no tiene BD propia (`lib/prisma.ts` sin SQLite) y se retiró del todo el 2026-11-29: sin `pkg` en el backend, sin `start_poc_*`, sin `STANDALONE_MODE` ni ramas `isStandalone`; el job E2E sirve la tablet con `vite preview` (ver docs/historial-tareas/T-02.1-standalone.md).
+   - **Estado (2026-11-29): Hecha, salvo jsonb.** Datasource `postgresql`, ids y claves ajenas `uuid` (salvo `Device.id`, que fija la tablet), fechas `timestamptz(3)` y línea base `0001_init_postgres` (sustituye a las 22 migraciones anteriores). Servicio `db` (postgres:16-alpine) como UID 70, solo lectura, sin capacidades, sin puertos y solo en la red interna `clinicsign-db`; datos en `PG_VOLUME_PATH` (`./volumes/pg`). La contraseña es el Docker secret `db_password` y `backend/docker-entrypoint.sh` compone `DATABASE_URL` (ver Anexo C). Un id que no es un UUID responde 404 (P2023). **Desfase:** los campos JSON siguen como texto: pasarlos a `jsonb` cambia sus tipos en todo el código y queda para **T-02.1d**. El modo standalone (ejecutable sin Docker) se retiró del todo el 2026-11-29: sin `pkg` en el backend, sin `start_poc_*`, sin `STANDALONE_MODE` ni ramas `isStandalone`; el job E2E sirve la tablet con `vite preview` (ver docs/historial-tareas/T-02.1-standalone.md).
    - Aceptación: `npx prisma migrate deploy` limpio en una BD vacía; todos los tests jest pasan contra PostgreSQL.
-3. **T-02.2 Tests contra PostgreSQL.** Orden: «Sustituye la BD SQLite temporal por archivo de jest por Testcontainers (o un servicio postgres en CI) con un esquema por archivo de test. Actualiza .github/workflows/ci.yml.»
+3. **T-02.2 Tests contra PostgreSQL.** Orden: «Sustituye la BD temporal por archivo de jest por Testcontainers (o un servicio postgres en CI) con un esquema por archivo de test. Actualiza .github/workflows/ci.yml.»
    - **Estado (2026-11-29): Hecha.** Sin Testcontainers (sin dependencia nueva): `TEST_DATABASE_URL` apunta a un PostgreSQL (en local `npm run db:test:up`; en la CI, servicio postgres del job). `global-setup.ts` crea una BD plantilla migrada y cada archivo de test trabaja en su propia BD copiada con `CREATE DATABASE … TEMPLATE` (≈0,25 s); `global-teardown.ts` las borra. BD por archivo en lugar de esquema por archivo: el aislamiento es el mismo y no hay que migrar cada esquema.
 4. **T-02.3 Row-Level Security.** Orden: «Crea una migración SQL que active RLS y FORCE RLS en cada tabla con tenant\_id, con política basada en `current_setting('app.tenant_id', true)`. Crea los roles `app_user` (sin BYPASSRLS), `app_superadmin` y `app_migrator`. En el backend, añade un middleware que, tras autenticar, envuelva la petición en `prisma.$transaction` y ejecute `SET LOCAL app.tenant_id`. Usa una extensión de Prisma Client para que sea imposible consultar fuera de ese contexto.»
    - **Estado (2026-11-29): Hecha (ADR-0011, opción B).** Migración `0002_row_level_security`: `ENABLE` y `FORCE ROW LEVEL SECURITY` en las 13 tablas con `tenantId`, `Tenant` (su fila), `TemplateRule` (por su plantilla), `SuperAdmin` y `GlobalTemplate` (solo `app_superadmin`). Roles `app_user` y `app_superadmin` (sin `BYPASSRLS`) y `clinicsign_app` (`NOINHERIT`, sin privilegios propios: sin `SET ROLE` no lee nada); `app_migrator` es el superusuario del contenedor y solo lo usa el servicio `db-migrate`. **Desfase con la orden:** no hay una transacción por petición; cada consulta fija rol y `app.tenant_id` con `set_config` en una transacción corta en lote (`backend/src/lib/prisma.ts`) y las transacciones interactivas lo fijan al empezar. El contexto lo ponen `resolve-tenant` (HTTP), `runAsTenant` (API v1, servicios que reciben `tenantId`, auditoría) y `runAsSystem` (SuperAdmin, IT global, login por slug, verificación pública, cron, trabajadores y arranque). Sin contexto, la consulta se rechaza. La extensión `tenant-filter.ts` se mantiene como primera capa. Test de fuga `t02-3c-tenant-leak.test.ts` generado desde el router (sesión de IT y API v1), comprobado con mutaciones: detecta una ruta sin filtro y, con RLS, la BD sola la frena. Pendiente: el cron y los trabajadores procesan como `app_superadmin` en lugar de departamento a departamento (las escrituras de auditoría sí van con el rol del departamento).
    - Aceptación: test que crea dos tenants, autentica como A y demuestra que ninguna ruta de la API devuelve datos de B, incluso llamando al repositorio sin filtro.
-5. **T-02.4 Migración de datos.** Orden: «Escribe scripts/migrate-sqlite-to-pg.ts: lee la BD SQLite existente, copia tabla a tabla en orden de dependencias, verifica recuentos y hashes por tabla, y recalcula la cadena de auditoría para comprobar que sigue íntegra. Modo `--dry-run` obligatorio antes del real.»
-   - **Estado (2026-11-29): Retirada.** Se quitó la herramienta, su esquema heredado (`prisma/legacy-sqlite/`), su test y sus pasos en Docker, la CI y la guía de IT: el producto nunca se instaló con SQLite (ni en clientes, ni en pilotos, ni en pruebas), así que no hay datos que migrar. Queda en el historial de git. Lo que había: `backend/src/tools/migrate-sqlite-to-pg.ts` (no en `scripts/`: necesita el código del backend y se ejecuta en el contenedor `db-migrate`, como `app_migrator`). Lee la BD SQLite con un segundo cliente de Prisma generado del esquema SQLite anterior (`prisma/legacy-sqlite/`, sin dependencias nuevas), copia en una sola transacción, compara recuentos y huellas por tabla y verifica la cadena con `verifyAuditChainWith` antes de confirmar. `--dry-run` obligatorio: la migración real exige con `--apply` la ficha (huella del archivo) que imprime la prueba. Los documentos se copian con `importDocumentsVerbatim` del módulo de dominio (ADR-0009). Tests con una BD SQLite de ejemplo (cadena manipulada, ids no UUID, versión antigua) y prueba de punta a punta en Docker.
-   - Aceptación: test con una BD SQLite de ejemplo; informe de verificación sin diferencias.
-6. **T-02.5 Copias y restauración.** Orden: «Sustituye en scripts/ la copia de volumes/db por pg\_dump cifrado con age o gpg y archivado WAL con pgBackRest. Añade scripts/restore-test.sh que restaura en un contenedor temporal y ejecuta comprobaciones de integridad (recuentos, cadena de auditoría, un PDF al azar valida).»
+5. **T-02.4 Migración de datos.** Copiar a PostgreSQL los datos de una instalación anterior.
+   - **Estado (2026-11-29): Retirada.** No había ninguna instalación con datos que migrar: la herramienta, su test y su documentación se quitaron (quedan en el historial de git).
+6. **T-02.5 Copias y restauración.** Orden: «Haz en scripts/ las copias con pg\_dump cifrado con age o gpg y archivado WAL con pgBackRest. Añade scripts/restore-test.sh que restaura en un contenedor temporal y ejecuta comprobaciones de integridad (recuentos, cadena de auditoría, un PDF al azar valida).»
    - **Estado (2026-11-29): Hecha.** `backup.sh` vuelca con `pg_dump` (formato custom), los roles (`pg_dumpall --roles-only`, sin contraseñas) y el recuento por tabla, cifrado con el mismo esquema AES-256/PBKDF2 de antes en lugar de age o gpg (mismas contraseñas y procedimientos de IT; sin herramientas nuevas en el servidor). `scripts/restore-test.sh` restaura en un postgres:16-alpine temporal sin red y comprueba recuentos, cadena de auditoría (con el código del backend) y un PDF firmado al azar; `restore.sh --drill` lo usa y `--yes` aparta la BD actual renombrándola. Job semanal `restore-test` en la CI (lunes y a mano) y cron semanal en la guía de IT. **T-02.5b (2026-11-29): Hecha.** Herramienta: pgBackRest (ADR-0012, aceptada el 2026-11-29 frente a WAL-G). Imagen `db/` (postgres:16-alpine con el paquete `pgbackrest` de Alpine) con `archive_mode=on` y `archive_timeout=60` (pérdida máxima ~1 min); repositorio cifrado AES-256 en su propio volumen (`PGBACKREST_REPO_PATH`, UID 70) con la contraseña en el secreto `pgbackrest_cipher_pass`; retención `PGBACKREST_RETENTION_FULL` copias completas. El contenedor conserva solo lectura, UID 70, sin capacidades y la red interna; el healthcheck crea la stanza y no da el contenedor por sano sin ella, y `verify-containers.sh` comprueba el archivado. `backup.sh` hace además la copia física (completa el domingo, diferencial el resto) y `restore-test.sh --pitr` restaura hasta un punto con nombre en un contenedor temporal sin red y comprueba que se detiene exactamente en él; va en el job semanal `restore-test` de la CI. Procedimiento de recuperación real a un instante en la guía de IT §3. Fusionada (PR #38).
 7. **T-02.6 Escalado horizontal.** Orden: «Añade el adaptador @socket.io/redis-adapter detrás de una variable `REDIS_URL` opcional y un servicio redis en compose (perfil `ha`). Verifica que no queda estado en memoria del proceso (colas, sesiones, bloqueos) y documenta los que haya.»
    - **Estado (2026-11-29): Pendiente.** Estado en memoria a resolver antes de tener varias instancias: cerrojo de la cadena de auditoría (`audit.service.ts`; con dos réplicas se perderían eventos), límites de peticiones en memoria, caché de 30 s del estado de las tablets y `node-cron` duplicado.
@@ -213,7 +208,7 @@ T-02.1 y T-02.3 son demasiado grandes para una sesión y cruzan ámbitos. Se eje
 
 - **T-02.1a**: servicio `db` en compose, secreto de contraseña, healthcheck, volumen, sin puertos.
 - **T-02.1b** · Esquema: datasource PostgreSQL, tipos (uuid, timestamptz, jsonb) y migración base `0001_init_postgres`.
-- **T-02.1c**: adaptar `$queryRaw`, ordenaciones y comparaciones que dependían de SQLite; todos los tests en verde contra PostgreSQL.
+- **T-02.1c**: adaptar `$queryRaw`, ordenaciones y comparaciones que dependían de la BD anterior; todos los tests en verde contra PostgreSQL.
 - **T-02.3a** · Esquema: migración con RLS, FORCE RLS, políticas y roles `app_user`, `app_superadmin`, `app_migrator`.
 - **T-02.3b**: middleware de contexto de tenant con `SET LOCAL` y extensión de Prisma Client que impide consultar fuera de él.
 - **T-02.3c**: test de fuga entre tenants generado recorriendo todas las rutas del router.
@@ -610,7 +605,7 @@ Nota: este apartado no sustituye el asesoramiento jurídico; la EIPD y la base j
 
 ## Objetivos no funcionales
 
-Son objetivos propuestos para un hospital mediano (un servidor, hasta 150 tablets). Deben confirmarse con el primer cliente. Línea base medida el 2026-11-28 en `docs/rendimiento-base.md` (VM de 4 vCPU, SQLite, TSA simulada): PDF → tablet p95 0,55 s; firma → sellado p95 1,35 s a 30 firmas por minuto; 150 tablets por WebSocket sin caídas. Faltan la carga de 1 h, RPO, RTO, disponibilidad, el límite de 20 MB y el modo offline. Las pruebas de carga (T-00.9 y T-09.6) los convierten en umbrales que hacen fallar la CI nocturna.
+Son objetivos propuestos para un hospital mediano (un servidor, hasta 150 tablets). Deben confirmarse con el primer cliente. Línea base medida el 2026-11-28 en `docs/rendimiento-base.md` (VM de 4 vCPU, antes de PD-02, TSA simulada; hay que repetirla con PostgreSQL): PDF → tablet p95 0,55 s; firma → sellado p95 1,35 s a 30 firmas por minuto; 150 tablets por WebSocket sin caídas. Faltan la carga de 1 h, RPO, RTO, disponibilidad, el límite de 20 MB y el modo offline. Las pruebas de carga (T-00.9 y T-09.6) los convierten en umbrales que hacen fallar la CI nocturna.
 
 | Métrica | Objetivo | Cómo se mide |
 | --- | --- | --- |
@@ -688,7 +683,7 @@ Estados finales: `ANULADO`, `RECHAZADO` y `PURGADO`. La ampliación a B-LTA (T-0
 
 La máquina de estados vive en `backend/src/domain/documentState.ts`: estados, eventos, actores, tabla de transiciones con el evento de auditoría de cada una, `transition()` (con la condición atómica sobre el estado de origen y la auditoría en la misma transacción de la cadena de hash) y `createDocument()` para el estado inicial. Es el único código que escribe `Document.status`; lo vigila `backend/src/__tests__/plan/t00-6-document-state.test.ts`, que además recorre la matriz completa de estados × eventos × actores. Las diferencias entre el código y la tabla de arriba las decidió el usuario en el issue #11 y están en el [ADR-0009](adr/0009-maquina-de-estados-estado-real.md) (`aceptada`, 2026-11-28). Inventario y detalle en `docs/historial-tareas/T-00.6.md`.
 
-**Esquema.** Sin migración hasta PD-02 (ADR-0009): Prisma 5.22 no admite `enum` en SQLite (error P1012), así que `Document.status` sigue siendo `String` y el estado se valida en el dominio. Un estado no reconocido en la BD no rompe nada: cualquier transición desde él se rechaza sin tocar la fila.
+**Esquema.** `Document.status` sigue siendo `String` (el enum en PostgreSQL está pendiente: T-00.6) y el estado se valida en el dominio. Un estado no reconocido en la BD no rompe nada: cualquier transición desde él se rechaza sin tocar la fila.
 
 | Código (valor en BD y API) | Anexo A | Diferencia (ADR-0009) |
 | --- | --- | --- |
@@ -855,7 +850,7 @@ Las decisiones las toma el responsable del producto. Todas las que estaban abier
 | Estados nuevos de sellado | ADR nuevo: ADR-0010 | T-03.2, T-03.4 |
 | Origen de las claves públicas biométricas | La BD por departamento, como hoy (no un Docker secret) | T-01.1 |
 | Shamir implementado a mano en la herramienta de custodia | Sustituirlo por una librería auditada | T-01.4 |
-| Modo standalone con SQLite | Se retira al pasar a PostgreSQL (hecho el 2026-11-29) | T-02.1 |
+| Modo standalone (ejecutable sin Docker) | Se retira al pasar a PostgreSQL (hecho el 2026-11-29) | T-02.1 |
 | API de entrada del HIS | Se mantiene `/api/v1/documents` con clave Bearer y se amplía con episodio y tipo documental | T-04.3 |
 | Confirmación del paciente en la tablet | Activable o desactivable desde el panel de IT, nunca fija en el código | T-04.4 |
 | Firmas offline pendientes al cerrar sesión | Se conservan cifradas con una clave del dispositivo y se envían al volver la red | T-07.1 |
@@ -865,7 +860,6 @@ Las decisiones las toma el responsable del producto. Todas las que estaban abier
 
 ### Riesgos principales
 
-- **Migración de datos (PD-02)**: una migración con errores puede romper la cadena de auditoría. Mitigación: `--dry-run`, verificación de hashes y conservar la BD SQLite original en solo lectura.
 - **Firmas antiguas sin AAD ni B-LT**: los documentos ya firmados no se pueden mejorar retroactivamente. Mitigación: ampliar a B-LTA lo antes posible lo que haya, mientras los certificados sigan vigentes, y documentar el nivel de cada documento.
 - **Dependencia del MDM del hospital (PD-06, PD-07)**: si el hospital no gestiona sus tablets, la confianza TLS y el borrado remoto quedan débiles. Mitigación: exigir MDM como requisito de despliegue.
 - **Código de seguridad que compila pero es incorrecto**: Mitigación: revisión humana obligatoria en PD-01, PD-02 (RLS), PD-03 y PD-05, y una auditoría externa de seguridad al cerrar la fase 2.
@@ -918,7 +912,7 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | T-02.3a | Row-Level Security y roles | T-02.2 | M | Sí | SR + H | 1 | Hecha |
 | T-02.3b | Contexto de tenant en el backend | T-02.3a | M | No | SR + H | 1 | Hecha |
 | T-02.3c | Test de fuga entre tenants | T-02.3b | M | No | SR | 1 | Hecha |
-| T-02.4 | Migración de datos SQLite → PostgreSQL | T-02.3a | M | No | SR + H | 1 | Retirada |
+| T-02.4 | Migración de datos a PostgreSQL | T-02.3a | M | No | SR + H | 1 | Retirada |
 | T-02.5 | Copias con pgBackRest y prueba de restauración | T-02.1a | M | No | SR | 1 | Hecha (también T-02.5b) |
 | T-05.0 | Reconocimiento del agente Windows | — | S | No | CI | 1 | Pendiente |
 | T-05.1 | CA de agentes y registro | T-05.0, T-02.3b, T-00.3 | L | Sí | SR + H | 1 | Pendiente |

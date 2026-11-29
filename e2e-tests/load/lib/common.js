@@ -91,6 +91,11 @@ export function provision() {
   prov.doctorToken = changed.token;
   prov.operatorId = operatorId;
 
+  // PD-01: el sobre v2 debe llevar el keyId de la clave PÚBLICA de custodia activa (run.sh la importa al arrancar)
+  const publicKey = mustOk(http.get(`${BASE_URL}/api/crypto/public-key`, { headers: tabletHeadersOf(prov, 0) }), 'Clave pública de custodia');
+  if (publicKey.custody !== 'escrow' || !publicKey.keyId) throw new Error('El departamento no tiene clave de custodia biométrica: ejecute ./run.sh up.');
+  prov.keyId = publicKey.keyId;
+
   // Comprobación previa: ningún documento de carga debe asociarse a una plantilla (las plantillas de demo
   // exigen campos concretos y falsearían la medición), y el flujo completo debe funcionar una vez
   const probe = uploadSync(prov, 0);
@@ -149,14 +154,16 @@ export function claimAndDownload(prov, docId, tabletN) {
   const body = claim.json();
   const dl = http.get(`${BASE_URL}/api/documents/${docId}/download`, { headers, responseType: 'binary', tags: { name: 'download' } });
   if (dl.status !== 200) return { ok: false, step: 'download', status: dl.status, body: '' };
-  return { ok: true, headers, nonce: body.signNonce, version: body.document.version, sha256: crypto.sha256(dl.body, 'hex') };
+  return { ok: true, headers, nonce: body.signNonce, version: body.document.version, sha256: crypto.sha256(dl.body, 'hex'), keyId: prov.keyId };
 }
 
 /** Sobre biométrico v2 estructuralmente válido con bytes ALEATORIOS: el servidor solo lo valida y lo guarda
  *  (nunca lo descifra) y el motor lo incrusta; la criptografía de la tablet (WebCrypto) no se mide aquí. */
-export function fakeEnvelope(docId, nonce, sha256) {
+export function fakeEnvelope(docId, nonce, sha256, keyId) {
   const envelope = {
     v: 2,
+    alg: 'RSA-OAEP-256+A256GCM',
+    keyId,
     binding: {
       documentId: docId,
       documentSha256: sha256,
@@ -164,7 +171,7 @@ export function fakeEnvelope(docId, nonce, sha256) {
       signatureSha256: [SIGNATURE_SHA256],
       evidence: [{ source: 'web-pointer', pointerTypes: ['touch'], sampleCount: 120, sampleRateHz: 60, pressureVaries: false, tiltAvailable: false }],
     },
-    encryptedKey: encoding.b64encode(crypto.randomBytes(384)),
+    encryptedKey: encoding.b64encode(crypto.randomBytes(512)),   // RSA de 4096 bits (ADR-0001)
     iv: encoding.b64encode(crypto.randomBytes(12)),
     ciphertext: encoding.b64encode(crypto.randomBytes(16384)),
   };
@@ -175,7 +182,7 @@ export function signBody(docId, claimed) {
   return JSON.stringify({
     elements: [{ tipo: 'firma', pagina: 1, x: 60, y: 160, width: 200, height: 80, valor: SIGNATURE_DATA_URL }],
     version: claimed.version,
-    encryptedVector: fakeEnvelope(docId, claimed.nonce, claimed.sha256),
+    encryptedVector: fakeEnvelope(docId, claimed.nonce, claimed.sha256, claimed.keyId),
   });
 }
 

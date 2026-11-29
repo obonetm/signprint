@@ -61,7 +61,7 @@ describe('AUDITORÍA · fase 1 (backend)', () => {
       const users = () => api().get('/api/users').set('X-Tenant-Id', t.tenant.id).set('X-Device-Token', login.body.deviceToken);
       expect((await users()).status).toBe(200);
 
-      const spy = jest.spyOn(deviceRegistry, 'isTabletUsable').mockRejectedValueOnce(new Error('SQLITE_BUSY'));
+      const spy = jest.spyOn(deviceRegistry, 'isTabletUsable').mockRejectedValueOnce(new Error('57P01: terminating connection due to administrator command'));
       const res = await users();
       spy.mockRestore();
       expect(res.status).toBe(503);

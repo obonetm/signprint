@@ -14,7 +14,7 @@ import { logger } from '../../lib/logger';
 afterAll(async () => { await prisma.$disconnect(); removeTestDb(); });
 
 // Cadenas que NUNCA deben llegar a un cliente
-const LEAKS = /prisma|invocation|SQLITE|no such table|\/srv\/|\/var\/|\/etc\/|node_modules|at .+\(.+:\d+:\d+\)|Traceback|ECONNREFUSED|<html|<!DOCTYPE|Unknown argument|stack/i;
+const LEAKS = /prisma|invocation|relation|does not exist|42P01|57P01|P10\d\d|\/srv\/|\/var\/|\/etc\/|node_modules|at .+\(.+:\d+:\d+\)|Traceback|ECONNREFUSED|<html|<!DOCTYPE|Unknown argument|stack/i;
 
 /** Regresión de M2 / PoC P14 y P16: errores internos expuestos. */
 describe('M2 · mapError (política de qué mensajes salen)', () => {
@@ -100,7 +100,7 @@ describe('M2 · manejador global (aplicación mínima)', () => {
   const build = () => {
     const app = express();
     app.use(requestIdMiddleware);
-    app.get('/sync', () => { throw new Error('SQLITE_ERROR: no such table: main.User at /srv/app/src/x.ts:10:5'); });
+    app.get('/sync', () => { throw new Error('42P01: relation "User" does not exist at /srv/app/src/x.ts:10:5'); });
     // Express 4 no captura promesas rechazadas: los controladores usan try/catch y delegan en sendError/next
     app.get('/async', (_req, _res, next) => { Promise.reject(Object.assign(new Error('P2002 en prisma.user.create()'), { name: 'PrismaClientKnownRequestError', code: 'P2002' })).catch(next); });
     app.get('/app', () => { throw new AppError('Prohibido', 403, 'NOPE'); });
@@ -121,7 +121,7 @@ describe('M2 · manejador global (aplicación mínima)', () => {
 
     const text = logged(errSpy);
     expect(text).toContain(res.body.requestId);
-    expect(text).toContain('SQLITE_ERROR');
+    expect(text).toContain('42P01: relation');
   });
 
   it('un error asíncrono de Prisma se traduce a 409 con mensaje propio', async () => {
@@ -176,7 +176,7 @@ describe('M2 · aplicación real', () => {
   });
 
   it('un fallo inesperado de base de datos es 500 genérico con referencia (sin SQL ni rutas)', async () => {
-    jest.spyOn(appPrisma.user, 'findMany').mockRejectedValue(new Error('SQLITE_ERROR: no such table: main.User /srv/app/prisma/dev.db'));
+    jest.spyOn(appPrisma.user, 'findMany').mockRejectedValue(new Error('42P01: relation "User" does not exist (postgresql://db:5432/clinicsign)'));
     const res = await auth(api().get('/api/users'));
     expect(res.status).toBe(500);
     expect(res.text).not.toMatch(LEAKS);
@@ -184,7 +184,7 @@ describe('M2 · aplicación real', () => {
   });
 
   it('el health público no devuelve el texto del error', async () => {
-    jest.spyOn(appPrisma, '$queryRaw').mockRejectedValue(new Error('SQLITE_CANTOPEN: /srv/app/data/dev.db'));
+    jest.spyOn(appPrisma, '$queryRaw').mockRejectedValue(new Error("P1001: Can't reach database server at `db:5432`"));
     const res = await api().get('/api/health');
     expect(res.status).toBe(503);                                 // B1: sin BD → 503 (el healthcheck lo detecta)
     expect(res.body).toEqual({ status: 'degraded' });

@@ -22,7 +22,7 @@ La máquina de estados del documento (`backend/src/domain/documentState.ts`, ADR
 ## Consecuencias
 
 - T-03.2b añade los estados a `documentState.ts`, a la matriz de su test y a la tablet (aviso «firmado, pendiente de sello de tiempo», T-03.2c).
-- Mientras siga SQLite, `Document.status` es `String` (ADR-0009): no hace falta migración para los valores nuevos.
+- `Document.status` es `String` (ADR-0009): no hace falta migración para los valores nuevos.
 
 ## Referencias
 

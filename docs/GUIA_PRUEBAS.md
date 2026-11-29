@@ -204,7 +204,7 @@ Requisitos de los E2E:
 
 ## Primera ejecución
 
-La primera ejecución completa (2026-11-26, Windows 11, aún con SQLite) y los fallos que encontró están en el historial
+La primera ejecución completa (2026-11-26, Windows 11, antes de PostgreSQL) y los fallos que encontró están en el historial
 de git de este archivo. Hoy la referencia es la CI: backend, tablet, motor, herramienta del custodio y E2E.
 
 ## Qué hacer con los resultados

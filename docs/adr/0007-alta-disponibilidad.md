@@ -10,9 +10,9 @@
 
 Hoy el producto no admite varias instancias:
 
-- La base de datos es SQLite: `backend/prisma/schema.prisma:7` (`provider = "sqlite"`), volumen `./volumes/db` en `docker-compose.yml:99`. La migración a PostgreSQL es PD-02 (T-02.1), y es requisito previo de cualquier HA.
+- La base de datos es un solo PostgreSQL 16 (PD-02, servicio `db` de `docker-compose.yml`), sin réplicas. Es el requisito previo de cualquier HA.
 - Socket.IO sin adaptador (`backend/package.json`, `socket.io`); no hay Redis. El plan (línea 218) reconoce: «No hay alta disponibilidad ni posibilidad de varias instancias del backend».
-- Las copias son `scripts/backup.sh` y `scripts/restore.sh` (copia en caliente de SQLite, según `docs/IT_DEPLOYMENT_GUIDE.md`, sección 3).
+- Las copias son `scripts/backup.sh` y `scripts/restore.sh` (`pg_dump` cifrado y archivado WAL con pgBackRest, ADR-0012; `docs/IT_DEPLOYMENT_GUIDE.md`, sección 3).
 
 Nota: T-02.6 solo añade el adaptador Redis de Socket.IO y revisa el estado en memoria; **no** implementa la replicación de PostgreSQL ni la conmutación. Si se elige la opción B, hará falta una tarea adicional que hoy no existe.
 
@@ -50,7 +50,7 @@ Un servidor con copias y RTO de 4 h en piloto; HA después. Recomendación, no d
 
 1. **El piloto se despliega en un solo servidor** con copias cifradas y un tiempo de recuperación de 4 h.
 2. La alta disponibilidad (PostgreSQL replicado, Redis para Socket.io) queda para después del piloto (T-02.6).
-3. Relacionado: el modo standalone (ejecutable con SQLite, sin Docker) se retira al pasar a PostgreSQL.
+3. Relacionado: el modo standalone (ejecutable sin Docker) se retira al pasar a PostgreSQL.
 
 ## Consecuencias
 

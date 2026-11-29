@@ -4,8 +4,6 @@ dist-seed
 bin
 uploads
 .env
-prisma/dev.db
-prisma/dev.db-journal
 *.log
 .DS_Store
 # AUDITORIA SEC-16: claves locales de desarrollo (incluida la privada biométrica) y descargas, fuera del contexto

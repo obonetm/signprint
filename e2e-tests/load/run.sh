@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Pruebas de carga k6 de ClinicSign (T-00.9). Arranca el stack como el job E2E de la CI (backend en modo
-# standalone con SQLite y motor PDF con uvicorn, sin docker compose), con secretos efímeros y una TSA local
+# Pruebas de carga k6 de ClinicSign (T-00.9). Arranca el stack como el job E2E de la CI (PostgreSQL 16 efímero en
+# Docker, backend compilado y motor PDF con uvicorn, sin docker compose), con secretos efímeros y una TSA local
 # con latencia añadida, lanza los escenarios de e2e-tests/load/scenarios/ y apaga todo.
 #
 #   ./run.sh up                 arranca TSA simulada, motor y backend (datos de demostración)
@@ -20,6 +20,13 @@ PYTHON=${LOAD_PYTHON:-python3}
 TSA_LATENCY_MS=${TSA_LATENCY_MS:-300}
 BACKEND_PORT=${LOAD_BACKEND_PORT:-3000}
 ENGINE_PORT=${LOAD_ENGINE_PORT:-8000}
+# B-T: sello de la TSA simulada. B-LT (el valor por defecto en producción) necesita la revocación de las URL OCSP y CRL
+# de la PKI de prueba (pki.clinicsign.test), que aquí no existen: se mediría un fallo, no el sellado. Por lo mismo el
+# motor no consulta en red (PADES_ALLOW_FETCHING=false) y la autovalidación comprueba la confianza con tests/pki
+PADES_LEVEL=${LOAD_PADES_LEVEL:-B-T}
+PG_PORT=${LOAD_PG_PORT:-55433}
+PG_CONTAINER=${LOAD_PG_CONTAINER:-clinicsign-load-pg}
+PG_IMAGE=${LOAD_PG_IMAGE:-postgres:16-alpine}
 BASE_URL=${BASE_URL:-http://127.0.0.1:${BACKEND_PORT}}
 K6_IMAGE=${K6_IMAGE:-grafana/k6:latest}
 PID_FILE="$RUN_DIR/pids"
@@ -42,7 +49,7 @@ need() { command -v "$1" >/dev/null 2>&1 || die "Falta '$1' en el PATH."; }
 # de desarrollo: no se pisan ni se borran.
 guard_paths() {
   local p
-  for p in backend/prisma/dev.db backend/prisma/dev.db-journal backend/license.key backend/uploads; do
+  for p in backend/license.key backend/uploads; do
     [ ! -e "$REPO_ROOT/$p" ] || die "Ya existe $p: podría ser una instalación de desarrollo con datos. Muévalo o bórrelo a mano y repita."
   done
 }
@@ -65,16 +72,19 @@ wait_file() { # archivo, segundos
 }
 
 cmd_up() {
-  need node; need npm; need openssl; need curl; need "$PYTHON"
+  need node; need npm; need openssl; need curl; need docker; need "$PYTHON"
   [ ! -e "$PID_FILE" ] || die "Ya hay un stack arrancado ($PID_FILE). Ejecute './run.sh down' antes."
   guard_paths
+  ! docker container inspect "$PG_CONTAINER" >/dev/null 2>&1 || die "Ya existe el contenedor $PG_CONTAINER. Bórrelo (docker rm -f $PG_CONTAINER) y repita."
+
   mkdir -p "$RUN_DIR" "$RESULTS_DIR"
   chmod 700 "$RUN_DIR"
   : >"$PID_FILE"
   : >"$CREATED_FILE"
 
   # Secretos efímeros: solo existen en el entorno de estos procesos (nunca en un archivo versionado ni en ./secrets)
-  local jwt superadmin crypto engine_key cert_pass
+  local jwt superadmin crypto engine_key cert_pass pg_pass database_url
+  pg_pass=$(openssl rand -hex 24)
   jwt=$(openssl rand -hex 32)
   superadmin=$(openssl rand -hex 32)
   crypto=$(openssl rand -hex 32)
@@ -95,19 +105,33 @@ cmd_up() {
   tsa_url=$(cat "$RUN_DIR/tsa_url")
 
   # 2. Motor PDF: sella con department-seal y pide el sello de tiempo a la TSA simulada (política strict:
-  #    si la TSA falla, se ve como error y no como sello «silenciosamente» omitido)
+  #    si la TSA falla, se ve como error y no como sello «silenciosamente» omitido). ENVIRONMENT=development: el
+  #    certificado es de la PKI de prueba de tests/pki, que el motor rechaza en producción (issue #7)
   log "Arrancando el motor PDF..."
   (
     cd "$REPO_ROOT/python-pdf-engine"
-    ENGINE_API_KEY=$engine_key ENGINE_CERT_FILE="$RUN_DIR/engine-seal.p12" ENGINE_CERT_PASSWORD=$cert_pass \
-      ENABLE_TSA=true TSA_URL=$tsa_url TSA_POLICY=strict \
+    ENVIRONMENT=development ENGINE_API_KEY=$engine_key ENGINE_CERT_FILE="$RUN_DIR/engine-seal.p12" ENGINE_CERT_PASSWORD=$cert_pass \
+      ENABLE_TSA=true TSA_URLS=$tsa_url TSA_POLICY=strict PADES_LEVEL="$PADES_LEVEL" \
+      PADES_TRUST_ROOTS_FILE="$REPO_ROOT/tests/pki/generated/trust-roots.pem" PADES_ALLOW_FETCHING=false \
       exec "$PYTHON" "$LOAD_DIR/tools/motor_con_tsa_local.py" --bundle-out "$RUN_DIR/ca-bundle.pem" \
         --host 127.0.0.1 --port "$ENGINE_PORT"
   ) >"$RUN_DIR/engine.log" 2>&1 &
   echo "motor=$!" >>"$PID_FILE"
   wait_http "http://127.0.0.1:${ENGINE_PORT}/health" 90 || die "El motor no arrancó (ver $RUN_DIR/engine.log)."
 
-  # 3. Backend en modo standalone con datos de demostración (como el job E2E de la CI)
+  # 3. PostgreSQL 16 efímero (como el servicio postgres del job E2E de la CI): solo en 127.0.0.1, sin volumen
+  log "Arrancando PostgreSQL ($PG_IMAGE en 127.0.0.1:$PG_PORT)..."
+  docker run -d --name "$PG_CONTAINER" -p "127.0.0.1:${PG_PORT}:5432" -e POSTGRES_PASSWORD="$pg_pass" \
+    -e POSTGRES_DB=clinicsign "$PG_IMAGE" >"$RUN_DIR/postgres.log" 2>&1 || die "No arrancó PostgreSQL (ver $RUN_DIR/postgres.log)."
+  echo "$PG_CONTAINER" >"$RUN_DIR/pg-container"
+  local deadline=$((SECONDS + 60))
+  until docker exec "$PG_CONTAINER" pg_isready -U postgres -d clinicsign >/dev/null 2>&1; do
+    [ "$SECONDS" -lt "$deadline" ] || die "PostgreSQL no quedó listo (ver docker logs $PG_CONTAINER)."
+    sleep 1
+  done
+  database_url="postgresql://postgres:${pg_pass}@127.0.0.1:${PG_PORT}/clinicsign"
+
+  # 4. Backend con datos de demostración (como el job E2E de la CI)
   log "Preparando el backend (licencia efímera, migración, datos de demostración, compilación)..."
   openssl genrsa -out "$RUN_DIR/license_priv.pem" 2048 2>/dev/null
   openssl rsa -in "$RUN_DIR/license_priv.pem" -pubout -out "$RUN_DIR/license_pub.pem" 2>/dev/null
@@ -122,10 +146,9 @@ cmd_up() {
       const signature = crypto.sign('sha256', Buffer.from(JSON.stringify(payload)), fs.readFileSync(process.env.LICENSE_PRIV));
       fs.writeFileSync('license.key', JSON.stringify({ ...payload, signature: signature.toString('base64') }));
     "
-    echo "backend/prisma/dev.db" >>"$CREATED_FILE"
     echo "backend/uploads" >>"$CREATED_FILE"
-    DATABASE_URL=file:./dev.db npx prisma migrate deploy >"$RUN_DIR/prisma.log" 2>&1
-    DATABASE_URL=file:./dev.db STANDALONE_MODE=true SEED_DEMO=true JWT_SECRET=$jwt SUPERADMIN_JWT_SECRET=$superadmin \
+    DATABASE_URL=$database_url npx prisma migrate deploy >"$RUN_DIR/prisma.log" 2>&1
+    DATABASE_URL=$database_url SEED_DEMO=true JWT_SECRET=$jwt SUPERADMIN_JWT_SECRET=$superadmin \
       CRYPTO_SECRET=$crypto ENGINE_API_KEY=$engine_key BIOMETRIC_KEYS_DIR="$RUN_DIR/biometric-keys" \
       npm run seed:demo >>"$RUN_DIR/prisma.log" 2>&1
     npm run build >"$RUN_DIR/backend-build.log" 2>&1
@@ -134,7 +157,7 @@ cmd_up() {
   log "Arrancando el backend..."
   (
     cd "$REPO_ROOT/backend"
-    STANDALONE_MODE=true SEED_DEMO=true PORT=$BACKEND_PORT DATABASE_URL=file:./dev.db \
+    SEED_DEMO=true PORT=$BACKEND_PORT DATABASE_URL=$database_url \
       PYTHON_ENGINE_URL="http://127.0.0.1:${ENGINE_PORT}" ENGINE_API_KEY=$engine_key \
       JWT_SECRET=$jwt SUPERADMIN_JWT_SECRET=$superadmin CRYPTO_SECRET=$crypto \
       LICENSE_PUBLIC_KEY_PATH="$RUN_DIR/license_pub.pem" BIOMETRIC_KEYS_DIR="$RUN_DIR/biometric-keys" \
@@ -143,6 +166,11 @@ cmd_up() {
   ) >"$RUN_DIR/backend.log" 2>&1 &
   echo "backend=$!" >>"$PID_FILE"
   wait_http "$BASE_URL/api/health" 90 || die "El backend no arrancó (ver $RUN_DIR/backend.log)."
+
+  # 5. Clave PÚBLICA de custodia biométrica (PD-01): el servidor no genera ninguna y sin ella la tablet no puede
+  #    cifrar el vector. Se importa como lo haría IT; la privada se descarta (la carga nunca descifra).
+  BASE_URL=$BASE_URL node "$LOAD_DIR/tools/importar_clave_custodia.mjs" >"$RUN_DIR/clave-custodia.log" 2>&1 \
+    || die "No se pudo importar la clave de custodia (ver $RUN_DIR/clave-custodia.log)."
   write_environment
   log "Stack listo: backend $BASE_URL, motor 127.0.0.1:$ENGINE_PORT, TSA $tsa_url"
 }
@@ -165,7 +193,7 @@ write_environment() {
 # Tamaño de la BD y de los PDF tras un escenario (crecimiento de almacenamiento)
 snapshot_disk() { # nombre
   {
-    echo "bd_sqlite_KiB: $(du -sk "$REPO_ROOT/backend/prisma/dev.db" 2>/dev/null | cut -f1)"
+    echo "bd_KiB: $(docker exec "$PG_CONTAINER" psql -U postgres -d clinicsign -tAc "SELECT pg_database_size('clinicsign') / 1024" 2>/dev/null)"
     echo "pdf_KiB: $(du -sk "$REPO_ROOT/backend/uploads" 2>/dev/null | cut -f1)"
     echo "pdf_ficheros: $(find "$REPO_ROOT/backend/uploads" -type f 2>/dev/null | wc -l)"
   } >"$RESULTS_DIR/$1.disco.txt"
@@ -196,9 +224,14 @@ cmd_down() {
     local rel
     while IFS= read -r rel; do
       [ -n "$rel" ] || continue
-      rm -rf "${REPO_ROOT:?}/${rel:?}" "${REPO_ROOT:?}/${rel:?}-journal"
+      rm -rf "${REPO_ROOT:?}/${rel:?}"
     done <"$CREATED_FILE"
     rm -f "$CREATED_FILE"
+  fi
+  # PostgreSQL efímero: sin volumen, así que con el contenedor se va la base de datos de la ejecución
+  if [ -f "$RUN_DIR/pg-container" ]; then
+    docker rm -f "$(cat "$RUN_DIR/pg-container")" >/dev/null 2>&1 || true
+    rm -f "$RUN_DIR/pg-container"
   fi
   # Secretos y claves de la ejecución; los resultados y los registros se conservan en $RUN_DIR
   rm -f "$RUN_DIR/license_priv.pem" "$RUN_DIR/license_pub.pem" "$RUN_DIR/engine-seal.p12" "$RUN_DIR/ca-bundle.pem" "$RUN_DIR/tsa_url"
