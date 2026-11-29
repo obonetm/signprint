@@ -11,7 +11,7 @@
 T-00.6 crea `backend/src/domain/documentState.ts`, el único código que escribe `Document.status`, con la tabla de
 transiciones, el actor que puede provocar cada una y su evento de auditoría. La orden pide implementar el Anexo A de
 `docs/PLAN_REMEDIACION.md`, pero el código real no coincide con él: el inventario de T-00.6
-(`docs/agents/state/T-00.6.md`, «Inventario» y «Discrepancias») encontró nueve escrituras de estado y once diferencias
+(`docs/historial-tareas/T-00.6.md`, «Inventario» y «Discrepancias») encontró nueve escrituras de estado y once diferencias
 (D1–D11) con el Anexo A. El Anexo A exige un ADR para cualquier estado nuevo y para cambiarlo, y la revisión de
 seguridad de la PR #10 dejó esas diferencias (M2) para que decidiera una persona.
 
@@ -95,7 +95,7 @@ el resumen que recibió el agente):
 ## Referencias
 
 - Issue obonetm/signprint#11 y PR obonetm/signprint#10.
-- `docs/agents/state/T-00.6.md` (inventario, discrepancias, revisión SR).
+- `docs/historial-tareas/T-00.6.md` (inventario, discrepancias, revisión SR).
 - `docs/PLAN_REMEDIACION.md`, Anexo A y su subsección «Estado real en el backend (T-00.6)».
 - `backend/src/domain/documentState.ts`, `backend/src/modules/documents/document.repository.ts`,
   `backend/src/middlewares/check-role.ts`, `backend/src/services/user.service.ts`.

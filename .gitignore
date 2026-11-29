@@ -71,6 +71,3 @@ sdk/typescript/dist/
 sdk/dotnet/**/bin/
 sdk/dotnet/**/obj/
 
-# Agentes de Claude Code (paquete de arranque): estado y logs locales
-.agents-estado/
-.agents-logs/

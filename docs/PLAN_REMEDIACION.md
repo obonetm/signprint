@@ -2,7 +2,7 @@
 
 Nov 28, 2026 · @Oriol
 
-> **Nota del paquete de arranque.** En este paquete, los archivos de configuración de Claude Code (AGENTS.md, CLAUDE.md, `.claude/`, `scripts/agents/`, plantillas) ya vienen creados. En T-00.1 el orquestador solo comprueba que están en su sitio y son correctos, crea la rama `agents/estado` y sube allí `docs/agents/BACKLOG.md`.
+> **Sistema de agentes retirado (2026-11-29).** Este plan se diseñó para un equipo de agentes de Claude Code (orquestador y subagentes). Se retiró por decisión de obonetm tras cerrar la fase −1 y empezar la fase 0 (T-01.0, T-03.0 y T-03.6 hechas). Las secciones sobre el orquestador, el backlog y `scripts/agents/` quedan como registro; las órdenes de cada tarea siguen valiendo para quien las ejecute. Los diarios de las tareas hechas están en `docs/historial-tareas/` y las reglas vigentes en AGENTS.md.
 
 > **Estado real del código (2026-11-28).** Este plan se escribió a partir del README. El repositorio ya tiene parte de lo que pide: cada tarea de reconocimiento (T-xx.0) debe partir de esta tabla, comprobarla en el código y ajustar las órdenes de su PD en lugar de rehacer lo que existe. Detalle de cada punto en `AUDITORIA.md`, `docs/FUNCIONALIDADES.md` y `docs/PLAN_EVOLUCION_FIRMA.md`. El producto se llama ClinicSign: los identificadores `clinicsign-*`, `clinicsign_…`, `X-ClinicSign-*` y `CLINICSIGN-BIO-v2` que cita esta tabla llegan a `main` con la PR obonetm/signprint#1 (hasta entonces, `cps-*`).
 >
@@ -80,14 +80,14 @@ Todo el estado vive en el repositorio, no en la memoria de una sesión. Así, cu
 
 - `docs/PLAN_REMEDIACION.md`: este plan exportado. Contiene las órdenes de cada tarea.
 - `docs/agents/BACKLOG.md`: una fila por tarea con estado (`pendiente`, `en_curso`, `en_revision`, `bloqueada`, `hecha`), agente, rama, PR y fecha. Solo lo edita el orquestador, en la rama agents/estado con push directo (sin PR), para no generar un PR por cada cambio de estado.
-- `docs/agents/state/<ID>.md`: diario de cada tarea (plantilla en la pestaña Configuración Claude Code): objetivo, pasos hechos con su commit, **siguiente paso**, decisiones y bloqueos.
+- `docs/historial-tareas/<ID>.md`: diario de cada tarea (plantilla en la pestaña Configuración Claude Code): objetivo, pasos hechos con su commit, **siguiente paso**, decisiones y bloqueos.
 - Git: la rama `pd-XX/<ID>` y sus commits son el progreso real.
 
 ### Ciclo del orquestador
 
 1. Lee BACKLOG.md y los PR abiertos (`gh pr list`). Marca `hecha` las tareas cuyo PR esté fusionado.
 2. Elige tareas `pendiente` cuyas dependencias estén todas `hecha`, por orden de fase y luego de ID.
-3. Aplica los límites de paralelismo (abajo) y delega cada tarea a su agente con `isolation: worktree` y esta orden: «Ejecuta la tarea \<ID> de docs/PLAN\_REMEDIACION.md. Estado en docs/agents/state/\<ID>.md.»
+3. Aplica los límites de paralelismo (abajo) y delega cada tarea a su agente con `isolation: worktree` y esta orden: «Ejecuta la tarea \<ID> de docs/PLAN\_REMEDIACION.md. Estado en docs/historial-tareas/\<ID>.md.»
 4. Cuando el agente termina, comprueba la definición de hecho, lanza `security-reviewer` si la columna Revisión incluye SR y actualiza BACKLOG.md.
 5. Fusión: si la CI y la revisión de seguridad están en verde, etiqueta el PR `listo-para-fusionar` (y además `necesita-humano` si la tarea exige revisión humana) y sigue con otra tarea. Ningún agente fusiona: sin protección de rama en `main` (plan gratuito de GitHub), todas las PR las fusiona una persona.
 6. Repite hasta que no queden tareas desbloqueadas. Entonces escribe un resumen en `docs/agents/INFORME.md` y termina.
@@ -104,7 +104,7 @@ Todo el estado vive en el repositorio, no en la memoria de una sesión. Así, cu
 Cada agente, después de cada paso lógico (y como máximo cada 20 minutos de trabajo):
 
 1. Hace commit `wip(<ID>): <qué se hizo>` y `git push` de la rama.
-2. Actualiza `docs/agents/state/<ID>.md`: paso hecho, hash del commit y **siguiente paso** concreto.
+2. Actualiza `docs/historial-tareas/<ID>.md`: paso hecho, hash del commit y **siguiente paso** concreto.
 
 Un hook `Stop` impide terminar con cambios sin commit (pestaña Configuración Claude Code).
 
@@ -155,7 +155,7 @@ Dependencias que obligan a este orden:
 
 **Va antes de la fase 0 y desbloquea todo lo demás.** Crea la infraestructura compartida que, si no, cada agente reinventaría a su manera. Hito de salida: los 9 agentes, el backlog, la PKI de prueba, la CI y las especificaciones comunes están en `main`.
 
-1. **T-00.1 Bootstrap del equipo de agentes** · `orquestador` · revisión humana. Orden: «Crea en la raíz AGENTS.md y CLAUDE.md (con la línea `@AGENTS.md`), `.claude/agents/*.md`, `.claude/settings.json`, `scripts/agents/run-orchestrator.sh`, `scripts/agents/checkpoint-guard.sh`, `scripts/agents/protect-paths.sh` y la plantilla `docs/agents/state/_PLANTILLA.md`, copiando literalmente los contenidos de la sección Configuración de Claude Code de docs/PLAN\_REMEDIACION.md. Crea la rama agents/estado y genera en ella docs/agents/BACKLOG.md con todas las filas de la tabla del Backlog de agentes, en estado `pendiente`, y marca T-00.1 como `en_revision`.»
+1. **T-00.1 Bootstrap del equipo de agentes** · `orquestador` · revisión humana. Orden: «Crea en la raíz AGENTS.md y CLAUDE.md (con la línea `@AGENTS.md`), `.claude/agents/*.md`, `.claude/settings.json`, `scripts/agents/run-orchestrator.sh`, `scripts/agents/checkpoint-guard.sh`, `scripts/agents/protect-paths.sh` y la plantilla `docs/historial-tareas/_PLANTILLA.md`, copiando literalmente los contenidos de la sección Configuración de Claude Code de docs/PLAN\_REMEDIACION.md. Crea la rama agents/estado y genera en ella docs/agents/BACKLOG.md con todas las filas de la tabla del Backlog de agentes, en estado `pendiente`, y marca T-00.1 como `en_revision`.»
    - Aceptación: `claude --agent orquestador -p "lista los agentes disponibles"` devuelve los 10; BACKLOG.md tiene una fila por tarea; los scripts pasan `shellcheck`.
 2. **T-00.2 Registro de decisiones** · `docs-compliance` · revisión humana. Orden: «Crea docs/adr/ con la plantilla MADR y un ADR por cada fila de Decisiones pendientes (ADR-0001 a ADR-0008), en estado `propuesta`, con las opciones y la recomendación del plan. Los agentes no ejecutan tareas bloqueadas por un ADR hasta que una persona lo marque `aceptada`.»
 3. **T-00.3 PKI de prueba compartida** · `pdf-pades-python` · revisión SR. Orden: «Crea tests/pki/ con un generador (Python, cryptography) que produzca de forma reproducible: CA raíz, CA intermedia, certificado de sello de departamento, CA de agentes, certificado TLS de servidor, TSA RFC 3161 de prueba y respondedor OCSP de prueba (como servicios en un docker-compose.test.yml o con pyHanko testing tools). Expón fixtures para pytest y un helper Node para jest que lean los mismos archivos. Nada de esto se usa fuera de tests.»
@@ -167,7 +167,7 @@ Dependencias que obligan a este orden:
 7. **T-00.7a Configuración validada del backend** · `backend-node`. Orden: «Centraliza toda la configuración en `backend/src/config.ts` con zod según el Anexo C; el proceso no arranca si falta una variable obligatoria o tiene un valor inválido. Genera `.env.example` a partir del esquema.»
 8. **T-00.7b Configuración validada del motor** · `pdf-pades-python`. Orden: igual que T-00.7a con pydantic-settings en `python-pdf-engine/settings.py`.
 9. **T-00.8 Contratos** · `backend-node`. Orden: «Crea docs/contracts/ con los JSON Schema del Anexo B (sobre biométrico v2, eventos de auditoría, mensaje outbox) y el esqueleto OpenAPI 3.1 de la API existente generado desde las rutas. Añade validación en CI de que los ejemplos cumplen los esquemas.»
-10. **T-00.9 Línea base de rendimiento** · `qa-e2e`. Orden: «Crea e2e-tests/load/ con escenarios k6 de los objetivos no funcionales (subida de PDF, apertura en tablet, firma y sellado, 40 tablets en WebSocket). Ejecútalos contra el stack actual y guarda los resultados en docs/agents/rendimiento-base.md como referencia.»
+10. **T-00.9 Línea base de rendimiento** · `qa-e2e`. Orden: «Crea e2e-tests/load/ con escenarios k6 de los objetivos no funcionales (subida de PDF, apertura en tablet, firma y sellado, 40 tablets en WebSocket). Ejecútalos contra el stack actual y guarda los resultados en docs/rendimiento-base.md como referencia.»
 
 ## PD-01 Custodia de la clave privada biométrica
 
@@ -565,7 +565,7 @@ Son objetivos propuestos para un hospital mediano (un servidor, hasta 150 tablet
 | Firma sin conexión | Hasta 8 h y 20 documentos por tablet | E2E con red cortada |
 | Vulnerabilidades | 0 críticas o altas con arreglo disponible | Trivy y npm audit / pip-audit en CI |
 
-**T-09.6 Pruebas de carga continuas** · `qa-e2e`. Orden: «Convierte los escenarios de e2e-tests/load/ en un job nocturno con los umbrales de esta tabla como `thresholds` de k6. Publica el informe como artefacto y compara con docs/agents/rendimiento-base.md; abre un issue si alguna métrica empeora más de un 10 %.»
+**T-09.6 Pruebas de carga continuas** · `qa-e2e`. Orden: «Convierte los escenarios de e2e-tests/load/ en un job nocturno con los umbrales de esta tabla como `thresholds` de k6. Publica el informe como artefacto y compara con docs/rendimiento-base.md; abre un issue si alguna métrica empeora más de un 10 %.»
 
 ## Criterios de salida
 
@@ -625,7 +625,7 @@ Estados finales: `ANULADO`, `RECHAZADO` y `PURGADO`. La ampliación a B-LTA (T-0
 
 ### Estado real en el backend (T-00.6, 2026-11-28)
 
-La máquina de estados vive en `backend/src/domain/documentState.ts`: estados, eventos, actores, tabla de transiciones con el evento de auditoría de cada una, `transition()` (con la condición atómica sobre el estado de origen y la auditoría en la misma transacción de la cadena de hash) y `createDocument()` para el estado inicial. Es el único código que escribe `Document.status`; lo vigila `backend/src/__tests__/security/t00-6-document-state.test.ts`, que además recorre la matriz completa de estados × eventos × actores. Las diferencias entre el código y la tabla de arriba las decidió el usuario en el issue #11 y están en el [ADR-0009](adr/0009-maquina-de-estados-estado-real.md) (`aceptada`, 2026-11-28). Inventario y detalle en `docs/agents/state/T-00.6.md`.
+La máquina de estados vive en `backend/src/domain/documentState.ts`: estados, eventos, actores, tabla de transiciones con el evento de auditoría de cada una, `transition()` (con la condición atómica sobre el estado de origen y la auditoría en la misma transacción de la cadena de hash) y `createDocument()` para el estado inicial. Es el único código que escribe `Document.status`; lo vigila `backend/src/__tests__/security/t00-6-document-state.test.ts`, que además recorre la matriz completa de estados × eventos × actores. Las diferencias entre el código y la tabla de arriba las decidió el usuario en el issue #11 y están en el [ADR-0009](adr/0009-maquina-de-estados-estado-real.md) (`aceptada`, 2026-11-28). Inventario y detalle en `docs/historial-tareas/T-00.6.md`.
 
 **Esquema.** Sin migración hasta PD-02 (ADR-0009): Prisma 5.22 no admite `enum` en SQLite (error P1012), así que `Document.status` sigue siendo `String` y el estado se valida en el dominio. Un estado no reconocido en la BD no rompe nada: cualquier transición desde él se rechaza sin tocar la fila.
 

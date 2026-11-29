@@ -21,7 +21,7 @@ import { DOCUMENT_STATUS, ROLES, type DocumentStatus } from '../constants';
  * Alcance: modela los estados y transiciones que el código usa hoy. Los estados del Anexo A que dependen de
  * tareas futuras o de ADR no aceptados (RECIBIDO/PENDIENTE_IDENTIFICACION, CONFLICTO, SELLANDO,
  * PENDIENTE_SELLO_TIEMPO, ERROR_SELLADO, ENTREGADO, RECHAZADO y PURGADO como estados) NO están aquí: ver
- * docs/agents/state/T-00.6.md y la subsección «Estado real» del Anexo A. Un estado nuevo exige un ADR.
+ * docs/historial-tareas/T-00.6.md y la subsección «Estado real» del Anexo A. Un estado nuevo exige un ADR.
  *
  * Esquema: Prisma 5 no admite `enum` en SQLite, así que `Document.status` sigue siendo `String` y la validación
  * del estado está aquí, en el dominio.
@@ -143,7 +143,7 @@ const { AGENT, INTEGRATION, PROFESSIONAL, ADMINISTRATIVE, IT, SYSTEM } = Documen
 
 /**
  * Transiciones permitidas. Las marcadas «Dn» no están en el Anexo A: el ADR-0009 (issue #11) las acepta como
- * comportamiento del producto, salvo D3 (decidido quitarlo, pendiente de aplicar). Detalle en docs/agents/state/T-00.6.md.
+ * comportamiento del producto, salvo D3 (decidido quitarlo, pendiente de aplicar). Detalle en docs/historial-tareas/T-00.6.md.
  */
 export const DOCUMENT_TRANSITIONS: readonly DocumentTransitionRule[] = [
   // Anexo A «PDF subido por agente o API → RECIBIDO». D7: también sube el panel (cualquier rol de USER_ROLES).

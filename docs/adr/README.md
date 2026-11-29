@@ -35,4 +35,3 @@ propuesta ──► aceptada ──► sustituida (por un ADR posterior)
 
 Fuente de la lista y del orden: tabla «Decisiones pendientes y riesgos» de [../PLAN_REMEDIACION.md](../PLAN_REMEDIACION.md). Fecha de redacción de todos los ADR: 2026-11-28.
 
-Nota: la columna «Bloquea» sigue el plan; en el backlog (`docs/agents/BACKLOG.md`) varias de esas dependencias no figuran todavía como «ADR-000X» (ver las discrepancias de cada ADR). Corregirlo es cosa del orquestador.

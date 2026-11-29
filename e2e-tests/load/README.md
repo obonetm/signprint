@@ -2,7 +2,7 @@
 
 Escenarios k6 de los **objetivos no funcionales** del plan (`docs/PLAN_REMEDIACION.md`, «Objetivos no funcionales»).
 Hoy sirven de **línea base**: los resultados de la última ejecución están en
-[`docs/agents/rendimiento-base.md`](../../docs/agents/rendimiento-base.md). Los umbrales de k6 de cada escenario son los
+[`docs/rendimiento-base.md`](../../docs/rendimiento-base.md). Los umbrales de k6 de cada escenario son los
 objetivos del plan, pero son **informativos**: `run.sh` no falla aunque se crucen (salvo `LOAD_ENFORCE_THRESHOLDS=1`).
 T-09.6 los convertirá en un job nocturno que sí falla.
 

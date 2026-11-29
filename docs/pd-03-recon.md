@@ -97,7 +97,7 @@ return HTTPTimeStamper(s.tsa_url, timeout=5, headers={"User-Agent": "ClinicSign-
 
 - **Tiempo de espera fijo de 5 s** (`main.py:134`), sin variable. Es el mismo valor por defecto que trae pyHanko
   (`pyhanko/sign/timestamps/aiohttp_client.py:40`). T-00.9 midió el efecto: con una TSA de 6 s y `strict`, ninguna
-  firma se sella (`docs/agents/rendimiento-base.md:79`, `:140`).
+  firma se sella (`docs/rendimiento-base.md:79`, `:140`).
 - **Confianza TLS:** el motor no pasa `session`, así que pyHanko crea una sesión aiohttp con
   `ssl.create_default_context(cafile=certifi.where())`
   (`pyhanko_certvalidator/fetchers/aiohttp_fetchers/util.py:15`). Solo se confía en certifi: ni en el almacén del
