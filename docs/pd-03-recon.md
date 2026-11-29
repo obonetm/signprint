@@ -2,18 +2,18 @@
 
 - **Fecha:** 2026-11-29
 - **Tarea:** T-03.0 (`docs/PLAN_REMEDIACION.md:284`), agente `pdf-pades-python`, rama `pd-03/T-03.0`
-- **Base:** `origin/main` en `8297b39`. Informe de solo lectura: no cambia código de producción.
+- **Base:** `origin/main` en `8297b39`, actualizada después con `origin/main` en `23014fa` (el código del motor y los servicios citados no cambian; las líneas desplazadas de `config-schema.ts`, `docker-compose.yml`, la guía de IT y el plan están corregidas). Informe de solo lectura: no cambia código de producción.
 - **Contexto ya decidido:** ADR-0002 aceptado (dos TSA cualificadas en `TSA_URLS`; si no responde ninguna, el
   documento queda «pendiente de sello» y se reintenta; en producción nunca se entrega sin sello; DigiCert no es
   cualificada). ADR-0003 aceptado (`.p12` cifrado como mínimo y HSM/PKCS#11 opcional con `SIGNER_BACKEND`).
 
-Todas las referencias `archivo:línea` son de `8297b39`. Las de pyHanko son de las versiones fijadas en
+Todas las referencias `archivo:línea` son de la rama tras fusionar `origin/main` (`23014fa`). Las de pyHanko son de las versiones fijadas en
 `python-pdf-engine/requirements.txt` (pyHanko 0.38.0, pyhanko-certvalidator 0.33.0).
 
 ## Resumen
 
 1. **El nivel por defecto es B-B, no B-T.** `ENABLE_TSA` vale `false` por defecto (`python-pdf-engine/settings.py:306`,
-   `docker-compose.yml:134`, `.env.example:30`), y sin TSA el motor firma sin sello de tiempo
+   `docker-compose.yml:138`, `.env.example:30`), y sin TSA el motor firma sin sello de tiempo
    (`python-pdf-engine/main.py:246-249`). Con `ENABLE_TSA=true` el nivel es B-T (`PADES_LEVEL=B-T`, el valor por
    defecto, `settings.py:308`) o B-LTA (`PADES_LEVEL=B-LTA`). **No hay B-LT**: `PADES_LEVEL` solo admite `B-T` y
    `B-LTA` (`settings.py:69`, `:191`), y si vale `B-LT` el motor no arranca (`settings.py:156-162`).
@@ -21,7 +21,7 @@ Todas las referencias `archivo:línea` son de `8297b39`. Las de pyHanko son de l
    `settings.py:70`), sin autenticación. El cliente es el `HTTPTimeStamper` de pyHanko con un tiempo de espera fijo de
    5 s y solo confía en el bundle de certifi (`main.py:134`).
 3. **Si la TSA falla:** con `TSA_POLICY=fallback` (la predeterminada, `settings.py:77` y
-   `backend/src/config-schema.ts:82`) el motor vuelve a firmar **sin sello de tiempo** (B-B) y lo indica en
+   `backend/src/config-schema.ts:104`) el motor vuelve a firmar **sin sello de tiempo** (B-B) y lo indica en
    `X-Timestamp-Status: unavailable` (`main.py:277-280`). El backend guarda el documento como `COMPLETED` y lo audita
    como `TSA_UNAVAILABLE` (`backend/src/services/signature.service.ts:216-223`). Con `strict` el motor responde 503
    (`main.py:268-276`) y no se sella. No hay estado pendiente ni reintento automático en ninguno de los dos casos.
@@ -82,10 +82,10 @@ campos de `EngineSettings` se vuelven a leer en cada sellado (`main.py:63-65`).
 
 | Variable | Por defecto | Regla | Dónde |
 | --- | --- | --- | --- |
-| `ENABLE_TSA` | `false` | `true` o `false` | `settings.py:306`; compose `docker-compose.yml:134`; `.env.example:30` |
-| `TSA_URL` | `https://timestamp.digicert.com` | Una sola URL; HTTPS obligatorio si `ENABLE_TSA=true` | `settings.py:70`, `:307`, `:312-318`; compose `:135`; `.env.example:31` |
+| `ENABLE_TSA` | `false` | `true` o `false` | `settings.py:306`; compose `docker-compose.yml:138`; `.env.example:30` |
+| `TSA_URL` | `https://timestamp.digicert.com` | Una sola URL; HTTPS obligatorio si `ENABLE_TSA=true` | `settings.py:70`, `:307`, `:312-318`; compose `:139`; `.env.example:31` |
 | `TSA_POLICY` | `fallback` | `strict` o `fallback`; un valor desconocido impide arrancar | `settings.py:76-77`, `:179-185`, `:339`; se lee **una vez** al importar (`main.py:60`) |
-| `PADES_LEVEL` | `B-T` | `B-T` o `B-LTA` | `settings.py:69`, `:156-162`, `:308`; compose `:148`; `.env.example:35` |
+| `PADES_LEVEL` | `B-T` | `B-T` o `B-LTA` | `settings.py:69`, `:156-162`, `:308`; compose `:152`; `.env.example:35` |
 | `PADES_ALLOW_FETCHING` | `true` | Descarga de OCSP/CRL al reunir el DSS | `settings.py:309`; `main.py:194` |
 | `PADES_TRUST_ROOTS_FILE` | vacío | PEM o DER legibles; se cachean por `mtime` | `settings.py:310`, `:320-328`, `:478-502` |
 
@@ -113,7 +113,7 @@ return HTTPTimeStamper(s.tsa_url, timeout=5, headers={"User-Agent": "ClinicSign-
   confianza. En B-LTA sí se valida, y si falla se cae a B-T (`python-pdf-engine/tests/test_pades_lta.py:61-69`).
 - **La documentación de IT se contradice con los valores por defecto.** `docs/IT_DEPLOYMENT_GUIDE.md:13` dice que el
   sistema usa «por defecto» una TSA externa. En realidad `ENABLE_TSA=false` y la sección de TSA de esa misma guía
-  (`:230-235`) lo da por desactivado.
+  (`:246-251`) lo da por desactivado.
 
 ## 3. Qué pasa si la TSA falla
 
@@ -135,15 +135,15 @@ return HTTPTimeStamper(s.tsa_url, timeout=5, headers={"User-Agent": "ClinicSign-
 
 ### Backend (`backend/src/services/tsa.service.ts`)
 
-- `DEFAULT_TSA_POLICY` sale de `DEFAULTS.TSA_POLICY = 'fallback'` (`tsa.service.ts:38`, `config-schema.ts:82`).
-  `TSA_POLICY` se valida con zod (`config-schema.ts:144`): un valor no válido impide arrancar
-  (`docs/IT_DEPLOYMENT_GUIDE.md:134`). `getTsaPolicy` trataría un valor desconocido como `strict`
+- `DEFAULT_TSA_POLICY` sale de `DEFAULTS.TSA_POLICY = 'fallback'` (`tsa.service.ts:38`, `config-schema.ts:104`).
+  `TSA_POLICY` se valida con zod (`config-schema.ts:169`): un valor no válido impide arrancar
+  (`docs/IT_DEPLOYMENT_GUIDE.md:136`). `getTsaPolicy` trataría un valor desconocido como `strict`
   (`tsa.service.ts:74-82`).
 - La política viaja en cada petición al motor y también en la hoja de evidencias (`tsa.service.ts:153-157`).
 - Con un 503, el mensaje del motor llega a la tablet (`tsa.service.ts:219-223`). El error salta en la llamada al motor
   (`signature.service.ts:345`), antes de la transición `SIGN`, así que el documento no pasa a `COMPLETED`. No hay
   reintento automático. La guía de IT dice que el documento «queda disponible para reintentar»
-  (`docs/IT_DEPLOYMENT_GUIDE.md:234`), y ese reintento es manual, desde la tablet.
+  (`docs/IT_DEPLOYMENT_GUIDE.md:250`), y ese reintento es manual, desde la tablet.
 - Defensa en profundidad: con `strict`, un PDF que llegue con `UNAVAILABLE` se rechaza con 503
   (`tsa.service.ts:236-239`).
 - Con `fallback` se avisa en el log (`tsa.service.ts:240-242`), se añade la marca `[SIN SELLO DE TIEMPO…]` a
@@ -686,10 +686,10 @@ The signature is judged VALID.
 | H1 | **Se sella con un certificado revocado.** En B-LTA el fallo de validación provoca la caída a B-T y la respuesta es 200 con `stamped`. En B-T la revocación del firmante no se consulta nunca. | `main.py:258-264`. Prueba con `department-seal-revoked` y el OCSP local: `stamped B-T`, `ltaError: The signer's certificate could not be validated` | T-03.1, T-03.4 |
 | H2 | **`B-LTA` sin revocación.** Con `soft-fail`, o con `PADES_ALLOW_FETCHING=false`, se anuncia `B-LTA` aunque el DSS no tenga OCSP ni CRL. | `main.py:194-195`, `:257`; sección 4 | T-03.1, T-03.4, `/verificar` |
 | H3 | Toda raíz autofirmada incluida en el `.p12` pasa a ser ancla de confianza. | `main.py:188-190` | T-03.1, T-03.4 |
-| H4 | No hay B-LT, y `PADES_LEVEL=B-LT` impide arrancar el motor. El Anexo C pide `B-LT` en producción. | `settings.py:69`, `:191`; `docs/PLAN_REMEDIACION.md:724`, `:755` | T-03.1 |
+| H4 | No hay B-LT, y `PADES_LEVEL=B-LT` impide arrancar el motor. El Anexo C pide `B-LT` en producción. | `settings.py:69`, `:191`; `docs/PLAN_REMEDIACION.md:724`, `:757` | T-03.1 |
 | H5 | Una sola TSA, sin autenticación, solo certifi, 5 s fijos. DigiCert por defecto. | `main.py:134`; `settings.py:70`, `:307` | T-03.2a (ADR-0002) |
 | H6 | El 503 es ambiguo: «TSA caída» y «sin certificado» comparten código. | `main.py:119-125`, `:270-276`; `tsa.service.ts:219-223` | T-03.2a, T-03.2b |
-| H7 | Valores por defecto contrarios a ADR-0002 (`ENABLE_TSA=false`, `TSA_POLICY=fallback`, DigiCert), y una guía de IT que se contradice. | `settings.py:70`, `:77`, `:306`; `config-schema.ts:82`; `docker-compose.yml:71`, `:134-137`; `docs/IT_DEPLOYMENT_GUIDE.md:13` | T-03.2a, T-03.2b |
+| H7 | Valores por defecto contrarios a ADR-0002 (`ENABLE_TSA=false`, `TSA_POLICY=fallback`, DigiCert), y una guía de IT que se contradice. | `settings.py:70`, `:77`, `:306`; `config-schema.ts:104`; `docker-compose.yml:71`, `:138-141`; `docs/IT_DEPLOYMENT_GUIDE.md:13` | T-03.2a, T-03.2b |
 | H8 | **La prueba de integración con toxiproxy usa la TSA real de DigiCert**, contra AGENTS.md («Prohibido… llamar a servicios externos reales (TSA…) desde tests»). No se ejecuta en la CI. | `python-pdf-engine/docker-compose.test.yml:2`, `:34`, `:40`; `tests/integration/test_integration.py:15-16`; `.github/workflows/ci.yml:119-120` | T-03.2 (criterio de aceptación con toxiproxy) |
 | H9 | `/api/pdf/sign` no devuelve `X-Pades-Level`. | `main.py:580-588` | T-03.1 |
 | H10 | La renovación sobrescribe el PDF y solo conserva las huellas anteriores. Solo selecciona documentos con `padesLevel = 'B-LTA'`, y `archiveExpiresAt` solo se rellena en B-LTA. | `archive-renewal.service.ts:84-85`, `:90-112`, `:135`; `main.py:290-291` | T-03.3b |
@@ -698,7 +698,7 @@ The signature is judged VALID.
 
 ## 7. Impacto en las órdenes de PD-03
 
-No se editan las órdenes del plan (`docs/PLAN_REMEDIACION.md:284-293`, `:818-826`). Lo que sigue es lo que cada
+No se editan las órdenes del plan (`docs/PLAN_REMEDIACION.md:284-293`, `:821-829`). Lo que sigue es lo que cada
 tarea encontrará al empezar.
 
 ### T-03.1 · Sellado B-LT (`pdf-pades-python`)
@@ -717,7 +717,7 @@ tarea encontrará al empezar.
   - no confiar automáticamente en raíces autofirmadas del `.p12` (`main.py:188-190`); las raíces deben venir de la
     configuración;
   - permitir inyectar `fetchers` en `build_validation_context`, para las pruebas y para las CRL precargadas;
-  - CRL desde `volumes/engine-cert/crl/`: en el contenedor es `/app/cert/crl` (`docker-compose.yml:157`, montado en
+  - CRL desde `volumes/engine-cert/crl/`: en el contenedor es `/app/cert/crl` (`docker-compose.yml:161`, montado en
     solo lectura);
   - el backend solo reconoce `B-B`, `B-T` y `B-LTA` (`tsa.service.ts:69`): hace falta un cambio coordinado con
     `backend-node`, que queda fuera del ámbito de esta tarea;
@@ -738,7 +738,7 @@ tarea encontrará al empezar.
 - **Ajustar (ADR-0002):**
   - `TSA_URLS` como lista ordenada, de al menos 2 en producción (`docs/PLAN_REMEDIACION.md:726`), en lugar de
     `TSA_URL` (`settings.py:307`), con paso a la siguiente si una falla;
-  - quitar DigiCert como valor por defecto (`settings.py:70`, `docker-compose.yml:135`, `.env.example:31`);
+  - quitar DigiCert como valor por defecto (`settings.py:70`, `docker-compose.yml:139`, `.env.example:31`);
   - `TSA_REQUIRED=true` en producción, lo que elimina el camino `fallback` (`main.py:277-280`). `fallback` queda solo
     para desarrollo y demo (ADR-0002, decisión 2);
   - una señal propia para «ninguna TSA responde», distinta del 503 por falta de certificado (`main.py:119-125`), por
@@ -755,12 +755,12 @@ tarea encontrará al empezar.
 ### T-03.2b · Estado pendiente de sello y reintentos (`backend-node`, Esquema: Sí)
 
 - **Hecho:**
-  - lectura de `TSA_POLICY` (`config-schema.ts:82`, `:144`) y auditoría `TSA_UNAVAILABLE`
+  - lectura de `TSA_POLICY` (`config-schema.ts:104`, `:169`) y auditoría `TSA_UNAVAILABLE`
     (`signature.service.ts:216-223`);
   - aviso `warning` al SIEM (`siem.service.ts:24`);
   - un patrón de trabajo programado con cortes por fallos seguidos (`archive-renewal.service.ts:133-184`).
 - **Ajustar (ADR-0002):**
-  - `TSA_REQUIRED` sustituye a `TSA_POLICY` (`docs/PLAN_REMEDIACION.md:754`);
+  - `TSA_REQUIRED` sustituye a `TSA_POLICY` (`docs/PLAN_REMEDIACION.md:756`);
   - el estado `PENDIENTE_SELLO_TIEMPO` se añade en `documentState.ts`. Ese archivo dice que un estado nuevo exige un
     ADR (`documentState.ts:21-24`), y ADR-0009 lo deja para T-03.2b sin decidir el detalle
     (`docs/adr/0009-maquina-de-estados-estado-real.md:92-93`). **Hay que confirmar si basta ADR-0009 o hace falta un
@@ -810,7 +810,7 @@ tarea encontrará al empezar.
 
 - **Hecho:**
   - trabajo diario a las 4:30 (`backend/src/services/cron.service.ts:173-175`) con `PADES_RENEW_BEFORE_DAYS=180`
-    (`config-schema.ts:69`, `:124`), los más urgentes primero (`archive-renewal.service.ts:133-184`);
+    (`config-schema.ts:90`, `:146`), los más urgentes primero (`archive-renewal.service.ts:133-184`);
   - auditoría `ARCHIVE_TIMESTAMP_RENEWED` (`archive-renewal.service.ts:98-104`);
   - comprobación de revisión incremental (`:76-79`) y de huella (`:56-59`).
 - **Ajustar:**
@@ -843,7 +843,7 @@ tarea encontrará al empezar.
 
 - **Hecho:**
   - `.p12` con la contraseña por Docker secret (`ENGINE_CERT_PASSWORD_FILE`, `settings.py:99-112`,
-    `docker-compose.yml:144`);
+    `docker-compose.yml:148`);
   - `.p12` de departamento con la contraseña cifrada en la BD
     (`backend/src/controllers/certificate.controller.ts:59-63`).
   - Nada de PKCS#11.
