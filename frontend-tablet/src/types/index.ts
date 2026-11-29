@@ -15,6 +15,10 @@ export const DOCUMENT_STATUS = {
   CANCELLED: 'CANCELLED',
   MARKING_FOR_DELETION: 'MARKING_FOR_DELETION',
   EXPIRED: 'EXPIRED',
+  /** ADR-0010: firmado, pendiente del sello de tiempo (se completa solo) */
+  PENDING_TIMESTAMP: 'PENDING_TIMESTAMP',
+  /** ADR-0010: el sellado no superó la validación; lo revisa IT */
+  SEAL_ERROR: 'SEAL_ERROR',
 } as const;
 export type DocumentStatus = typeof DOCUMENT_STATUS[keyof typeof DOCUMENT_STATUS];
 export const isActiveStatus = (status: string): boolean =>

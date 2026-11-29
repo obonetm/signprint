@@ -10,6 +10,9 @@ Comandos
   generate         Genera un par RSA-4096 (ADR-0001). Escribe la clave PÚBLICA (para importarla en el panel de IT)
                    y las N partes. La privada no se escribe nunca.
   split-existing   Reparte una privada existente (la del servidor anterior a A5) y escribe su pública.
+  rotate           Genera una clave nueva (como generate) y su registro de rotación firmado: prueba de posesión de
+                   la nueva y, con --previous-share, aval de la anterior (historial de claves encadenado).
+  verify-rotation  Comprueba un registro de rotación (y el aval de la clave anterior si se da su pública).
   migrate-server-key  Todo el paso a custodia de la clave de un servidor anterior (T-01.1): reparte la privada,
                    comprueba las partes, deja en la carpeta de claves solo su pública y borra la privada.
   inspect          Sin partes: muestra el registro de evidencias de un PDF firmado y comprueba su integridad.
@@ -201,6 +204,75 @@ def write_key_material(private_key: rsa.RSAPrivateKey, out_dir: Path, label: str
     return {"key_id": kid, "public": out_dir / "public.pem", "shares": files}
 
 
+ROTATION_FORMAT = "clinicsign-key-rotation"
+
+
+def _sign(key: rsa.RSAPrivateKey, payload: bytes) -> str:
+    sig = key.sign(payload, padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.DIGEST_LENGTH),
+                   hashes.SHA256())
+    return base64.b64encode(sig).decode()
+
+
+def _verify(public_key: rsa.RSAPublicKey, payload: bytes, sig_b64: str) -> bool:
+    try:
+        public_key.verify(base64.b64decode(sig_b64), payload,
+                          padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.DIGEST_LENGTH),
+                          hashes.SHA256())
+        return True
+    except Exception:  # noqa: BLE001 — firma inválida o mal codificada
+        return False
+
+
+def _rotation_payload(record: Dict[str, Any]) -> bytes:
+    body = {k: record[k] for k in ("format", "version", "keyId", "publicKeyPem", "label", "createdAt", "previousKeyId")}
+    return json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def rotation_record(new_key: rsa.RSAPrivateKey, label: str, previous: Optional[rsa.RSAPrivateKey] = None) -> Dict[str, Any]:
+    """T-01.4: registro firmado de una clave nueva para el historial de claves públicas.
+
+    - `proofOfPossession`: firma con la clave NUEVA (quien la generó tiene su privada).
+    - `previousKeySignature`: firma con la clave ANTERIOR, reconstruida con sus partes (encadena el historial:
+      solo los custodios de la anterior pueden avalar la nueva).
+    Firmas RSA-PSS/SHA-256 sobre el JSON canónico del registro sin las firmas.
+    """
+    record: Dict[str, Any] = {
+        "format": ROTATION_FORMAT,
+        "version": 1,
+        "keyId": key_id(new_key.public_key()),
+        "publicKeyPem": public_pem(new_key.public_key()),
+        "label": label,
+        "createdAt": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
+        "previousKeyId": key_id(previous.public_key()) if previous is not None else None,
+    }
+    payload = _rotation_payload(record)
+    record["proofOfPossession"] = _sign(new_key, payload)
+    if previous is not None:
+        record["previousKeySignature"] = _sign(previous, payload)
+    return record
+
+
+def verify_rotation_record(record: Dict[str, Any], previous_public_pem: Optional[str] = None) -> List[str]:
+    """Errores del registro (vacío si es correcto). Con `previous_public_pem` exige el aval de la clave anterior."""
+    errors: List[str] = []
+    try:
+        public = serialization.load_pem_public_key(record["publicKeyPem"].encode())
+        payload = _rotation_payload(record)
+    except Exception as exc:  # noqa: BLE001
+        return [f"registro ilegible: {exc}"]
+    if not isinstance(public, rsa.RSAPublicKey) or key_id(public) != record.get("keyId"):
+        errors.append("la clave pública no corresponde a keyId")
+    elif not _verify(public, payload, record.get("proofOfPossession", "")):
+        errors.append("la prueba de posesión de la clave nueva no es válida")
+    if previous_public_pem is not None:
+        previous = serialization.load_pem_public_key(previous_public_pem.encode())
+        if not isinstance(previous, rsa.RSAPublicKey) or key_id(previous) != record.get("previousKeyId"):
+            errors.append("la clave anterior no es la que indica previousKeyId")
+        elif not _verify(previous, payload, record.get("previousKeySignature", "")):
+            errors.append("falta o no es válido el aval de la clave anterior")
+    return errors
+
+
 SERVER_PRIVATE_FILE = "biometric_private.pem"
 LEGACY_PUBLIC_FILE = "biometric_legacy_public.pem"
 
@@ -287,6 +359,9 @@ def binding_aad(b: Dict[str, Any]) -> str:
     ])
 
 
+ENVELOPE_ALG = "RSA-OAEP-256+A256GCM"
+
+
 def parse_envelope(envelope_b64: str) -> Dict[str, Any]:
     try:
         env = json.loads(base64.b64decode(envelope_b64))
@@ -295,6 +370,9 @@ def parse_envelope(envelope_b64: str) -> Dict[str, Any]:
     for field in ("encryptedKey", "iv", "ciphertext"):
         if not isinstance(env.get(field), str):
             raise EscrowError(f"El sobre biométrico no tiene {field}.")
+    # ADR-0001 / T-01.2: sin `alg` (sobres anteriores) es RSA-OAEP-256+A256GCM, el único que se sabe descifrar
+    if env.get("alg", ENVELOPE_ALG) != ENVELOPE_ALG:
+        raise EscrowError(f"Algoritmo de sobre no soportado: {env.get('alg')!r}.")
     return env
 
 
@@ -615,6 +693,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     s.add_argument("--shares", type=int, default=3)
     s.add_argument("--threshold", type=int, default=2)
 
+    r = sub.add_parser("rotate", help="genera una clave nueva con su registro de rotación firmado (T-01.4)")
+    r.add_argument("--label", required=True)
+    r.add_argument("--out", required=True, type=Path)
+    r.add_argument("--previous-share", type=Path, action="append", default=[],
+                   help="parte de la clave ANTERIOR (repetir hasta el umbral) para que avale la nueva")
+    r.add_argument("--shares", type=int, default=3)
+    r.add_argument("--threshold", type=int, default=2)
+
+    vr = sub.add_parser("verify-rotation", help="comprueba un registro de rotación")
+    vr.add_argument("--record", required=True, type=Path)
+    vr.add_argument("--previous-public", type=Path, help="public.pem de la clave anterior (exige su aval)")
+
     m = sub.add_parser("migrate-server-key",
                        help="pasa a custodia la clave privada que generó un servidor anterior (T-01.1)")
     m.add_argument("--keys-dir", required=True, type=Path,
@@ -653,6 +743,26 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                   "(con ella el backend no arranca). Importe en el panel de IT una clave nueva hecha con `generate` "
                   "(4096 bits).")
             return 0
+        if args.command == "rotate":
+            previous = None
+            if args.previous_share:
+                previous, _, _ = recover_private_key([p.read_text(encoding="utf-8") for p in args.previous_share])
+            key = rsa.generate_private_key(public_exponent=65537, key_size=RSA_BITS)
+            result = write_key_material(key, args.out, args.label, args.shares, args.threshold)
+            record = rotation_record(key, args.label, previous)
+            del key, previous
+            record_path = args.out / f"rotacion-{record['keyId']}.json"
+            record_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+            _print_key_result(result, args)
+            print(f"Registro de rotación firmado: {record_path} (consérvelo con el acta de la ceremonia). "
+                  "Importe public.pem en el panel de IT.")
+            return 0
+        if args.command == "verify-rotation":
+            record = json.loads(args.record.read_text(encoding="utf-8"))
+            previous_pem = args.previous_public.read_text(encoding="utf-8") if args.previous_public else None
+            errors = verify_rotation_record(record, previous_pem)
+            print("CORRECTO" if not errors else "FALLO: " + "; ".join(errors))
+            return 0 if not errors else 2
         if args.command == "migrate-server-key":
             result = migrate_server_key(args.keys_dir, args.out, args.label, args.shares, args.threshold)
             _print_key_result(result, args)

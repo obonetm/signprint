@@ -27,10 +27,11 @@ def flatten(client, pdf_bytes, **data):
 
 
 class TestConfiguracion:
-    def test_por_defecto_fallback(self):
-        assert DEFAULT_TSA_POLICY == "fallback"
-        assert resolve_tsa_policy({}) == "fallback"
-        assert resolve_tsa_policy({"TSA_POLICY": "  "}) == "fallback"
+    def test_por_defecto_strict(self):
+        """ADR-0002/0010: sin TSA no se entrega el documento (queda pendiente de sello)."""
+        assert DEFAULT_TSA_POLICY == "strict"
+        assert resolve_tsa_policy({}) == "strict"
+        assert resolve_tsa_policy({"TSA_POLICY": "  "}) == "strict"
 
     def test_valores_validos_sin_distinguir_mayusculas(self):
         assert resolve_tsa_policy({"TSA_POLICY": "STRICT"}) == "strict"
@@ -57,7 +58,10 @@ class TestSelladoConTsaCaida:
         with patch("main.pades_signer", dev_signer):
             res = flatten(test_client, valid_pdf_bytes, tsa_policy="strict")
         assert res.status_code == 503
-        assert "TSA" in res.json()["detail"]
+        detail = res.json()["detail"]
+        # ADR-0010: código propio para que el backend deje el documento pendiente de sello
+        assert (detail["type"], detail["code"]) == ("/errors/tsa-unavailable", "TSA_UNAVAILABLE")
+        assert "TSA" in detail["message"]
         assert b"%PDF" not in res.content
 
     def test_sin_politica_en_la_peticion_se_usa_la_del_motor(self, test_client, valid_pdf_bytes, dev_signer, tsa_caida):
@@ -93,8 +97,9 @@ class TestEstadoDelSello:
     def test_con_tsa_que_responde_el_estado_es_stamped(self, valid_pdf_bytes, dev_signer, monkeypatch):
         """Sin red: se sustituye la firma real para comprobar solo la decisión del estado."""
         monkeypatch.setenv("ENABLE_TSA", "true")
+        monkeypatch.setenv("TSA_URLS", "https://tsa.example/a")
         firmado = b"%PDF-1.7 /ByteRange [0 1 2 3]"
-        with patch("main._sign", return_value=firmado) as sign:
+        with patch("main._sign", return_value=firmado) as sign, patch("main.validate_sealed", return_value={"ok": True}):
             out, status = main.seal_pdf_with_status(main.io.BytesIO(valid_pdf_bytes), dev_signer, tsa_policy="strict")
         assert (out, status) == (firmado, "stamped")
         assert sign.call_args.args[2] is not None  # se pidió sello de tiempo
@@ -102,6 +107,7 @@ class TestEstadoDelSello:
     def test_un_error_que_no_es_de_la_tsa_no_se_disfraza_de_fallback(self, valid_pdf_bytes, dev_signer, monkeypatch):
         """Con 'fallback', un fallo del certificado o del PDF sigue siendo 500: solo la TSA activa el reintento."""
         monkeypatch.setenv("ENABLE_TSA", "true")
+        monkeypatch.setenv("TSA_URLS", "https://tsa.example/a")
         with patch("main._sign", side_effect=ValueError("clave no soportada")) as sign:
             with pytest.raises(main.HTTPException) as err:
                 main.seal_pdf_with_status(main.io.BytesIO(valid_pdf_bytes), dev_signer, tsa_policy="fallback")

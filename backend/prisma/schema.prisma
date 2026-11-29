@@ -159,6 +159,9 @@ model Document {
   // E5: huellas SHA-256 de versiones anteriores del PDF firmado (antes de renovar el sello de archivo), JSON;
   // la verificación (A6) sigue aceptando esas copias
   previousPdfSha256s String?
+  /// T-03.3: rutas (relativas a uploads) de las versiones anteriores del PDF firmado, JSON ["…"]. Cada ampliación
+  /// B-LTA conserva la anterior en lugar de sobrescribirla
+  previousPdfPaths   String?
 
   // Optimistic Concurrency Control (OCC)
   version            Int        @default(1)
@@ -168,6 +171,7 @@ model Document {
 
   auditLogs          AuditLog[]
   signatureSlots     SignatureSlot[]
+  pendingSeal        PendingSeal?
   template           Template?  @relation(fields: [templateId], references: [id])
   tenant             Tenant     @relation(fields: [tenantId], references: [id])
 
@@ -370,4 +374,25 @@ model GlobalTemplate {
   createdAt       DateTime @default(now())
   filenamePattern String?
   version         Int      @default(1)
+}
+
+/// T-03.2b (ADR-0010): sellado pendiente de un documento ya firmado. La orden de sellado (elementos, evidencias,
+/// vector biométrico cifrado…) va CIFRADA (CRYPTO_SECRET) y se borra al sellar.
+model PendingSeal {
+  id            String    @id @default(uuid())
+  tenantId      String
+  documentId    String    @unique
+  /// PENDING (se reintenta: PENDING_TIMESTAMP) | FAILED (falló la autovalidación: SEAL_ERROR, espera a IT)
+  state         String    @default("PENDING")
+  payload       String
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  lastError     String?
+  /// Cuándo se avisó a IT de que la TSA lleva más de 30 minutos sin responder (una vez por documento)
+  alertedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  document      Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([state, nextAttemptAt])
 }

@@ -156,7 +156,7 @@ export const processSignature = async (req: Request, res: Response) => {
   if (!tenantId || !operatorId) return res.status(401).json({ error: 'Sesión no válida.' });
 
   try {
-    const { updatedDocument, auditLog, signedRelPath } = await DocumentService.processSignature(
+    const { updatedDocument, auditLog, signedRelPath, pending } = await DocumentService.processSignature(
       id,
       tenantId,
       elements,
@@ -172,6 +172,19 @@ export const processSignature = async (req: Request, res: Response) => {
       req.currentUser?.role // T-00.6: el actor de la máquina de estados sale del rol autenticado
     );
 
+    // ADR-0010 (T-03.2c): la firma está tomada; el sellado se completará después (TSA caída) o lo revisará IT
+    if (pending) {
+      const sealError = updatedDocument.status === DOCUMENT_STATUS.SEAL_ERROR;
+      return res.status(202).json({
+        message: sealError
+          ? 'Firma recibida. El sellado no superó la validación: IT lo revisará.'
+          : 'Firma recibida. Pendiente del sello de tiempo: se completará automáticamente.',
+        pending: true,
+        document: updatedDocument,
+        auditLog,
+      });
+    }
+
     return res.status(200).json({
       message: 'Documento firmado, aplanado y completado exitosamente.',
       document: updatedDocument,
@@ -180,6 +193,20 @@ export const processSignature = async (req: Request, res: Response) => {
     });
   } catch (error: unknown) {
     return sendError(res, error, 'Error interno del servidor al procesar la firma.');
+  }
+};
+
+/** ADR-0010: IT reintenta el sellado de un documento en SEAL_ERROR (pasa a PENDING_TIMESTAMP y lo recoge el cron). */
+export const retrySeal = async (req: Request, res: Response) => {
+  const tenantId = req.tenantId;
+  const operatorId = req.operatorId;
+  if (!tenantId || !operatorId) return res.status(401).json({ error: 'Sesión no válida.' });
+  try {
+    const { SignatureService } = await import('../../services/signature.service');
+    await SignatureService.retrySealError(req.params.id, tenantId, operatorId);
+    return res.status(202).json({ message: 'Sellado reintentado: el documento queda pendiente y se completará en unos minutos.' });
+  } catch (error: unknown) {
+    return sendError(res, error, 'No se pudo reintentar el sellado.');
   }
 };
 

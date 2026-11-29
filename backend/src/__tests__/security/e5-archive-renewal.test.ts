@@ -59,6 +59,9 @@ describe('E5 · renovación del sello de archivo', () => {
     expect(updated.signedPdfSha256).toBe(sha(onDisk));
     expect(JSON.parse(updated.previousPdfSha256s!)).toEqual([sha(pdf)]);
     expect(updated.archiveExpiresAt?.toISOString()).toBe('2031-01-01T00:00:00.000Z');
+    // T-03.3: la versión anterior se conserva intacta junto al PDF
+    const [versionRel] = JSON.parse(updated.previousPdfPaths!);
+    expect(fs.readFileSync(path.join(process.cwd(), 'uploads', versionRel)).equals(pdf)).toBe(true);
 
     const pub = await findPublicVerification(updated.verificationCode!);
     expect(pub?.previousPdfSha256s).toEqual([sha(pdf)]);
@@ -133,5 +136,16 @@ describe('E5 · renovación del sello de archivo', () => {
     const result = await renewDueArchiveTimestamps();
     expect(result.renewed).toBe(0);
     expect((await prisma.document.findUniqueOrThrow({ where: { id: doc.id } })).signedPdfSha256).toBe(sha(pdf));
+  });
+
+  it('T-03.3: un B-LT (nivel por defecto) también se amplía y pasa a B-LTA conservando su versión', async () => {
+    const { doc, pdf } = await sealedDoc(20);
+    await prisma.document.update({ where: { id: doc.id }, data: { padesLevel: 'B-LT' } });
+    engineReturns(input => Buffer.concat([input, Buffer.from('\n% primer sello de archivo\n%%EOF\n')]));
+    await renewDueArchiveTimestamps();
+    const updated = await prisma.document.findUniqueOrThrow({ where: { id: doc.id } });
+    expect(updated.padesLevel).toBe('B-LTA');
+    const [versionRel] = JSON.parse(updated.previousPdfPaths!);
+    expect(fs.readFileSync(path.join(process.cwd(), 'uploads', versionRel)).equals(pdf)).toBe(true);
   });
 });

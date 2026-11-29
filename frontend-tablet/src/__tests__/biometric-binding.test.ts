@@ -18,15 +18,21 @@ vi.mock('../lib/api', () => ({ default: { get: (...args: unknown[]) => apiGet(..
 const subtle = globalThis.crypto.subtle;
 const fromB64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
-async function makeKeyPair() {
+async function generateKeyPair(bits = 4096) {
   const pair = await subtle.generateKey(
-    { name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    { name: 'RSA-OAEP', modulusLength: bits, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
     true,
     ['encrypt', 'decrypt']
   );
   const spki = await subtle.exportKey('spki', pair.publicKey);
   const b64 = btoa(String.fromCharCode(...new Uint8Array(spki)));
   return { privateKey: pair.privateKey, pem: `-----BEGIN PUBLIC KEY-----\n${b64}\n-----END PUBLIC KEY-----\n` };
+}
+// RSA de 4096 bits (ADR-0001) es lento de generar: un par por tamaño para todo el archivo
+const keyPairs = new Map<number, ReturnType<typeof generateKeyPair>>();
+function makeKeyPair(bits = 4096) {
+  if (!keyPairs.has(bits)) keyPairs.set(bits, generateKeyPair(bits));
+  return keyPairs.get(bits)!;
 }
 
 /** Descifra como el custodio: con la AAD del binding que viaja en claro. */
@@ -86,6 +92,7 @@ describe('vinculación del vector biométrico (A2)', () => {
     const token = await encryptBiometricData({ firma: 1 }, binding);
     const env = JSON.parse(atob(token));
     expect(env.v).toBe(2);
+    expect(env.alg).toBe('RSA-OAEP-256+A256GCM'); // T-01.2, ADR-0001
     expect(env.binding).toEqual(binding);
     await expect(decrypt(token, privateKey, bindingAad(binding))).resolves.toEqual({ firma: 1 });
     // Sin la AAD correcta (otro documento, o sin AAD) no descifra

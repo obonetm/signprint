@@ -24,13 +24,19 @@ function toPem(spki: ArrayBuffer): string {
 
 const fromB64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
-async function makeKeyPair() {
+async function generateKeyPair(bits = 4096) {
   const pair = await subtle.generateKey(
-    { name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    { name: 'RSA-OAEP', modulusLength: bits, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
     true,
     ['encrypt', 'decrypt']
   );
   return { privateKey: pair.privateKey, pem: toPem(await subtle.exportKey('spki', pair.publicKey)) };
+}
+// RSA de 4096 bits (ADR-0001) es lento de generar: un par por tamaño para todo el archivo
+const keyPairs = new Map<number, ReturnType<typeof generateKeyPair>>();
+function makeKeyPair(bits = 4096) {
+  if (!keyPairs.has(bits)) keyPairs.set(bits, generateKeyPair(bits));
+  return keyPairs.get(bits)!;
 }
 
 /** Descifra como lo hace el servidor: RSA-OAEP para la clave AES y AES-GCM para el payload. */
@@ -64,6 +70,13 @@ describe('cifrado del vector biométrico', () => {
     expect(token).not.toContain('tablet');
     expect(apiGet).toHaveBeenCalledWith('/api/crypto/public-key');
     await expect(decrypt(token, privateKey)).resolves.toEqual({ keyId: 'k1', data: vector });
+  });
+
+  it('se niega a cifrar con una clave RSA de menos de 3072 bits (T-01.2)', async () => {
+    const { pem } = await makeKeyPair(2048);
+    apiGet.mockResolvedValue({ data: { keyId: 'debil', pem } });
+    const { encryptBiometricData } = await load();
+    await expect(encryptBiometricData({ a: 1 })).rejects.toThrow(/demasiado débil/);
   });
 
   it('usa la clave en caché (localStorage) sin conexión', async () => {

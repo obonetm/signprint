@@ -70,8 +70,16 @@ export const DOCUMENT_STATUS = {
   CANCELLED: 'CANCELLED',
   MARKING_FOR_DELETION: 'MARKING_FOR_DELETION',
   EXPIRED: 'EXPIRED',
+  /** ADR-0010 (Anexo A: PENDIENTE_SELLO_TIEMPO): firmado, ninguna TSA respondió; se reintenta solo */
+  PENDING_TIMESTAMP: 'PENDING_TIMESTAMP',
+  /** ADR-0010 (Anexo A: ERROR_SELLADO): el PDF sellado no superó la autovalidación; no se entrega, IT reintenta */
+  SEAL_ERROR: 'SEAL_ERROR',
 } as const;
 export type DocumentStatus = typeof DOCUMENT_STATUS[keyof typeof DOCUMENT_STATUS];
+
+/** ADR-0010: códigos de error del motor que deciden el estado del documento al sellar. */
+export const TSA_UNAVAILABLE_CODE = 'TSA_UNAVAILABLE';
+export const SEAL_VALIDATION_FAILED_CODE = 'SEAL_VALIDATION_FAILED';
 /** Estados en los que el documento sigue en la cola de firma. */
 export const ACTIVE_DOCUMENT_STATUSES: DocumentStatus[] = [DOCUMENT_STATUS.PENDING, DOCUMENT_STATUS.PROCESSING];
 /**

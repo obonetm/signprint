@@ -101,7 +101,8 @@ export const DEFAULTS = {
   SIEM_SYSLOG_PROTOCOL: 'udp',
   SIEM_APP_NAME: 'clinicsign',
   SIEM_INCLUDE_DESCRIPTION: false,
-  TSA_POLICY: 'fallback' satisfies TsaPolicy,
+  // ADR-0002/0010: sin TSA no se entrega; el documento queda pendiente de sello. fallback solo en desarrollo y demo
+  TSA_POLICY: 'strict' satisfies TsaPolicy,
   LOG_LEVEL: 'info',
   ADMIN_2FA_REQUIRED: false,
   WEBHOOK_ALLOW_HTTP: false,

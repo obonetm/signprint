@@ -65,8 +65,9 @@ services:
       - LOCK_TIMEOUT_MINUTES=${LOCK_TIMEOUT_MINUTES:-30}
       # Impresión: servidor CUPS del hospital (host[:puerto]). Sin él, imprimir responde 503 con un mensaje claro
       - CUPS_SERVER=${CUPS_SERVER:-}
-      # Si la TSA no responde: fallback (sellar sin sello de tiempo y auditar TSA_UNAVAILABLE) o strict (503)
-      - TSA_POLICY=${TSA_POLICY:-fallback}
+      # Si ninguna TSA responde: strict (ADR-0002/0010: firmado y pendiente de sello, se reintenta) o fallback (solo
+      # desarrollo y demo: sellar sin sello de tiempo y auditar TSA_UNAVAILABLE)
+      - TSA_POLICY=${TSA_POLICY:-strict}
       # T-03.6: control de deriva del reloj. Servidores NTP del hospital (host[:puerto], separados por comas; vacío =
       # no configurado) y deriva máxima (ms) antes de avisar. Solo requiere salida UDP 123 hacia ellos; no publica puertos
       - NTP_SERVERS=${NTP_SERVERS:-}
@@ -134,9 +135,11 @@ services:
       - ENVIRONMENT=production
       - PYTHONDONTWRITEBYTECODE=1
       - ENABLE_TSA=${ENABLE_TSA:-false}
-      - TSA_URL=${TSA_URL:-https://timestamp.digicert.com}
+      # ADR-0002: dos TSA cualificadas (principal y respaldo) separadas por comas; sin valor por defecto
+      - TSA_URLS=${TSA_URLS:-}
+      - TSA_URL=${TSA_URL:-}
       # Política por defecto del motor; el backend envía la suya (misma variable) en cada petición
-      - TSA_POLICY=${TSA_POLICY:-fallback}
+      - TSA_POLICY=${TSA_POLICY:-strict}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # Autenticación: solo el backend (que conoce la clave) puede usar el motor
       - ENGINE_API_KEY_FILE=/run/secrets/engine_api_key
@@ -147,7 +150,7 @@ services:
       # SOLO PRUEBAS: certificado autofirmado en memoria, sin validez legal
       - ENGINE_DEV_CERT=${ENGINE_DEV_CERT:-false}
       # E5: PAdES B-LTA (validación + sello de archivo). Raíces extra en el volumen del certificado (/app/cert)
-      - PADES_LEVEL=${PADES_LEVEL:-B-T}
+      - PADES_LEVEL=${PADES_LEVEL:-B-LT}
       - PADES_ALLOW_FETCHING=${PADES_ALLOW_FETCHING:-true}
       - PADES_TRUST_ROOTS_FILE=${PADES_TRUST_ROOTS_FILE:-}
     secrets:

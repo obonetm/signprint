@@ -26,6 +26,8 @@ const STATUS_LABELS: Record<Document['status'], string> = {
  CANCELLED: 'Cancelado',
  MARKING_FOR_DELETION: 'Caducando',
  EXPIRED: 'Caducado',
+ PENDING_TIMESTAMP: 'Firmado, pendiente de sello',
+ SEAL_ERROR: 'Error de sellado',
 };
 
 export interface DocumentCardProps {

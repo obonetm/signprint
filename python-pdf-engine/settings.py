@@ -15,9 +15,10 @@ pydantic-settings (ver docs/historial-tareas/T-00.7b.md).
 | `ENGINE_CERT_PASSWORD` o `ENGINE_CERT_PASSWORD_FILE` | — | Obligatoria con `ENGINE_CERT_FILE` (solo se lee entonces) |
 | `ENGINE_DEV_CERT` | `false` | Solo `true` (sin distinguir mayúsculas) activa el certificado de pruebas |
 | `ENABLE_TSA` | `false` | `true` o `false` |
-| `TSA_URL` | `https://timestamp.digicert.com` | HTTPS obligatorio si `ENABLE_TSA=true` |
-| `TSA_POLICY` | `fallback` | `strict` o `fallback` |
-| `PADES_LEVEL` | `B-T` | `B-T` o `B-LTA` |
+| `TSA_URLS` | vacío | TSA en orden de preferencia, separadas por comas (ADR-0002: dos cualificadas en producción); HTTPS; obligatoria si `ENABLE_TSA=true` |
+| `TSA_URL` | vacío | Una sola TSA (compatibilidad); se usa si no hay `TSA_URLS` |
+| `TSA_POLICY` | `strict` | `strict` o `fallback` (solo desarrollo y demo) |
+| `PADES_LEVEL` | `B-LT` | `B-T`, `B-LT` o `B-LTA` (con TSA; sin TSA el nivel es B-B) |
 | `PADES_ALLOW_FETCHING` | `true` | `true` o `false` |
 | `PADES_TRUST_ROOTS_FILE` | vacío | Si está, debe contener certificados legibles (PEM o DER) |
 
@@ -66,15 +67,17 @@ logger = logging.getLogger("pdf-engine")
 
 MIN_API_KEY_LENGTH = 32
 
-PADES_LEVELS = ("B-T", "B-LTA")
-DEFAULT_TSA_URL = "https://timestamp.digicert.com"
+PADES_LEVELS = ("B-T", "B-LT", "B-LTA")
+# ADR-0002: ya no hay TSA por defecto (DigiCert no es una TSA cualificada eIDAS); se configura en TSA_URLS
+DEFAULT_TSA_URL = ""
 
 # ── Política ante la caída de la TSA (L7) ──────────────────────────────────
 # strict:   si la TSA no responde, no se sella (503) y el documento puede firmarse más tarde.
 # fallback: se sella SIN sello de tiempo (la firma PAdES sigue siendo válida, pero la fecha la pone el
 #           servidor, no un tercero de confianza) y la respuesta lo indica para que quede en la auditoría.
 TSA_POLICIES = ("strict", "fallback")
-DEFAULT_TSA_POLICY: Literal["strict", "fallback"] = "fallback"
+# ADR-0002/0010: por defecto strict (sin TSA no se entrega); fallback solo en desarrollo y demo
+DEFAULT_TSA_POLICY: Literal["strict", "fallback"] = "strict"
 
 
 class SettingsError(RuntimeError):
@@ -188,7 +191,7 @@ def _tsa_policy(value: Any) -> Any:
 EnvText = Annotated[str, BeforeValidator(_text)]
 EnvBool = Annotated[bool, BeforeValidator(_strict_bool)]
 EnvFlag = Annotated[bool, BeforeValidator(_lenient_true)]
-PadesLevel = Annotated[Literal["B-T", "B-LTA"], BeforeValidator(_pades_level)]
+PadesLevel = Annotated[Literal["B-T", "B-LT", "B-LTA"], BeforeValidator(_pades_level)]
 TsaPolicy = Annotated[Literal["strict", "fallback"], BeforeValidator(_tsa_policy)]
 EnvSecret = Annotated[SecretStr | None, BeforeValidator(_secret)]
 
@@ -305,7 +308,8 @@ class EngineSettings(_EnvModel):
 
     enable_tsa: EnvBool = Field(False, validation_alias="ENABLE_TSA")
     tsa_url: EnvText = Field(DEFAULT_TSA_URL, validation_alias="TSA_URL")
-    pades_level: PadesLevel = Field("B-T", validation_alias="PADES_LEVEL")
+    tsa_urls: EnvText = Field("", validation_alias="TSA_URLS", validate_default=True)
+    pades_level: PadesLevel = Field("B-LT", validation_alias="PADES_LEVEL")
     pades_allow_fetching: EnvBool = Field(True, validation_alias="PADES_ALLOW_FETCHING")
     trust_roots_file: EnvText = Field("", validation_alias="PADES_TRUST_ROOTS_FILE")
 
@@ -313,9 +317,28 @@ class EngineSettings(_EnvModel):
     @classmethod
     def _https_tsa(cls, value: str, info: ValidationInfo) -> str:
         # Validador de campo (no de modelo) para que el error salga junto a los demás; enable_tsa se valida antes
-        if info.data.get("enable_tsa") and not value.startswith("https://"):
+        if info.data.get("enable_tsa") and value and not value.startswith("https://"):
             raise ValueError(f"TSA_URL debe usar HTTPS para evitar ataques Man-in-the-Middle ({value!r}).")
         return value
+
+    @field_validator("tsa_urls")
+    @classmethod
+    def _https_tsa_list(cls, value: str, info: ValidationInfo) -> str:
+        urls = [u.strip() for u in value.split(",") if u.strip()]
+        if info.data.get("enable_tsa"):
+            bad = [u for u in urls if not u.startswith("https://")]
+            if bad:
+                raise ValueError(f"TSA_URLS debe usar HTTPS para evitar ataques Man-in-the-Middle ({bad[0]!r}).")
+            # Si TSA_URL ya dio error (no está en info.data) no se repite el aviso de que falta la TSA
+            if not urls and "tsa_url" in info.data and not info.data.get("tsa_url"):
+                raise ValueError("ENABLE_TSA=true exige TSA_URLS (ADR-0002: dos TSA cualificadas, principal y respaldo).")
+        return ",".join(urls)
+
+    @property
+    def tsa_url_list(self) -> list[str]:
+        """TSA en orden de preferencia: TSA_URLS o, si no hay, TSA_URL."""
+        urls = [u for u in self.tsa_urls.split(",") if u]
+        return urls or ([self.tsa_url] if self.tsa_url else [])
 
     @field_validator("trust_roots_file")
     @classmethod

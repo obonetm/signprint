@@ -6,6 +6,7 @@ import io
 
 import main
 import pytest
+from fastapi import HTTPException
 from pyhanko.pdf_utils.reader import PdfFileReader
 from pyhanko.sign import signers
 from pyhanko.sign.validation import validate_pdf_signature
@@ -56,15 +57,14 @@ def test_b_lta_incluye_dss_y_sello_de_archivo(lta_env):
     assert status_v.intact and status_v.valid
 
 
-def test_sin_cadena_de_confianza_de_la_tsa_cae_a_b_t(lta_env, monkeypatch):
+def test_sin_cadena_de_confianza_no_baja_a_b_t_en_silencio(lta_env, monkeypatch):
+    """T-03.1/T-03.4: antes se sellaba en B-T anunciando el error; ahora no se entrega un nivel menor al configurado."""
     monkeypatch.delenv("PADES_TRUST_ROOTS_FILE")
-    report = {}
     # Un firmante que no incluye su CA y una CA que no está en ninguna lista: la cadena no se puede validar
     orphan = signers.SimpleSigner(signing_cert=lta_env["signer"].signing_cert, signing_key=lta_env["signer"].signing_key, cert_registry=SimpleCertificateStore())
-    out, _ = main.seal_pdf_with_status(io.BytesIO(_blank_pdf()), orphan, level_report=report)
-    assert report["level"] == "B-T"
-    assert "ltaError" in report
-    assert _sig_kinds(out) == ["/Sig"]
+    with pytest.raises(HTTPException) as exc:
+        main.seal_pdf_with_status(io.BytesIO(_blank_pdf()), orphan, level_report={})
+    assert exc.value.status_code == 500
 
 
 def test_b_t_por_defecto(lta_env, monkeypatch):
@@ -92,3 +92,15 @@ def test_renovacion_sin_tsa_responde_409(test_client, monkeypatch):
     monkeypatch.setattr(main, "build_timestamper", lambda: None)
     res = test_client.post("/api/pdf/renew-archive-timestamp", files={"file": ("d.pdf", _blank_pdf(), "application/pdf")})
     assert res.status_code == 409
+
+
+def test_renovacion_de_un_b_lt_le_anade_el_primer_sello_de_archivo(lta_env, test_client, monkeypatch):
+    """T-03.3: los B-LT (nivel por defecto) también se amplían: el primer sello de archivo los convierte en B-LTA."""
+    monkeypatch.setenv("PADES_LEVEL", "B-LT")
+    sealed, _ = main.seal_pdf_with_status(io.BytesIO(_blank_pdf()), lta_env["signer"], level_report={})
+    assert _sig_kinds(sealed) == ["/Sig"]
+    res = test_client.post("/api/pdf/renew-archive-timestamp", files={"file": ("d.pdf", sealed, "application/pdf")})
+    assert res.status_code == 200, res.text
+    assert res.content[: len(sealed)] == sealed
+    assert _sig_kinds(res.content) == ["/Sig", "/DocTimeStamp"]
+    assert res.headers["X-Pades-Level"] == "B-LTA" and res.headers["X-Archive-Expires"]

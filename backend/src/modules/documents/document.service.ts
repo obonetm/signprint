@@ -119,7 +119,8 @@ export class DocumentService {
     }
 
     const result = await SignatureService.processSignature(id, tenantId, elements, version, encryptedVector, operatorId, tabletId, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision, actorRole);
-    SocketService.emitDocument(tenantId, 'document:completed', result.updatedDocument);
+    // ADR-0010: pendiente de sello o con error de sellado no es «completado»: sale de la bandeja igualmente
+    SocketService.emitDocument(tenantId, result.pending ? 'document:updated' : 'document:completed', result.updatedDocument);
     return result;
   }
 

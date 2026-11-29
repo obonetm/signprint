@@ -182,7 +182,7 @@ chown -R 1000:1000 "$UPLOADS_VOLUME_PATH" "$SSL_CERTS_PATH" "$DB_VOLUME_PATH" "$
 # Solo las carpetas (755, para que el contenedor las recorra). Los archivos no se tocan: los PDF de pacientes,
 # la BD y key.pem deben seguir sin permiso de lectura para otros si el script se vuelve a ejecutar (B5).
 find "$UPLOADS_VOLUME_PATH" "$SSL_CERTS_PATH" "$DB_VOLUME_PATH" -type d -exec chmod 755 {} +
-chmod 700 "$KEYS_VOLUME_PATH"  # clave privada del cifrado biométrico
+chmod 700 "$KEYS_VOLUME_PATH"  # claves biométricas públicas (la privada la tienen los custodios, T-01.1)
 
 # 7. Generar certificado SSL auto-firmado
 if [ "$GENERATE_SSL" = "y" ]; then

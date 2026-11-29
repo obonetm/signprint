@@ -62,7 +62,11 @@ async function encryptRecord(documentId: string, payload: SignaturePayload): Pro
 }
 
 /** Resultado del envío: `sent` si el servidor la aceptó; `queued` si quedó guardada en la tablet para enviarla después. */
-export type SubmitOutcome = 'sent' | 'queued';
+/**
+ * sent: firmado y sellado · queued: sin servidor, guardado en la tablet · sealPending: el servidor recibió la firma pero
+ * el sellado queda pendiente (TSA caída) o lo revisará IT (ADR-0010, T-03.2c); la firma no se pierde
+ */
+export type SubmitOutcome = 'sent' | 'queued' | 'sealPending';
 
 /**
  * ¿Merece la pena guardar la firma y reintentarla? Sí si no hubo respuesta (sin red, servidor caído, tiempo
@@ -108,8 +112,8 @@ export class SignatureSyncService {
 
     if (navigator.onLine) {
       try {
-        await api.post(`${API_BASE}/api/documents/${documentId}/sign`, body, { timeout: 15_000 });
-        return 'sent';
+        const res = await api.post(`${API_BASE}/api/documents/${documentId}/sign`, body, { timeout: 15_000 });
+        return res.status === 202 && res.data?.pending ? 'sealPending' : 'sent';
       } catch (err: unknown) {
         // ROB-7: antes solo se guardaba si el navegador se creía sin red; con wifi pero sin servidor la firma se perdía
         if (!isRetryableSubmitError(err)) throw err;

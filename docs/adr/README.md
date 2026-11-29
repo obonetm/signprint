@@ -25,7 +25,7 @@ propuesta ──► aceptada ──► sustituida (por un ADR posterior)
 | --- | --- | --- | --- | --- |
 | [0001](0001-algoritmo-sobre-biometrico.md) | Algoritmo del sobre biométrico | aceptada | DPD + IT (con la dirección técnica) | T-01.2a (plan: T-01.2) |
 | [0002](0002-proveedor-tsa-cualificada.md) | Proveedor de TSA cualificada | aceptada | Dirección + IT | T-03.2 (a, b y c) |
-| [0003](0003-certificado-de-sello.md) | Certificado de sello: .p12 o HSM/PKCS#11 | aceptada | IT + Dirección | T-03.5 |
+| [0003](0003-certificado-de-sello.md) | Certificado de sello: .p12 o HSM/PKCS#11 | aceptada (modificada: solo .p12) | IT + Dirección | T-03.5 (descartada) |
 | [0004](0004-ca-del-tls.md) | CA del TLS | aceptada (2026-11-29) | IT | T-06.2 |
 | [0005](0005-lenguaje-del-agente-windows.md) | Lenguaje del agente Windows | aceptada (2026-11-29) | Dirección técnica + IT | T-05.4 (a, b, c, d) |
 | [0006](0006-conector-his-inicial.md) | Conector HIS inicial | aceptada (2026-11-29): sin conector por ahora | IT del hospital + Dirección | T-04.5 |

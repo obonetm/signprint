@@ -15,10 +15,10 @@ El sistema ClinicSign está configurado por defecto para utilizar una Autoridad 
 Para hacer esto de forma segura sin exponer el servidor a vulnerabilidades o descargas de malware, el Firewall perimetral del hospital debe implementar un filtrado estricto de salida (Egress Filtering).
 
 ### Reglas Egress Recomendadas
-El servidor **no debe tener acceso general a Internet**. Solo debe permitirse el tráfico HTTPS hacia el proveedor criptográfico configurado en su archivo `.env` (por defecto, DigiCert).
+El servidor **no debe tener acceso general a Internet**. Solo debe permitirse el tráfico HTTPS hacia las TSA configuradas en `TSA_URLS` (ADR-0002: dos prestadores cualificados eIDAS, principal y respaldo; no hay ninguna por defecto).
 
 1. **Permitir tráfico TSA:**
-   `ALLOW OUTBOUND TCP 443 TO timestamp.digicert.com`
+   `ALLOW OUTBOUND TCP 443 TO <host de cada TSA de TSA_URLS>`
 2. **Permitir NTP hacia los servidores del hospital** (solo si configura `NTP_SERVERS`, ver «Reloj del servidor y NTP»):
    `ALLOW OUTBOUND UDP 123 TO <ntp del hospital>`
 3. **Bloquear el resto:**
@@ -244,18 +244,19 @@ En Docker (detrás del proxy) se aceptan el propio host y los orígenes de `ALLO
 - Los documentos firmados antes de esta versión no tienen CSV: no se pueden consultar en `/verificar` (su integridad se sigue comprobando con la huella de la auditoría).
 
 ### Sello de tiempo (TSA) y política si no responde
-- `ENABLE_TSA=true` y `TSA_URL` (HTTPS) en `.env` activan el sello de tiempo de un tercero (ver reglas de salida en la sección 2).
-- `TSA_POLICY` decide qué pasa si la TSA no responde (backend y motor leen la misma variable del `.env`):
-  - `fallback` (por defecto): se firma igualmente, **sin sello de tiempo** (la fecha la pone el servidor). Queda en la auditoría: el evento `DOCUMENT_SIGNED` lleva la marca `[SIN SELLO DE TIEMPO: TSA no disponible]` y se añade un evento `TSA_UNAVAILABLE`. Revise en Configuración → Auditoría, filtrando por ese tipo, qué documentos se firmaron así.
-  - `strict`: la firma falla con un mensaje claro (503) y el documento queda disponible para reintentar cuando la TSA vuelva.
+- `ENABLE_TSA=true` y `TSA_URLS` (HTTPS, separadas por comas, en orden de preferencia) en `.env` activan el sello de tiempo de un tercero (ver reglas de salida en la sección 2). ADR-0002: configure **dos TSA cualificadas** (principal y respaldo); si la primera no responde se pide a la siguiente. Con `ENABLE_TSA=true` y sin TSA, el motor no arranca. `TSA_URL` (una sola) se sigue aceptando por compatibilidad.
+- `TSA_POLICY` decide qué pasa si **ninguna** TSA responde (backend y motor leen la misma variable del `.env`):
+  - `strict` (por defecto en `docker-compose.yml`, obligatorio en producción, ADR-0002): **la firma no se pierde**. El documento queda *Firmado, pendiente de sello* (`PENDING_TIMESTAMP`, ADR-0010), la tablet queda libre y el backend reintenta el sellado solo (cada 1, 2, 4… minutos, como mucho cada hora). Si un documento lleva más de 30 minutos esperando, se registra `TSA_PENDING_ALERT` (va al SIEM): revise las TSA y la conectividad.
+  - `fallback` (solo desarrollo y demo): se firma igualmente, **sin sello de tiempo** (la fecha la pone el servidor). Queda en la auditoría con la marca `[SIN SELLO DE TIEMPO: TSA no disponible]` y un evento `TSA_UNAVAILABLE`.
   - Un valor distinto impide arrancar el motor; el backend lo trata como `strict`.
+- **Error de sellado** (`SEAL_ERROR`, ADR-0010): tras sellar, el motor valida el PDF con pyHanko (firma íntegra, confianza si hay `PADES_TRUST_ROOTS_FILE`, sello de tiempo y, en B-LT/B-LTA, la información de validación). Si no la supera, el PDF no se entrega, se registra `DOCUMENT_SEAL_FAILED` y el documento queda en *Error de sellado*. Corrija la causa (raíces de confianza, revocación, certificado) y reinténtelo como IT con `POST /api/documents/<id>/retry-seal`.
 
-### Conservación a largo plazo: PAdES B-LTA (E5)
-- Con la TSA activa, `PADES_LEVEL=B-LTA` (en el motor) añade al PDF sellado la información de validación (cadenas de certificados y, si se pueden obtener, respuestas OCSP/CRL) y un **sello de tiempo de archivo**. Así el documento sigue siendo verificable cuando caduquen el certificado de sellado y el de la TSA, durante todo el plazo de conservación. Por defecto `B-T` (solo sello de tiempo).
-- **Salida de red:** para obtener OCSP/CRL el motor debe poder llegar a las URL de revocación de la CA del certificado de sellado y de la TSA (abra solo esas en el cortafuegos), o fije `PADES_ALLOW_FETCHING=false` (se incluyen las cadenas, sin revocación).
-- **Confianza:** el motor confía en la raíz de la cadena del certificado de sellado; añada en `PADES_TRUST_ROOTS_FILE` (PEM, p. ej. `/app/cert/raices.pem` en el volumen del certificado) las raíces de la TSA y de la CA si no vienen en el .p12.
-- Si no se puede reunir la información de validación, el documento se sella igualmente en **B-T** y el log del motor lo avisa (`No se pudo sellar en PAdES B-LTA`). El nivel de cada documento queda guardado y se muestra en `/verificar`.
-- **Renovación automática:** cada día a las 4:30 el backend renueva, en una revisión incremental, el sello de archivo de los documentos cuyo certificado de TSA caduca en menos de `PADES_RENEW_BEFORE_DAYS` días (180). La firma original no cambia; la huella anterior del PDF se conserva y `/verificar` sigue aceptando las copias ya entregadas. Cada renovación queda en la auditoría (`ARCHIVE_TIMESTAMP_RENEWED`). Si la TSA está desactivada, el log avisa de los pendientes.
+### Conservación a largo plazo: PAdES B-LT y B-LTA (E5, T-03.1)
+- Con la TSA activa, el nivel por defecto es `PADES_LEVEL=B-LT`: sello de tiempo de la TSA y la información de validación (cadenas de certificados y respuestas OCSP/CRL) dentro del PDF. `B-LTA` añade además un **sello de tiempo de archivo** desde el principio. `B-T` es solo el sello de tiempo. Así el documento sigue siendo verificable cuando caduquen el certificado de sellado y el de la TSA, durante todo el plazo de conservación.
+- **Salida de red:** para obtener OCSP/CRL el motor debe poder llegar a las URL de revocación de la CA del certificado de sellado y de la TSA (abra solo esas en el cortafuegos). Con red, la revocación es **obligatoria**: si no se obtiene, el sellado falla (no baja de nivel en silencio). Con `PADES_ALLOW_FETCHING=false` se incluyen las cadenas sin revocación y el informe de autovalidación lo indica (`revocation: not-fetched`).
+- **Confianza:** configure `PADES_TRUST_ROOTS_FILE` (PEM, p. ej. `/app/cert/raices.pem` en el volumen del certificado) con las raíces de la CA del sello y de las TSA. Sin él, la autovalidación no puede comprobar la confianza y solo lo avisa en el log.
+- Si no se puede reunir la información de validación, el sellado falla y el documento queda en *Error de sellado* (antes se sellaba en B-T anunciando otro nivel). El nivel de cada documento queda guardado y se muestra en `/verificar`.
+- **Renovación automática (T-03.3):** cada día a las 4:30 el backend amplía, en una revisión incremental, los documentos B-LT y B-LTA cuyo certificado de TSA caduca en menos de `PADES_RENEW_BEFORE_DAYS` días (180): a un B-LT se le añade su primer sello de archivo (pasa a B-LTA) y a un B-LTA, uno nuevo. La firma original no cambia; **la versión anterior del PDF se conserva** junto al documento (`<nombre>.vN.pdf`, se purga con él) y `/verificar` sigue aceptando las copias ya entregadas. Cada renovación queda en la auditoría (`ARCHIVE_TIMESTAMP_RENEWED`). Si la TSA está desactivada, el log avisa de los pendientes.
 
 ### Impresión (CUPS)
 - El backend imprime con `lp`, que necesita un servidor CUPS. **En Docker es obligatorio** definir en `.env` `CUPS_SERVER=<host>[:puerto]` (p. ej. `cups.hospital.local:631`): el contenedor no tiene CUPS propio ni ve las impresoras del host. Sin él, el botón Imprimir responde «La impresión no está configurada: defina CUPS_SERVER…» y no se envía nada.

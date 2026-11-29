@@ -128,7 +128,7 @@ describe('A6 · CSV en la firma y verificación pública', () => {
 
     expect(doc.verificationCode).toBe(verification.code);
     expect(doc.signedPdfSha256).toBe(sha256Hex(SIGNED_PDF));
-    expect(JSON.parse(doc.sealJson!)).toEqual({ certificate: SEAL, timestamp: 'STAMPED' });
+    expect(JSON.parse(doc.sealJson!)).toEqual({ certificate: SEAL, timestamp: 'STAMPED', validation: null });
 
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { documentId: doc.id, eventType: 'DOCUMENT_SIGNED' } });
     expect(audit.description).toContain(`CSV: ${verification.code}.`);

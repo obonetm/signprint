@@ -34,6 +34,9 @@ export function useSignatureFlow(): UseSignatureFlowResult {
       const outcome = await SignatureSyncService.submitSignature(documentId, payload);
       if (outcome === 'queued') {
         notify.info('Sin conexión con el servidor: la firma se ha guardado en la tablet y se enviará automáticamente.');
+      } else if (outcome === 'sealPending') {
+        // T-03.2c (ADR-0010): la firma está guardada; el sello de tiempo se añadirá en cuanto la TSA responda
+        notify.info('Firma guardada. Pendiente del sello de tiempo: el documento se completará automáticamente.');
       }
       setSubmitState('success');
     } catch (err: unknown) {

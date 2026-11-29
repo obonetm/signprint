@@ -7,7 +7,7 @@
 #
 # Modo datos (por defecto): base de datos + PDF (uploads). La BD se copia en caliente y de forma coherente con
 #   SQLite `VACUUM INTO` dentro del contenedor del backend (no hace falta parar el servicio).
-# Modo --keys: secretos (./secrets), clave biométrica del servidor (volumen keys), certificado del motor,
+# Modo --keys: secretos (./secrets), claves biométricas PÚBLICAS (volumen keys; la privada nunca se copia: T-01.1), certificado del motor,
 #   licencia y .env. Va SEPARADO de los datos, a otro destino y con otra contraseña: quien tenga una copia
 #   de los datos no debe tener también con qué descifrar la biometría ni falsificar sesiones.
 #
@@ -83,9 +83,16 @@ if [ "$MODE" = "data" ]; then
 else
     NAME="clinicsign-claves-$STAMP"
     mkdir -p "$WORK/$NAME"
-    log "Copiando secretos, clave biométrica del servidor, certificado del motor, licencia y .env…"
+    log "Copiando secretos, claves biométricas públicas, certificado del motor, licencia y .env…"
     [ -d "$SECRETS" ] && cp -a "$SECRETS" "$WORK/$NAME/secrets"
-    [ -d "$KEYS_DIR" ] && cp -a "$KEYS_DIR" "$WORK/$NAME/keys"
+    if [ -d "$KEYS_DIR" ]; then
+        cp -a "$KEYS_DIR" "$WORK/$NAME/keys"
+        # T-01.1: una clave PRIVADA biométrica no debe estar en el servidor ni en sus copias
+        if [ -f "$WORK/$NAME/keys/biometric_private.pem" ]; then
+            rm -f "$WORK/$NAME/keys/biometric_private.pem"
+            log "AVISO: hay una clave privada biométrica en $KEYS_DIR y NO se ha copiado. Pásela a custodia: escrow.py migrate-server-key (guía de IT)."
+        fi
+    fi
     [ -d "$CERT_DIR" ] && cp -a "$CERT_DIR" "$WORK/$NAME/engine-cert"
     [ -f license.key ] && cp -a license.key "$WORK/$NAME/"
     [ -f .env ] && cp -a .env "$WORK/$NAME/"

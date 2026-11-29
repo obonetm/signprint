@@ -2,15 +2,19 @@ import fs from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma';
 import type { SignatureElement } from '../types/signature';
-import { TsaService, TSA_UNAVAILABLE_MARK, TEST_CERTIFICATE_MARK } from './tsa.service';
+import { TsaService, TSA_UNAVAILABLE_MARK, TEST_CERTIFICATE_MARK, type SignedPdf } from './tsa.service';
 import { buildEvidenceRecord, type BiometricBindingStatus } from './evidence-sheet';
 import { describeTablet } from './device-registry.service';
 import { FilenameUtils } from '../utils/filename.utils';
 import { appendAuditEntry, withAuditTransaction } from './audit.service';
 import { AppError } from '../errors';
 import { logger } from '../lib/logger';
-import { DOCUMENT_STATUS } from '../constants';
-import { actorForRole, DocumentEvent, resolveTransition, transition } from '../domain/documentState';
+import { DOCUMENT_STATUS, SEAL_VALIDATION_FAILED_CODE, TSA_UNAVAILABLE_CODE } from '../constants';
+import {
+  actorForRole, DocumentActorKind, DocumentEvent, resolveTransition, SYSTEM_CRON_ACTOR, transition,
+  type DocumentActor, type DocumentRef, type TransitionWhere,
+} from '../domain/documentState';
+import { decryptString, encryptString } from '../utils/crypto';
 import { errorCode } from '../utils/unknown';
 import { BiometricKeyService } from './biometric-key.service';
 import { assertBindingMatches, fileSha256, sha256Hex, signatureHashes } from './biometric-binding';
@@ -341,99 +345,275 @@ export class SignatureService {
       revokes,
     });
 
-    // ── 3. Motor de PDFs (aplanado + sello + biometría + evidencias) ──
-    const { pdf: finalBufferToSave, timestamp, seal, padesLevel, archiveExpiresAt } = await TsaService.flattenAndSignPdf(
-      pdfFullPath,
-      `${documentId}.pdf`,
-      documentId,
-      engineElements,
-      tenantId,
-      encryptedVector,
-      evidenceRecord,
-      verification
-    );
-    // A4: huella del PDF tal como queda guardado; va a la auditoría encadenada (ancla en ambos sentidos)
-    const signedSha256 = sha256Hex(finalBufferToSave);
+    // ── 3-6. Sellado y confirmación. ADR-0010: si ninguna TSA responde, la firma no se pierde: el documento queda
+    // pendiente de sello y SignatureService.retryPendingSeals lo completa; si la autovalidación falla, error de sellado.
+    const job: SealJob = {
+      documentId, tenantId, pdfFullPath, engineElements, encryptedVector, evidenceRecord, verification,
+      signedAt: new Date().toISOString(),
+      tabletId, operatorId, actorKind,
+      lockOperator: document.lockedByOperatorId ?? 'UNKNOWN',
+      lockedByTabletId: document.lockedByTabletId ?? null,
+      bindingStatus, evidenceDecision, signerSlots, consent, revokes,
+      // Map → pares: la orden se guarda como JSON mientras está pendiente
+      handoffs: [...handoffs.entries()],
+    };
+    const claimGuard = {
+      lockedByOperatorId: operatorId,
+      lockedByTabletId: tabletId,
+      // A2: el nonce comprobado sigue siendo el del reclamo (nadie liberó y volvió a reclamar entre medias)
+      signNonceHash: document.signNonceHash,
+      ...(expectedVersion !== undefined ? { version: expectedVersion } : {}),
+    };
 
-    // ── 4-5. PDF firmado en disco ──
-    const { signedRelPath, signedFullPath } = await writeSignedPdf(tenantId, documentId, finalBufferToSave);
-
-    // ── 6. Confirmación en BD con OCC atómico y auditoría en la misma transacción ──
-    const signedAt = new Date();
-    const lockOperator = document.lockedByOperatorId ?? 'UNKNOWN';
-
-    let result;
+    let sealed: SignedPdf;
     try {
-      result = await withAuditTransaction(tenantId, async (tx) => {
-        // T-00.6: transición SIGN (PROCESSING → COMPLETED) con el OCC de siempre y DOCUMENT_SIGNED en la misma
-        // transacción. La auditoría de la firma va ahora antes de CONSENT_REVOKED del original (B5)
-        const signed = await transition(tx, document, DocumentEvent.SIGN, {
-          kind: actorKind,
-          operatorId: document.lockedByOperatorId ?? document.lockedByTabletId ?? 'UNKNOWN',
-        }, {
-          where: {
-            lockedByOperatorId: operatorId,
-            lockedByTabletId: tabletId,
-            // A2: el nonce comprobado sigue siendo el del reclamo (nadie liberó y volvió a reclamar entre medias)
-            signNonceHash: document.signNonceHash,
-            ...(expectedVersion !== undefined ? { version: expectedVersion } : {}),
-          },
-          data: {
-            signedAt,
-            signedPdfPath: signedRelPath,
-            lockedByTabletId: null,
-            lockedByOperatorId: null,
-            lockedAt: null,
-            signNonceHash: null, // un solo uso
-            // A3/A4: registro de evidencias incrustado en el PDF + huella y estado del sello de tiempo
-            evidenceJson: JSON.stringify({ ...evidenceRecord, signedPdfSha256: signedSha256, timestampStatus: timestamp }),
-            // A6: lo que consulta /verificar (sobrevive a la purga RGPD: no son datos personales)
-            verificationCode,
-            signedPdfSha256: signedSha256,
-            sealJson: JSON.stringify({ certificate: seal ?? null, timestamp }),
-            padesLevel: padesLevel ?? null,
-            archiveExpiresAt: archiveExpiresAt ?? null,
-            // B4: la negativa se sella igual que el consentimiento; aquí queda el sentido de la decisión
-            consentDecision: consent ? consent.decision : null,
-            version: { increment: 1 },
-            ...(encryptedVector ? { encryptedVector } : {}),
-          },
-          description: [
-            'Documento firmado exitosamente y sellado de forma inmutable.',
-            `Tableta: ${document.lockedByTabletId ?? 'desconocida'}.`,
-            biometricAuditText(bindingStatus, encryptedVector),
-            evidenceAuditText(evidenceDecision),
-            signersAuditText(signerSlots),
-            handoffAuditText(handoffs),
-            consentAuditText(consent),
-            revokes ? `Revoca el consentimiento del documento ${revokes.documentId}${revokes.csv ? ` (CSV ${revokes.csv})` : ''}.` : '',
-            `SHA-256 del PDF firmado: ${signedSha256}.`,
-            `CSV: ${verificationCode}.`,
-            ...(timestamp === 'UNAVAILABLE' ? [TSA_UNAVAILABLE_MARK] : []),
-            ...(seal?.testCertificate ? [TEST_CERTIFICATE_MARK] : []),
-          ].filter(Boolean).join(' '),
-        });
-
-        if (!signed) {
-          throw conflictError();
-        }
-
-        if (revokes) await markOriginalRevoked(tx, tenantId, documentId, revokes, signedAt, lockOperator, verificationCode);
-        await createSignatureSlots(tx, tenantId, documentId, signerSlots, tabletId, signedAt);
-
-        const updatedDocument = await tx.document.findUniqueOrThrow({ where: { id: documentId } });
-        const auditLog = signed.auditLog;
-
-        await appendSecondaryAudit(tx, tenantId, documentId, lockOperator, consent, evidenceDecision, timestamp);
-
-        return { updatedDocument, auditLog };
-      });
+      sealed = await sealWithEngine(job);
     } catch (error: unknown) {
-      // La BD no confirmó: eliminar el PDF huérfano recién escrito
-      await fs.promises.unlink(signedFullPath).catch(() => {});
+      const code = error instanceof AppError ? error.code : undefined;
+      if (code === TSA_UNAVAILABLE_CODE || code === SEAL_VALIDATION_FAILED_CODE) {
+        return deferSeal(job, document, claimGuard, code, (error as Error).message);
+      }
       throw error;
     }
-
-    return { updatedDocument: result.updatedDocument, auditLog: result.auditLog, signedRelPath };
+    return confirmSeal(job, sealed, document, DocumentEvent.SIGN, {
+      kind: actorKind,
+      operatorId: document.lockedByOperatorId ?? document.lockedByTabletId ?? 'UNKNOWN',
+    }, claimGuard);
   }
+
+  /**
+   * T-03.2b (ADR-0010): reintenta los sellados pendientes que tocan. Retroceso exponencial de 1 min a 1 h; aviso a IT
+   * (auditoría TSA_PENDING_ALERT, que va al SIEM) cuando uno lleva más de 30 min esperando a la TSA.
+   */
+  static async retryPendingSeals(now: Date = new Date(), limit = 20): Promise<{ sealed: number; pending: number; failed: number }> {
+    const due = await prisma.pendingSeal.findMany({
+      where: { state: 'PENDING', nextAttemptAt: { lte: now } },
+      orderBy: { nextAttemptAt: 'asc' },
+      take: limit,
+    });
+    const counts = { sealed: 0, pending: 0, failed: 0 };
+    for (const row of due) {
+      const job = decodeSealJob(row.payload, row.tenantId, row.documentId);
+      const doc = await prisma.document.findFirst({ where: { id: row.documentId, tenantId: row.tenantId } });
+      if (!doc || doc.status !== DOCUMENT_STATUS.PENDING_TIMESTAMP) {
+        await prisma.pendingSeal.delete({ where: { id: row.id } }).catch(() => {});
+        continue;
+      }
+      try {
+        const sealed = await sealWithEngine(job);
+        await confirmSeal(job, sealed, doc, DocumentEvent.SEAL_COMPLETED, SYSTEM_CRON_ACTOR, {});
+        counts.sealed++;
+      } catch (error: unknown) {
+        const code = error instanceof AppError ? error.code : undefined;
+        const message = error instanceof Error ? error.message : String(error);
+        if (code === SEAL_VALIDATION_FAILED_CODE) {
+          await withAuditTransaction(row.tenantId, async (tx) => {
+            await transition(tx, doc, DocumentEvent.SEAL_FAILED, SYSTEM_CRON_ACTOR, {
+              data: {}, description: `Error de sellado: ${message} El documento no se entrega; IT puede reintentarlo.`,
+            });
+            await tx.pendingSeal.update({ where: { id: row.id }, data: { state: 'FAILED', lastError: message.slice(0, 500) } });
+          });
+          counts.failed++;
+          continue;
+        }
+        // TSA caída, motor no disponible…: se vuelve a intentar más tarde
+        const attempts = row.attempts + 1;
+        const alert = !row.alertedAt && now.getTime() - row.createdAt.getTime() >= PENDING_ALERT_MS;
+        await prisma.pendingSeal.update({
+          where: { id: row.id },
+          data: { attempts, nextAttemptAt: new Date(now.getTime() + retryDelayMs(attempts)), lastError: message.slice(0, 500), ...(alert ? { alertedAt: now } : {}) },
+        });
+        if (alert) {
+          logger.error(`[Sellado] El documento ${row.documentId} lleva más de 30 minutos pendiente de sello de tiempo: revise las TSA (TSA_URLS).`);
+          await withAuditTransaction(row.tenantId, async (tx) => {
+            await appendAuditEntry(tx, {
+              tenantId: row.tenantId, documentId: row.documentId, eventType: 'TSA_PENDING_ALERT', operatorId: 'SYSTEM_CRON',
+              description: `El documento lleva más de 30 minutos firmado y pendiente de sello de tiempo: ninguna TSA responde (${attempts} intentos). Revise TSA_URLS y la conectividad.`,
+            });
+          });
+        }
+        counts.pending++;
+      }
+    }
+    return counts;
+  }
+
+  /** ADR-0010: IT autoriza reintentar el sellado de un documento con error de sellado. */
+  static async retrySealError(documentId: string, tenantId: string, operatorId: string) {
+    const doc = await prisma.document.findFirst({ where: { id: documentId, tenantId } });
+    if (!doc) throw new AppError('Documento no encontrado o no pertenece a su departamento.', 404);
+    return withAuditTransaction(tenantId, async (tx) => {
+      const moved = await transition(tx, doc, DocumentEvent.SEAL_RETRY, { kind: DocumentActorKind.IT, operatorId }, {
+        data: {}, description: 'IT autoriza reintentar el sellado del documento.',
+      });
+      await tx.pendingSeal.update({ where: { documentId }, data: { state: 'PENDING', attempts: 0, nextAttemptAt: new Date(), alertedAt: null } });
+      return moved;
+    });
+  }
+}
+
+// ── Sellado (pasos 3-6), compartido por la firma y los reintentos (ADR-0010) ──
+
+/** Todo lo necesario para sellar y confirmar una firma ya tomada. Se guarda cifrado mientras está pendiente. */
+interface SealJob {
+  documentId: string;
+  tenantId: string;
+  pdfFullPath: string;
+  engineElements: ReturnType<typeof composeEngineElements>;
+  encryptedVector?: string;
+  evidenceRecord: Awaited<ReturnType<typeof buildEvidenceRecord>>;
+  verification: { code: string; url: string | null };
+  signedAt: string;
+  tabletId?: string;
+  operatorId?: string;
+  actorKind: DocumentActorKind;
+  lockOperator: string;
+  lockedByTabletId: string | null;
+  bindingStatus: BiometricBindingStatus;
+  evidenceDecision: EvidenceDecision;
+  signerSlots: ResolvedSlot[];
+  handoffs: Array<[HandoffMap extends Map<infer K, unknown> ? K : never, HandoffMap extends Map<unknown, infer V> ? V : never]>;
+  consent: ConsentDecision;
+  revokes: Revokes;
+}
+
+type HandoffMap = ReturnType<typeof applyHandoffPolicy>;
+
+const PENDING_ALERT_MS = 30 * 60 * 1000;
+/** 1, 2, 4, 8, 16, 32 minutos y después cada hora. */
+export function retryDelayMs(attempts: number): number {
+  return Math.min(60_000 * 2 ** Math.max(0, attempts - 1), 60 * 60_000);
+}
+
+const sealJobContext = (tenantId: string, documentId: string) => `pending-seal:${tenantId}:${documentId}`;
+
+function encodeSealJob(job: SealJob): string {
+  return encryptString(JSON.stringify(job), sealJobContext(job.tenantId, job.documentId));
+}
+
+function decodeSealJob(payload: string, tenantId: string, documentId: string): SealJob {
+  return JSON.parse(decryptString(payload, sealJobContext(tenantId, documentId))) as SealJob;
+}
+
+function sealWithEngine(job: SealJob): Promise<SignedPdf> {
+  return TsaService.flattenAndSignPdf(
+    job.pdfFullPath, `${job.documentId}.pdf`, job.documentId, job.engineElements, job.tenantId,
+    job.encryptedVector, job.evidenceRecord, job.verification,
+  );
+}
+
+/** Guarda el PDF sellado y confirma en BD (transición, datos del documento y auditoría en la misma transacción). */
+async function confirmSeal(
+  job: SealJob, sealed: SignedPdf, document: DocumentRef & { lockedByTabletId?: string | null },
+  event: typeof DocumentEvent.SIGN | typeof DocumentEvent.SEAL_COMPLETED, actor: DocumentActor, guard: TransitionWhere,
+) {
+  const { pdf: finalBufferToSave, timestamp, seal, padesLevel, archiveExpiresAt, validation } = sealed;
+  const { documentId, tenantId, evidenceRecord, consent, revokes, evidenceDecision, signerSlots } = job;
+  const verificationCode = job.verification.code;
+  // A4: huella del PDF tal como queda guardado; va a la auditoría encadenada (ancla en ambos sentidos)
+  const signedSha256 = sha256Hex(finalBufferToSave);
+  const { signedRelPath, signedFullPath } = await writeSignedPdf(tenantId, documentId, finalBufferToSave);
+  const signedAt = new Date(job.signedAt);
+
+  let result;
+  try {
+    result = await withAuditTransaction(tenantId, async (tx) => {
+      // T-00.6: transición SIGN (PROCESSING → COMPLETED) o SEAL_COMPLETED (PENDING_TIMESTAMP → COMPLETED) con
+      // DOCUMENT_SIGNED en la misma transacción. La auditoría de la firma va antes de CONSENT_REVOKED del original (B5)
+      const signed = await transition(tx, document, event, actor, {
+        where: guard,
+        data: {
+          signedAt,
+          signedPdfPath: signedRelPath,
+          lockedByTabletId: null,
+          lockedByOperatorId: null,
+          lockedAt: null,
+          signNonceHash: null, // un solo uso
+          // A3/A4: registro de evidencias incrustado en el PDF + huella y estado del sello de tiempo
+          evidenceJson: JSON.stringify({ ...evidenceRecord, signedPdfSha256: signedSha256, timestampStatus: timestamp }),
+          // A6: lo que consulta /verificar (sobrevive a la purga RGPD: no son datos personales)
+          verificationCode,
+          signedPdfSha256: signedSha256,
+          // T-03.4: el informe de la autovalidación del motor queda junto al certificado y el sello de tiempo
+          sealJson: JSON.stringify({ certificate: seal ?? null, timestamp, validation: validation ?? null }),
+          padesLevel: padesLevel ?? null,
+          archiveExpiresAt: archiveExpiresAt ?? null,
+          // B4: la negativa se sella igual que el consentimiento; aquí queda el sentido de la decisión
+          consentDecision: consent ? consent.decision : null,
+          version: { increment: 1 },
+          ...(job.encryptedVector ? { encryptedVector: job.encryptedVector } : {}),
+        },
+        description: [
+          event === DocumentEvent.SEAL_COMPLETED
+            ? 'Documento firmado y sellado de forma inmutable tras esperar a la TSA (sellado pendiente completado).'
+            : 'Documento firmado exitosamente y sellado de forma inmutable.',
+          `Tableta: ${job.lockedByTabletId ?? 'desconocida'}.`,
+          biometricAuditText(job.bindingStatus, job.encryptedVector),
+          evidenceAuditText(evidenceDecision),
+          signersAuditText(signerSlots),
+          handoffAuditText(new Map(job.handoffs)),
+          consentAuditText(consent),
+          revokes ? `Revoca el consentimiento del documento ${revokes.documentId}${revokes.csv ? ` (CSV ${revokes.csv})` : ''}.` : '',
+          `SHA-256 del PDF firmado: ${signedSha256}.`,
+          `CSV: ${verificationCode}.`,
+          ...(timestamp === 'UNAVAILABLE' ? [TSA_UNAVAILABLE_MARK] : []),
+          ...(seal?.testCertificate ? [TEST_CERTIFICATE_MARK] : []),
+        ].filter(Boolean).join(' '),
+      });
+
+      if (!signed) {
+        throw conflictError();
+      }
+
+      if (revokes) await markOriginalRevoked(tx, tenantId, documentId, revokes, signedAt, job.lockOperator, verificationCode);
+      await createSignatureSlots(tx, tenantId, documentId, signerSlots, job.tabletId, signedAt);
+      if (event === DocumentEvent.SEAL_COMPLETED) await tx.pendingSeal.deleteMany({ where: { documentId } });
+
+      const updatedDocument = await tx.document.findUniqueOrThrow({ where: { id: documentId } });
+      const auditLog = signed.auditLog;
+
+      await appendSecondaryAudit(tx, tenantId, documentId, job.lockOperator, consent, evidenceDecision, timestamp);
+
+      return { updatedDocument, auditLog };
+    });
+  } catch (error: unknown) {
+    // La BD no confirmó: eliminar el PDF huérfano recién escrito
+    await fs.promises.unlink(signedFullPath).catch(() => {});
+    throw error;
+  }
+
+  return { updatedDocument: result.updatedDocument, auditLog: result.auditLog, signedRelPath, pending: false as const };
+}
+
+/**
+ * ADR-0010: la firma está tomada pero no se puede sellar ahora. TSA caída → PENDING_TIMESTAMP (se reintenta solo);
+ * autovalidación fallida → SEAL_ERROR (espera a IT). La orden de sellado se guarda cifrada; la tablet queda libre.
+ */
+async function deferSeal(job: SealJob, document: DocumentRef, guard: TransitionWhere, code: string, message: string) {
+  const tsaDown = code === TSA_UNAVAILABLE_CODE;
+  const result = await withAuditTransaction(job.tenantId, async (tx) => {
+    const moved = await transition(tx, document, tsaDown ? DocumentEvent.SEAL_PENDING : DocumentEvent.SEAL_FAILED,
+      { kind: job.actorKind, operatorId: job.lockOperator }, {
+        where: guard,
+        data: { lockedByTabletId: null, lockedByOperatorId: null, lockedAt: null, signNonceHash: null, version: { increment: 1 } },
+        description: tsaDown
+          ? 'Documento firmado; ninguna TSA responde: queda pendiente de sello de tiempo y se completará automáticamente (ADR-0010).'
+          : `Documento firmado, pero el PDF sellado no superó la autovalidación: ${message} No se entrega; IT puede reintentarlo.`,
+      });
+    if (!moved) throw conflictError();
+    await tx.pendingSeal.create({
+      data: {
+        tenantId: job.tenantId,
+        documentId: job.documentId,
+        state: tsaDown ? 'PENDING' : 'FAILED',
+        payload: encodeSealJob(job),
+        nextAttemptAt: new Date(Date.now() + retryDelayMs(1)),
+        lastError: message.slice(0, 500),
+      },
+    });
+    const updatedDocument = await tx.document.findUniqueOrThrow({ where: { id: job.documentId } });
+    return { updatedDocument, auditLog: moved.auditLog };
+  });
+  logger.warn(`[Sellado] Documento ${job.documentId} ${tsaDown ? 'pendiente de sello de tiempo (TSA caída)' : 'con error de sellado'}.`);
+  return { updatedDocument: result.updatedDocument, auditLog: result.auditLog, signedRelPath: null, pending: true as const };
 }

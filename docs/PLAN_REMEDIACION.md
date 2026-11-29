@@ -23,8 +23,8 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | Bloque | Fase | Hechas | Parciales | Pendientes | Aplazadas | Situación |
 | --- | --- | --- | --- | --- | --- | --- |
 | Preparación | −1 | 6 | 3 | 0 | 0 | Cerrada; quedan flecos (protección de rama, D3, prueba de 1 h). |
-| PD-01 | 0 | 2 | 4 | 1 | 0 | Cifrado v2 con AAD hecho; la privada ya no está en el servidor (T-01.1). |
-| PD-03 | 0 | 2 | 2 | 6 | 0 | Control de reloj hecho; falta B-LT, TSA obligatoria y autovalidación. |
+| PD-01 | 0 | 7 | 0 | 0 | 0 | Cerrado: sin privada en el servidor, sobre v2 con `alg`, adjunto bajo el sello y ceremonia de claves. Pendiente aparte: Shamir con librería auditada. |
+| PD-03 | 0 | 9 | 0 | 0 | 0 | Cerrado: B-LT por defecto, TSA de respaldo, sellado pendiente con reintentos, autovalidación y ampliación LTA con versiones. T-03.5 (HSM) descartada. |
 | PD-02 | 1 | 0 | 3 | 8 | 0 | Sin empezar; hay filtro por tenant en la aplicación, sin RLS. |
 | PD-05 | 1 | 0 | 2 | 11 | 0 | Agente con clave por departamento y subida robusta; sin mTLS ni servicio. |
 | PD-06 | 1 | 0 | 3 | 2 | 0 | TLS 1.2/1.3 y HSTS; sin PKI ni guía MDM. |
@@ -33,11 +33,11 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | PD-07 | 2 | 0 | 3 | 6 | 0 | Inventario y bloqueo de tablets; la cola offline va en claro. |
 | PD-08 | 2 | 0 | 2 | 4 | 0 | Cadena de hash por departamento; sin anclaje externo. |
 | PD-10 | 0 a 3 | 3 | 3 | 1 | 0 | Derecho de acceso y EIPD hechos; falta retención por tipo y ENS. |
-| **Total** | | **13** | **32** | **44** | **8** | |
+| **Total** | | **25** | **26** | **37** | **8** | |
 
 Lo más importante según el estado real:
 
-1. **La fase 0 está a medio hacer.** La clave privada biométrica ya no está en el servidor (T-01.1, 2026-11-29), pero no hay sellado B-LT ni TSA obligatoria (T-03.1, T-03.2): es el bloqueo legal que queda para pacientes reales.
+1. **La fase 0 está cerrada** (T-03.5, HSM, descartada: ADR-0003 modificado). Sin clave privada biométrica en el servidor, sellado B-LT con TSA de respaldo, sellado pendiente cuando la TSA cae y autovalidación. Queda contratar las dos TSA cualificadas y el certificado de sello (H-02) y configurar `TSA_URLS` y `PADES_TRUST_ROOTS_FILE`.
 2. **PyMuPDF (AGPL-3.0) sustituido** (ADR-0008, 2026-11-29) por reportlab y pypdf, sin dependencias comerciales: el motor queda con licencias permisivas y T-01.3 desbloqueada. De paso, los campos de las páginas giradas caen donde los ve la tablet y la raya «—» de la hoja de evidencias se dibuja bien.
 3. **PD-02 (PostgreSQL) no ha empezado** y bloquea PD-07, PD-08 y parte de PD-04 y PD-05. El modo standalone con SQLite se retira al migrar.
 4. **Mucho de las fases 1 a 3 ya existe con otro diseño** (API v1 para el HIS, cola de webhooks, inventario de tablets, derecho de acceso, EIPD): las órdenes se ajustan a lo que hay en lugar de rehacerlo (ver «Desfases» de cada PD).
@@ -52,7 +52,7 @@ Una fase empieza cuando se cumple el hito de la anterior; PD-10 avanza en parale
 | Fase | Contenido | Hito de salida | Estado |
 | --- | --- | --- | --- |
 | −1 Preparación | T-00.x | PKI de prueba, CI, contratos, configuración validada y ADR en `main` | Cerrada, con flecos |
-| 0 Legal y custodia | PD-01, PD-03 | Firmas con valor legal, biometría custodiada | En curso |
+| 0 Legal y custodia | PD-01, PD-03 | Firmas con valor legal, biometría custodiada | Cerrada |
 | 1 Plataforma segura | PD-02, PD-05, PD-06, PD-09 | Listo para piloto con pacientes reales | Por empezar (bases parciales) |
 | 2 Producto clínico | PD-04 (solo identificación del paciente), PD-07, PD-08 | Auditoría externa de seguridad superada | Por empezar (bases parciales) |
 | 3 Escala y cierre | Alta disponibilidad, ENS y EIPD validadas | Producción general | Por empezar |
@@ -118,16 +118,16 @@ Alternativa descartada: un HSM en el servidor. Protege la clave de robo, pero el
    - **Estado (2026-11-29): Hecha.** El servidor ya no genera, carga ni usa la clave privada (no hay ruta de descifrado) y no arranca si encuentra `biometric_private.pem`; `BIOMETRIC_SERVER_KEY` retirada; las claves públicas siguen en la BD por departamento (decisión del 2026-11-29); importación de claves RSA de 4096 bits como mínimo y la herramienta del custodio genera 4096.
    - Aceptación: `grep` de «private» en rutas de clave biométrica del servidor sin resultados; test que verifica que el arranque falla con privada presente.
 3. **T-01.2 Sobre cifrado v2 con AAD.** Orden: «En frontend-tablet/, implementa `encryptBiometric(vector, {documentId, pdfSha256, keyId})` con WebCrypto: AES-256-GCM con clave aleatoria, envoltura RSA-OAEP-SHA256 (o HPKE si hay librería auditada), AAD = documentId|pdfSha256|keyId. Formato del sobre: JSON versionado `{v:2, keyId, alg, wrappedKey, iv, aad, ciphertext}` en base64url. Mantén la lectura del formato v1 para firmas antiguas. El backend rechaza sobres cuyo pdfSha256 no coincida con el documento.»
-   - **Estado (2026-11-29): Parcial.** Sobre v2 hecho: AES-256-GCM + RSA-OAEP-SHA256 con AAD del vínculo `CLINICSIGN-BIO-v2` (`frontend-tablet/src/lib/crypto.ts`), y el backend ya rechaza un hash de PDF distinto (`biometric-binding.ts`). Falta: campo `alg`, exigir RSA ≥ 4096 y `keyId` en v2, política de fin de v1 y test de la herramienta de custodia con AAD alterado.
+   - **Estado (2026-11-29): Hecha (fase 0).** Sobre v2 con `alg` (RSA-OAEP-256+A256GCM, fuera de la AAD); la tablet no cifra con claves de menos de 3072 bits (las nuevas son de 4096); el backend exige `keyId` en v2 y rechaza otro `alg`; test del custodio con AAD alterada. La emisión de v1 para documentos sin nonce se mantiene.
    - Aceptación: tests Vitest de cifrado; test jest de rechazo por hash distinto; test de la herramienta de custodia que descifra un sobre v2 y falla con AAD alterado.
 4. **T-01.3 Incrustar el sobre bajo el sello.** Orden: «En python-pdf-engine/, incrusta el sobre v2 como archivo adjunto `biometric-envelope.json` (AFRelationship=Data) antes de aplicar el sello PAdES. Añade un endpoint de verificación que confirme que el adjunto está cubierto por el rango de bytes firmado.»
-   - **Estado (2026-11-29): Parcial.** El sobre ya se adjunta antes del sello y queda cubierto (`python-pdf-engine/main.py`). Falta: `AFRelationship`/`/AF`, endpoint de verificación de cobertura, test que altere el adjunto y decidir el nombre (`biometric_data.b64` hoy).
+   - **Estado (2026-11-29): Hecha (fase 0).** Adjuntos con `/AFRelationship /Data` en `/AF`; `POST /api/pdf/verify-attachments` comprueba que quedan bajo el sello; test que altera el adjunto. Se conserva el nombre `biometric_data`.
    - Aceptación: test pytest que altera el adjunto y comprueba que la firma deja de validar.
 5. **T-01.4 Ceremonia de claves.** Orden: «En tools/biometric-escrow/, añade los comandos `generate` (genera par, reparte 2 de 3, exporta la pública firmada por el custodio y borra la privada de memoria), `rotate` y `decrypt --acta`. Documenta la ceremonia paso a paso en docs/CEREMONIA\_CLAVES.md: equipo aislado, testigos, dónde se guarda cada participación (sobre lacrado, caja fuerte distinta) y plantilla de acta.»
-   - **Estado (2026-11-29): Parcial.** `generate`, `split-existing` y `decrypt` con acta ya existen en `tools/biometric-escrow/escrow.py`, con tests 2 de 3 / 1 de 3. Falta: RSA 4096 (hoy 3072), comando `rotate`, exportar la pública firmada por el custodio y `docs/CEREMONIA_CLAVES.md`.
+   - **Estado (2026-11-29): Hecha (fase 0).** `rotate` (registro firmado: prueba de posesión y aval de la clave anterior), `verify-rotation`, `migrate-server-key`, RSA 4096 y `docs/CEREMONIA_CLAVES.md`. Pendiente aparte: sustituir el Shamir propio por una librería auditada (decisión del 2026-11-29).
    - Aceptación: test que reconstruye con 2 de 3 y falla con 1; documento revisado por un humano.
 6. **T-01.5 Copias y documentación.** Orden: «Actualiza README, IT\_DEPLOYMENT\_GUIDE y scripts de copia: `volumes/keys` deja de existir; se respalda solo el historial de claves públicas.»
-   - **Estado (2026-11-29): Pendiente.** README, `setup-install.sh`, `scripts/backup.sh`/`restore.sh`, `docker-compose.yml` y `.env.example` siguen tratando `volumes/keys` como clave privada biométrica.
+   - **Estado (2026-11-29): Hecha (fase 0).** Copias (`backup.sh` no copia una privada y avisa), README, guía de IT, `setup-install.sh` y `docker-compose.yml` sin clave privada biométrica.
 
 ### Pruebas en CI
 
@@ -228,18 +228,18 @@ T-02.1 y T-02.3 son demasiado grandes para una sesión y cruzan ámbitos. Se eje
 1. **T-03.0 Reconocimiento.** Orden: «Describe en docs/pd-03-recon.md qué nivel PAdES produce hoy python-pdf-engine (B-B, B-T, B-LT), cómo se configura la TSA, qué pasa si la TSA falla y si se incrusta DSS. Adjunta la salida de `pyhanko sign validate --pretty-print` de un PDF de ejemplo.»
    - **Estado (2026-11-29): Hecha.** Informe en `docs/pd-03-recon.md`.
 2. **T-03.1 Sellado B-LT.** Orden: «Configura pyHanko para firmar con `embed_validation_info=True`, `use_pades_lta=False` en la firma inicial, un `ValidationContext` con las raíces de confianza configuradas y `fetchers` de OCSP y CRL. Añade la variable `PADES_LEVEL` (B-T | B-LT | B-LTA, por defecto B-LT en producción). Si la red no permite OCSP, admite CRL precargadas desde `volumes/engine-cert/crl/`.»
-   - **Estado (2026-11-29): Pendiente.** Ya existen `PADES_LEVEL` (B-B/B-T/B-LTA) y un `ValidationContext`, pero no hay B-LT: `settings.py` lo rechaza y el DSS solo se incrusta en B-LTA; la revocación es `soft-fail` y, sin TSA, el nivel por defecto es B-B.
+   - **Estado (2026-11-29): Hecha (fase 0).** `PADES_LEVEL=B-LT` por defecto (sello de la TSA + DSS); B-LT/B-LTA ya no bajan a B-T en silencio; revocación obligatoria con red. Pendiente: CRL precargadas para instalaciones sin OCSP.
    - Aceptación: un PDF de prueba valida como B-LT con pyHanko usando una CA y TSA de test generadas en la suite.
 3. **T-03.2 TSA obligatoria con cola.** Orden: «Añade `TSA_REQUIRED=true` (por defecto en producción) y `TSA_URLS` (lista ordenada). Si ninguna responde, el backend marca el documento como `PENDIENTE_SELLO_TIEMPO`, no lo entrega como definitivo y lo reintenta con retroceso exponencial (1 min a 1 h). Alerta a IT tras 30 minutos sin TSA. La interfaz de la tablet muestra «firmado, pendiente de sello de tiempo».»
-   - **Estado (2026-11-29): Pendiente.** Existe `TSA_POLICY=strict|fallback` (503 en `strict`, auditoría `TSA_UNAVAILABLE`), con una sola TSA (DigiCert) y 5 s fijos. Falta `TSA_URLS`/`TSA_REQUIRED`, el estado pendiente, los reintentos, la alerta, el aviso en la tablet y el test con TSA local.
+   - **Estado (2026-11-29): Hecha (fase 0).** `TSA_URLS` con TSA de respaldo; sin TSA por defecto; ninguna TSA → 503 `/errors/tsa-unavailable`; el backend deja el documento en `PENDING_TIMESTAMP` (ADR-0010) con la orden de sellado cifrada, reintenta de 1 min a 1 h y avisa a los 30 min; la tablet muestra «pendiente de sello». `TSA_POLICY=strict` por defecto en docker-compose.
    - Aceptación: test de integración con toxiproxy que corta la TSA, comprueba el estado pendiente y la recuperación al volver.
 4. **T-03.3 Ampliación LTA programada.** Orden: «Crea en el backend un trabajo diario que seleccione los documentos cuyo último sello de tiempo caduque en menos de 180 días, llame a un endpoint nuevo del motor `/pdf/extend-lta` (añade DSS actualizado y DocTimeStamp) y guarde la nueva versión conservando las anteriores. Registra cada ampliación en la auditoría.»
-   - **Estado (2026-11-29): Parcial.** Ya existen `POST /api/pdf/renew-archive-timestamp` en el motor y la renovación diaria a las 4:30 con 180 días y auditoría (`archive-renewal.service.ts`). Falta conservar las versiones (hoy sobrescribe el PDF) e incluir los documentos B-LT.
+   - **Estado (2026-11-29): Hecha (fase 0).** El motor añade el primer sello de archivo a los B-LT; el backend amplía B-LT y B-LTA y conserva cada versión anterior (`<nombre>.vN.pdf`), que la purga RGPD también borra.
    - Aceptación: test con un certificado de TSA de prueba a punto de caducar.
 5. **T-03.4 Autovalidación.** Orden: «Tras cada sellado o ampliación, valida el PDF con pyHanko y guarda el informe JSON junto al documento. Si la validación falla, el documento queda en `ERROR_SELLADO`, no se entrega y se alerta.»
-   - **Estado (2026-11-29): Pendiente.** Tras sellar solo se comprueba `/ByteRange`; un certificado revocado acaba hoy en B-T con 200.
+   - **Estado (2026-11-29): Hecha (fase 0).** Autovalidación con pyHanko tras sellar (integridad, confianza con `PADES_TRUST_ROOTS_FILE`, sello de tiempo, DSS); si falla, `SEAL_ERROR` (ADR-0010), no se entrega y IT reintenta (`POST /api/documents/:id/retry-seal`); el informe se guarda en `sealJson`.
 6. **T-03.5 Firma con HSM o PKCS#11.** Orden: «Añade soporte opcional `SIGNER_BACKEND=pkcs11` con `PKCS11_MODULE`, `PKCS11_SLOT` y el PIN como Docker secret, usando `pyhanko.sign.pkcs11`. Mantén .p12 como alternativa, cifrado en reposo.»
-   - **Estado (2026-11-29): Pendiente.** La contraseña del `.p12` ya va como Docker secret y cifrada en BD; el firmante está atado a `SimpleSigner`.
+   - **Estado (2026-11-29): Descartada.** Para este proyecto basta con el `.p12` cifrado (ADR-0003, modificación del 2026-11-29). La contraseña del `.p12` ya va como Docker secret y cifrada en BD. El riesgo residual (clave extraíble) se documenta en la guía de configuración segura (T-10.4).
 7. **T-03.6 Control de reloj.** Orden: «Añade a verify-containers.sh y al endpoint de salud una comprobación de deriva NTP; documenta en la guía de IT que el host debe sincronizar con los NTP del hospital.»
    - **Estado (2026-11-29): Hecha.** `backend/src/services/clock.service.ts` (SNTP), reloj en `/api/health`, bloque `[reloj]` en `scripts/verify-containers.sh` y guía de IT. La deriva degrada la salud (aviso, no alarma activa); el motor comparte el reloj del host.
 
@@ -679,7 +679,9 @@ La máquina de estados vive en `backend/src/domain/documentState.ts`: estados, e
 
 **Auditoría de las subidas (ADR-0009).** Registra el operador real: `INGESTA-LOCAL` para el agente del PC clínico (marca `req.isLocalAgent` que pone `allowLocalhostOrAuth`), el `operatorId` del token para el panel y `API:<clave>` para la API v1. `INGESTA-LOCAL`, los identificadores que empiezan por `SYSTEM` y los que empiezan por `SUPERADMIN:` están reservados: el alta de profesionales los rechaza. **Carrera en la cancelación por la API v1:** si la ruta vio `PENDING` y una tablet lo reclamó antes de escribir, la respuesta es 409.
 
-Estados de la tabla de arriba que aún no existen y su tarea: `RECIBIDO`/`PENDIENTE_IDENTIFICACION` (T-04.1), `CONFLICTO` (T-07.3a), `SELLANDO` y `PENDIENTE_SELLO_TIEMPO` (T-03.2/T-03.2b y ADR-0002), `ERROR_SELLADO` (T-03.4), `ENTREGADO` (T-04.5).
+**Sellado (ADR-0010, fase 0):** `PENDIENTE_SELLO_TIEMPO` es `PENDING_TIMESTAMP` y `ERROR_SELLADO` es `SEAL_ERROR`. Eventos: `SEAL_PENDING` (PROCESSING → PENDING_TIMESTAMP, profesional), `SEAL_COMPLETED` (PENDING_TIMESTAMP → COMPLETED, sistema), `SEAL_FAILED` (PROCESSING o PENDING_TIMESTAMP → SEAL_ERROR) y `SEAL_RETRY` (SEAL_ERROR → PENDING_TIMESTAMP, IT). `SELLANDO` no existe: el sellado es síncrono.
+
+Estados de la tabla de arriba que aún no existen y su tarea: `RECIBIDO`/`PENDIENTE_IDENTIFICACION` (T-04.1), `CONFLICTO` (T-07.3a), `ENTREGADO` (T-04.5).
 
 ## Anexo B: contratos de datos y API
 
@@ -756,11 +758,9 @@ Toda variable nueva se añade a esta tabla y al esquema de validación (T-00.7a 
 | `PYTHON_ENGINE_URL` | backend | Obligatoria | `http://localhost:8000` | URL interna del motor |
 | `PUBLIC_BASE_URL` | backend | Obligatoria | `https://localhost` | URL que usan agentes y tablets |
 | `BIOMETRIC_PUBLIC_KEYS_FILE` | backend | Obligatoria | Claves de test | Historial de claves públicas biométricas (PD-01) |
-| `PADES_LEVEL` | motor | `B-LT` | `B-T` | Nivel de firma al sellar (PD-03) |
+| `PADES_LEVEL` | motor | `B-LT` (por defecto) | `B-T` | Nivel de firma al sellar: B-T, B-LT o B-LTA (PD-03) |
 | `TSA_REQUIRED` | backend, motor | `true` | `false` | Bloquea la entrega sin sello de tiempo |
-| `TSA_URLS` | motor | Obligatoria, ≥ 2 | TSA de test | TSA principal y de respaldo, en orden |
-| `SIGNER_BACKEND` | motor | `pkcs11` o `p12` | `p12` | Origen de la clave de sello |
-| `PKCS11_MODULE`, `PKCS11_SLOT`, `PKCS11_PIN_FILE` | motor | Si `pkcs11` | — | Acceso al HSM o token |
+| `TSA_URLS` | motor | Obligatoria con `ENABLE_TSA=true`, ≥ 2 | TSA de test | TSA principal y de respaldo, en orden (existe desde la fase 0; `TSA_URL` se acepta como una sola) |
 | `ENGINE_DEV_CERT` | motor | Debe ser `false`; el motor no arranca con `true` si `NODE_ENV`/`APP_ENV` es producción | `true` | Certificado autofirmado de pruebas |
 | `TLS_CERT_FILE`, `TLS_KEY_FILE`, `TLS_CHAIN_FILE` | proxy | Obligatorias | Certificado de la PKI de test | TLS del servidor (PD-06) |
 | `AGENT_CA_KEY_FILE`, `AGENT_CA_CERT_FILE` | backend | Obligatorias | PKI de test | CA que firma certificados de agentes (PD-05) |
@@ -788,10 +788,10 @@ El backend valida al arrancar con zod (`backend/src/config-schema.ts`; el arranq
 | `PYTHON_ENGINE_URL`, `PUBLIC_BASE_URL` | Existen pero son opcionales (defecto `http://localhost:8000`; sin `PUBLIC_BASE_URL` el instalador del agente responde 503 en producción). |
 | `LOG_LEVEL` | Existe; defecto `info` (también en desarrollo). |
 | `APP_ENV` | No existe: el backend usa `NODE_ENV`; el motor, `ENVIRONMENT`. |
-| `TSA_REQUIRED` | No existe: el backend usa `TSA_POLICY=strict\|fallback`. |
-| `PADES_LEVEL` | Solo la lee el motor; valores reales `B-B`/`B-T`/`B-LTA` (el Anexo dice `B-LT`). |
+| `TSA_REQUIRED` | No existe: se mantiene `TSA_POLICY=strict\|fallback`, con `strict` por defecto en docker-compose (fase 0). |
+| `PADES_LEVEL` | Solo la lee el motor; `B-T`, `B-LT` (por defecto desde la fase 0) o `B-LTA`. |
 | `NTP_SERVERS`, `NTP_MAX_DRIFT_MS` | Existen desde T-03.6 (2026-11-29) con el significado de la tabla; validadas en `config-schema.ts`, en `.env.example` y en `docker-compose.yml`. El motor no las lee: comparte el reloj del host. |
-| `BIOMETRIC_PUBLIC_KEYS_FILE`, `TSA_URLS`, `SIGNER_BACKEND`, `PKCS11_*`, `TLS_*_FILE`, `AGENT_CA_*_FILE`, `AGENT_KEY_LEGACY_UNTIL`, `REDIS_URL`, `AUDIT_ANCHOR_*`, `SMTP_URL_FILE`, `METRICS_ENABLED` | No existen todavía. |
+| `BIOMETRIC_PUBLIC_KEYS_FILE` (descartada: las claves públicas siguen en la BD), `SIGNER_BACKEND`, `PKCS11_*`, `TLS_*_FILE`, `AGENT_CA_*_FILE`, `AGENT_KEY_LEGACY_UNTIL`, `REDIS_URL`, `AUDIT_ANCHOR_*`, `SMTP_URL_FILE`, `METRICS_ENABLED` | No existen todavía. |
 
 Variables que el backend ya lee y esta tabla no recoge (a añadir cuando se decida): `PORT`, `NODE_ENV`, `STANDALONE_MODE`, `IS_DOCKER`, `TRUST_PROXY`, `ALLOWED_ORIGINS`, `VERIFY_BASE_URL`, los límites `*_RATE_LIMIT_*`, `WEBHOOK_ALLOWED_HOSTS`, `WEBHOOK_ALLOW_HTTP`, `SIEM_*`, `CUPS_SERVER`, `RETENTION_YEARS`, `DISPLAY_TIMEZONE`, `LOCK_TIMEOUT_MINUTES`, `DEVICE_TOKEN_TTL`, `PDF_TEXT_*`, `PADES_RENEW_BEFORE_DAYS`, `ADMIN_2FA_REQUIRED`, `BIOMETRIC_SERVER_KEY`, `BIOMETRIC_KEY_GRACE_HOURS`, `BIOMETRIC_KEYS_DIR`, `LICENSE_*`, `AGENT_DOWNLOADS_DIR` y las credenciales iniciales. Todas están declaradas en el esquema.
 
@@ -805,7 +805,7 @@ Las decisiones las toma el responsable del producto. Todas las que estaban abier
 | --- | --- | --- | --- |
 | 0001 | Sobre biométrico: RSA-OAEP-SHA256 de 4096 bits con campo `alg` para migrar a HPKE; se mantiene el sobre v2 actual | aceptada | T-01.2 |
 | 0002 | TSA cualificada: dos prestadores (principal y respaldo, `TSA_URLS`); sin TSA no se entrega; DigiCert solo para pruebas | aceptada | T-03.2 |
-| 0003 | Certificado de sello: `.p12` cifrado como mínimo; PKCS#11/HSM opcional con `SIGNER_BACKEND` | aceptada | T-03.5 |
+| 0003 | Certificado de sello: `.p12` cifrado; sin PKCS#11/HSM (modificada el 2026-11-29) | aceptada | T-03.5 (descartada) |
 | 0004 | CA del TLS: AD CS del hospital si existe; si no, step-ca propia con ACME | aceptada | T-06.2 |
 | 0005 | Agente Windows: se sigue con Node (ejecutable único, servicio con WinSW y MSI); sin reescritura | aceptada | T-05.4 |
 | 0006 | Conector HIS: de momento no se ofrece integración con el HIS; cuando haga falta, outbox y carpeta primero | aceptada | T-04.5 (aplazada) |
@@ -860,20 +860,20 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | T-00.9 | Línea base de rendimiento | T-00.4 | M | No | CI | −1 | Parcial |
 | T-01.0 | Reconocimiento custodia biométrica | — | S | No | CI | 0 | Hecha |
 | T-01.1 | Eliminar la clave privada del servidor | T-01.0, T-00.7a | S | No | SR + H | 0 | Hecha |
-| T-01.2a | Sobre v2 en la tablet (WebCrypto) | T-01.0, T-00.8, ADR-0001 | M | No | SR + H | 0 | Parcial |
-| T-01.2b | Validación del sobre v2 en backend | T-01.2a | S | No | SR | 0 | Parcial |
-| T-01.3 | Incrustar el sobre bajo el sello | T-01.2b, T-00.3 | M | No | SR | 0 | Parcial |
-| T-01.4 | Herramienta y guía de ceremonia de claves | T-01.0 | M | No | SR + H | 0 | Parcial |
-| T-01.5 | Copias y documentación PD-01 | T-01.1, T-01.4 | S | No | CI | 0 | Pendiente |
+| T-01.2a | Sobre v2 en la tablet (WebCrypto) | T-01.0, T-00.8, ADR-0001 | M | No | SR + H | 0 | Hecha |
+| T-01.2b | Validación del sobre v2 en backend | T-01.2a | S | No | SR | 0 | Hecha |
+| T-01.3 | Incrustar el sobre bajo el sello | T-01.2b, T-00.3 | M | No | SR | 0 | Hecha |
+| T-01.4 | Herramienta y guía de ceremonia de claves | T-01.0 | M | No | SR + H | 0 | Hecha |
+| T-01.5 | Copias y documentación PD-01 | T-01.1, T-01.4 | S | No | CI | 0 | Hecha |
 | T-03.0 | Reconocimiento PAdES y TSA | — | S | No | CI | 0 | Hecha |
-| T-03.1 | Sellado PAdES-B-LT | T-03.0, T-00.3, T-00.7b | M | No | SR | 0 | Pendiente |
-| T-03.2a | Señal de TSA no disponible en el motor | T-03.1 | S | No | CI | 0 | Pendiente |
-| T-03.2b | Estado pendiente de sello y reintentos | T-03.2a, T-00.6 | M | Sí | SR | 0 | Pendiente |
-| T-03.2c | Aviso de sello pendiente en la tablet | T-03.2b | S | No | CI | 0 | Pendiente |
-| T-03.3a | Endpoint de ampliación LTA | T-03.1 | M | No | SR | 0 | Parcial |
-| T-03.3b | Trabajo diario de ampliación LTA | T-03.3a | M | Sí | SR | 0 | Parcial |
-| T-03.4 | Autovalidación tras sellar | T-03.1 | S | No | SR | 0 | Pendiente |
-| T-03.5 | Firma con HSM o PKCS#11 | T-03.1, ADR-0003 | M | No | SR + H | 0 | Pendiente |
+| T-03.1 | Sellado PAdES-B-LT | T-03.0, T-00.3, T-00.7b | M | No | SR | 0 | Hecha |
+| T-03.2a | Señal de TSA no disponible en el motor | T-03.1 | S | No | CI | 0 | Hecha |
+| T-03.2b | Estado pendiente de sello y reintentos | T-03.2a, T-00.6 | M | Sí | SR | 0 | Hecha |
+| T-03.2c | Aviso de sello pendiente en la tablet | T-03.2b | S | No | CI | 0 | Hecha |
+| T-03.3a | Endpoint de ampliación LTA | T-03.1 | M | No | SR | 0 | Hecha |
+| T-03.3b | Trabajo diario de ampliación LTA | T-03.3a | M | Sí | SR | 0 | Hecha |
+| T-03.4 | Autovalidación tras sellar | T-03.1 | S | No | SR | 0 | Hecha |
+| T-03.5 | Firma con HSM o PKCS#11 | T-03.1, ADR-0003 | M | No | SR + H | 0 | Descartada |
 | T-03.6 | Control de reloj NTP | T-00.4 | S | No | CI | 0 | Hecha |
 | T-10.5 | Borrador de EIPD | T-01.0 | M | No | H | 0 | Hecha |
 | T-02.0 | Reconocimiento del esquema | — | S | No | CI | 1 | Pendiente |
@@ -952,7 +952,7 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | ID | Tarea | Cuándo | Desbloquea |
 | --- | --- | --- | --- |
 | H-01 | Ceremonia de claves biométricas con dos custodios y un testigo | Tras T-01.4 | Cierre de fase 0 |
-| H-02 | Contratar dos TSA cualificadas y obtener el certificado de sello (o HSM) | Ahora | Preproducción de fase 0 |
+| H-02 | Contratar dos TSA cualificadas y obtener el certificado de sello (.p12) | Ahora | Preproducción de fase 0 |
 | H-03 | Decidir los ADR-0004 a 0008 y las decisiones nuevas de la sección «Decisiones y riesgos» | Hecha el 2026-11-29 | Tareas que dependen de cada decisión |
 | H-04 | Descubrimiento del HIS con IT del hospital (respuestas a T-04.0) | Aplazada: sin cliente con HIS | Integración con el HIS |
 | H-05 | Configurar el MDM, distribuir la CA a las tablets y probar la guía T-06.4 | Tras T-06.4 | Cierre de fase 1 |

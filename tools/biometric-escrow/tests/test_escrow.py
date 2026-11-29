@@ -233,3 +233,54 @@ def test_migrate_server_key_no_borra_nada_si_algo_no_cuadra(tmp_path, small_key)
 def test_migrate_server_key_sin_privada_avisa(tmp_path):
     (tmp_path / "keys").mkdir()
     assert escrow.main(["migrate-server-key", "--keys-dir", str(tmp_path / "keys"), "--out", str(tmp_path / "c")]) == 1
+
+# ── T-01.2: alg y AAD alterada ─────────────────────────────────────────────
+
+def test_el_custodio_no_descifra_un_sobre_con_la_vinculacion_alterada(small_key):
+    binding = {"documentId": "doc-1", "documentSha256": "a" * 64, "nonce": "N" * 43, "signatureSha256": [], "evidence": []}
+    env = escrow.parse_envelope(tablet_envelope(small_key.public_key(), {"x": 1}, binding))
+    assert escrow.decrypt_envelope(env, small_key) == {"x": 1}
+    tampered = {**env, "binding": {**binding, "documentId": "doc-2"}}  # el sobre trasplantado a otro documento
+    with pytest.raises(escrow.EscrowError, match="AAD"):
+        escrow.decrypt_envelope(tampered, small_key)
+
+
+def test_el_custodio_acepta_alg_conocido_o_ausente_y_rechaza_otros(small_key):
+    binding = {"documentId": "d", "documentSha256": "a" * 64, "nonce": "N" * 43, "signatureSha256": [], "evidence": []}
+    env = json.loads(base64.b64decode(tablet_envelope(small_key.public_key(), {"x": 1}, binding)))
+    for alg, ok in [(None, True), ("RSA-OAEP-256+A256GCM", True), ("HPKE-X25519+A256GCM", False)]:
+        variant = {k: v for k, v in env.items() if k != "alg"} if alg is None else {**env, "alg": alg}
+        raw = base64.b64encode(json.dumps(variant).encode()).decode()
+        if ok:
+            assert escrow.parse_envelope(raw)["ciphertext"] == env["ciphertext"]
+        else:
+            with pytest.raises(escrow.EscrowError, match="Algoritmo"):
+                escrow.parse_envelope(raw)
+
+# ── rotate (T-01.4) ────────────────────────────────────────────────────────
+
+def test_rotate_avala_la_clave_nueva_con_la_anterior(tmp_path, small_key, monkeypatch):
+    monkeypatch.setattr(escrow, "RSA_BITS", 2048)  # rapidez: la herramienta genera 4096
+    old = escrow.write_key_material(small_key, tmp_path / "anterior", "2026", 3, 2)
+    args = ["rotate", "--label", "2027", "--out", str(tmp_path / "nueva")]
+    for share in old["shares"][:2]:
+        args += ["--previous-share", str(share)]
+    assert escrow.main(args) == 0
+    [record_path] = (tmp_path / "nueva").glob("rotacion-*.json")
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    assert record["previousKeyId"] == old["key_id"]
+    assert (tmp_path / "nueva" / "public.pem").read_text(encoding="utf-8") == record["publicKeyPem"]
+    previous_pem = old["public"].read_text(encoding="utf-8")
+    assert escrow.verify_rotation_record(record, previous_pem) == []
+    assert escrow.main(["verify-rotation", "--record", str(record_path), "--previous-public", str(old["public"])]) == 0
+    # Un registro manipulado (otra etiqueta) o sin aval de la anterior no pasa
+    assert escrow.verify_rotation_record({**record, "label": "otra"}, previous_pem)
+    assert escrow.verify_rotation_record({k: v for k, v in record.items() if k != "previousKeySignature"}, previous_pem)
+
+
+def test_rotate_sin_clave_anterior_solo_lleva_prueba_de_posesion(tmp_path, monkeypatch):
+    monkeypatch.setattr(escrow, "RSA_BITS", 2048)
+    assert escrow.main(["rotate", "--label", "primera", "--out", str(tmp_path)]) == 0
+    record = json.loads(next(tmp_path.glob("rotacion-*.json")).read_text(encoding="utf-8"))
+    assert record["previousKeyId"] is None and "previousKeySignature" not in record
+    assert escrow.verify_rotation_record(record) == []
