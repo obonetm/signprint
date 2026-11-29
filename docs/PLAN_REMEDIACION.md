@@ -22,7 +22,7 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 
 | Bloque | Fase | Hechas | Parciales | Pendientes | Aplazadas | Situación |
 | --- | --- | --- | --- | --- | --- | --- |
-| Preparación | −1 | 6 | 3 | 0 | 0 | Cerrada; quedan flecos (enum de estado en la BD, prueba de 1 h). |
+| Preparación | −1 | 7 | 2 | 0 | 0 | Cerrada; quedan flecos (prueba de 1 h). |
 | PD-01 | 0 | 7 | 0 | 0 | 0 | Cerrado: sin privada en el servidor, sobre v2 con `alg`, adjunto bajo el sello y ceremonia de claves. Pendiente aparte: Shamir con librería auditada. |
 | PD-03 | 0 | 9 | 0 | 0 | 0 | Cerrado: B-LT por defecto, TSA de respaldo, sellado pendiente con reintentos, autovalidación y ampliación LTA con versiones. T-03.5 (HSM) descartada. |
 | PD-02 | 1 | 5 | 0 | 5 | 0 | PostgreSQL 16 con RLS forzada y contexto por consulta (ADR-0011), copias con pg_dump y prueba de restauración, archivado WAL con pgBackRest y prueba de PITR (T-02.0 a T-02.5b; ADR-0012). T-02.4 (migración de datos) se retiró: no había ninguna instalación con datos que migrar. Falta jsonb (T-02.1d) y escalado horizontal (T-02.6). |
@@ -33,7 +33,7 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | PD-07 | 2 | 0 | 3 | 6 | 0 | Inventario y bloqueo de tablets; la cola offline va en claro. |
 | PD-08 | 2 | 0 | 2 | 4 | 0 | Cadena de hash por departamento; sin anclaje externo. |
 | PD-10 | 0 a 3 | 3 | 3 | 1 | 0 | Derecho de acceso y EIPD hechos; falta retención por tipo y ENS. |
-| **Total** | | **30** | **23** | **34** | **8** | |
+| **Total** | | **31** | **22** | **34** | **8** | |
 
 Las filas cuentan tareas y subtareas (T-xx.ya) según cómo esté dividido cada bloque, así que los números de bloques
 distintos no son comparables entre sí. Las tareas descartadas o retiradas no se cuentan.
@@ -42,7 +42,7 @@ Lo más importante según el estado real:
 
 1. **La fase 0 está cerrada** (T-03.5, HSM, descartada: ADR-0003 modificado). Sin clave privada biométrica en el servidor, sellado B-LT con TSA de respaldo, sellado pendiente cuando la TSA cae y autovalidación. Queda contratar las dos TSA cualificadas y el certificado de sello (H-02) y configurar `TSA_URLS` y `PADES_TRUST_ROOTS_FILE`.
 2. **PyMuPDF (AGPL-3.0) sustituido** (ADR-0008, 2026-11-29) por reportlab y pypdf, sin dependencias comerciales: el motor queda con licencias permisivas y T-01.3 desbloqueada. De paso, los campos de las páginas giradas caen donde los ve la tablet y la raya «—» de la hoja de evidencias se dibuja bien.
-3. **PD-02 (PostgreSQL) está casi cerrado**: PostgreSQL 16 con RLS, copias y recuperación a un instante. Falta jsonb (T-02.1d), el escalado horizontal (T-02.6) y el enum de estado en la BD (T-00.6). Ya no bloquea PD-07, PD-08 ni parte de PD-04 y PD-05.
+3. **PD-02 (PostgreSQL) está casi cerrado**: PostgreSQL 16 con RLS, copias y recuperación a un instante. Falta jsonb (T-02.1d) y el escalado horizontal (T-02.6); el enum de estado en la BD (T-00.6) ya está hecho. Ya no bloquea PD-07, PD-08 ni parte de PD-04 y PD-05.
 4. **Mucho de las fases 1 a 3 ya existe con otro diseño** (API v1 para el HIS, cola de webhooks, inventario de tablets, derecho de acceso, EIPD): las órdenes se ajustan a lo que hay en lugar de rehacerlo (ver «Desfases» de cada PD).
 5. **Sin integración con el HIS por ahora** (decisión sobre el HIS): PD-04 se reduce a identificar al paciente, con la confirmación en la tablet activable desde el panel de IT.
 6. **Todas las decisiones abiertas están tomadas** (2026-11-29): ADR-0004, 0005, 0007 y 0008 aceptados, ADR-0010 nuevo, la decisión sobre el HIS («Alcance del piloto») y las decisiones de la sección «Decisiones y riesgos».
@@ -102,7 +102,7 @@ Creó la infraestructura compartida. Todas sus PR están fusionadas; el detalle 
 | T-00.3 | PKI de prueba compartida | Hecha | `tests/pki/`: generador reproducible, TSA y OCSP de prueba dentro del proceso, fixtures de pytest y helper de jest (`backend/src/__tests__/test-pki.ts`). Solo para tests. |
 | T-00.4 | CI base | Parcial | Jobs por paquete con caché y filtro por archivos cambiados (`scripts/ci-changes.sh`). Optimizada para consumir pocos minutos de Actions (2026-11-29): `push` solo en `main`, sin CI en PR en borrador, comprobaciones de segundos (scripts, agente, SDK) dentro del job del filtro, imágenes Docker solo si cambian Dockerfile, dependencias o configuración copiada, `node_modules` en caché, `timeout-minutes` en todos los jobs y ejecución completa semanal (lunes). El job `e2e-smoke` vacío se ha quitado hasta que lo use T-09.3; el servicio postgres:16 vuelve con T-02.2 (jobs backend y e2e). Minutos: plan de pago decidido el 2026-11-29. `main` sí está protegida (ruleset «Proteger main», comprobado el 2026-11-29, en contra de lo anotado ese mismo día): checks obligatorios corregidos a los jobs actuales (se esperaban tres que ya no existían y bloqueaban las fusiones). Las PR lanzan siempre la CI, también las de solo documentación, para que los checks obligatorios informen; el filtro salta el resto de jobs. Jest con 2 procesos y transpilación sin tipos (`backend/tsconfig.jest.json`). |
 | T-00.5 | Auditoría de licencias | Hecha | `docs/LICENCIAS.md`, `scripts/check-licenses.sh` y job `licenses`. ADR-0008 aplicado el 2026-11-29: PyMuPDF retirado, sin copyleft fuerte en producción. |
-| T-00.6 | Máquina de estados del documento | Parcial | `backend/src/domain/documentState.ts`, único que escribe el estado, con test guardián y matriz completa (ADR-0009). D3 aplicada el 2026-11-29 (IT no reclama; vista previa de solo lectura en la tablet). Falta el enum en BD: PD-02 ya está hecho, pero `Document.status` sigue siendo texto en PostgreSQL. |
+| T-00.6 | Máquina de estados del documento | Hecha | `backend/src/domain/documentState.ts`, único que escribe el estado, con test guardián y matriz completa (ADR-0009). D3 aplicada el 2026-11-29 (IT no reclama; vista previa de solo lectura en la tablet). `Document.status` es un enum de PostgreSQL (`DocumentStatus`, migración 0003 con `down.sql`; un test compara sus valores con `DOCUMENT_STATUS`). Un estado nuevo exige ADR + `ALTER TYPE … ADD VALUE`. |
 | T-00.7a | Configuración validada del backend | Hecha | zod en `backend/src/config-schema.ts`; `.env.example` generado con `npm run gen:env-example`. |
 | T-00.7b | Configuración validada del motor | Hecha | pydantic-settings en `python-pdf-engine/settings.py`. |
 | T-00.8 | Contratos | Hecha | `docs/contracts/`: JSON Schema, `futuro/` con el Anexo B y `openapi.json`, validados en jest. |
@@ -683,7 +683,7 @@ Estados finales: `ANULADO`, `RECHAZADO` y `PURGADO`. La ampliación a B-LTA (T-0
 
 La máquina de estados vive en `backend/src/domain/documentState.ts`: estados, eventos, actores, tabla de transiciones con el evento de auditoría de cada una, `transition()` (con la condición atómica sobre el estado de origen y la auditoría en la misma transacción de la cadena de hash) y `createDocument()` para el estado inicial. Es el único código que escribe `Document.status`; lo vigila `backend/src/__tests__/plan/t00-6-document-state.test.ts`, que además recorre la matriz completa de estados × eventos × actores. Las diferencias entre el código y la tabla de arriba las decidió el usuario en el issue #11 y están en el [ADR-0009](adr/0009-maquina-de-estados-estado-real.md) (`aceptada`, 2026-11-28). Inventario y detalle en `docs/historial-tareas/T-00.6.md`.
 
-**Esquema.** `Document.status` sigue siendo `String` (el enum en PostgreSQL está pendiente: T-00.6) y el estado se valida en el dominio. Un estado no reconocido en la BD no rompe nada: cualquier transición desde él se rechaza sin tocar la fila.
+**Esquema.** `Document.status` es un enum de PostgreSQL (`DocumentStatus`, migración 0003, T-00.6) con los valores de `DOCUMENT_STATUS`; la BD rechaza cualquier otro. Las transiciones se siguen validando en el dominio: un objeto con un estado fuera del enum se rechaza sin tocar la fila.
 
 | Código (valor en BD y API) | Anexo A | Diferencia (ADR-0009) |
 | --- | --- | --- |
@@ -872,7 +872,7 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 
 - **Depende de:** tareas que deben estar hechas antes de empezar.
 - **Tamaño:** S pequeña, M mediana, L grande.
-- **Esquema:** Sí = crea una migración de base de datos. Las migraciones van de una en una.
+- **Esquema:** Sí = crea una migración de base de datos. Una PR puede llevar varias migraciones del mismo bloque de trabajo.
 - **Revisión:** CI = basta con la CI; SR = además revisión de seguridad; H = además revisión humana antes de fusionar.
 - **Estado:** comprobado en el código el 2026-11-29. *Aplazada* = fuera de las fases actuales por decisión («Decisión sobre el HIS», en «Alcance del piloto»).
 
@@ -882,7 +882,7 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | T-00.3 | PKI de prueba compartida | — | M | No | SR | −1 | Hecha |
 | T-00.4 | CI base | — | S | No | CI | −1 | Parcial |
 | T-00.5 | Auditoría de licencias | — | S | No | H | −1 | Hecha |
-| T-00.6 | Máquina de estados del documento | — | M | Sí | SR | −1 | Parcial |
+| T-00.6 | Máquina de estados del documento | — | M | Sí | SR | −1 | Hecha |
 | T-00.7a | Configuración validada del backend | — | S | No | CI | −1 | Hecha |
 | T-00.7b | Configuración validada del motor | — | S | No | CI | −1 | Hecha |
 | T-00.8 | Contratos (JSON Schema, OpenAPI) | — | S | No | CI | −1 | Hecha |

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import prisma from '../lib/prisma';
 import { AppError } from '../errors';
 import { logger } from '../lib/logger';
-import { ACTIVE_DOCUMENT_STATUSES, DOCUMENT_STATUS, PURGED_FILENAME } from '../constants';
+import { ACTIVE_DOCUMENT_STATUSES, DOCUMENT_STATUS, PURGED_FILENAME, type DocumentStatus } from '../constants';
 import { documentPdfUpload as pdfUpload } from '../lib/uploads';
 import { DocumentService } from '../modules/documents/document.service';
 import { DocumentUploadService } from '../services/document-upload.service';
@@ -103,7 +103,7 @@ router.post('/documents', requireScope('documents:create'), pdfUpload.single('pd
 });
 
 const listSchema = z.object({
-  status: z.enum(Object.values(DOCUMENT_STATUS) as [string, ...string[]]).optional(),
+  status: z.enum(Object.values(DOCUMENT_STATUS) as [DocumentStatus, ...DocumentStatus[]]).optional(),
   externalId: z.string().max(100).optional(),
   since: z.string().datetime().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),

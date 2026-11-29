@@ -4,6 +4,7 @@ import path from 'path';
 import jwt from 'jsonwebtoken';
 import { removeTestDb } from '../test-db';
 import { api, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
+import type { DocumentStatus } from '../../constants';
 import { JWT_AUDIENCE, JWT_ISSUER } from '../../lib/auth-session';
 import { isRecentAuthentication, PIN_STEP_UP_SECONDS, REQUIRE_PIN_SIGNED_DOCS_SETTING } from '../../services/signed-docs-pin';
 
@@ -33,7 +34,7 @@ describe('SEC-7 · PIN para ver documentos firmados', () => {
     process.env.JWT_SECRET!, { expiresIn: '4h', issuer: JWT_ISSUER, audience: JWT_AUDIENCE },
   );
 
-  const makeDocument = async (status: string) => {
+  const makeDocument = async (status: DocumentStatus) => {
     const rel = `sec7-${Date.now()}-${created.length}.pdf`;
     fs.mkdirSync(UPLOADS, { recursive: true });
     fs.writeFileSync(path.join(UPLOADS, rel), MINIMAL_PDF);

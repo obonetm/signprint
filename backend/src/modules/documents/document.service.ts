@@ -11,11 +11,12 @@ import fs from 'fs';
 import { logger } from '../../lib/logger';
 import { AppError } from '../../errors';
 import type { DocumentActor } from '../../domain/documentState';
+import type { DocumentStatus } from '../../constants';
 
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
 
 export class DocumentService {
-  static async getDocuments(tenantId: string, filters: { status?: string; deviceGroup?: string; limit: number; cursor?: string }) {
+  static async getDocuments(tenantId: string, filters: { status?: DocumentStatus; deviceGroup?: string; limit: number; cursor?: string }) {
     return DocumentRepository.findMany(tenantId, filters);
   }
 

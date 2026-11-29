@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client';
 import prisma from '../../lib/prisma';
 import { AppError } from '../../errors';
 import { appendAuditEntry, withAuditTransaction } from '../../services/audit.service';
-import { DOCUMENT_STATUS } from '../../constants';
+import { DOCUMENT_STATUS, type DocumentStatus } from '../../constants';
 import { newSignNonce } from '../../services/biometric-binding';
 import { actorMayEver, DocumentActorKind, DocumentEvent, DocumentTransitionError, resolveTransition, TRANSITION_FORBIDDEN, transition, type DocumentActor } from '../../domain/documentState';
 
@@ -34,7 +34,7 @@ export class DocumentRepository {
    */
   static async findMany(
     tenantId: string,
-    filters: { status?: string; deviceGroup?: string; limit: number; cursor?: string }
+    filters: { status?: DocumentStatus; deviceGroup?: string; limit: number; cursor?: string }
   ) {
     const rows = await prisma.document.findMany({
       where: {

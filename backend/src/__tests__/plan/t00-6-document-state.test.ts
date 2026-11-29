@@ -12,7 +12,7 @@ import {
   TRANSITION_FORBIDDEN, TRANSITION_NOT_ALLOWED,
   type DocumentActorKind, type DocumentEvent, type TransitionData,
 } from '../../domain/documentState';
-import { DOCUMENT_STATUS, isReservedOperatorId, LOCAL_AGENT_OPERATOR_ID } from '../../constants';
+import { DOCUMENT_STATUS, isReservedOperatorId, LOCAL_AGENT_OPERATOR_ID, type DocumentStatus } from '../../constants';
 import { verifyAuditChain, withAuditTransaction } from '../../services/audit.service';
 import { expirePendingDocuments } from '../../services/cron.service';
 import { SocketService } from '../../services/socket.service';
@@ -158,7 +158,7 @@ describe('T-00.6 · matriz completa estados × eventos × actores (decisión del
 
 describe('T-00.6 · transition() y createDocument() sobre la base de datos', () => {
   let t: Awaited<ReturnType<typeof makeTenant>>;
-  const newDoc = (status: string, data: Record<string, unknown> = {}) =>
+  const newDoc = (status: DocumentStatus, data: Record<string, unknown> = {}) =>
     prisma.document.create({ data: { tenantId: t.tenant.id, originPc: 'PC-T006', filename: 'matriz.pdf', status, ...data } });
   const auditsOf = (documentId: string) => prisma.auditLog.findMany({ where: { documentId }, orderBy: { chainSeq: 'asc' } });
 
@@ -169,7 +169,7 @@ describe('T-00.6 · transition() y createDocument() sobre la base de datos', () 
   describe.each(STATES)('documento en %s', (from) => {
     it.each(EVENTS)('evento %s con cada actor', async (event) => {
       for (const actor of ACTORS) {
-        const doc = await newDoc(from);
+        const doc = await newDoc(from as DocumentStatus);
         const want = expected(from, event, actor);
         const run = () => withAuditTransaction(t.tenant.id, tx =>
           transition(tx, doc, event as DocumentEvent, { kind: actor as DocumentActorKind, operatorId: `OP-${actor}` }, { description: `Matriz ${from} ${event} ${actor}` }));
@@ -208,13 +208,24 @@ describe('T-00.6 · transition() y createDocument() sobre la base de datos', () 
     }
   });
 
-  it('un estado no reconocido en la BD no se rompe: se rechaza cualquier evento sin tocar la fila', async () => {
-    const doc = await newDoc('LEGACY_DESCONOCIDO');
+  it('un estado fuera del enum (objeto en memoria; la BD ya no admite filas así) se rechaza sin tocar la fila', async () => {
+    const real = await newDoc('PENDING');
+    const doc = { ...real, status: 'LEGACY_DESCONOCIDO' as unknown as DocumentStatus };
     for (const event of EVENTS) {
       await expect(withAuditTransaction(t.tenant.id, tx => transition(tx, doc, event as DocumentEvent, { kind: 'SYSTEM', operatorId: 'X' }, { description: 'x' })))
         .rejects.toMatchObject({ statusCode: 409, code: TRANSITION_NOT_ALLOWED });
     }
-    expect((await prisma.document.findUniqueOrThrow({ where: { id: doc.id } })).status).toBe('LEGACY_DESCONOCIDO');
+    expect((await prisma.document.findUniqueOrThrow({ where: { id: real.id } })).status).toBe('PENDING');
+  });
+
+  it('el enum DocumentStatus de schema.prisma y de la migración 0003 tiene exactamente los valores de DOCUMENT_STATUS', () => {
+    const values = (sql: string, re: RegExp) => [...(re.exec(sql)?.[1] ?? '').matchAll(/[A-Z_]+/g)].map(m => m[0]);
+    const prismaDir = path.join(__dirname, '..', '..', '..', 'prisma');
+    const schema = fs.readFileSync(path.join(prismaDir, 'schema.prisma'), 'utf8');
+    const migration = fs.readFileSync(path.join(prismaDir, 'migrations', '0003_document_status_enum', 'migration.sql'), 'utf8');
+    const want = Object.values(DOCUMENT_STATUS);
+    expect(values(schema, /enum DocumentStatus \{([^}]*)\}/)).toEqual(want);
+    expect(values(migration.replace(/'/g, ' '), /CREATE TYPE "DocumentStatus" AS ENUM \(([^)]*)\)/)).toEqual(want);
   });
 
   it('concurrencia: si el estado leído ya no es el de la BD devuelve null y no audita', async () => {
