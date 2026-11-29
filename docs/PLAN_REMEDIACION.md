@@ -11,7 +11,7 @@ Cada punto débil sigue la misma estructura:
 - **Problema**: qué falla y por qué importa.
 - **Solución propuesta**: la arquitectura objetivo y por qué es la adecuada frente a las alternativas.
 - **Desfases con el código**: dónde la orden original no encaja con lo que ya existe. Estas notas mandan sobre la orden.
-- **Tareas**: órdenes numeradas (T-xx.y) con archivos, pasos y criterios de aceptación. Bajo cada una, su **estado real** comprobado en el código el 2026-11-29: *Hecha*, *Parcial* (existe una base y falta lo que se indica), *Pendiente* o *Aplazada* (fuera de las fases actuales por decisión).
+- **Tareas**: órdenes numeradas (T-xx.y) con archivos, pasos y criterios de aceptación. Bajo cada una, su **estado real** comprobado en el código el 2026-11-29: *Hecha*, *Parcial* (existe una base y falta lo que se indica), *Pendiente*, *Aplazada* (fuera de las fases actuales por decisión), *Descartada* (no se hará) o *Retirada* (se hizo y se quitó porque dejó de hacer falta).
 - **Pruebas en CI**: qué tests deben existir y pasar.
 
 El plan se escribió el 2026-11-28 a partir del README; esta versión lo contrasta con el código. El análisis detallado de PD-01 y PD-03 está en `docs/archivo/pd-01-recon.md` y `docs/archivo/pd-03-recon.md`, el registro de las tareas ya hechas en `docs/historial-tareas/` y la auditoría de partida en `docs/archivo/AUDITORIA.md`.
@@ -25,7 +25,7 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | Preparación | −1 | 6 | 3 | 0 | 0 | Cerrada; quedan flecos (D3, prueba de 1 h). |
 | PD-01 | 0 | 7 | 0 | 0 | 0 | Cerrado: sin privada en el servidor, sobre v2 con `alg`, adjunto bajo el sello y ceremonia de claves. Pendiente aparte: Shamir con librería auditada. |
 | PD-03 | 0 | 9 | 0 | 0 | 0 | Cerrado: B-LT por defecto, TSA de respaldo, sellado pendiente con reintentos, autovalidación y ampliación LTA con versiones. T-03.5 (HSM) descartada. |
-| PD-02 | 1 | 6 | 0 | 5 | 0 | PostgreSQL 16 con RLS forzada y contexto por consulta (ADR-0011), migración de datos desde SQLite y copias con pg_dump y prueba de restauración (T-02.0 a T-02.5). Archivado WAL con pgBackRest y prueba de PITR en revisión (T-02.5b, PR #38; ADR-0012 aceptada). Falta jsonb (T-02.1d) y escalado horizontal (T-02.6). |
+| PD-02 | 1 | 5 | 0 | 5 | 0 | PostgreSQL 16 con RLS forzada y contexto por consulta (ADR-0011), copias con pg_dump y prueba de restauración, archivado WAL con pgBackRest y prueba de PITR (T-02.0 a T-02.5b; ADR-0012). La migración de datos desde SQLite (T-02.4) se retiró: nunca hubo una instalación con SQLite. Falta jsonb (T-02.1d) y escalado horizontal (T-02.6). |
 | PD-05 | 1 | 0 | 2 | 11 | 0 | Agente con clave por departamento y subida robusta; sin mTLS ni servicio. |
 | PD-06 | 1 | 0 | 3 | 2 | 0 | TLS 1.2/1.3 y HSTS; sin PKI ni guía MDM. |
 | PD-09 | 1 | 0 | 3 | 5 | 0 | TOTP y logs JSON; credenciales en el log, sin E2E automático. |
@@ -33,17 +33,20 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | PD-07 | 2 | 0 | 3 | 6 | 0 | Inventario y bloqueo de tablets; la cola offline va en claro. |
 | PD-08 | 2 | 0 | 2 | 4 | 0 | Cadena de hash por departamento; sin anclaje externo. |
 | PD-10 | 0 a 3 | 3 | 3 | 1 | 0 | Derecho de acceso y EIPD hechos; falta retención por tipo y ENS. |
-| **Total** | | **25** | **26** | **37** | **8** | |
+| **Total** | | **30** | **23** | **34** | **8** | |
+
+Las filas cuentan tareas y subtareas (T-xx.ya) según cómo esté dividido cada bloque, así que los números de bloques
+distintos no son comparables entre sí. Las tareas descartadas o retiradas no se cuentan.
 
 Lo más importante según el estado real:
 
 1. **La fase 0 está cerrada** (T-03.5, HSM, descartada: ADR-0003 modificado). Sin clave privada biométrica en el servidor, sellado B-LT con TSA de respaldo, sellado pendiente cuando la TSA cae y autovalidación. Queda contratar las dos TSA cualificadas y el certificado de sello (H-02) y configurar `TSA_URLS` y `PADES_TRUST_ROOTS_FILE`.
 2. **PyMuPDF (AGPL-3.0) sustituido** (ADR-0008, 2026-11-29) por reportlab y pypdf, sin dependencias comerciales: el motor queda con licencias permisivas y T-01.3 desbloqueada. De paso, los campos de las páginas giradas caen donde los ve la tablet y la raya «—» de la hoja de evidencias se dibuja bien.
-3. **PD-02 (PostgreSQL) no ha empezado** y bloquea PD-07, PD-08 y parte de PD-04 y PD-05. El modo standalone con SQLite se retira al migrar.
+3. **PD-02 (PostgreSQL) está casi cerrado**: PostgreSQL 16 con RLS, copias y recuperación a un instante. Falta jsonb (T-02.1d), el escalado horizontal (T-02.6) y el enum de estado en la BD (T-00.6). Ya no bloquea PD-07, PD-08 ni parte de PD-04 y PD-05. El modo standalone con SQLite está retirado.
 4. **Mucho de las fases 1 a 3 ya existe con otro diseño** (API v1 para el HIS, cola de webhooks, inventario de tablets, derecho de acceso, EIPD): las órdenes se ajustan a lo que hay en lugar de rehacerlo (ver «Desfases» de cada PD).
 5. **Sin integración con el HIS por ahora** (ADR-0006): PD-04 se reduce a identificar al paciente, con la confirmación en la tablet activable desde el panel de IT.
 6. **Todas las decisiones abiertas están tomadas** (2026-11-29): ADR-0004 a 0008 aceptados, ADR-0010 nuevo y las decisiones de la sección «Decisiones y riesgos».
-7. **La CI de GitHub no corre** mientras no haya créditos de Actions: hasta entonces la definición de hecho se comprueba en local.
+7. **La CI de GitHub corre en cada PR** (plan de pago de Actions decidido el 2026-11-29, T-00.4); los checks obligatorios del ruleset «Proteger main» deben estar en verde antes de fusionar.
 
 ## Alcance del piloto (decisión del 2026-11-29)
 
@@ -65,7 +68,7 @@ Una fase empieza cuando se cumple el hito de la anterior; PD-10 avanza en parale
 | --- | --- | --- | --- |
 | −1 Preparación | T-00.x | PKI de prueba, CI, contratos, configuración validada y ADR en `main` | Cerrada, con flecos |
 | 0 Legal y custodia | PD-01, PD-03 | Firmas con valor legal, biometría custodiada | Cerrada |
-| 1 Plataforma segura | PD-02, PD-05, PD-06, PD-09 | Listo para piloto con pacientes reales | Por empezar (bases parciales) |
+| 1 Plataforma segura | PD-02, PD-05, PD-06, PD-09 | Listo para piloto con pacientes reales | En curso: PD-02 casi cerrado; el resto con bases parciales |
 | 2 Producto clínico | PD-04 (solo identificación del paciente), PD-07, PD-08 | Auditoría externa de seguridad superada | Por empezar (bases parciales) |
 | 3 Escala y cierre | Alta disponibilidad, ENS y EIPD validadas | Producción general | Por empezar |
 | Futuro | Integración con el HIS: outbox, conectores, QR/DataMatrix y conciliación (PD-04) | Cuando un cliente lo necesite | Aplazado (ADR-0006) |
@@ -84,11 +87,11 @@ Creó la infraestructura compartida. Todas sus PR están fusionadas; el detalle 
 
 | ID | Tarea | Estado | Resultado y flecos |
 | --- | --- | --- | --- |
-| T-00.2 | Registro de decisiones | Hecha | `docs/adr/` con plantilla MADR y ADR-0001 a 0009. Aceptados: 0001, 0002, 0003 y 0009; el resto, en `propuesta`. |
+| T-00.2 | Registro de decisiones | Hecha | `docs/adr/` con plantilla MADR; hoy ADR-0001 a 0012, todos aceptados (índice en `docs/adr/README.md`). |
 | T-00.3 | PKI de prueba compartida | Hecha | `tests/pki/`: generador reproducible, TSA y OCSP de prueba dentro del proceso, fixtures de pytest y helper de jest (`backend/src/__tests__/test-pki.ts`). Solo para tests. |
 | T-00.4 | CI base | Parcial | Jobs por paquete con caché y filtro por archivos cambiados (`scripts/ci-changes.sh`). Optimizada para consumir pocos minutos de Actions (2026-11-29): `push` solo en `main`, sin CI en PR en borrador, comprobaciones de segundos (scripts, agente, SDK) dentro del job del filtro, imágenes Docker solo si cambian Dockerfile, dependencias o configuración copiada, `node_modules` en caché, `timeout-minutes` en todos los jobs y ejecución completa semanal (lunes). El job `e2e-smoke` vacío se ha quitado hasta que lo use T-09.3; el servicio postgres:16 vuelve con T-02.2 (jobs backend y e2e). Minutos: plan de pago decidido el 2026-11-29. `main` sí está protegida (ruleset «Proteger main», comprobado el 2026-11-29, en contra de lo anotado ese mismo día): checks obligatorios corregidos a los jobs actuales (se esperaban tres que ya no existían y bloqueaban las fusiones). Las PR lanzan siempre la CI, también las de solo documentación, para que los checks obligatorios informen; el filtro salta el resto de jobs. Jest con 2 procesos y transpilación sin tipos (`backend/tsconfig.jest.json`). |
 | T-00.5 | Auditoría de licencias | Hecha | `docs/LICENCIAS.md`, `scripts/check-licenses.sh` y job `licenses`. ADR-0008 aplicado el 2026-11-29: PyMuPDF retirado, sin copyleft fuerte en producción. |
-| T-00.6 | Máquina de estados del documento | Parcial | `backend/src/domain/documentState.ts`, único que escribe el estado, con test guardián y matriz completa (ADR-0009). Falta aplicar D3 (IT no reclama documentos) y el enum en BD, que llega con PD-02. |
+| T-00.6 | Máquina de estados del documento | Parcial | `backend/src/domain/documentState.ts`, único que escribe el estado, con test guardián y matriz completa (ADR-0009). Falta aplicar D3 (IT no reclama documentos) y el enum en BD: PD-02 ya está hecho, pero `Document.status` sigue siendo texto en PostgreSQL. |
 | T-00.7a | Configuración validada del backend | Hecha | zod en `backend/src/config-schema.ts`; `.env.example` generado con `npm run gen:env-example`. |
 | T-00.7b | Configuración validada del motor | Hecha | pydantic-settings en `python-pdf-engine/settings.py`. |
 | T-00.8 | Contratos | Hecha | `docs/contracts/`: JSON Schema, `futuro/` con el Anexo B y `openapi.json`, validados en jest. |
@@ -186,10 +189,10 @@ Se mantiene SQLite solo para desarrollo rápido si el equipo lo quiere; la CI de
    - **Estado (2026-11-29): Hecha (ADR-0011, opción B).** Migración `0002_row_level_security`: `ENABLE` y `FORCE ROW LEVEL SECURITY` en las 13 tablas con `tenantId`, `Tenant` (su fila), `TemplateRule` (por su plantilla), `SuperAdmin` y `GlobalTemplate` (solo `app_superadmin`). Roles `app_user` y `app_superadmin` (sin `BYPASSRLS`) y `clinicsign_app` (`NOINHERIT`, sin privilegios propios: sin `SET ROLE` no lee nada); `app_migrator` es el superusuario del contenedor y solo lo usa el servicio `db-migrate`. **Desfase con la orden:** no hay una transacción por petición; cada consulta fija rol y `app.tenant_id` con `set_config` en una transacción corta en lote (`backend/src/lib/prisma.ts`) y las transacciones interactivas lo fijan al empezar. El contexto lo ponen `resolve-tenant` (HTTP), `runAsTenant` (API v1, servicios que reciben `tenantId`, auditoría) y `runAsSystem` (SuperAdmin, IT global, login por slug, verificación pública, cron, trabajadores y arranque). Sin contexto, la consulta se rechaza. La extensión `tenant-filter.ts` se mantiene como primera capa. Test de fuga `t02-3c-tenant-leak.test.ts` generado desde el router (sesión de IT y API v1), comprobado con mutaciones: detecta una ruta sin filtro y, con RLS, la BD sola la frena. Pendiente: el cron y los trabajadores procesan como `app_superadmin` en lugar de departamento a departamento (las escrituras de auditoría sí van con el rol del departamento).
    - Aceptación: test que crea dos tenants, autentica como A y demuestra que ninguna ruta de la API devuelve datos de B, incluso llamando al repositorio sin filtro.
 5. **T-02.4 Migración de datos.** Orden: «Escribe scripts/migrate-sqlite-to-pg.ts: lee la BD SQLite existente, copia tabla a tabla en orden de dependencias, verifica recuentos y hashes por tabla, y recalcula la cadena de auditoría para comprobar que sigue íntegra. Modo `--dry-run` obligatorio antes del real.»
-   - **Estado (2026-11-29): Hecha.** `backend/src/tools/migrate-sqlite-to-pg.ts` (no en `scripts/`: necesita el código del backend y se ejecuta en el contenedor `db-migrate`, como `app_migrator`). Lee la BD SQLite con un segundo cliente de Prisma generado del esquema SQLite anterior (`prisma/legacy-sqlite/`, sin dependencias nuevas), copia en una sola transacción, compara recuentos y huellas por tabla y verifica la cadena con `verifyAuditChainWith` antes de confirmar. `--dry-run` obligatorio: la migración real exige con `--apply` la ficha (huella del archivo) que imprime la prueba. Los documentos se copian con `importDocumentsVerbatim` del módulo de dominio (ADR-0009). Tests con una BD SQLite de ejemplo (cadena manipulada, ids no UUID, versión antigua) y prueba de punta a punta en Docker.
+   - **Estado (2026-11-29): Retirada.** Se quitó la herramienta, su esquema heredado (`prisma/legacy-sqlite/`), su test y sus pasos en Docker, la CI y la guía de IT: el producto nunca se instaló con SQLite (ni en clientes, ni en pilotos, ni en pruebas), así que no hay datos que migrar. Queda en el historial de git. Lo que había: `backend/src/tools/migrate-sqlite-to-pg.ts` (no en `scripts/`: necesita el código del backend y se ejecuta en el contenedor `db-migrate`, como `app_migrator`). Lee la BD SQLite con un segundo cliente de Prisma generado del esquema SQLite anterior (`prisma/legacy-sqlite/`, sin dependencias nuevas), copia en una sola transacción, compara recuentos y huellas por tabla y verifica la cadena con `verifyAuditChainWith` antes de confirmar. `--dry-run` obligatorio: la migración real exige con `--apply` la ficha (huella del archivo) que imprime la prueba. Los documentos se copian con `importDocumentsVerbatim` del módulo de dominio (ADR-0009). Tests con una BD SQLite de ejemplo (cadena manipulada, ids no UUID, versión antigua) y prueba de punta a punta en Docker.
    - Aceptación: test con una BD SQLite de ejemplo; informe de verificación sin diferencias.
 6. **T-02.5 Copias y restauración.** Orden: «Sustituye en scripts/ la copia de volumes/db por pg\_dump cifrado con age o gpg y archivado WAL con pgBackRest. Añade scripts/restore-test.sh que restaura en un contenedor temporal y ejecuta comprobaciones de integridad (recuentos, cadena de auditoría, un PDF al azar valida).»
-   - **Estado (2026-11-29): Hecha.** `backup.sh` vuelca con `pg_dump` (formato custom), los roles (`pg_dumpall --roles-only`, sin contraseñas) y el recuento por tabla, cifrado con el mismo esquema AES-256/PBKDF2 de antes en lugar de age o gpg (mismas contraseñas y procedimientos de IT; sin herramientas nuevas en el servidor). `scripts/restore-test.sh` restaura en un postgres:16-alpine temporal sin red y comprueba recuentos, cadena de auditoría (con el código del backend) y un PDF firmado al azar; `restore.sh --drill` lo usa y `--yes` aparta la BD actual renombrándola. Job semanal `restore-test` en la CI (lunes y a mano) y cron semanal en la guía de IT. **T-02.5b (2026-11-29): en revisión (PR #38).** Herramienta: pgBackRest (ADR-0012, aceptada el 2026-11-29 frente a WAL-G). Imagen `db/` (postgres:16-alpine con el paquete `pgbackrest` de Alpine) con `archive_mode=on` y `archive_timeout=60` (pérdida máxima ~1 min); repositorio cifrado AES-256 en su propio volumen (`PGBACKREST_REPO_PATH`, UID 70) con la contraseña en el secreto `pgbackrest_cipher_pass`; retención `PGBACKREST_RETENTION_FULL` copias completas. El contenedor conserva solo lectura, UID 70, sin capacidades y la red interna; el healthcheck crea la stanza y no da el contenedor por sano sin ella, y `verify-containers.sh` comprueba el archivado. `backup.sh` hace además la copia física (completa el domingo, diferencial el resto) y `restore-test.sh --pitr` restaura hasta un punto con nombre en un contenedor temporal sin red y comprueba que se detiene exactamente en él; va en el job semanal `restore-test` de la CI. Procedimiento de recuperación real a un instante en la guía de IT §3.
+   - **Estado (2026-11-29): Hecha.** `backup.sh` vuelca con `pg_dump` (formato custom), los roles (`pg_dumpall --roles-only`, sin contraseñas) y el recuento por tabla, cifrado con el mismo esquema AES-256/PBKDF2 de antes en lugar de age o gpg (mismas contraseñas y procedimientos de IT; sin herramientas nuevas en el servidor). `scripts/restore-test.sh` restaura en un postgres:16-alpine temporal sin red y comprueba recuentos, cadena de auditoría (con el código del backend) y un PDF firmado al azar; `restore.sh --drill` lo usa y `--yes` aparta la BD actual renombrándola. Job semanal `restore-test` en la CI (lunes y a mano) y cron semanal en la guía de IT. **T-02.5b (2026-11-29): Hecha.** Herramienta: pgBackRest (ADR-0012, aceptada el 2026-11-29 frente a WAL-G). Imagen `db/` (postgres:16-alpine con el paquete `pgbackrest` de Alpine) con `archive_mode=on` y `archive_timeout=60` (pérdida máxima ~1 min); repositorio cifrado AES-256 en su propio volumen (`PGBACKREST_REPO_PATH`, UID 70) con la contraseña en el secreto `pgbackrest_cipher_pass`; retención `PGBACKREST_RETENTION_FULL` copias completas. El contenedor conserva solo lectura, UID 70, sin capacidades y la red interna; el healthcheck crea la stanza y no da el contenedor por sano sin ella, y `verify-containers.sh` comprueba el archivado. `backup.sh` hace además la copia física (completa el domingo, diferencial el resto) y `restore-test.sh --pitr` restaura hasta un punto con nombre en un contenedor temporal sin red y comprueba que se detiene exactamente en él; va en el job semanal `restore-test` de la CI. Procedimiento de recuperación real a un instante en la guía de IT §3. Fusionada (PR #38).
 7. **T-02.6 Escalado horizontal.** Orden: «Añade el adaptador @socket.io/redis-adapter detrás de una variable `REDIS_URL` opcional y un servicio redis en compose (perfil `ha`). Verifica que no queda estado en memoria del proceso (colas, sesiones, bloqueos) y documenta los que haya.»
    - **Estado (2026-11-29): Pendiente.** Estado en memoria a resolver antes de tener varias instancias: cerrojo de la cadena de auditoría (`audit.service.ts`; con dos réplicas se perderían eventos), límites de peticiones en memoria, caché de 30 s del estado de las tablets y `node-cron` duplicado.
 
@@ -897,16 +900,16 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | T-03.5 | Firma con HSM o PKCS#11 | T-03.1, ADR-0003 | M | No | SR + H | 0 | Descartada |
 | T-03.6 | Control de reloj NTP | T-00.4 | S | No | CI | 0 | Hecha |
 | T-10.5 | Borrador de EIPD | T-01.0 | M | No | H | 0 | Hecha |
-| T-02.0 | Reconocimiento del esquema | — | S | No | CI | 1 | Pendiente |
-| T-02.1a | Servicio PostgreSQL en compose | T-02.0 | S | No | CI | 1 | Pendiente |
-| T-02.1b | Esquema y migración base PostgreSQL | T-02.1a | L | Sí | SR | 1 | Pendiente |
-| T-02.1c | Adaptar consultas a PostgreSQL | T-02.1b | M | No | CI | 1 | Pendiente |
-| T-02.2 | Tests contra PostgreSQL | T-02.1c | M | No | CI | 1 | Pendiente |
-| T-02.3a | Row-Level Security y roles | T-02.2 | M | Sí | SR + H | 1 | Pendiente |
-| T-02.3b | Contexto de tenant en el backend | T-02.3a | M | No | SR + H | 1 | Parcial |
-| T-02.3c | Test de fuga entre tenants | T-02.3b | M | No | SR | 1 | Parcial |
-| T-02.4 | Migración de datos SQLite → PostgreSQL | T-02.3a | M | No | SR + H | 1 | Pendiente |
-| T-02.5 | Copias con pgBackRest y prueba de restauración | T-02.1a | M | No | SR | 1 | Hecha (T-02.5b en revisión, PR #38) |
+| T-02.0 | Reconocimiento del esquema | — | S | No | CI | 1 | Hecha |
+| T-02.1a | Servicio PostgreSQL en compose | T-02.0 | S | No | CI | 1 | Hecha |
+| T-02.1b | Esquema y migración base PostgreSQL | T-02.1a | L | Sí | SR | 1 | Hecha, salvo jsonb (T-02.1d) |
+| T-02.1c | Adaptar consultas a PostgreSQL | T-02.1b | M | No | CI | 1 | Hecha |
+| T-02.2 | Tests contra PostgreSQL | T-02.1c | M | No | CI | 1 | Hecha |
+| T-02.3a | Row-Level Security y roles | T-02.2 | M | Sí | SR + H | 1 | Hecha |
+| T-02.3b | Contexto de tenant en el backend | T-02.3a | M | No | SR + H | 1 | Hecha |
+| T-02.3c | Test de fuga entre tenants | T-02.3b | M | No | SR | 1 | Hecha |
+| T-02.4 | Migración de datos SQLite → PostgreSQL | T-02.3a | M | No | SR + H | 1 | Retirada |
+| T-02.5 | Copias con pgBackRest y prueba de restauración | T-02.1a | M | No | SR | 1 | Hecha (también T-02.5b) |
 | T-05.0 | Reconocimiento del agente Windows | — | S | No | CI | 1 | Pendiente |
 | T-05.1 | CA de agentes y registro | T-05.0, T-02.3b, T-00.3 | L | Sí | SR + H | 1 | Pendiente |
 | T-05.2a | mTLS en nginx | T-05.1, T-06.1 | S | No | SR | 1 | Pendiente |

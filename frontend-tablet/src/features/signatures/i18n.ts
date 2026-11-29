@@ -1,5 +1,5 @@
 // ============================================================================
-// Textos de las pantallas del firmante (plan de evolución, F4)
+// Textos de las pantallas del firmante (funcionalidad F4)
 // ============================================================================
 // Lo que ve el paciente (o su representante, testigo…) con la tablet en la mano: castellano,
 // catalán e inglés. Las pantallas del profesional siguen en castellano.

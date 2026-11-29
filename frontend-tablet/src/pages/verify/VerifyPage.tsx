@@ -13,7 +13,7 @@ type FileCheck =
   | { state: 'error'; message: string };
 
 /**
- * Página pública /verificar (plan de evolución, A6): consulta un documento firmado por su CSV y comprueba
+ * Página pública /verificar (funcionalidad A6): consulta un documento firmado por su CSV y comprueba
  * en el navegador que una copia del PDF es exactamente la que se selló. El archivo nunca se envía.
  */
 export const VerifyPage: React.FC = () => {

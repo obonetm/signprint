@@ -56,8 +56,8 @@ export const TENANT_PASSWORD_MIN_LENGTH = 10;
 export const SUPERADMIN_PASSWORD_MIN_LENGTH = 12;
 
 /**
- * Estados de un documento (Q2). `Document.status` es un String en SQLite (Prisma 5 no admite enum en SQLite):
- * estos son los únicos valores que escribe el backend. Espejo en `frontend-tablet/src/types/index.ts`: si se
+ * Estados de un documento (Q2). `Document.status` es un String en la BD (el enum en PostgreSQL está pendiente:
+ * T-00.6 en el plan): estos son los únicos valores que escribe el backend. Espejo en `frontend-tablet/src/types/index.ts`: si se
  * cambian aquí, cambiarlos allí. Un estado nuevo exige un ADR (Anexo A del plan).
  *
  * T-00.6: las transiciones, quién puede provocarlas y su auditoría están en `domain/documentState.ts`, que los

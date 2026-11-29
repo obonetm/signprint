@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { loginAsIT, type E2ESession } from '../helpers/session';
+import { API_BASE, FRONTEND_URL } from '../helpers/env';
 
 /**
  * Panel de administración (IT). Requiere el seed de demostración (SEED_DEMO=true) y el frontend en
@@ -8,8 +9,6 @@ import { loginAsIT, type E2ESession } from '../helpers/session';
  * Antes este archivo usaba una API que ya no existe (login con solo PIN, usuarios con `identifier`/`department`,
  * plantillas con `signatureBoxes`, `GET /api/telemetry`). Ahora sigue la API y la UI actuales.
  */
-const API_BASE = process.env.E2E_API_BASE || 'http://localhost:3000';
-const FRONTEND_URL = process.env.E2E_FRONTEND_URL || 'http://localhost:3000';
 
 test.describe('Pilar de Gestión IT: Admin Dashboard', () => {
   let session: E2ESession;

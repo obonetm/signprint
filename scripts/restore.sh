@@ -58,7 +58,7 @@ case "$NAME" in
 esac
 
 if [ "$KIND" = "data" ]; then
-    [ -s "$SRC/db/clinicsign.dump" ] || die "la copia no contiene el volcado de PostgreSQL: es anterior a PD-02 (SQLite). Restáurela con esa versión y migre los datos (T-02.4, guía de IT)"
+    [ -s "$SRC/db/clinicsign.dump" ] || die "la copia no contiene el volcado de PostgreSQL: es anterior a PD-02 (SQLite), que no se puede restaurar en esta versión"
     log "Verificando la copia en un PostgreSQL temporal (restore-test.sh)…"
     "$(dirname "$0")/restore-test.sh" "$ARCHIVE" || die "la verificación de la copia ha fallado: no se restaura nada"
 fi

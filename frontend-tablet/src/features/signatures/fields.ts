@@ -1,5 +1,5 @@
 // ============================================================================
-// Campos de las plantillas (plan de evolución, B2)
+// Campos de las plantillas (funcionalidad B2)
 // ============================================================================
 // Réplica de backend/src/services/template-fields.ts: tipos y validación de
 // valores. El servidor vuelve a validar y toma la geometría de la plantilla.

@@ -197,7 +197,7 @@ def stamp_audit_footer(page: PageCanvas, document_id: str, timestamp_str: str) -
     )
 
 
-# ── Código Seguro de Verificación (plan de evolución, A6) ──────────────────
+# ── Código Seguro de Verificación (funcionalidad A6) ──────────────────
 # El backend genera el CSV (4 grupos de 4 caracteres en base32 de Crockford) y la URL de la página de
 # verificación. El motor los imprime en el pie de TODAS las páginas, con un QR de la URL en la esquina
 # inferior derecha, antes del sellado PAdES: el sello los cubre.

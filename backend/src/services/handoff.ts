@@ -2,7 +2,7 @@ import { AppError } from '../errors';
 import { isDocSignerRole, SIGNER_ROLE_LABEL, type DocSignerRole, type ResolvedSlot } from './signer-slots';
 
 /**
- * Traspaso de la tablet a cada firmante (plan de evolución, tarea B3).
+ * Traspaso de la tablet a cada firmante (funcionalidad B3).
  *
  * El profesional entrega la tablet a cada firmante distinto de él (paciente, representante, testigo,
  * intérprete), que firma en un modo bloqueado (sin bandeja ni navegación) y la devuelve; el profesional la

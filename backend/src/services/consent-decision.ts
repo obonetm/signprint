@@ -2,7 +2,7 @@ import { AppError } from '../errors';
 import { isDocSignerRole, SIGNER_ROLE_LABEL, type DocSignerRole, type ResolvedSlot } from './signer-slots';
 
 /**
- * Denegación del consentimiento (plan de evolución, tarea B4; Ley 41/2002, art. 8 y 2.4).
+ * Denegación del consentimiento (funcionalidad B4; Ley 41/2002, art. 8 y 2.4).
  *
  * El paciente (o su representante) puede no dar su consentimiento. La negativa también se documenta: el
  * PDF se sella igualmente, con la marca «CONSENTIMIENTO DENEGADO» en cada página y el motivo en la hoja de

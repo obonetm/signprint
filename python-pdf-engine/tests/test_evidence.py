@@ -1,4 +1,4 @@
-"""Hoja de evidencias de firma (plan de evolución, A4)."""
+"""Hoja de evidencias de firma (funcionalidad A4)."""
 import json
 import re
 from unittest.mock import patch

@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test';
-
-const API_BASE = 'http://localhost:3000';
+import { API_BASE } from '../helpers/env';
 
 test.describe('Enterprise & IT Features End-to-End', () => {
 
@@ -33,7 +32,8 @@ test.describe('Enterprise & IT Features End-to-End', () => {
     
     const batContent = await response.text();
     
-    // La URL del servidor: PUBLIC_BASE_URL si está configurada (lo normal); si no, la del Host de la petición
+    // La URL del servidor: PUBLIC_BASE_URL si está configurada (lo normal; en la CI, E2E_PUBLIC_BASE_URL); si no, la
+    // del Host de la petición, que este test fija a 192.168.1.50:3000
     const base = process.env.E2E_PUBLIC_BASE_URL || 'http://192.168.1.50:3000';
     expect(batContent).toContain(`API_BASE_URL=${base}`);
     expect(batContent).toContain(`API_UPLOAD_URL=${base}/api/documents/upload`);

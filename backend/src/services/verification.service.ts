@@ -9,7 +9,7 @@ import type { TimestampStatus } from './tsa.service';
 import { config, configFrom } from '../config-schema';
 
 /**
- * Código Seguro de Verificación (plan de evolución, tarea A6).
+ * Código Seguro de Verificación (funcionalidad A6).
  *
  * Cada documento firmado recibe un CSV aleatorio de 80 bits (16 caracteres en base32 de Crockford, en
  * 4 grupos) que el motor imprime en el pie de cada página junto a un QR con la URL de /verificar.

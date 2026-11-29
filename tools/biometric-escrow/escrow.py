@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Herramienta del custodio de la clave biométrica — ClinicSign (plan de evolución, A5).
+Herramienta del custodio de la clave biométrica — ClinicSign (funcionalidad A5).
 
 Se usa en un equipo SIN RED, nunca en el servidor. La clave privada con la que se descifra el vector
 biométrico de las firmas no existe entera en ningún sitio: se reparte en N partes (Shamir sobre GF(256))

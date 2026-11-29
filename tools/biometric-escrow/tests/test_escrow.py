@@ -1,4 +1,4 @@
-"""Herramienta del custodio de la clave biométrica (plan de evolución, A5)."""
+"""Herramienta del custodio de la clave biométrica (funcionalidad A5)."""
 import base64
 import hashlib
 import itertools

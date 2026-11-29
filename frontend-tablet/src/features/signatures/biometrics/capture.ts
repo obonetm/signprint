@@ -1,5 +1,5 @@
 // ============================================================================
-// Captura biométrica de la firma (plan de evolución, tarea A1)
+// Captura biométrica de la firma (funcionalidad A1)
 // ============================================================================
 // Funciones puras (sin React ni DOM real) para convertir Pointer Events en un
 // registro biométrico completo y medible:

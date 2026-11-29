@@ -1,6 +1,6 @@
 # ClinicSign: funcionalidades
 
-Firma biométrica de consentimientos y documentos clínicos en tablet, con sellado PAdES, evidencias verificables y despliegue en las instalaciones del hospital. Estado a 2026-11-27.
+Firma biométrica de consentimientos y documentos clínicos en tablet, con sellado PAdES, evidencias verificables y despliegue en las instalaciones del hospital. Estado a 2026-11-29.
 
 ## 1. Llegada de documentos
 - **Agente de Windows** en los PC clínicos: vigila una carpeta y envía los PDF al servidor. Se instala desde el propio servidor (`install.bat`, con comprobación de la huella del ejecutable) y se autentica con una clave por departamento.
@@ -29,8 +29,9 @@ Firma biométrica de consentimientos y documentos clínicos en tablet, con sella
 
 ## 4. Sellado, evidencias y verificación
 - **Firma PAdES** con el certificado de sellado del departamento o del centro.
-- **Sello de tiempo** de una TSA, con política estricta o de contingencia.
-- **PAdES B-LTA** opcional (información de validación y sello de archivo), con **renovación automática** antes de que caduque.
+- **Sello de tiempo** obligatorio de una TSA, con TSA de respaldo; si ninguna responde, el documento queda «pendiente de sello» y se reintenta solo.
+- **PAdES B-LT** por defecto (sello de tiempo e información de validación) y **B-LTA** con sello de archivo y **renovación automática** antes de que caduque; cada versión anterior se conserva.
+- **Autovalidación** del PDF sellado antes de entregarlo; si falla, no se entrega y IT puede reintentar.
 - **Hoja de evidencias** al final del PDF y `evidence.json` incrustado: huellas, firmantes, nivel de evidencia, tablet (nombre y número de serie), traspasos, decisión del paciente y texto informativo mostrado.
 - **Código Seguro de Verificación (CSV) y QR** en cada página.
 - **Página pública `/verificar`**: estado, sello y firmantes, y comprobación en el navegador de que la copia del paciente es la original (también las copias anteriores a una renovación).
@@ -66,6 +67,54 @@ Firma biométrica de consentimientos y documentos clínicos en tablet, con sella
 - EIPD de la firma biométrica documentada.
 
 ## 9. Instalación y operación
-- Despliegue con Docker Compose (backend, motor PDF, frontend y proxy HTTPS) con un script de instalación.
-- Copias cifradas de los datos y, por separado, de las claves, con ensayo de restauración.
+- Despliegue con Docker Compose (PostgreSQL 16 con aislamiento por departamento, backend, motor PDF, frontend y proxy HTTPS) con un script de instalación.
+- Copias cifradas de los datos y, por separado, de las claves, con ensayo de restauración; archivado continuo del WAL y recuperación a un instante (pgBackRest).
 - Guías de despliegue para IT y de pruebas; pruebas automáticas (backend, motor, tablet y E2E).
+
+## Anexo: identificadores de funcionalidad (A1 a F7)
+
+El código, los tests y algunas guías citan las funcionalidades por un identificador (por ejemplo «funcionalidad A3» o
+«Derechos del paciente (F3)»). Vienen del plan de evolución, ya retirado (sigue en el historial de git). Esta tabla
+solo da el nombre de cada uno: lo que está hecho es lo que describe este documento, y el trabajo pendiente está en
+[PLAN_REMEDIACION.md](PLAN_REMEDIACION.md). Las que no aparecen en las secciones anteriores no están implementadas.
+
+| Id | Funcionalidad |
+| --- | --- |
+| A1 | Captura enriquecida en la PWA |
+| A2 | Sobre biométrico v2 |
+| A3 | Niveles de evidencia y política por plantilla |
+| A4 | Hoja de evidencias |
+| A5 | Custodia de la clave biométrica |
+| A6 | Verificación y CSV |
+| B1 | Modelo de firmantes |
+| B2 | Plantillas con roles y campos ricos |
+| B3 | Flujo de traspaso en la tablet |
+| B4 | Denegación del consentimiento |
+| B5 | Revocación posterior |
+| B6 | Caducidad y recordatorios por plantilla |
+| B7 | Firma secuencial con sellos intermedios |
+| C1 | Registro y emparejamiento de dispositivos |
+| C2 | Proveedor WebHID |
+| C3 | Puente local en el agente Windows |
+| C4 | Puesto de firma de mostrador |
+| C5 | Envoltorio nativo Android |
+| C6 | Laboratorio y certificación interna |
+| C7 | Firma en el móvil del paciente |
+| D1 | API REST v1 |
+| D2 | Webhooks firmados |
+| D3 | Adaptador HL7 v2 / FHIR R4 |
+| D4 | Firma embebida |
+| D5 | SDK cliente |
+| D6 | Impresora virtual real |
+| E1 | SSO OpenID Connect |
+| E2 | 2FA TOTP |
+| E3 | Identificación del profesional con su tarjeta |
+| E4 | Firma cualificada del profesional |
+| E5 | PAdES B-LTA y renovación |
+| F1 | Copias automáticas y restauración |
+| F2 | Envío a SIEM |
+| F3 | Derechos del interesado |
+| F4 | Idiomas y accesibilidad |
+| F5 | Firma remota por enlace |
+| F6 | Modo ensayos clínicos |
+| F7 | EIPD e informe jurídico |

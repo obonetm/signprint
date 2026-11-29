@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Document } from '../types';
 
 /**
- * Caducidad de los documentos pendientes (plan de evolución, B6). Espejo de PENDING_EXPIRATION_HOURS y
+ * Caducidad de los documentos pendientes (funcionalidad B6). Espejo de PENDING_EXPIRATION_HOURS y
  * expirationHoursOf en backend/src/services/cron.service.ts: cada plantilla fija sus horas (12 por defecto).
  */
 export const DEFAULT_EXPIRATION_HOURS = 12;

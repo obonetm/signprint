@@ -1,9 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
-import { SUPERADMIN_JWT_SECRET } from '../config';
 import { ROLES } from '../constants';
-import { isSuperAdminTokenClaims } from '../types/auth';
-import { JWT_AUDIENCE, JWT_ISSUER, bearerToken, checkSuperAdminAccount, sendGateFailure, type GateOptions } from '../lib/auth-session';
+import { bearerToken, checkSuperAdminAccount, checkSuperAdminToken, sendGateFailure, type GateOptions } from '../lib/auth-session';
 
 /**
  * Middleware para rutas de SuperAdministrador.
@@ -19,18 +16,18 @@ function superAdminGuard(options: GateOptions) {
       return;
     }
 
-    let decoded: unknown;
-    try {
-      decoded = jwt.verify(token, SUPERADMIN_JWT_SECRET, { algorithms: ['HS256'], issuer: JWT_ISSUER, audience: JWT_AUDIENCE });
-    } catch {
+    // Misma verificación que el resto de puntos de entrada (lib/auth-session)
+    const check = checkSuperAdminToken(token);
+    if (check.status === 'invalid') {
       res.status(401).json({ error: 'Token de SuperAdministrador inválido o expirado' });
       return;
     }
     // Firma válida pero sin el rol: 403 (distinto de un token inválido)
-    if (!isSuperAdminTokenClaims(decoded) || decoded.role !== ROLES.SUPERADMIN) {
+    if (check.status === 'wrong-role') {
       res.status(403).json({ error: 'Acceso denegado: Rol no válido para SuperAdministrador' });
       return;
     }
+    const decoded = check.claims;
 
     const failure = await checkSuperAdminAccount(decoded, options);
     if (failure) {

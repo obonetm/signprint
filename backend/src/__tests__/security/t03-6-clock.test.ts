@@ -223,7 +223,7 @@ describe('T-03.6 · /api/health y /api/health/details', () => {
   const engineUp = () => {
     const real = global.fetch;
     return jest.spyOn(global, 'fetch').mockImplementation((url: string | URL | Request, init?: RequestInit) =>
-      String(url).startsWith('http://127.0.0.1:9') ? Promise.resolve(new Response(JSON.stringify({ status: 'ok', pymupdf_version: '1.24' }))) : real(url, init));
+      String(url).startsWith('http://127.0.0.1:9') ? Promise.resolve(new Response(JSON.stringify({ status: 'ok', pdf_library: 'pypdf 7.2.0 + reportlab 5.1.2' }))) : real(url, init));
   };
   const details = () => api().get('/api/health/details').set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${it_}`);
 

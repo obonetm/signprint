@@ -34,8 +34,8 @@ Firma de documentos clínicos en tablet, **on-premise**. Los PC de la clínica �
 | [`backend/`](backend) | API, colas de documentos, usuarios, auditoría, tiempo real | Node 22, Express, TypeScript, Prisma (PostgreSQL 16), Socket.io | jest |
 | [`frontend-tablet/`](frontend-tablet) | Bandeja, firma, panel de IT y de SuperAdmin; PWA con cola offline | React 19, Vite, Tailwind, Dexie | Vitest |
 | [`python-pdf-engine/`](python-pdf-engine) | Aplanado de firmas, sellado PAdES, TSA, validación de certificados | Python 3.11+, FastAPI, reportlab, pypdf, pyHanko | pytest |
-| [`windows-agent/`](windows-agent) | Agente de los PC clínicos: vigila la carpeta de impresión y sube los PDF | Node, chokidar | — |
-| [`e2e-tests/`](e2e-tests) | Pruebas de punta a punta en navegador | Playwright | — |
+| [`windows-agent/`](windows-agent) | Agente de los PC clínicos: vigila la carpeta de impresión y sube los PDF | Node, chokidar | node:test |
+| [`e2e-tests/`](e2e-tests) | Pruebas de punta a punta en navegador | Playwright | Playwright |
 | [`tools/biometric-escrow/`](tools/biometric-escrow) | Herramienta offline del custodio: genera y reparte (Shamir 2 de 3) la clave biométrica, descifra con acta | Python, cryptography, pypdf | pytest |
 | [`db/`](db) | Imagen de PostgreSQL 16 con pgBackRest: archivado continuo de WAL y recuperación a un instante | postgres:16-alpine, pgBackRest | `restore-test.sh --pitr` |
 | [`scripts/`](scripts) | Copias de seguridad y restauración, migración de secretos, verificación de contenedores | bash / Node | — |
@@ -62,7 +62,7 @@ docker compose up -d --build
 
 - Defina `PUBLIC_BASE_URL` en `.env` (lo usa el instalador del agente Windows).
 - Cargue un certificado de sellado (por departamento desde el panel de IT, o el de la clínica en `volumes/engine-cert`). **Sin certificado el sistema no sella**: nunca devuelve un PDF sin firma.
-- Anote las credenciales iniciales que el backend escribe en el log en el primer arranque y cámbielas.
+- Anote las credenciales iniciales que escribe en su log el servicio `db-migrate` (carga los datos iniciales) en el primer arranque (`docker compose logs db-migrate`) y cámbielas.
 - Haga copia de `volumes/` (BD y PDF) y, por separado, de `secrets/`. El WAL de la BD se archiva de forma continua en `volumes/pgbackrest` (`PGBACKREST_REPO_PATH`, mejor en otro disco o la NAS). `volumes/keys` solo guarda claves públicas: la privada biométrica la tienen los custodios (guía de IT, «Custodia de la clave biométrica»).
 
 Todo lo de operación (red, egress, copias, agentes, certificados, auditoría, actualizaciones) está en la [guía de despliegue para IT](docs/IT_DEPLOYMENT_GUIDE.md).
@@ -110,22 +110,29 @@ El modo *standalone* (`start_poc_*`, ejecutable `pkg` del backend con SQLite) se
 | API y seguridad (jest, una BD PostgreSQL por archivo; antes `npm run db:test:up` o `TEST_DATABASE_URL`) | `backend/` | `npx jest` |
 | Frontend (Vitest + Testing Library: PIN, avisos, cifrado, sesión de `api.ts`, filtrado por quiosco) | `frontend-tablet/` | `npm test` |
 | Motor PDF (pytest) | `python-pdf-engine/` | `pytest --ignore=tests/integration` |
+| Agente Windows (node:test) | `windows-agent/` | `npm test` |
+| Herramienta del custodio (pytest) | `tools/biometric-escrow/` | `pytest tests` |
 | Integración del motor con TSA simulada (Docker + toxiproxy) | `python-pdf-engine/` | `docker compose -f docker-compose.test.yml up -d` y `pytest tests/integration` |
-| De punta a punta (Playwright, contra `http://localhost:3000` con `SEED_DEMO=true`) | `e2e-tests/` | `npm ci && npx playwright install chromium && npx playwright test` |
+| De punta a punta (Playwright, con `SEED_DEMO=true`; por defecto contra `http://localhost:3000`, como la CI: con la tablet de `npm run dev`, `E2E_BASE_URL=http://localhost:5173`; ver [guía de pruebas](docs/GUIA_PRUEBAS.md), nivel 4) | `e2e-tests/` | `npm ci && npx playwright install chromium && npx playwright test` |
 | Dependencias | `backend/`, `frontend-tablet/`, `python-pdf-engine/` | `npm audit --omit=dev`, `pip-audit -r requirements.txt` |
 
 La integración continua ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) ejecuta todo lo anterior salvo la integración con TSA; Playwright va en un job que se lanza a mano (*Run workflow*).
 
 ## Documentación
 
-- [Plan de remediación](docs/PLAN_REMEDIACION.md): estado de cada tarea, decisiones pendientes y riesgos.
-- [Auditoría de seguridad](docs/SECURITY_AUDIT.md): hallazgos (C1–C4, H1–H8, M1–M11, L…) y su corrección.
+- [Plan de remediación](docs/PLAN_REMEDIACION.md): estado de cada tarea, alcance del piloto, decisiones y riesgos.
+- [Pendientes para el piloto](docs/PILOTO_PENDIENTES.md): lo que deben hacer IT, el DPO y la dirección antes de empezar.
+- [Funcionalidades](docs/FUNCIONALIDADES.md): qué hace el producto e identificadores A1–F7 que citan el código y las guías.
+- [Auditoría de seguridad](docs/SECURITY_AUDIT.md) del 2026-10-27: hallazgos (C1–C4, H1–H8, M1–M11, L…) que citan el código y los tests (referencia; el estado vigente está en el plan).
 - [Guía de despliegue para IT](docs/IT_DEPLOYMENT_GUIDE.md): red, secretos, certificados, copias, agentes, auditoría.
 - [Licencias de las dependencias](docs/LICENCIAS.md): inventario, licencias permitidas (sin copyleft fuerte desde el ADR-0008) y chequeo de la CI.
 - [Contratos de datos y API](docs/contracts/README.md): JSON Schema (sobre biométrico, auditoría, webhooks), OpenAPI 3.1 de la API v1 y lo que el Anexo B deja para el futuro; cambiarlos exige un ADR.
-- [Guía de pruebas](docs/GUIA_PRUEBAS.md) de lo implementado (A1–A6, F7, B1–B5).
+- [Guía de pruebas](docs/GUIA_PRUEBAS.md): niveles de prueba, de los tests automáticos a la tablet real, y lista de comprobación manual.
+- [Entorno de desarrollo](docs/DESARROLLO.md) (Docker en sesiones en la nube) y [guía de diseño de la tablet](docs/DISENO_TABLET.md).
+- [EIPD de la firma biométrica](docs/EIPD_FIRMA_BIOMETRICA.md) (borrador para el DPD) y [ceremonia de claves](docs/CEREMONIA_CLAVES.md) de la custodia biométrica.
+- [Línea base de rendimiento](docs/rendimiento-base.md) (pruebas de carga con k6).
 
 ## Normas del repositorio
 
-- Nunca se versionan secretos, `.env`, `license.key`, certificados, bases de datos ni PDF (ver [`.gitignore`](.gitignore)); revise `git status` antes de cada commit.
-- `main` siempre verde; una rama por tarea del plan, con sus tests.
+- Nunca se versionan secretos, `.env`, `license.key`, certificados, bases de datos ni PDF (ver [`.gitignore`](.gitignore)); revise `git status` antes de cada commit. Excepciones: la clave **pública** de verificación de licencias (`backend/keys/public_key.pem`) y la PKI de prueba de `tests/pki`, solo para tests.
+- `main` siempre verde; una rama por tarea del plan, con sus tests. Reglas completas en [`AGENTS.md`](AGENTS.md).

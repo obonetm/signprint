@@ -16,7 +16,7 @@ import { config } from '../config-schema';
 import { DocumentActorKind, type DocumentActor } from '../domain/documentState';
 
 /**
- * API REST v1 (plan de evolución, tarea D1): integración con el HIS u otros sistemas del hospital.
+ * API REST v1 (funcionalidad D1): integración con el HIS u otros sistemas del hospital.
  * Autenticación con clave de departamento (cabecera Authorization: Bearer clinicsign_…), permisos por clave,
  * límite de peticiones por clave y auditoría de cada escritura. Especificación en GET /api/v1/openapi.json.
  *

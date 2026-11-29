@@ -1,7 +1,7 @@
 import { API_BASE } from './api';
 
 /**
- * Verificación de documentos firmados por su Código Seguro de Verificación (plan de evolución, A6).
+ * Verificación de documentos firmados por su Código Seguro de Verificación (funcionalidad A6).
  * Espejo de backend/src/services/verification.service.ts (normalización del CSV y forma de la respuesta).
  */
 

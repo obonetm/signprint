@@ -1,7 +1,7 @@
 import { AppError } from '../errors';
 
 /**
- * Niveles de evidencia de una firma manuscrita (plan de evolución, tarea A3).
+ * Niveles de evidencia de una firma manuscrita (funcionalidad A3).
  *
  *  N1 · dedo, ratón o lápiz sin presión real en una tablet genérica
  *  N2 · solo lápiz activo, con presión que varía de verdad y frecuencia de muestreo suficiente

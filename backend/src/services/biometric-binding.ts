@@ -4,7 +4,7 @@ import { AppError } from '../errors';
 import { evidenceLine, parseEvidenceSummary, type EvidenceSummary } from './evidence-level';
 
 /**
- * Vinculación del vector biométrico con el documento (plan de evolución, tarea A2).
+ * Vinculación del vector biométrico con el documento (funcionalidad A2).
  *
  * El sobre v2 lleva en claro un objeto `binding` y lo usa como AAD de AES-GCM:
  *  - el servidor comprueba el `binding` SIN descifrar (documento, hash del PDF original,

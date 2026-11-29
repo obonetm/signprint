@@ -39,7 +39,7 @@ export function FilterPanel({ documents, activeFilter, onFilterChange }: FilterP
         // Glassmorphism base
         'relative z-10 flex items-center gap-2 px-4 py-3 overflow-x-auto',
         'border-b shrink-0',
-        // Fondo Coinbase
+        // Fondo suave
         'bg-surface-card',
         'border-surface-border',
         // Ocultar scrollbar pero mantener scroll
@@ -57,12 +57,12 @@ export function FilterPanel({ documents, activeFilter, onFilterChange }: FilterP
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
           activeFilter === null
             ? [
-                // Estado activo: estilo Coinbase (sólido primario sin sombras)
+                // Estado activo: primario sólido, sin sombras
                 'bg-brand-500',
                 'text-white',
               ].join(' ')
             : [
-                // Estado inactivo: estilo Coinbase
+                // Estado inactivo: superficie neutra
                 'bg-transparent',
                 'text-text-secondary',
                 'border border-surface-border',
@@ -105,12 +105,12 @@ export function FilterPanel({ documents, activeFilter, onFilterChange }: FilterP
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
               isActive
                 ? [
-                    // Estado activo: estilo Coinbase
+                    // Estado activo: primario sólido
                     'bg-brand-500',
                     'text-white',
                   ].join(' ')
                 : [
-                    // Estado inactivo: estilo Coinbase
+                    // Estado inactivo: superficie neutra
                     'bg-transparent',
                     'text-text-secondary',
                     'border border-surface-border',

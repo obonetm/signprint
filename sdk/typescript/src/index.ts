@@ -1,5 +1,5 @@
 /**
- * Cliente de la API v1 de ClinicSign (plan de evolución, D5).
+ * Cliente de la API v1 de ClinicSign (funcionalidad D5).
  *
  * Sin dependencias: usa fetch, FormData y Blob (Node 18+ o navegador). Tipos alineados con
  * GET /api/v1/openapi.json. Incluye la verificación de la firma de los webhooks (D2).

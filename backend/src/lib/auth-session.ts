@@ -27,14 +27,32 @@ export function verifyUserToken(token: string): (UserTokenClaims & jwt.JwtPayloa
   }
 }
 
+/**
+ * Lectura de un token de SuperAdmin: `invalid` si la firma (con su secreto), el emisor, la audiencia o la caducidad no
+ * son válidos; `wrong-role` si está bien firmado pero no es de SuperAdmin (requireSuperAdmin responde 403 en lugar de
+ * 401). Única verificación del token de SuperAdmin: la usan requireSuperAdmin y, por verifySuperAdminToken, el resto.
+ */
+export type SuperAdminTokenCheck =
+  | { status: 'ok'; claims: SuperAdminTokenClaims & jwt.JwtPayload }
+  | { status: 'invalid' }
+  | { status: 'wrong-role' };
+
+export function checkSuperAdminToken(token: string): SuperAdminTokenCheck {
+  let decoded: string | jwt.JwtPayload;
+  try {
+    decoded = jwt.verify(token, SUPERADMIN_JWT_SECRET, VERIFY_OPTS);
+  } catch {
+    return { status: 'invalid' };
+  }
+  return isSuperAdminTokenClaims(decoded) && decoded.role === ROLES.SUPERADMIN
+    ? { status: 'ok', claims: decoded }
+    : { status: 'wrong-role' };
+}
+
 /** Claims de un token de SuperAdmin válido (firmado con su secreto y con rol SUPERADMIN), o null. */
 export function verifySuperAdminToken(token: string): (SuperAdminTokenClaims & jwt.JwtPayload) | null {
-  try {
-    const decoded = jwt.verify(token, SUPERADMIN_JWT_SECRET, VERIFY_OPTS);
-    return isSuperAdminTokenClaims(decoded) && decoded.role === ROLES.SUPERADMIN ? decoded : null;
-  } catch {
-    return null;
-  }
+  const check = checkSuperAdminToken(token);
+  return check.status === 'ok' ? check.claims : null;
 }
 
 /** Token del encabezado `Authorization: Bearer …`, o null. */

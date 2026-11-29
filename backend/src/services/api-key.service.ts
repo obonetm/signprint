@@ -5,7 +5,7 @@ import { AppError } from '../errors';
 import { audit } from './audit.service';
 
 /**
- * Claves de la API v1 (plan de evolución, tarea D1).
+ * Claves de la API v1 (funcionalidad D1).
  *
  * Formato: `clinicsign_<12 hex>_<43 base64url>`. La primera parte (prefijo) es pública: identifica la clave en los
  * listados y sirve para buscarla; la clave entera solo se muestra al crearla y en BD se guarda su SHA-256

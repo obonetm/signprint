@@ -79,7 +79,7 @@ BACKUP_DEST=/media/usb/clinicsign-claves BACKUP_PASSPHRASE_FILE=/root/clinicsign
 BACKUP_PASSPHRASE_FILE=/root/clinicsign-backup.pass ./scripts/restore.sh /mnt/nas/clinicsign/clinicsign-datos-AAAAMMDD-HHMMSS.tar.gz.enc --drill
 ```
 
-**Restauración real:** igual, con `--yes` en lugar de `--drill`. Primero verifica la copia como el ensayo y, si no pasa, no toca nada. Después para el backend, aparta los PDF (`*.pre-restore-FECHA`) y la BD actual (la renombra a `clinicsign_pre_restore_FECHA`: no se borra), restaura el volcado, ejecuta `db-migrate` (migraciones pendientes y contraseña de `clinicsign_app`) y vuelve a arrancar el backend. Cuando compruebe que todo está bien, puede borrar la BD apartada (`docker exec clinicsign-db dropdb -U app_migrator clinicsign_pre_restore_FECHA`). Para restaurar las claves en un servidor nuevo, restaure primero la copia de claves (`--yes`) y después la de datos. Las copias anteriores a PD-02 (con SQLite) no se restauran así: restáurelas con su versión y migre los datos.
+**Restauración real:** igual, con `--yes` en lugar de `--drill`. Primero verifica la copia como el ensayo y, si no pasa, no toca nada. Después para el backend, aparta los PDF (`*.pre-restore-FECHA`) y la BD actual (la renombra a `clinicsign_pre_restore_FECHA`: no se borra), restaura el volcado, ejecuta `db-migrate` (migraciones pendientes y contraseña de `clinicsign_app`) y vuelve a arrancar el backend. Cuando compruebe que todo está bien, puede borrar la BD apartada (`docker exec clinicsign-db dropdb -U app_migrator clinicsign_pre_restore_FECHA`). Para restaurar las claves en un servidor nuevo, restaure primero la copia de claves (`--yes`) y después la de datos.
 
 ### Recuperación a un instante (PITR) con pgBackRest (T-02.5b, ADR-0012)
 
@@ -115,24 +115,6 @@ El contenedor `clinicsign-db` lleva [pgBackRest](https://pgbackrest.org) (licenc
 3. Compruebe `/api/health`, la integridad de la auditoría desde el panel de IT y algún PDF firmado (los PDF no van en el repositorio de pgBackRest: los documentos firmados después del instante elegido quedan en `uploads` sin su fila en la BD). La BD continúa en una línea temporal nueva; haga enseguida una copia completa (`docker exec clinicsign-db pgbackrest --stanza=clinicsign --type=full backup`) y, cuando todo esté bien, borre `volumes/pg.pre-pitr-FECHA`.
 
 Para volver a la última transacción archivada (disco de la BD perdido, sin error humano), omita `--type` y `--target`.
-
-### Migración de una instalación con SQLite (PD-02, T-02.4)
-
-Una instalación anterior guarda sus datos en `volumes/db/dev.db` (SQLite). Los datos se copian a PostgreSQL con `migrate-sqlite-to-pg`, en una sola transacción: compara recuentos y huellas SHA-256 de cada tabla y verifica la cadena de auditoría de cada departamento **antes** de confirmar. Si algo no cuadra, no se confirma nada. El archivo SQLite nunca se modifica.
-
-1. Con la versión ANTERIOR todavía instalada: haga una copia (`backup.sh`) y arranque una vez la última versión con SQLite para que la BD esté en su última migración. Pare el servicio (`docker compose down`).
-2. Instale esta versión, ejecute `sudo ./scripts/migrate-secrets.sh` (genera `db_password` y `db_app_password`) y arranque solo la BD y sus migraciones: `docker compose up -d db-migrate` y espere a que termine (`docker wait clinicsign-db-migrate` debe devolver `0`).
-3. Prueba obligatoria (no confirma nada; imprime una ficha):
-   ```bash
-   docker compose run --rm --no-deps -v "$PWD/volumes/db:/legacy" db-migrate node dist/tools/migrate-sqlite-to-pg.js --sqlite /legacy/dev.db --dry-run
-   ```
-4. Si todo cuadra, la migración real con la ficha que imprimió la prueba:
-   ```bash
-   docker compose run --rm --no-deps -v "$PWD/volumes/db:/legacy" db-migrate node dist/tools/migrate-sqlite-to-pg.js --sqlite /legacy/dev.db --apply <ficha>
-   ```
-5. `docker compose up -d`, compruebe `/api/health`, la integridad de la auditoría desde el panel de IT y algún PDF firmado. Haga una copia nueva (`backup.sh`) y su prueba (`restore-test.sh`). Conserve `volumes/db` hasta estar seguro.
-
-La herramienta solo migra sobre una BD nueva (como mucho con los datos iniciales de `db-migrate`, que sustituye), exige que el origen esté en la última versión SQLite y rechaza identificadores que no sean UUID con un mensaje claro. El informe solo muestra nombres de tabla, recuentos y huellas.
 
 ### Custodia de la clave biométrica
 El vector biométrico de cada firma (presión, inclinación, tiempos) se cifra en la tablet con una clave pública. Quien tenga la clave **privada** puede leer esos datos, que son de categoría especial (RGPD art. 9). Por eso la privada **no debe estar en el servidor**: se genera y se reparte entre custodios con la herramienta [`tools/biometric-escrow`](../tools/biometric-escrow/README.md), en un equipo sin red. Hacen falta 2 de las 3 partes para descifrar un vector, y siempre con acta. La custodia es **interna** (decisión del 2026-11-26): las partes las guardan tres personas distintas del centro, por ejemplo DPO, IT y dirección.
@@ -338,8 +320,7 @@ En Docker (detrás del proxy) se aceptan el propio host y los orígenes de `ALLO
 ### Registro de auditoría
 - Configuración → **Auditoría** (solo perfiles IT; cada departamento ve únicamente sus propios eventos): tabla con filtros por fechas, tipo de evento, profesional y documento, y **Exportar CSV** (hasta 10 000 filas; la exportación queda registrada como `AUDIT_EXPORTED`).
 - **Integridad**: cada evento lleva el hash del anterior. El indicador de la pestaña (o `GET /api/audit/verify`) recorre la cadena: en verde, número de registros comprobados y el **último eslabón** (número y hash); en rojo, el primer registro alterado y el motivo (modificado, borrado, intercalado o insertado fuera del sistema). Si sale en rojo: no toque la base de datos, guarde una copia de `./volumes` y avise al responsable de seguridad.
-- **Anote el último eslabón** (por ejemplo cada semana, en el registro de cambios de IT): quien tenga acceso de escritura al fichero SQLite podría rehacer la cadena entera o borrar los últimos eventos, y solo un valor guardado fuera del sistema lo pone en evidencia.
-- **Al actualizar desde una versión anterior** se aplica la migración `audit_log_hash_chain` y, en el primer arranque, los eventos ya existentes se encadenan y se añade un evento `AUDIT_CHAIN_SEALED` (el log muestra `[Audit] Cadena de auditoría sellada: N registros…`). La integridad de los eventos anteriores a ese sellado solo se garantiza desde ese momento. Haga la copia de la BD antes de actualizar, como en cualquier migración.
+- **Anote el último eslabón** (por ejemplo cada semana, en el registro de cambios de IT): quien tenga acceso de escritura a la base de datos (por ejemplo, con el superusuario de PostgreSQL `app_migrator`) podría rehacer la cadena entera o borrar los últimos eventos, y solo un valor guardado fuera del sistema lo pone en evidencia.
 - No inserte ni edite filas de `AuditLog` a mano: la verificación lo detectará como manipulación.
 - **Derechos del paciente (F3):** en la misma pestaña, *Derechos del paciente (RGPD)*. Busque por NHC o DNI/NIE y descargue un ZIP para el derecho de acceso: PDF firmados, `resumen.json` (estado, consentimiento, firmantes e identificación, fecha hasta la que se conserva) y `LEEME.txt` para el paciente. Cada búsqueda o exportación queda en la auditoría como `DATA_SUBJECT_ACCESS`, sin el identificador. La supresión no es posible hasta cumplir el plazo de conservación (`RETENTION_YEARS`); la tabla muestra la fecha por documento. El vector biométrico no se incluye (lo tramita el DPO con los custodios).
 - **Envío al SIEM (F2):** con `SIEM_SYSLOG_HOST` (y `SIEM_SYSLOG_PORT`, `SIEM_SYSLOG_PROTOCOL=udp|tcp`) cada evento se envía por syslog RFC 5424 (facility local0; `warning` para fallos de login, TSA caída o exportaciones; `notice` para cambios de seguridad) con un JSON: id, fecha, departamento, evento, operador (código interno), documento (UUID), posición y hash en la cadena. Solo se envía tras el commit. La descripción, que puede llevar nombres, no se envía salvo `SIEM_INCLUDE_DESCRIPTION=true`. En TCP hay reconexión y una cola de 1000 eventos; si se desborda, el log avisa de cuántos se descartaron (la auditoría en la BD sigue completa). Abra en el cortafuegos la salida hacia el colector y solo hacia él.
