@@ -7,7 +7,7 @@ import { decodeDeviceToken } from '../../services/device-token.service';
 import * as RevocationService from '../../services/revocation.service';
 import { SocketService } from '../../services/socket.service';
 import { z } from 'zod';
-import { DOCUMENT_STATUS, LOCAL_AGENT_OPERATOR_ID } from '../../constants';
+import { DOCUMENT_STATUS, LOCAL_AGENT_OPERATOR_ID, type DocumentStatus } from '../../constants';
 import { assertPinForSignedDocument } from '../../services/signed-docs-pin';
 import { actorForRole, DocumentActorKind, type DocumentActor } from '../../domain/documentState';
 import { DocumentUploadService } from '../../services/document-upload.service';
@@ -17,7 +17,7 @@ export const DOCUMENT_PAGE_DEFAULT = 200;
 export const DOCUMENT_PAGE_MAX = 500;
 
 const listQuerySchema = z.object({
-  status: z.enum(Object.values(DOCUMENT_STATUS) as [string, ...string[]], { message: 'Estado de documento no válido.' }).optional(),
+  status: z.enum(Object.values(DOCUMENT_STATUS) as [DocumentStatus, ...DocumentStatus[]], { message: 'Estado de documento no válido.' }).optional(),
   deviceGroup: z.string().trim().max(100, 'Grupo de dispositivo inválido.').optional(),
   limit: z.coerce.number().int().min(1).max(DOCUMENT_PAGE_MAX).default(DOCUMENT_PAGE_DEFAULT),
   cursor: z.string().min(1).max(64).optional(),

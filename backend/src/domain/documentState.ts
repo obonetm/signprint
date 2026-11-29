@@ -23,8 +23,10 @@ import { DOCUMENT_STATUS, ROLES, type DocumentStatus } from '../constants';
  * PENDIENTE_SELLO_TIEMPO, ERROR_SELLADO, ENTREGADO, RECHAZADO y PURGADO como estados) NO están aquí: ver
  * docs/historial-tareas/T-00.6.md y la subsección «Estado real» del Anexo A. Un estado nuevo exige un ADR.
  *
- * Esquema: `Document.status` sigue siendo `String` en PostgreSQL (el enum en la BD está pendiente: T-00.6 en el plan),
- * así que la validación del estado está aquí, en el dominio.
+ * Esquema: `Document.status` es un enum de PostgreSQL (`DocumentStatus`, migración 0003) con los valores de
+ * `DOCUMENT_STATUS`; la BD rechaza cualquier otro valor y un test compara ambas listas. Esto es una red de
+ * seguridad: la validación de las transiciones sigue siendo de este módulo. Un estado nuevo exige un ADR, una
+ * migración (`ALTER TYPE … ADD VALUE`) y el valor en `DOCUMENT_STATUS`.
  */
 
 // ── Estados ─────────────────────────────────────────────────────────────────

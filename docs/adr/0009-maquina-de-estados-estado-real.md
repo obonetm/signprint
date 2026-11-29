@@ -24,7 +24,7 @@ Diferencias (detalle en el diario de T-00.6):
   `RECHAZADO`; **D9** firma con la sesión del profesional y el token de la tablet (H-2), no «el dispositivo»; **D10** la
   purga RGPD no es un estado y purga también los no firmados; **D11** el Anexo A deja anular al profesional y el código
   solo deja a IT.
-- Esquema: `Document.status` es `String` en la BD y el estado se valida en el dominio (el enum en PostgreSQL está pendiente: T-00.6).
+- Esquema: `Document.status` era `String` en la BD y el estado se validaba en el dominio; desde T-00.6 (2026-11-29) es un enum de PostgreSQL y el dominio sigue validando las transiciones.
 - Auditoría de las subidas: el agente y el panel registraban el operador `SYSTEM`.
 - Carrera en la cancelación por la API v1: la ruta ve `PENDING` y una tablet lo reclama antes de escribir.
 
