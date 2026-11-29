@@ -26,7 +26,7 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | PD-01 | 0 | 7 | 0 | 0 | 0 | Cerrado: sin privada en el servidor, sobre v2 con `alg`, adjunto bajo el sello y ceremonia de claves. Pendiente aparte: Shamir con librería auditada. |
 | PD-03 | 0 | 9 | 0 | 0 | 0 | Cerrado: B-LT por defecto, TSA de respaldo, sellado pendiente con reintentos, autovalidación y ampliación LTA con versiones. T-03.5 (HSM) descartada. |
 | PD-02 | 1 | 5 | 0 | 5 | 0 | PostgreSQL 16 con RLS forzada y contexto por consulta (ADR-0011), copias con pg_dump y prueba de restauración, archivado WAL con pgBackRest y prueba de PITR (T-02.0 a T-02.5b; ADR-0012). T-02.4 (migración de datos) se retiró: no había ninguna instalación con datos que migrar. Falta jsonb (T-02.1d) y escalado horizontal (T-02.6). |
-| PD-05 | 1 | 3 | 4 | 6 | 0 | Agente con clave por departamento y subida robusta; sin mTLS ni servicio. |
+| PD-05 | 1 | 4 | 4 | 5 | 0 | Agente con clave por departamento y subida robusta; sin mTLS ni servicio. |
 | PD-06 | 1 | 0 | 3 | 2 | 0 | TLS 1.2/1.3 y HSTS; sin PKI ni guía MDM. |
 | PD-09 | 1 | 0 | 3 | 5 | 0 | TOTP y logs JSON; credenciales en el log, sin E2E automático. |
 | PD-04 | 2 | 0 | 4 | 0 | 8 | Reducido a identificar al paciente; la integración con el HIS queda aplazada. |
@@ -380,7 +380,7 @@ El README no explica cómo se asocia el PDF al paciente ni adónde vuelve el fir
 6. **T-05.5 Actualización firmada.** Orden: «Añade `GET /api/v1/agents/manifest` (versión, URL, sha256, firma Ed25519). El agente comprueba cada 6 h, verifica la firma con una clave pública incrustada y se actualiza fuera del horario configurado como crítico.»
    - **Estado (2026-11-29): Pendiente.**
 7. **T-05.6 Panel de agentes.** Orden: «En el panel de IT, lista de agentes con estado, última conexión, versión y botones de revocar y generar código. Alerta si un agente lleva más de 24 h sin conectar en horario laboral.»
-   - **Estado (2026-11-29): Pendiente.** El panel solo genera y rota la clave del agente (`AgentKeySettings.tsx`).
+   - **Estado (2026-11-29): Hecha.** `AgentsPanel.tsx` (IT → Integraciones): lista con estado, última conexión y versión, «Generar código de registro» (se muestra una vez, 15 min) y «Revocar» con confirmación. El backend (`GET /api/settings/agents`) marca `offline` (activo y más de 24 h sin conectar; si nunca conectó, desde el registro) y `alert` solo en horario laboral (lunes a viernes, 07:00–20:00 en `DISPLAY_TIMEZONE`; el horario es fijo en código, sin variable nueva). Tests: `t05-6-agents-panel.test.tsx` (6) y `t05-6-agent-status.test.ts`. El panel de la clave por departamento sigue hasta retirar la `AGENT_KEY`.
 
 ### Subdivisión
 
@@ -927,7 +927,7 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | T-05.4d | Guía de despliegue GPO e Intune | T-05.4b | S | No | H | 1 | Pendiente |
 | T-05.5a | Manifiesto de actualización firmado | T-05.2b | S | No | SR | 1 | Pendiente |
 | T-05.5b | Actualizador del agente | T-05.5a, T-05.4a | M | No | SR | 1 | Pendiente |
-| T-05.6 | Panel de agentes | T-05.1 | M | No | CI | 1 | Pendiente |
+| T-05.6 | Panel de agentes | T-05.1 | M | No | CI | 1 | Hecha |
 | T-06.1 | Certificados TLS configurables | T-00.4 | S | No | CI | 1 | Parcial |
 | T-06.2 | Perfil ACME con step-ca | T-06.1, ADR-0004 | M | No | SR | 1 | Pendiente |
 | T-06.3 | Endurecimiento TLS | T-06.1 | S | No | SR | 1 | Parcial |

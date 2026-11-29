@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import prisma from '../lib/prisma';
 import { AppError } from '../errors';
+import { config } from '../config-schema';
 import { runAsSystem } from '../lib/tenant-context';
 import { audit } from './audit.service';
 import { getAgentCaCertificatePem, issueAgentCertificate, parseAndValidateCsr, verifyAgentCertificate } from './agent-ca.service';
@@ -98,11 +99,36 @@ export async function enrollAgent(input: { code: unknown; csr: unknown; hostname
   };
 }
 
+/** Horas sin conectar a partir de las cuales un agente activo se considera desconectado (T-05.6). */
+export const AGENT_OFFLINE_HOURS = 24;
+
+/** Horario laboral para la alerta: de lunes a viernes, de 07:00 a 20:00 en la zona horaria configurada. */
+export function isWorkingHours(now: Date, timeZone: string): boolean {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', hour: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+  const weekday = parts.find(p => p.type === 'weekday')?.value ?? '';
+  const hour = Number(parts.find(p => p.type === 'hour')?.value);
+  return weekday !== 'Sat' && weekday !== 'Sun' && hour >= 7 && hour < 20;
+}
+
+/** Agente activo que lleva más de 24 h sin conectar (si nunca conectó, desde su registro). */
+export function isAgentOffline(agent: { status: string; lastSeenAt: Date | null; createdAt: Date }, now: Date): boolean {
+  if (agent.status !== 'ACTIVE') return false;
+  const reference = (agent.lastSeenAt ?? agent.createdAt).getTime();
+  return now.getTime() - reference > AGENT_OFFLINE_HOURS * 3600 * 1000;
+}
+
+/** Lista de agentes del departamento; offline marca los de más de 24 h sin conectar y lert solo en horario laboral. */
 export async function listAgents(tenantId: string) {
-  return prisma.agent.findMany({
+  const agents = await prisma.agent.findMany({
     where: { tenantId },
     orderBy: { createdAt: 'desc' },
     select: { id: true, hostname: true, status: true, agentVersion: true, lastSeenAt: true, createdAt: true, certNotAfter: true, revokedAt: true },
+  });
+  const now = new Date();
+  const working = isWorkingHours(now, config.displayTimezone);
+  return agents.map(a => {
+    const offline = isAgentOffline(a, now);
+    return { ...a, offline, alert: offline && working };
   });
 }
 
