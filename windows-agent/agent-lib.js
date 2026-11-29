@@ -59,6 +59,11 @@ function uploadUrl(env) {
   return `${(env.API_BASE_URL || 'http://127.0.0.1:3000').replace(/\/+$/, '')}/api/documents/upload`;
 }
 
+/** URL de subida con certificado de cliente (T-05.2): siempre /api/v1/agents/upload sobre API_BASE_URL (no API_UPLOAD_URL, que el instalador anterior fijaba a la ruta de la clave). */
+function agentUploadUrl(env) {
+  return `${(env.API_BASE_URL || 'http://127.0.0.1:3000').replace(/\/+$/, '')}/api/v1/agents/upload`;
+}
+
 /**
  * Id del departamento (TENANT_ID del .env que escribe el instalador). Sin él el backend rechaza cada subida, así que
  * el agente no arranca. Mismo formato que admite install.bat: un UUID (hexadecimal y guiones).
@@ -137,6 +142,6 @@ class PersistentQueue {
 }
 
 module.exports = {
-  classifyUploadError, retryAfterMs, uniqueDestination, httpsAgentFor, uploadUrl, requiredTenantId, REJECTED_STATUSES,
+  agentUploadUrl, classifyUploadError, retryAfterMs, uniqueDestination, httpsAgentFor, uploadUrl, requiredTenantId, REJECTED_STATUSES,
   maxPdfBytes, inspectPdfFile, idempotencyKey, PersistentQueue, DEFAULT_MAX_PDF_BYTES,
 };

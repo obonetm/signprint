@@ -1,0 +1,31 @@
+<!--
+  Configuración del servicio de Windows con WinSW (PD-05, T-05.4a, ADR-0005). WinSW se descarga en la compilación del MSI
+  (installer/build-msi.ps1, con SHA-256 fijado) y se instala como ClinicSignAgent.exe junto a este archivo.
+  SIN VERIFICAR en Windows con WinSW real (ver docs/GUIA_DESPLIEGUE_AGENTE.md).
+-->
+<service>
+  <id>ClinicSignAgent</id>
+  <name>ClinicSign - Agente de impresión</name>
+  <description>Vigila la carpeta de impresión y envía los PDF clínicos al servidor ClinicSign (mTLS).</description>
+  <executable>%BASE%\windows-agent.exe</executable>
+  <workingdirectory>%BASE%</workingdirectory>
+  <startmode>Automatic</startmode>
+  <!-- Cuenta virtual del servicio: sin contraseña y sin privilegios de administrador. La ACL de la clave del agente la admite
+       junto a SYSTEM (agent-identity.js: restrictDirectory) -->
+  <serviceaccount>
+    <domain>NT SERVICE</domain>
+    <user>ClinicSignAgent</user>
+    <allowservicelogon>true</allowservicelogon>
+  </serviceaccount>
+  <!-- La actualización firmada sustituye el ejecutable y sale con el código 75: WinSW lo reinicia con la versión nueva.
+       Cualquier otro fallo también se reinicia, con espera creciente -->
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="60 sec"/>
+  <onfailure action="restart" delay="5 min"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>15 sec</stoptimeout>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+</service>

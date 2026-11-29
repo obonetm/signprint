@@ -1,6 +1,24 @@
 // Configuración escrita por el instalador (.env junto al ejecutable). Debe cargarse antes de leer process.env.
 require('./env-file').loadEnvFile();
 
+// Registro del agente (lo invoca el MSI): `windows-agent.exe --enroll <código>`. No arranca el servicio.
+if (process.argv.includes('--enroll')) {
+  require('./enroll-cli').main(process.argv).then(() => process.exit(0), (error) => {
+    console.error(`❌ No se pudo registrar el agente: ${error.message}`);
+    process.exit(1);
+  });
+  return;
+}
+
+// Cola de impresión sobre bioPDF (lo invoca el MSI; ADR-0015). Sale con 3 si bioPDF no está instalado.
+if (process.argv.includes('--configure-printer')) {
+  require('./printer-setup').main(process.argv).then((code) => process.exit(code), (error) => {
+    console.error(`❌ No se pudo configurar la impresora: ${error.message}`);
+    process.exit(1);
+  });
+  return;
+}
+
 const chokidar = require('chokidar');
 const axios = require('axios');
 const FormData = require('form-data');
@@ -11,7 +29,7 @@ const os = require('os');
 const crypto = require('crypto');
 const winston = require('winston');
 const {
-  classifyUploadError, retryAfterMs, uniqueDestination, httpsAgentFor, uploadUrl, requiredTenantId,
+  classifyUploadError, retryAfterMs, uniqueDestination, httpsAgentFor, uploadUrl, agentUploadUrl, requiredTenantId,
   maxPdfBytes, inspectPdfFile, idempotencyKey, PersistentQueue,
 } = require('./agent-lib');
 const DailyRotateFile = require('winston-daily-rotate-file');
@@ -45,31 +63,61 @@ function logError(msg, error = null) {
 
 // ── Configuración ─────────────────────────────────────────────────────────
 
-const API_UPLOAD_URL = uploadUrl(process.env);
 const ORIGIN_PC = os.hostname();
+const VERSION = require('./package.json').version;
+const identityLib = require('./agent-identity');
+const updater = require('./updater');
+
+// Identidad por certificado (T-05.1/T-05.2): si el agente está registrado, sube por mTLS a /api/v1/agents/upload y el
+// servidor toma departamento y agente del certificado. Si no, modo anterior con AGENT_KEY por departamento (que IT retira
+// con AGENT_KEY_LEGACY_UNTIL cuando todos los PC estén registrados).
+const DATA_DIR = identityLib.dataDir(process.env);
+let IDENTITY = null;
+try {
+  IDENTITY = identityLib.loadIdentity({ dir: DATA_DIR, protector: identityLib.dpapiProtector() });
+} catch (identityError) {
+  console.error(`❌ ERROR FATAL: no se pudo leer la identidad del agente en ${DATA_DIR}: ${identityError.message}`);
+  process.exit(1);
+}
+const API_UPLOAD_URL = IDENTITY ? agentUploadUrl(process.env) : uploadUrl(process.env);
 let TENANT_ID = process.env.TENANT_ID;
 // Clave del agente de SU departamento (panel IT > Integraciones). LOCAL_AGENT_SECRET se acepta por compatibilidad.
-const AGENT_KEY = process.env.AGENT_KEY || process.env.LOCAL_AGENT_SECRET;
-if (!AGENT_KEY) {
+const AGENT_KEY = IDENTITY ? undefined : (process.env.AGENT_KEY || process.env.LOCAL_AGENT_SECRET);
+if (!IDENTITY && !AGENT_KEY) {
   // Sin clave el servidor responde 401 a cada subida: antes el agente seguía en un bucle de errores
-  console.error('❌ ERROR FATAL: falta AGENT_KEY (clave del agente que genera IT en Configuración → Integraciones).');
+  console.error('❌ ERROR FATAL: el agente no está registrado (windows-agent.exe --enroll <código>) y falta AGENT_KEY (clave del agente que genera IT en Configuración → Integraciones).');
   process.exit(1);
 }
 // Tiempo máximo de cada subida (PDF de hasta 20 MB). Antes eran 10 s: con redes lentas la subida se cortaba
 // después de que el servidor ya hubiera creado el documento y el reintento lo duplicaba (AUDITORIA INT-9)
 const UPLOAD_TIMEOUT_MS = Number(process.env.UPLOAD_TIMEOUT_MS) > 0 ? Number(process.env.UPLOAD_TIMEOUT_MS) : 120000;
 // INT-8: CA del hospital (o del certificado autofirmado del servidor) para las conexiones HTTPS
+let serverCaPem = null;
 try {
   const httpsAgent = httpsAgentFor(process.env.AGENT_CA_FILE);
   if (httpsAgent) axios.defaults.httpsAgent = httpsAgent;
+  if (process.env.AGENT_CA_FILE) serverCaPem = fs.readFileSync(process.env.AGENT_CA_FILE, 'utf8');
 } catch (caError) {
   console.error(`❌ ERROR FATAL: ${caError.message}`);
   process.exit(1);
 }
 
+let mtlsAgentCache = null;
+/** Agente HTTPS con el certificado de cliente (una sola instancia: reutiliza conexiones). */
+function mtlsAgent() {
+  if (!mtlsAgentCache) mtlsAgentCache = identityLib.httpsAgentWithIdentity(IDENTITY, serverCaPem);
+  return mtlsAgentCache;
+}
+
 // Departamento del agente: lo escribe el instalador en el .env (sin TENANT_ID no se puede subir nada).
 // El modo standalone, que lo resolvía pidiendo el departamento por defecto al backend, se retiró con PD-02.
 function initAgent() {
+  // Con certificado el departamento es el del certificado: no hace falta TENANT_ID
+  if (IDENTITY) {
+    const left = identityLib.daysUntilExpiry(IDENTITY.meta);
+    if (left < 30) logger.warn(`[!] El certificado del agente caduca en ${left} días: pida a IT un código y vuelva a registrar el equipo.`);
+    return;
+  }
   try {
     TENANT_ID = requiredTenantId(process.env);
   } catch (error) {
@@ -78,8 +126,15 @@ function initAgent() {
   }
 }
 
+/** Cabeceras de autenticación de una subida: ninguna con certificado (va en el TLS), la clave por departamento si no. */
+function authHeaders() {
+  if (IDENTITY) return { 'X-Agent-Version': VERSION };
+  return { 'X-Tenant-Id': TENANT_ID, 'X-Local-Agent-Token': AGENT_KEY, 'X-Agent-Version': VERSION };
+}
 
-const SPOOLER_DIR = path.join(process.cwd(), 'spooler-mock');
+// Carpeta que vigila el agente: SPOOL_DIR (el MSI la fija en C:\ProgramData\ClinicalPrintSign\spool\<departamento>) o,
+// por compatibilidad, spooler-mock junto al directorio de trabajo.
+const SPOOLER_DIR = process.env.SPOOL_DIR || path.join(process.cwd(), 'spooler-mock');
 const PROCESSED_DIR = path.join(SPOOLER_DIR, 'procesados');
 const ERRORES_DIR = path.join(SPOOLER_DIR, 'errores');
 
@@ -217,10 +272,10 @@ async function processFile(filePath) {
       const response = await axios.post(API_UPLOAD_URL, form, {
         headers: {
           ...form.getHeaders(),
-          'X-Tenant-Id': TENANT_ID,
-          'X-Local-Agent-Token': AGENT_KEY,
+          ...authHeaders(),
           'Idempotency-Key': idempotencyKey(info.sha256),
         },
+        ...(IDENTITY ? { httpsAgent: mtlsAgent() } : {}),
         timeout: UPLOAD_TIMEOUT_MS,
         maxBodyLength: Infinity,
       });
@@ -252,7 +307,7 @@ async function processFile(filePath) {
         // Credenciales del agente o demasiadas peticiones: no es culpa del archivo, se reintenta sin límite
         if (wait && key) QUEUE.set(key, { notBefore: Date.now() + wait });
         logger.warn(status === 401 || status === 403
-          ? `[!] ${hashedFilename}: el servidor deniega al agente (${status}). Revisa AGENT_KEY (clave del agente generada por IT) y TENANT_ID.`
+          ? `[!] ${hashedFilename}: el servidor deniega al agente (${status}). ${IDENTITY ? 'El certificado del agente puede estar revocado o caducado: pida a IT un código y registre de nuevo el equipo.' : 'Revisa AGENT_KEY (clave del agente generada por IT) y TENANT_ID.'}`
           : `[!] ${hashedFilename}: el servidor pide esperar (${status}); se reintenta${wait ? ` en ${Math.round(wait / 1000)} s` : ' más tarde'}.`);
       } else if (error.response) {
         logError(`Error del servidor al subir ${hashedFilename}: ${status}`, error);
@@ -271,7 +326,54 @@ async function processFile(filePath) {
     }
   }, SETTLE_DELAY_MS);
 }
+
+// ── Actualización firmada (T-05.5b) ───────────────────────────────────────
+
+/** Clave pública Ed25519 de las actualizaciones: update-key.pem incrustada en el ejecutable (o UPDATE_PUBLIC_KEY_FILE). */
+function loadUpdatePublicKey() {
+  const candidates = [process.env.UPDATE_PUBLIC_KEY_FILE, path.join(__dirname, 'update-key.pem')].filter(Boolean);
+  for (const file of candidates) {
+    try { return fs.readFileSync(file, 'utf8'); } catch { /* siguiente */ }
+  }
+  return null;
+}
+
+function startUpdater() {
+  if (!IDENTITY) return; // el manifiesto solo se sirve a agentes con certificado
+  if (process.env.AGENT_AUTO_UPDATE === 'false') { logger.info('[update] Actualización automática desactivada (AGENT_AUTO_UPDATE=false).'); return; }
+  if (!process.pkg) return; // en desarrollo (node agent.js) no hay ejecutable que sustituir
+  const publicKeyPem = loadUpdatePublicKey();
+  if (!publicKeyPem) { logger.warn('[update] Sin clave pública de actualizaciones (update-key.pem): actualización automática desactivada.'); return; }
+
+  const base = (process.env.API_BASE_URL || '').replace(/\/+$/, '');
+  const blockedHours = process.env.UPDATE_BLOCKED_HOURS ?? updater.DEFAULT_BLOCKED_HOURS;
+  let running = false;
+  const run = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const result = await updater.checkOnce({
+        fetchManifest: async () => (await axios.get(`${base}/api/v1/agents/manifest`, { httpsAgent: mtlsAgent(), headers: authHeaders(), timeout: 30000 })).data,
+        get: async (url) => (await axios.get(`${base}${url}`, { responseType: 'stream', timeout: UPLOAD_TIMEOUT_MS })).data,
+        publicKeyPem, currentVersion: VERSION, exePath: process.execPath, blockedHours, logger,
+      });
+      // WinSW reinicia el servicio al salir con este código (onfailure=restart) y arranca el ejecutable nuevo
+      if (result === 'applied') setTimeout(() => process.exit(updater.RESTART_EXIT_CODE), 1000);
+    } catch (error) {
+      // Sin red, 404 (sin manifiesto), firma inválida...: se reintenta en la siguiente ronda; nunca detiene el servicio
+      logger.warn(`[update] Comprobación fallida: ${error.message}`);
+    } finally {
+      running = false;
+    }
+  };
+  // Primera comprobación al minuto de arrancar (con algo de dispersión entre PC) y después cada 6 h
+  setTimeout(run, 60000 + Math.floor(Math.random() * 120000)).unref?.();
+  setInterval(run, updater.CHECK_INTERVAL_MS).unref?.();
+}
+
 function startAgent() {
+  if (process.pkg) updater.cleanupOldExecutable(process.execPath);
+  startUpdater();
   console.log(`\n======================================================`);
   console.log(`🩺 Agente de Ingesta Clínica iniciado`);
   console.log(`💻 Equipo de origen (OriginPC): ${ORIGIN_PC}`);

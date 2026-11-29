@@ -3,16 +3,18 @@
   "version": "1.0.0",
   "description": "Agente de ingesta de PDFs para PCs clínicos con Windows",
   "main": "agent.js",
-  "engines": { "node": ">=22.12" },
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
-    "test": "node --check agent.js && node --check env-file.js && node --check agent-lib.js && node --check manifest-verify.js && node --check tools/sign-manifest.js && node --test \"test/*.test.js\"",
+    "test": "node --check agent.js && node --check env-file.js && node --check agent-lib.js && node --check manifest-verify.js && node --check agent-identity.js && node --check updater.js && node --check enroll-cli.js && node --check printer-setup.js && node --check tools/sign-manifest.js && node --test \"test/*.test.js\"",
     "start": "node agent.js",
     "dev": "node --watch agent.js",
     "build:exe": "pkg . --targets node22-win-x64 --out-path bin --no-bytecode --public-packages \"*\" --public"
   },
   "bin": "agent.js",
   "pkg": {
-    "assets": []
+    "assets": ["update-key.pem"]
   },
   "keywords": [
     "clinical",
@@ -23,6 +25,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@peculiar/x509": "^1.14.3",
     "axios": "^1.18.1",
     "chokidar": "^3.6.0",
     "form-data": "^4.0.6",
