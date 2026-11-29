@@ -12,6 +12,8 @@ RUN npm ci
 
 COPY . .
 RUN npx prisma generate
+# Cliente del esquema SQLite anterior: solo para la migración de datos (T-02.4, src/tools/migrate-sqlite-to-pg.ts)
+RUN npx prisma generate --schema prisma/legacy-sqlite/schema.prisma
 RUN npm run build
 # Los scripts de seed se compilan a JS: en producción ya no existe ts-node (devDependency)
 RUN npx tsc prisma/seed.ts --outDir dist-seed \

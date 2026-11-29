@@ -188,7 +188,7 @@ jobs:
           key: node-modules-backend-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('backend/package-lock.json') }}
       - if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci
-      - run: npx prisma generate
+      - run: npx prisma generate && npx prisma generate --schema prisma/legacy-sqlite/schema.prisma
       - name: Tipos
         run: npx tsc --noEmit
       - name: Tipos de los tests
@@ -358,6 +358,38 @@ jobs:
 
   # El E2E de humo en cada PR llega con T-09.3. Hasta entonces no hay job reservado: uno vacío gastaba un minuto por
   # ejecución sin comprobar nada. El E2E completo es manual (Actions → CI → Run workflow).
+  restore-test:
+    name: Copia y restauración de PostgreSQL (semanal)
+    # T-02.5: backup.sh (pg_dump cifrado) y restore-test.sh (restauración en un PostgreSQL temporal) de punta a punta.
+    # Solo en la ejecución semanal y a mano: construye la imagen del backend.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Secretos y volúmenes efímeros
+        run: |
+          mkdir -p secrets volumes/pg volumes/uploads
+          for f in jwt_secret superadmin_jwt_secret crypto_secret engine_api_key db_password db_app_password; do
+            openssl rand -hex 32 | tr -d '\n' > "secrets/$f"
+          done
+          : > secrets/engine_cert_password
+          chmod 644 secrets/*
+          # PostgreSQL se ejecuta como UID 70 y exige su carpeta en 0700
+          sudo chown 70:70 volumes/pg && sudo chmod 700 volumes/pg
+          openssl rand -hex 32 > "$RUNNER_TEMP/backup.pass"
+      - name: Base de datos con migraciones y datos iniciales
+        run: |
+          docker compose up -d --build db-migrate
+          test "$(docker wait clinicsign-db-migrate)" = "0" || { docker logs clinicsign-db-migrate; exit 1; }
+      - name: Copia (backup.sh) y prueba de restauración (restore-test.sh)
+        run: |
+          BACKUP_DEST="$RUNNER_TEMP/copias" BACKUP_PASSPHRASE_FILE="$RUNNER_TEMP/backup.pass" ./scripts/backup.sh
+          BACKUP_PASSPHRASE_FILE="$RUNNER_TEMP/backup.pass" ./scripts/restore-test.sh "$(ls -t "$RUNNER_TEMP"/copias/clinicsign-datos-*.tar.gz.enc | head -1)"
+      - name: Parar
+        if: always()
+        run: docker compose down -v
+
   e2e:
     name: E2E (Playwright)
     if: github.event_name == 'workflow_dispatch' && inputs.e2e

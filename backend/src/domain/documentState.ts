@@ -369,3 +369,20 @@ export async function createDocument(
   });
   return { created, auditLog };
 }
+
+/** Destino de `importDocumentsVerbatim`: una transacción de cualquier cliente de Prisma con acceso a Document. */
+export interface DocumentImportTarget {
+  document: { createMany(args: { data: Prisma.DocumentCreateManyInput[] }): PromiseLike<{ count: number }> };
+}
+
+/**
+ * Importación LITERAL de documentos desde la BD SQLite anterior (PD-02, T-02.4). No es una transición: cada fila
+ * conserva el estado, la versión y las fechas que tenía en origen, y su historia ya está en la cadena de auditoría
+ * que se copia con ella (por eso no añade eventos). Solo la usa src/tools/migrate-sqlite-to-pg.ts, dentro de su
+ * transacción, y solo sobre una BD destino vacía.
+ */
+export async function importDocumentsVerbatim(tx: DocumentImportTarget, rows: Prisma.DocumentCreateManyInput[]): Promise<number> {
+  if (rows.length === 0) return 0;
+  const { count } = await tx.document.createMany({ data: rows });
+  return count;
+}
