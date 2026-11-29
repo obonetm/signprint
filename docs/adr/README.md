@@ -35,7 +35,7 @@ propuesta ──► aceptada ──► sustituida (por un ADR posterior)
 | [0011](0011-contexto-de-tenant-y-roles-para-rls.md) | Contexto de tenant por consulta y roles de PostgreSQL para la RLS | aceptada (2026-11-29): opción B | IT | T-02.3a, T-02.3b, T-02.3c |
 | [0012](0012-archivado-wal-con-pgbackrest.md) | Archivado continuo de WAL con pgBackRest para recuperar a un instante | aceptada (2026-11-29): opción A, pgBackRest | IT | T-02.5b |
 | [0013](0013-eventos-de-auditoria-de-agentes.md) | Tres eventos de auditoría nuevos para los agentes Windows | aceptada (2026-11-29): opción A, tres eventos nuevos | IT | T-05.1 |
-| [0014](0014-clave-privada-del-agente.md) | Dónde guarda el agente Windows la clave privada de su certificado | propuesta (acuerdo comunicado por el usuario; falta marcar aceptada) | obonetm | T-05.4, T-05.5b |
+| [0014](0014-clave-privada-del-agente.md) | Dónde guarda el agente Windows la clave privada de su certificado | aceptada (2026-11-29): opción A, archivo con DPAPI y ACL | obonetm | T-05.4, T-05.5b |
 | [0015](0015-impresora-virtual-del-agente.md) | Impresora virtual con guardado automático para el agente Windows | propuesta | Dirección técnica + IT | T-05.4b (impresora) |
 
 El número 0006 no se reutiliza: era el ADR del conector HIS, retirado el 2026-11-29; su decisión está en «Alcance del piloto» del plan.

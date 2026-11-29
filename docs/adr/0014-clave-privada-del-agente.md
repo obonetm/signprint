@@ -1,9 +1,8 @@
 # ADR-0014: Dónde guarda el agente Windows la clave privada de su certificado
 
-- **Estado:** propuesta
+- **Estado:** aceptada (2026-11-29): opción A
 - **Fecha de la propuesta:** 2026-11-29
-- **Quién decide:** obonetm (responsable del producto). El 2026-11-29 manifestó su acuerdo con la opción A en otra
-  sesión de trabajo; **una persona debe marcarla «aceptada» al fusionar la PR** (este ADR no la da por aceptada).
+- **Quién decide:** obonetm (responsable del producto), que aceptó la opción A el 2026-11-29.
 - **Tareas que condiciona:** T-05.4 (servicio y MSI) y T-05.5b (actualizador), que usan la identidad del agente.
 
 ## Contexto y problema
@@ -36,8 +35,8 @@ Opción A, dejando abierta la vía a la B.
 
 ## Decisión
 
-Pendiente de que una persona marque este ADR como aceptada. La implementación (`windows-agent/agent-identity.js`) sigue
-la opción A.
+Opción A, aceptada por obonetm el 2026-11-29: clave en archivo cifrado con DPAPI de máquina y ACL restringida. La
+implementación (`windows-agent/agent-identity.js`) la sigue.
 
 ## Consecuencias
 
