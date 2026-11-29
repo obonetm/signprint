@@ -14,7 +14,7 @@ Cada punto débil sigue la misma estructura:
 - **Tareas**: órdenes numeradas (T-xx.y) con archivos, pasos y criterios de aceptación. Bajo cada una, su **estado real** comprobado en el código el 2026-11-29: *Hecha*, *Parcial* (existe una base y falta lo que se indica), *Pendiente* o *Aplazada* (fuera de las fases actuales por decisión).
 - **Pruebas en CI**: qué tests deben existir y pasar.
 
-El plan se escribió el 2026-11-28 a partir del README; esta versión lo contrasta con el código. El análisis detallado de PD-01 y PD-03 está en `docs/pd-01-recon.md` y `docs/pd-03-recon.md`, el registro de las tareas ya hechas en `docs/historial-tareas/` y la auditoría de partida en `AUDITORIA.md`.
+El plan se escribió el 2026-11-28 a partir del README; esta versión lo contrasta con el código. El análisis detallado de PD-01 y PD-03 está en `docs/archivo/pd-01-recon.md` y `docs/archivo/pd-03-recon.md`, el registro de las tareas ya hechas en `docs/historial-tareas/` y la auditoría de partida en `docs/archivo/AUDITORIA.md`.
 
 Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR que fusiona una persona. Las reglas del repositorio (definición de hecho, prohibiciones, estilo) están en `AGENTS.md`.
 
@@ -111,8 +111,8 @@ Alternativa descartada: un HSM en el servidor. Protege la clave de robo, pero el
 
 ### Tareas
 
-1. **T-01.0 Reconocimiento.** Orden: «Localiza todo el código que lee, escribe o usa `volumes/keys`, la clave biométrica o cualquier función de descifrado en backend/, python-pdf-engine/ y tools/biometric-escrow/. Entrega un informe en docs/pd-01-recon.md: qué clave hay en el servidor (pública, privada o ambas), qué algoritmo usa el frontend para cifrar, qué se incrusta en el PDF y si existe AAD ligado al documento. No cambies código.»
-   - **Estado (2026-11-29): Hecha.** Informe en `docs/pd-01-recon.md`.
+1. **T-01.0 Reconocimiento.** Orden: «Localiza todo el código que lee, escribe o usa `volumes/keys`, la clave biométrica o cualquier función de descifrado en backend/, python-pdf-engine/ y tools/biometric-escrow/. Entrega un informe en docs/archivo/pd-01-recon.md: qué clave hay en el servidor (pública, privada o ambas), qué algoritmo usa el frontend para cifrar, qué se incrusta en el PDF y si existe AAD ligado al documento. No cambies código.»
+   - **Estado (2026-11-29): Hecha.** Informe en `docs/archivo/pd-01-recon.md`.
    - Aceptación: informe con rutas y líneas exactas.
 2. **T-01.1 Eliminar la privada del servidor.** Orden: «Haz que el backend cargue solo una clave pública (PEM o JWK) desde un Docker secret `biometric_public_keys` (lista JSON de `{keyId, publicKey, activeFrom, custodianSignature}`). Elimina cualquier carga, generación o uso de clave privada biométrica en backend/ y python-pdf-engine/. Si al arrancar se detecta una privada en `volumes/keys`, el backend no arranca y registra un error que remite a docs/IT\_DEPLOYMENT\_GUIDE.md.»
    - **Estado (2026-11-29): Hecha.** El servidor ya no genera, carga ni usa la clave privada (no hay ruta de descifrado) y no arranca si encuentra `biometric_private.pem`; `BIOMETRIC_SERVER_KEY` retirada; las claves públicas siguen en la BD por departamento (decisión del 2026-11-29); importación de claves RSA de 4096 bits como mínimo y la herramienta del custodio genera 4096.
@@ -163,8 +163,8 @@ Se mantiene SQLite solo para desarrollo rápido si el equipo lo quiere; la CI de
 
 ### Tareas
 
-1. **T-02.0 Reconocimiento.** Orden: «Inventaria backend/prisma/schema.prisma: modelos, cuáles tienen tenantId, índices, tipos específicos de SQLite y consultas `$queryRaw`. Lista en docs/pd-02-recon.md cada consulta Prisma que no filtra por tenantId y por qué.»
-   - **Estado (2026-11-29): Hecha.** Inventario en docs/pd-02-recon.md.
+1. **T-02.0 Reconocimiento.** Orden: «Inventaria backend/prisma/schema.prisma: modelos, cuáles tienen tenantId, índices, tipos específicos de SQLite y consultas `$queryRaw`. Lista en docs/archivo/pd-02-recon.md cada consulta Prisma que no filtra por tenantId y por qué.»
+   - **Estado (2026-11-29): Hecha.** Inventario en docs/archivo/pd-02-recon.md.
 2. **T-02.1 Proveedor PostgreSQL.** Orden: «Cambia el datasource de Prisma a postgresql. Añade el servicio `db` (postgres:16-alpine) a docker-compose.yml con healthcheck, volumen `volumes/pg`, contraseña como Docker secret y sin `ports`. Regenera las migraciones como línea base nueva (`0001_init_postgres`). Convierte ids a uuid, fechas a timestamptz y campos JSON a jsonb.»
    - **Estado (2026-11-29): Hecha, salvo jsonb.** Datasource `postgresql`, ids y claves ajenas `uuid` (salvo `Device.id`, que fija la tablet), fechas `timestamptz(3)` y línea base `0001_init_postgres` (sustituye a las 22 migraciones SQLite). Servicio `db` (postgres:16-alpine) como UID 70, solo lectura, sin capacidades, sin puertos y solo en la red interna `clinicsign-db`; datos en `PG_VOLUME_PATH` (`./volumes/pg`). La contraseña es el Docker secret `db_password` y `backend/docker-entrypoint.sh` compone `DATABASE_URL` (ver Anexo C). Un id que no es un UUID responde 404 (P2023). **Desfase:** los campos JSON siguen como texto: pasarlos a `jsonb` cambia sus tipos en todo el código y queda para **T-02.1d**. El modo standalone ya no tiene BD propia (`lib/prisma.ts` sin SQLite) y se retiró del todo el 2026-11-29: sin `pkg` en el backend, sin `start_poc_*`, sin `STANDALONE_MODE` ni ramas `isStandalone`; el job E2E sirve la tablet con `vite preview` (ver docs/historial-tareas/T-02.1-standalone.md).
    - Aceptación: `npx prisma migrate deploy` limpio en una BD vacía; todos los tests jest pasan contra PostgreSQL.
@@ -225,8 +225,8 @@ T-02.1 y T-02.3 son demasiado grandes para una sesión y cruzan ámbitos. Se eje
 
 ### Tareas
 
-1. **T-03.0 Reconocimiento.** Orden: «Describe en docs/pd-03-recon.md qué nivel PAdES produce hoy python-pdf-engine (B-B, B-T, B-LT), cómo se configura la TSA, qué pasa si la TSA falla y si se incrusta DSS. Adjunta la salida de `pyhanko sign validate --pretty-print` de un PDF de ejemplo.»
-   - **Estado (2026-11-29): Hecha.** Informe en `docs/pd-03-recon.md`.
+1. **T-03.0 Reconocimiento.** Orden: «Describe en docs/archivo/pd-03-recon.md qué nivel PAdES produce hoy python-pdf-engine (B-B, B-T, B-LT), cómo se configura la TSA, qué pasa si la TSA falla y si se incrusta DSS. Adjunta la salida de `pyhanko sign validate --pretty-print` de un PDF de ejemplo.»
+   - **Estado (2026-11-29): Hecha.** Informe en `docs/archivo/pd-03-recon.md`.
 2. **T-03.1 Sellado B-LT.** Orden: «Configura pyHanko para firmar con `embed_validation_info=True`, `use_pades_lta=False` en la firma inicial, un `ValidationContext` con las raíces de confianza configuradas y `fetchers` de OCSP y CRL. Añade la variable `PADES_LEVEL` (B-T | B-LT | B-LTA, por defecto B-LT en producción). Si la red no permite OCSP, admite CRL precargadas desde `volumes/engine-cert/crl/`.»
    - **Estado (2026-11-29): Hecha (fase 0).** `PADES_LEVEL=B-LT` por defecto (sello de la TSA + DSS); B-LT/B-LTA ya no bajan a B-T en silencio; revocación obligatoria con red. Pendiente: CRL precargadas para instalaciones sin OCSP.
    - Aceptación: un PDF de prueba valida como B-LT con pyHanko usando una CA y TSA de test generadas en la suite.
@@ -345,7 +345,7 @@ El README no explica cómo se asocia el PDF al paciente ni adónde vuelve el fir
 
 ### Tareas
 
-1. **T-05.0 Reconocimiento.** Orden: «Documenta en docs/pd-05-recon.md cómo se autentica hoy windows-agent (¿una AGENT\_KEY por PC, por tenant o global?), qué valida el backend, cómo detecta archivos completos y qué hace con errores.»
+1. **T-05.0 Reconocimiento.** Orden: «Documenta en docs/historial-tareas/T-05.0.md cómo se autentica hoy windows-agent (¿una AGENT\_KEY por PC, por tenant o global?), qué valida el backend, cómo detecta archivos completos y qué hace con errores.»
    - **Estado (2026-11-29): Pendiente.** Trivial: ADR-0005 ya describe el agente.
 2. **T-05.1 CA interna de agentes y registro.** Orden: «En el backend, crea una CA intermedia de agentes (clave en Docker secret) y los endpoints `POST /api/v1/agents/enrollment-codes` (IT, devuelve código de un solo uso de 15 min) y `POST /api/v1/agents/enroll` (código + CSR → certificado de 1 año con tenantId y agentId en la extensión SAN URI). Modelo `Agent` con estado, última conexión, versión y hostname. Revocación desde el panel de IT.»
    - **Estado (2026-11-29): Pendiente.** Solo existe la CA de agentes de la PKI de prueba (`tests/pki`).
@@ -444,7 +444,7 @@ Service workers, WebCrypto e IndexedDB persistente exigen un contexto seguro. Co
 
 ### Tareas
 
-1. **T-07.0 Reconocimiento.** Orden: «Documenta en docs/pd-07-recon.md qué guarda hoy Dexie (tablas, campos), si cifra algo, cuándo borra, y cómo sincroniza la cola offline (orden, reintentos, conflictos).»
+1. **T-07.0 Reconocimiento.** Orden: «Documenta en docs/historial-tareas/T-07.0.md qué guarda hoy Dexie (tablas, campos), si cifra algo, cuándo borra, y cómo sincroniza la cola offline (orden, reintentos, conflictos).»
    - **Estado (2026-11-29): Pendiente.** Lo esencial ya se sabe (ver Desfases): solo se guarda en local la cola de firmas.
 2. **T-07.1 Almacén cifrado.** Orden: «En frontend-tablet/, crea un módulo `secureStore` sobre Dexie que cifre con AES-256-GCM cada registro usando una clave de dispositivo no extraíble, envuelta con una clave derivada del PIN (PBKDF2-SHA256, 600.000 iteraciones, o Argon2id vía WASM). Migra todas las tablas con datos clínicos a `secureStore`. Al cerrar sesión, caducar o recibir revocación: borrado de la BD y de la clave.»
    - **Estado (2026-11-29): Pendiente.** La cola de firmas guarda en claro imágenes de firma, firmantes, JWT y token de dispositivo (`frontend-tablet/src/lib/db.ts`, `SignatureSyncService.ts`); solo el vector biométrico va cifrado.

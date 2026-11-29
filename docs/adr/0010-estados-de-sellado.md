@@ -27,4 +27,4 @@ La máquina de estados del documento (`backend/src/domain/documentState.ts`, ADR
 ## Referencias
 
 - ADR-0002 (TSA cualificada), ADR-0009 (máquina de estados).
-- `docs/pd-03-recon.md`.
+- `docs/archivo/pd-03-recon.md`.

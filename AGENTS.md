@@ -12,6 +12,13 @@ Estas reglas valen para cualquier persona o sesión de Claude Code que trabaje e
 - Contratos: docs/contracts/. No los cambies sin un ADR aceptado (tampoco el Anexo A).
 - Si el plan contradice el código real, no lo fuerces: documenta la discrepancia y pregunta.
 - Entorno de desarrollo (Docker, también en la nube): docs/DESARROLLO.md.
+- docs/archivo/ es histórico y puede estar desactualizado: no lo uses como fuente.
+
+## Menos papel por tarea
+- Trabaja solo la tarea que una persona te asigna. No abras tareas nuevas ni amplíes el plan por iniciativa propia.
+- Al cerrarla, deja su estado en el plan (pocas líneas). Un archivo en docs/historial-tareas/ solo si hay decisiones o
+  detalles que el plan no recoge; un ADR solo si la decisión cambia la arquitectura, los contratos o la seguridad.
+- Los reconocimientos (T-xx.0) van en su archivo de historial, no en un informe aparte.
 
 ## Cambios
 - Rama desde main actualizado y entrada por PR. Nunca hagas push a `main`, `git push --force` ni uses `--admin`.
