@@ -14,6 +14,7 @@
     "seed:demo": "SEED_DEMO=true ts-node prisma/seed.ts",
     "build:exe": "npm run build && pkg . --targets node22-win-x64,node22-macos-x64 --out-path bin --no-bytecode --public-packages \"*\" --public",
     "test": "jest --passWithNoTests",
+    "db:test:up": "docker start clinicsign-test-pg 2>/dev/null || docker run -d --name clinicsign-test-pg -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=test postgres:16-alpine",
     "test:watch": "jest --watch",
     "lint": "eslint .",
     "typecheck:tests": "tsc -p tsconfig.test.json",

@@ -35,13 +35,14 @@ COPY keys ./keys
 
 EXPOSE 3000
 
-# /app/data contiene la base de datos SQLite (volumen). Se separa de /app/prisma
-# para que montar el volumen no oculte el esquema ni las migraciones de la imagen.
-ENV DATABASE_URL=file:/app/data/dev.db
+# La base de datos es PostgreSQL (servicio db de docker-compose): docker-entrypoint.sh compone DATABASE_URL
+# con la contraseña del Docker secret db_password.
+COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
-RUN mkdir -p uploads data && chown -R node:node /app
+RUN mkdir -p uploads && chown -R node:node /app
 
 USER node
 
 # Arrancamos aplicando migraciones pendientes, sembrando datos por defecto, y levantando el servidor
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["sh", "-c", "npx prisma migrate deploy && node dist-seed/prisma/seed.js && node dist/server.js"]

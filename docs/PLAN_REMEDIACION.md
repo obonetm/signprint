@@ -25,7 +25,7 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | Preparación | −1 | 6 | 3 | 0 | 0 | Cerrada; quedan flecos (protección de rama, D3, prueba de 1 h). |
 | PD-01 | 0 | 7 | 0 | 0 | 0 | Cerrado: sin privada en el servidor, sobre v2 con `alg`, adjunto bajo el sello y ceremonia de claves. Pendiente aparte: Shamir con librería auditada. |
 | PD-03 | 0 | 9 | 0 | 0 | 0 | Cerrado: B-LT por defecto, TSA de respaldo, sellado pendiente con reintentos, autovalidación y ampliación LTA con versiones. T-03.5 (HSM) descartada. |
-| PD-02 | 1 | 0 | 3 | 8 | 0 | Sin empezar; hay filtro por tenant en la aplicación, sin RLS. |
+| PD-02 | 1 | 3 | 2 | 6 | 0 | En curso: PostgreSQL 16 en compose, esquema y migración base, tests contra PostgreSQL (T-02.0 a T-02.2, rama `pd-02/postgresql`). Falta RLS, migración de datos y copias. |
 | PD-05 | 1 | 0 | 2 | 11 | 0 | Agente con clave por departamento y subida robusta; sin mTLS ni servicio. |
 | PD-06 | 1 | 0 | 3 | 2 | 0 | TLS 1.2/1.3 y HSTS; sin PKI ni guía MDM. |
 | PD-09 | 1 | 0 | 3 | 5 | 0 | TOTP y logs JSON; credenciales en el log, sin E2E automático. |
@@ -74,7 +74,7 @@ Creó la infraestructura compartida. Todas sus PR están fusionadas; el detalle 
 | --- | --- | --- | --- |
 | T-00.2 | Registro de decisiones | Hecha | `docs/adr/` con plantilla MADR y ADR-0001 a 0009. Aceptados: 0001, 0002, 0003 y 0009; el resto, en `propuesta`. |
 | T-00.3 | PKI de prueba compartida | Hecha | `tests/pki/`: generador reproducible, TSA y OCSP de prueba dentro del proceso, fixtures de pytest y helper de jest (`backend/src/__tests__/test-pki.ts`). Solo para tests. |
-| T-00.4 | CI base | Parcial | Jobs por paquete con caché y filtro por archivos cambiados (`scripts/ci-changes.sh`). Optimizada para consumir pocos minutos de Actions (2026-11-29): `push` solo en `main`, sin CI en PR en borrador, comprobaciones de segundos (scripts, agente, SDK) dentro del job del filtro, imágenes Docker solo si cambian Dockerfile, dependencias o configuración copiada, `node_modules` en caché, `timeout-minutes` en todos los jobs y ejecución completa semanal (lunes). El servicio postgres:16 y el job `e2e-smoke` vacío se han quitado hasta que los usen T-02.2 y T-09.3. Minutos: plan de pago decidido el 2026-11-29. Sin protección de `main` ni checks obligatorios (decisión del 2026-11-29): las PR que solo cambian documentación no lanzan la CI. Jest con 2 procesos y transpilación sin tipos (`backend/tsconfig.jest.json`). |
+| T-00.4 | CI base | Parcial | Jobs por paquete con caché y filtro por archivos cambiados (`scripts/ci-changes.sh`). Optimizada para consumir pocos minutos de Actions (2026-11-29): `push` solo en `main`, sin CI en PR en borrador, comprobaciones de segundos (scripts, agente, SDK) dentro del job del filtro, imágenes Docker solo si cambian Dockerfile, dependencias o configuración copiada, `node_modules` en caché, `timeout-minutes` en todos los jobs y ejecución completa semanal (lunes). El job `e2e-smoke` vacío se ha quitado hasta que lo use T-09.3; el servicio postgres:16 vuelve con T-02.2 (jobs backend y e2e). Minutos: plan de pago decidido el 2026-11-29. Sin protección de `main` ni checks obligatorios (decisión del 2026-11-29): las PR que solo cambian documentación no lanzan la CI. Jest con 2 procesos y transpilación sin tipos (`backend/tsconfig.jest.json`). |
 | T-00.5 | Auditoría de licencias | Hecha | `docs/LICENCIAS.md`, `scripts/check-licenses.sh` y job `licenses`. ADR-0008 aplicado el 2026-11-29: PyMuPDF retirado, sin copyleft fuerte en producción. |
 | T-00.6 | Máquina de estados del documento | Parcial | `backend/src/domain/documentState.ts`, único que escribe el estado, con test guardián y matriz completa (ADR-0009). Falta aplicar D3 (IT no reclama documentos) y el enum en BD, que llega con PD-02. |
 | T-00.7a | Configuración validada del backend | Hecha | zod en `backend/src/config-schema.ts`; `.env.example` generado con `npm run gen:env-example`. |
@@ -164,12 +164,12 @@ Se mantiene SQLite solo para desarrollo rápido si el equipo lo quiere; la CI de
 ### Tareas
 
 1. **T-02.0 Reconocimiento.** Orden: «Inventaria backend/prisma/schema.prisma: modelos, cuáles tienen tenantId, índices, tipos específicos de SQLite y consultas `$queryRaw`. Lista en docs/pd-02-recon.md cada consulta Prisma que no filtra por tenantId y por qué.»
-   - **Estado (2026-11-29): Pendiente.** Dato útil: el único `$queryRaw` es el `SELECT 1` de salud; la copia usa `VACUUM INTO` (`scripts/backup.sh`).
+   - **Estado (2026-11-29): Hecha.** Inventario en docs/pd-02-recon.md.
 2. **T-02.1 Proveedor PostgreSQL.** Orden: «Cambia el datasource de Prisma a postgresql. Añade el servicio `db` (postgres:16-alpine) a docker-compose.yml con healthcheck, volumen `volumes/pg`, contraseña como Docker secret y sin `ports`. Regenera las migraciones como línea base nueva (`0001_init_postgres`). Convierte ids a uuid, fechas a timestamptz y campos JSON a jsonb.»
-   - **Estado (2026-11-29): Pendiente.** Prisma sigue en SQLite (14 migraciones); los JSON son `String`. La CI ya no levanta postgres:16 (se quitó el 2026-11-29 para ahorrar minutos mientras nadie lo usara): T-02.2 lo vuelve a añadir. Ojo: el modo standalone (`backend/src/lib/prisma.ts`) y el `Dockerfile` fijan SQLite.
+   - **Estado (2026-11-29): Hecha, salvo jsonb.** Datasource `postgresql`, ids y claves ajenas `uuid` (salvo `Device.id`, que fija la tablet), fechas `timestamptz(3)` y línea base `0001_init_postgres` (sustituye a las 22 migraciones SQLite). Servicio `db` (postgres:16-alpine) como UID 70, solo lectura, sin capacidades, sin puertos y solo en la red interna `clinicsign-db`; datos en `PG_VOLUME_PATH` (`./volumes/pg`). La contraseña es el Docker secret `db_password` y `backend/docker-entrypoint.sh` compone `DATABASE_URL` (ver Anexo C). Un id que no es un UUID responde 404 (P2023). **Desfase:** los campos JSON siguen como texto: pasarlos a `jsonb` cambia sus tipos en todo el código y queda para **T-02.1d**. El modo standalone ya no tiene BD propia (`lib/prisma.ts` sin SQLite); retirar `pkg`, `start_poc_*` y las ramas `isStandalone` de `app.ts` queda pendiente.
    - Aceptación: `npx prisma migrate deploy` limpio en una BD vacía; todos los tests jest pasan contra PostgreSQL.
 3. **T-02.2 Tests contra PostgreSQL.** Orden: «Sustituye la BD SQLite temporal por archivo de jest por Testcontainers (o un servicio postgres en CI) con un esquema por archivo de test. Actualiza .github/workflows/ci.yml.»
-   - **Estado (2026-11-29): Pendiente.** Los tests copian una plantilla SQLite por archivo (`backend/src/__tests__/global-setup.ts`).
+   - **Estado (2026-11-29): Hecha.** Sin Testcontainers (sin dependencia nueva): `TEST_DATABASE_URL` apunta a un PostgreSQL (en local `npm run db:test:up`; en la CI, servicio postgres del job). `global-setup.ts` crea una BD plantilla migrada y cada archivo de test trabaja en su propia BD copiada con `CREATE DATABASE … TEMPLATE` (≈0,25 s); `global-teardown.ts` las borra. BD por archivo en lugar de esquema por archivo: el aislamiento es el mismo y no hay que migrar cada esquema.
 4. **T-02.3 Row-Level Security.** Orden: «Crea una migración SQL que active RLS y FORCE RLS en cada tabla con tenant\_id, con política basada en `current_setting('app.tenant_id', true)`. Crea los roles `app_user` (sin BYPASSRLS), `app_superadmin` y `app_migrator`. En el backend, añade un middleware que, tras autenticar, envuelva la petición en `prisma.$transaction` y ejecute `SET LOCAL app.tenant_id`. Usa una extensión de Prisma Client para que sea imposible consultar fuera de ese contexto.»
    - **Estado (2026-11-29): Parcial.** Existe un filtro por tenant en la aplicación: extensión de Prisma (`backend/src/lib/tenant-filter.ts`) con AsyncLocalStorage (`resolve-tenant.ts`), y tests de aislamiento (`c4-tenant-isolation`, `spa8-tenant-filter`). No hay RLS ni `SET LOCAL`; sin contexto no filtra, un `tenantId` explícito se respeta y `/api/v1`, Socket.io y cron quedan fuera del contexto.
    - Aceptación: test que crea dos tenants, autentica como A y demuestra que ninguna ruta de la API devuelve datos de B, incluso llamando al repositorio sin filtro.
@@ -751,7 +751,9 @@ Toda variable nueva se añade a esta tabla y al esquema de validación (T-00.7a 
 
 | Variable | Servicio | Producción | Desarrollo | Para qué |
 | --- | --- | --- | --- | --- |
-| `DATABASE_URL_FILE` | backend | Obligatoria | `postgres://…@localhost/dev` | Conexión PostgreSQL con `app_user` |
+| `DB_PASSWORD_FILE`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` | backend (entrypoint) | Obligatoria la contraseña (Docker secret `db_password`); el resto con defecto `db`, `5432`, `clinicsign`, `clinicsign` | `DATABASE_URL` directa | Conexión PostgreSQL; `docker-entrypoint.sh` compone `DATABASE_URL` (PD-02). Sustituye a `DATABASE_URL_FILE` |
+| `PG_VOLUME_PATH` | db | `./volumes/pg` (UID 70) | `./volumes/pg` | Datos de PostgreSQL |
+| `TEST_DATABASE_URL` | tests del backend | — | `postgresql://postgres:test@127.0.0.1:55432/postgres` | Servidor PostgreSQL de jest (T-02.2) |
 | `JWT_SECRET_FILE`, `SUPERADMIN_JWT_SECRET_FILE` | backend | Obligatorias | Aleatorias | Firma de sesiones |
 | `CRYPTO_SECRET_FILE` | backend | Obligatoria | Aleatoria | Cifrado de datos en reposo del backend |
 | `ENGINE_API_KEY_FILE` | backend, motor | Obligatoria, ≥ 32 caracteres | Clave de desarrollo | Autenticación interna backend → motor |
@@ -781,7 +783,7 @@ El backend valida al arrancar con zod (`backend/src/config-schema.ts`; el arranq
 
 | Anexo C | Backend hoy |
 | --- | --- |
-| `DATABASE_URL_FILE` | No existe: se usa `DATABASE_URL` (SQLite) que lee Prisma. Llega con PD-02. |
+| `DATABASE_URL_FILE` | Sustituida (PD-02, 2026-11-29) por `DB_PASSWORD_FILE` y `DB_*`: el contenedor de PostgreSQL necesita la contraseña sola (`POSTGRES_PASSWORD_FILE`) y así no se duplica en dos secretos. Lo leen el entrypoint y Prisma, no `config-schema.ts`. **Pendiente de confirmar por una persona.** |
 | `JWT_SECRET_FILE`, `SUPERADMIN_JWT_SECRET_FILE` | Existen y son obligatorias también en desarrollo. Si coexisten variable y archivo, manda la variable (también en producción). |
 | `CRYPTO_SECRET_FILE` | Existe, pero no se exige al arrancar (falla al cifrar). |
 | `ENGINE_API_KEY_FILE` (≥ 32) | Existe y es obligatoria en producción; la longitud mínima no se comprueba en el backend. |
