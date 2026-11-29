@@ -7,13 +7,15 @@ import { prop } from '../utils/unknown';
 import { TEST_CERTIFICATE_SEAL_MARK } from './verification.service';
 import { getTestCertificateAck } from './test-certificate-ack';
 import { ENGINE_TIMEOUTS, engineFetch } from '../lib/engine-client';
+import { checkClock, type ClockReport } from './clock.service';
 
 /**
  * Estado del servicio (auditoría B1). El endpoint público solo devuelve `{ status }`; el detalle
  * (BD, motor, licencia, versiones) solo lo ve IT autenticado en `GET /api/health/details`.
  *
  * Códigos (los usa el healthcheck de docker-compose, que solo considera fallo un 5xx):
- *   200 ok · 207 degradado (motor caído o licencia no válida: el contenedor sigue sano) · 503 sin BD.
+ *   200 ok · 207 degradado (motor caído, licencia no válida, certificado de pruebas o reloj desviado del NTP: el
+ *   contenedor sigue sano) · 503 sin BD.
  */
 
 export type PublicHealthStatus = 'ok' | 'degraded';
@@ -30,6 +32,11 @@ export interface HealthReport {
       license: 'valid' | 'invalid';
     };
     license: ReturnType<typeof getLicenseStatus> & { readOnly: boolean };
+    /**
+     * T-03.6: deriva del reloj frente a los NTP del hospital (`NTP_SERVERS`). Es un aviso: `drift` degrada el estado
+     * (207) pero no tira el servicio; `unreachable` (ningún NTP responde) y `not_configured` no lo degradan.
+     */
+    clock: ClockReport;
     versions: { backend: string; node: string; pythonEngine?: string };
     /**
      * SEC-9: el motor sella con su certificado autofirmado de pruebas (ENGINE_DEV_CERT) y cuántos documentos del
@@ -108,14 +115,16 @@ export async function collectHealth(tenantId?: string): Promise<HealthReport> {
     logger.error({ err: error }, '[Health] La base de datos no responde');
   }
 
-  const engine = await checkEngine();
+  // En paralelo: el motor (máx. 3 s) y el NTP (máx. 2 s, con caché) no se suman al healthcheck de Docker (5 s)
+  const [engine, clock] = await Promise.all([checkEngine(), checkClock()]);
   const license = getLicenseStatus();
   const testCerts: TestCertificateCounts = tenantId && database === 'up'
     ? await countTestCertificateDocuments(tenantId)
     : { pending: null, total: null, acknowledgedAt: null };
 
-  // SEC-9: sellar con el certificado de pruebas es un estado degradado (los PDF no tienen validez legal)
-  const httpStatus = database === 'down' ? 503 : (!engine.up || !license.valid || engine.devCert ? 207 : 200);
+  // SEC-9: sellar con el certificado de pruebas es un estado degradado (los PDF no tienen validez legal).
+  // T-03.6: un reloj desviado por encima del umbral también (aviso, no caída: el healthcheck de Docker solo falla con 5xx)
+  const httpStatus = database === 'down' ? 503 : (!engine.up || !license.valid || engine.devCert || clock.status === 'drift' ? 207 : 200);
   return {
     httpStatus,
     status: httpStatus === 200 ? 'ok' : 'degraded',
@@ -128,6 +137,7 @@ export async function collectHealth(tenantId?: string): Promise<HealthReport> {
         license: license.valid ? 'valid' : 'invalid',
       },
       license: { ...license, readOnly: !license.valid },
+      clock,
       versions: { backend: readBackendVersion(), node: process.version, pythonEngine: engine.version },
       sealing: {
         testCertificate: engine.devCert,
