@@ -112,10 +112,19 @@ jobs:
         run: |
           shellcheck --severity=error setup-install.sh start_poc_mac.sh scripts/*.sh
           # Los scripts nuevos (T-00.5 y el filtro de la CI) sí se exigen sin avisos
-          shellcheck scripts/check-licenses.sh scripts/ci-changes.sh scripts/ci-changes.test.sh
+          shellcheck scripts/check-licenses.sh scripts/ci-changes.sh scripts/ci-changes.test.sh \
+            scripts/check-rules.sh scripts/check-rules.test.sh
       - name: Scripts (tests del filtro de la CI)
         if: steps.areas.outputs.shell == 'true'
         run: scripts/ci-changes.test.sh
+      - name: Scripts (tests de las reglas de AGENTS.md)
+        if: steps.areas.outputs.shell == 'true'
+        run: scripts/check-rules.test.sh
+      # Reglas de AGENTS.md que se pueden comprobar sobre el diff: tests desactivados y supresiones de tipos
+      # sin justificar (fallan); contratos sin ADR, varias migraciones y lint relajado (avisan)
+      - name: Reglas de AGENTS.md (diff de la PR)
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+        run: scripts/check-rules.sh
 
       - uses: actions/setup-node@v5
         if: steps.areas.outputs.agent == 'true' || steps.areas.outputs.sdk == 'true'
