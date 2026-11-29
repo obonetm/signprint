@@ -26,7 +26,7 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | PD-01 | 0 | 7 | 0 | 0 | 0 | Cerrado: sin privada en el servidor, sobre v2 con `alg`, adjunto bajo el sello y ceremonia de claves. Pendiente aparte: Shamir con librería auditada. |
 | PD-03 | 0 | 9 | 0 | 0 | 0 | Cerrado: B-LT por defecto, TSA de respaldo, sellado pendiente con reintentos, autovalidación y ampliación LTA con versiones. T-03.5 (HSM) descartada. |
 | PD-02 | 1 | 5 | 0 | 5 | 0 | PostgreSQL 16 con RLS forzada y contexto por consulta (ADR-0011), copias con pg_dump y prueba de restauración, archivado WAL con pgBackRest y prueba de PITR (T-02.0 a T-02.5b; ADR-0012). T-02.4 (migración de datos) se retiró: no había ninguna instalación con datos que migrar. Falta jsonb (T-02.1d) y escalado horizontal (T-02.6). |
-| PD-05 | 1 | 0 | 2 | 11 | 0 | Agente con clave por departamento y subida robusta; sin mTLS ni servicio. |
+| PD-05 | 1 | 1 | 2 | 10 | 0 | Agente con clave por departamento y subida robusta; sin mTLS ni servicio. |
 | PD-06 | 1 | 0 | 3 | 2 | 0 | TLS 1.2/1.3 y HSTS; sin PKI ni guía MDM. |
 | PD-09 | 1 | 0 | 3 | 5 | 0 | TOTP y logs JSON; credenciales en el log, sin E2E automático. |
 | PD-04 | 2 | 0 | 4 | 0 | 8 | Reducido a identificar al paciente; la integración con el HIS queda aplazada. |
@@ -367,7 +367,7 @@ El README no explica cómo se asocia el PDF al paciente ni adónde vuelve el fir
 ### Tareas
 
 1. **T-05.0 Reconocimiento.** Orden: «Documenta en docs/historial-tareas/T-05.0.md cómo se autentica hoy windows-agent (¿una AGENT\_KEY por PC, por tenant o global?), qué valida el backend, cómo detecta archivos completos y qué hace con errores.»
-   - **Estado (2026-11-29): Pendiente.** Trivial: ADR-0005 ya describe el agente.
+   - **Estado (2026-11-29): Hecha.** Ver `docs/historial-tareas/T-05.0.md`.
 2. **T-05.1 CA interna de agentes y registro.** Orden: «En el backend, crea una CA intermedia de agentes (clave en Docker secret) y los endpoints `POST /api/v1/agents/enrollment-codes` (IT, devuelve código de un solo uso de 15 min) y `POST /api/v1/agents/enroll` (código + CSR → certificado de 1 año con tenantId y agentId en la extensión SAN URI). Modelo `Agent` con estado, última conexión, versión y hostname. Revocación desde el panel de IT.»
    - **Estado (2026-11-29): Pendiente.** Solo existe la CA de agentes de la PKI de prueba (`tests/pki`).
    - Aceptación: test de registro, de código reutilizado (rechazado) y de agente revocado (rechazado en la siguiente subida).
@@ -914,7 +914,7 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | T-02.3c | Test de fuga entre tenants | T-02.3b | M | No | SR | 1 | Hecha |
 | T-02.4 | Migración de datos a PostgreSQL | T-02.3a | M | No | SR + H | 1 | Retirada |
 | T-02.5 | Copias con pgBackRest y prueba de restauración | T-02.1a | M | No | SR | 1 | Hecha (también T-02.5b) |
-| T-05.0 | Reconocimiento del agente Windows | — | S | No | CI | 1 | Pendiente |
+| T-05.0 | Reconocimiento del agente Windows | — | S | No | CI | 1 | Hecha |
 | T-05.1 | CA de agentes y registro | T-05.0, T-02.3b, T-00.3 | L | Sí | SR + H | 1 | Pendiente |
 | T-05.2a | mTLS en nginx | T-05.1, T-06.1 | S | No | SR | 1 | Pendiente |
 | T-05.2b | Identidad por certificado en backend | T-05.2a | M | No | SR | 1 | Pendiente |
