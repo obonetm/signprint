@@ -49,7 +49,7 @@ expect "nginx-proxy.conf" "backend docker"
 expect "tools/biometric-escrow/requirements.txt" "escrow licenses"
 # Scripts
 expect "scripts/backup.sh" "backend shell"
-expect "start_poc_mac.sh" "shell"
+expect "setup-install.sh" "backend shell"
 # La propia CI, o sin archivos: todo
 expect ".github/workflows/ci.yml" "$ALL"
 expect "scripts/ci-changes.sh" "$ALL"

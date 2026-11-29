@@ -22,7 +22,7 @@ const server = http.createServer(app);
 
 const io = new Server(server, {
   cors: {
-    // Misma política que CORS (B3): lista de orígenes y, en standalone, solo la red local privada
+    // Misma política que CORS (B3): solo la lista de orígenes
     origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => callback(null, !origin || isOriginAllowed(origin)),
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
     credentials: true

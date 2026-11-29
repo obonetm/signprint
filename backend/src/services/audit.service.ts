@@ -110,8 +110,8 @@ export function computeAuditHash(row: ChainFields): string {
 
 // ── Serialización por departamento ──────────────────────────────────────────
 // Cola de promesas por tenant: la siguiente escritura empieza cuando la anterior ha hecho commit, así nunca
-// dos transacciones leen el mismo "último hash". Es en proceso: el backend corre en un único proceso (Docker
-// o standalone). Si algún día hay varias réplicas, el índice único (tenantId, chainSeq) hace fallar la
+// dos transacciones leen el mismo "último hash". Es en proceso: el backend corre en un único proceso
+// (un contenedor). Si algún día hay varias réplicas, el índice único (tenantId, chainSeq) hace fallar la
 // segunda escritura en lugar de bifurcar la cadena.
 const tails = new Map<string, Promise<unknown>>();
 const held = new AsyncLocalStorage<ReadonlySet<string>>();
