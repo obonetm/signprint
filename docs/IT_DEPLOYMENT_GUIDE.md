@@ -19,7 +19,9 @@ El servidor **no debe tener acceso general a Internet**. Solo debe permitirse el
 
 1. **Permitir tráfico TSA:**
    `ALLOW OUTBOUND TCP 443 TO timestamp.digicert.com`
-2. **Bloquear el resto:**
+2. **Permitir NTP hacia los servidores del hospital** (solo si configura `NTP_SERVERS`, ver «Reloj del servidor y NTP»):
+   `ALLOW OUTBOUND UDP 123 TO <ntp del hospital>`
+3. **Bloquear el resto:**
    `DROP OUTBOUND ALL`
 
 De esta forma, si el servidor sufriera un ataque interno, el malware sería incapaz de "llamar a casa" o exfiltrar datos de salud hacia servidores externos, garantizando una arquitectura hiper-segura.
@@ -173,7 +175,21 @@ Con Docker las migraciones se aplican al arrancar. En desarrollo: `cd backend &&
 
 ### Estado del servicio (`/api/health`)
 - **Público** (healthcheck de Docker, monitorización externa): `GET /api/health` devuelve solo `{"status":"ok"}` (200) o `{"status":"degraded"}` (207 si el motor PDF no responde o la licencia no es válida; 503 si no hay base de datos). El healthcheck del contenedor solo considera fallo un 5xx.
-- **Detalle para IT**: `GET /api/health/details` con la sesión de un IT del departamento (cabeceras `X-Tenant-Id` y `Authorization`) devuelve el estado de la BD, el motor y la licencia (fecha de caducidad, modo solo lectura), las versiones (backend, Node, motor) y el tiempo en marcha.
+- **Detalle para IT**: `GET /api/health/details` con la sesión de un IT del departamento (cabeceras `X-Tenant-Id` y `Authorization`) devuelve el estado de la BD, el motor y la licencia (fecha de caducidad, modo solo lectura), las versiones (backend, Node, motor) y el tiempo en marcha. Incluye `clock`: la deriva del reloj frente al NTP (ver «Reloj del servidor y NTP»).
+
+### Reloj del servidor y NTP (T-03.6)
+- **El host debe sincronizar su reloj con los servidores NTP del hospital** (los mismos que usa el resto de la red; no los públicos de Internet si el cortafuegos no los permite). Todos los contenedores comparten el reloj del núcleo del host, así que se corrige una sola vez, en el host:
+  - **Linux con chrony:** en `/etc/chrony/chrony.conf` (o `/etc/chrony.conf`) deje solo `server ntp1.hospital.local iburst` y `server ntp2.hospital.local iburst`; `sudo systemctl restart chrony`; compruebe con `chronyc tracking` y `chronyc sources -v`.
+  - **Linux con systemd-timesyncd:** `NTP=ntp1.hospital.local ntp2.hospital.local` en `/etc/systemd/timesyncd.conf`; `sudo systemctl restart systemd-timesyncd`; compruebe con `timedatectl` (`System clock synchronized: yes`).
+  - **Windows (host de Docker Desktop):** si el equipo está en el dominio, sincroniza con el controlador de dominio (`w32tm /query /status`; `w32tm /resync`); si no, `w32tm /config /manualpeerlist:"ntp1.hospital.local ntp2.hospital.local" /syncfromflags:manual /update`. (Con Docker Desktop los contenedores usan el reloj de su máquina virtual, que puede atrasarse al suspender el equipo.)
+- **Cómo avisa ClinicSign.** Si define `NTP_SERVERS` en el `.env` (lista `host[:puerto]` separada por comas, máximo 5; nombres o IPv4), el backend compara su reloj con el de esos servidores mediante SNTP (UDP 123) y lo guarda en memoria 5 minutos (60 s si ningún servidor responde), así que el healthcheck de Docker no genera tráfico NTP continuo. Se usa el primer servidor de la lista que responda. `NTP_MAX_DRIFT_MS` (por defecto 1000) es la deriva máxima tolerada. Vacío = comprobación no configurada: no avisa ni falla. Tras cambiar el `.env`: `docker compose up -d`.
+- **Qué significa cada estado** (`clock.status` en `GET /api/health/details`; `driftMs` es «reloj del servidor menos reloj del NTP», positivo = servidor adelantado):
+  - `ok`: la deriva está dentro del umbral.
+  - `drift`: la deriva supera `NTP_MAX_DRIFT_MS`. **Es un aviso, no una caída:** `/api/health` pasa a `207 degradado` (el healthcheck de Docker lo sigue dando por sano, solo falla con 5xx) y el log del backend lo registra. Corrija la sincronización NTP del host; el aviso desaparece solo en la siguiente comprobación (máximo 5 minutos).
+  - `unreachable`: ningún servidor de `NTP_SERVERS` respondió en 2 s. No se puede medir la deriva y no degrada el estado, pero hay que revisar `NTP_SERVERS` y la regla de salida UDP 123.
+  - `not_configured`: `NTP_SERVERS` vacío.
+- **Por qué importa, y relación con la TSA (ADR-0002).** Un reloj desviado **no invalida el sello de tiempo de la TSA**: lo firma la TSA con su propio reloj y es lo que da valor legal a la firma. Lo que sí rompe es todo lo que depende del reloj del servidor: la coherencia de la auditoría (las marcas de tiempo de los eventos y su orden frente al sello de la TSA y a los sistemas del hospital, p. ej. el SIEM), la caducidad de tokens y sesiones (un reloj adelantado los caduca antes de tiempo; uno atrasado los alarga) y la comprobación de la vigencia de los certificados.
+- **Comprobación manual:** `./scripts/verify-containers.sh` incluye el bloque `[reloj]`: indica si el host está sincronizado (`timedatectl` o `chronyc`) y mide la deriva desde el backend con `NTP_SERVERS`. Los problemas de reloj salen como avisos (`!`) y no cambian el código de salida.
 
 ### Licencia
 La licencia es un control contractual, no una medida de seguridad. Se comprueba al arrancar (sin licencia válida el servidor no arranca) y después cada 6 h (`LICENSE_CHECK_INTERVAL_MS`). Si deja de ser válida (caducada, sustituida o borrada) el servidor **no se detiene**: pasa a **solo lectura**. Se pueden consultar y descargar documentos e iniciar o cerrar sesión, pero subidas, firmas, impresiones y cambios responden 503 `LICENSE_READ_ONLY` con un aviso en la tablet; las respuestas llevan la cabecera `X-License-Status: invalid` y el log lo indica. A menos de 30 días de la caducidad el log avisa en cada comprobación. Al renovar `license.key` el servicio se recupera solo en la siguiente comprobación (o al reiniciar).
@@ -191,7 +207,7 @@ En Docker (detrás del proxy) se aceptan el propio host y los orígenes de `ALLO
 - **Secretos como archivos.** `./setup-install.sh` crea `./secrets/` (permisos 700) con `jwt_secret`, `superadmin_jwt_secret`, `crypto_secret`, `engine_api_key` y `engine_cert_password`; Docker los monta en `/run/secrets`. Ya no están en el `.env` ni son visibles con `docker inspect`. **Ejecute la instalación con `sudo`**: cada archivo se asigna al usuario del contenedor que lo lee y queda en `600` (backend UID 1000; `engine_cert_password` del motor, UID 10001) y `engine_api_key`, que comparten ambos, en `640` con el grupo del motor. Sin `sudo` no se pueden asignar y quedan en `644` con un aviso (los contenedores no podrían leer un `600` ajeno). En una instalación existente: `sudo ./scripts/migrate-secrets.sh` los deja igual. **Incluya `./secrets` en las copias de seguridad** (en especial `crypto_secret`: sin él no se pueden descifrar las contraseñas de los certificados guardados) y no lo suba a ningún repositorio.
 - **Instalación existente con secretos en el `.env`:** ejecute una vez `./scripts/migrate-secrets.sh` (conserva los valores actuales, genera `engine_api_key` si no existía y guarda una copia `.env.bak.*` que debe borrar cuando todo funcione) y luego `docker compose up -d --build`.
 - **Contenedores:** sistema de archivos de solo lectura, sin capacidades de Linux, sin escalada de privilegios, límite de procesos y healthchecks. Ningún proceso de aplicación se ejecuta como root; el proxy nginx arranca como root solo para abrir los puertos 80/443 y sus procesos de trabajo pasan a un usuario sin privilegios.
-- **Comprobación tras desplegar:** `docker compose up -d && ./scripts/verify-containers.sh` (revisa solo lectura, capacidades, usuario, healthcheck y que no haya secretos en el entorno).
+- **Comprobación tras desplegar:** `docker compose up -d && ./scripts/verify-containers.sh` (revisa solo lectura, capacidades, usuario, healthcheck y que no haya secretos en el entorno, y avisa si el reloj del host no está sincronizado o se desvía del NTP; ver «Reloj del servidor y NTP»).
 - **Si un contenedor no arranca tras activar el endurecimiento**, mire `docker compose logs <servicio>`: un error "Read-only file system" indica una ruta de escritura no prevista; añádala como volumen o `tmpfs` en `docker-compose.yml` (no desactive `read_only` globalmente).
 - El frontend escucha en el puerto interno **8080** (el proxy apunta a `frontend:8080`).
 
