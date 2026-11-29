@@ -33,8 +33,10 @@ Estas reglas valen para cualquier persona o sesión de Claude Code que trabaje e
 - Usar `any` nuevo, `// @ts-ignore` o `# type: ignore` sin justificarlo en el PR.
 - Añadir dependencias sin justificar en el PR: para qué, licencia, mantenimiento y alternativa.
   Prohibidas las licencias AGPL/GPL nuevas sin ADR.
-- Leer, crear o versionar secretos, .env, certificados reales, bases de datos o PDF reales
-  (la PKI de prueba de tests/pki es solo para tests).
+- Leer o versionar secretos, .env, certificados reales, bases de datos o PDF reales
+  (la PKI de prueba de tests/pki es solo para tests). Excepción (decisión del 2026-11-29): en una máquina de
+  desarrollo se pueden generar secretos locales nuevos (`openssl rand`, como `setup-install.sh`) para levantar
+  los contenedores, sin mostrar ni registrar sus valores y sin tocar secretos que ya existan.
 - Escribir en logs datos de pacientes, vectores biométricos, tokens, contraseñas o claves.
 - Implementar criptografía propia: usa WebCrypto, cryptography, pyHanko o librerías auditadas.
 - Cambiar contratos de docs/contracts/ o el Anexo A sin un ADR aceptado.
