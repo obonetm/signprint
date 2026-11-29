@@ -38,7 +38,7 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 Lo más importante según el estado real:
 
 1. **La fase 0 está a medio hacer.** El servidor sigue generando la clave privada biométrica (T-01.1) y no hay sellado B-LT ni TSA obligatoria (T-03.1, T-03.2): son los dos bloqueos legales para pacientes reales.
-2. **PyMuPDF (AGPL-3.0) se sustituye** (ADR-0008 aceptado) por reportlab y pypdf, sin dependencias comerciales. Es la siguiente tarea: desbloquea T-01.3 y deja el motor con licencias permisivas.
+2. **PyMuPDF (AGPL-3.0) sustituido** (ADR-0008, 2026-11-29) por reportlab y pypdf, sin dependencias comerciales: el motor queda con licencias permisivas y T-01.3 desbloqueada. De paso, los campos de las páginas giradas caen donde los ve la tablet y la raya «—» de la hoja de evidencias se dibuja bien.
 3. **PD-02 (PostgreSQL) no ha empezado** y bloquea PD-07, PD-08 y parte de PD-04 y PD-05. El modo standalone con SQLite se retira al migrar.
 4. **Mucho de las fases 1 a 3 ya existe con otro diseño** (API v1 para el HIS, cola de webhooks, inventario de tablets, derecho de acceso, EIPD): las órdenes se ajustan a lo que hay en lugar de rehacerlo (ver «Desfases» de cada PD).
 5. **Sin integración con el HIS por ahora** (ADR-0006): PD-04 se reduce a identificar al paciente, con la confirmación en la tablet activable desde el panel de IT.
@@ -75,7 +75,7 @@ Creó la infraestructura compartida. Todas sus PR están fusionadas; el detalle 
 | T-00.2 | Registro de decisiones | Hecha | `docs/adr/` con plantilla MADR y ADR-0001 a 0009. Aceptados: 0001, 0002, 0003 y 0009; el resto, en `propuesta`. |
 | T-00.3 | PKI de prueba compartida | Hecha | `tests/pki/`: generador reproducible, TSA y OCSP de prueba dentro del proceso, fixtures de pytest y helper de jest (`backend/src/__tests__/test-pki.ts`). Solo para tests. |
 | T-00.4 | CI base | Parcial | Jobs por paquete con caché, servicio postgres:16 (sin usar hasta PD-02) y job `e2e-smoke` vacío (hasta T-09.3). La protección de rama no está disponible en el plan gratuito de GitHub: los checks están listados en `docs/PROTECCION_MAIN.md`. Sin créditos de Actions la CI no corre. |
-| T-00.5 | Auditoría de licencias | Hecha | `docs/LICENCIAS.md`, `scripts/check-licenses.sh` y job `licenses`. Pendiente: decidir el ADR-0008 (PyMuPDF). |
+| T-00.5 | Auditoría de licencias | Hecha | `docs/LICENCIAS.md`, `scripts/check-licenses.sh` y job `licenses`. ADR-0008 aplicado el 2026-11-29: PyMuPDF retirado, sin copyleft fuerte en producción. |
 | T-00.6 | Máquina de estados del documento | Parcial | `backend/src/domain/documentState.ts`, único que escribe el estado, con test guardián y matriz completa (ADR-0009). Falta aplicar D3 (IT no reclama documentos) y el enum en BD, que llega con PD-02. |
 | T-00.7a | Configuración validada del backend | Hecha | zod en `backend/src/config-schema.ts`; `.env.example` generado con `npm run gen:env-example`. |
 | T-00.7b | Configuración validada del motor | Hecha | pydantic-settings en `python-pdf-engine/settings.py`. |
@@ -107,7 +107,7 @@ Alternativa descartada: un HSM en el servidor. Protege la clave de robo, pero el
 - T-01.2: la orden pide un formato de sobre nuevo (`wrappedKey`, AAD `documentId|pdfSha256|keyId`). El ADR-0001 manda mantener el sobre v2 actual (`encryptedKey`, vínculo `CLINICSIGN-BIO-v2`) y añadir `alg`. El Anexo B y `docs/contracts/futuro/` deben alinearse con el ADR.
 - T-01.1: un Docker secret global `biometric_public_keys` chocaría con las claves públicas por departamento que ya están en la BD, con panel de IT y auditoría. El `keyId` real es un hash SPKI, no `bio-AAAA-MM`. El criterio «grep de private sin resultados» es incompatible con detectar la privada al arrancar. **Decidido:** las claves públicas siguen en la BD por departamento; T-01.1 solo elimina la generación, carga y uso de la privada en el servidor.
 - T-01.4: `generate` ya existe y el acta se genera siempre (`decrypt --case/--witness`), no con `--acta`. «Borrar la privada de memoria» no se puede garantizar en Python. Shamir está implementado a mano: **decidido** sustituirlo por una librería auditada.
-- T-01.3 depende de ADR-0008: hoy el adjunto se escribe con PyMuPDF. ADR-0008 aceptado: PyMuPDF se sustituye antes de T-01.3.
+- T-01.3: el adjunto ya se escribe con pypdf (`python-pdf-engine/pdf_canvas.py`, ADR-0008 aplicado); `AFRelationship`/`/AF` se añaden ahí.
 
 ### Tareas
 
@@ -810,7 +810,7 @@ Las decisiones las toma el responsable del producto. Todas las que estaban abier
 | 0005 | Agente Windows: se sigue con Node (ejecutable único, servicio con WinSW y MSI); sin reescritura | aceptada | T-05.4 |
 | 0006 | Conector HIS: de momento no se ofrece integración con el HIS; cuando haga falta, outbox y carpeta primero | aceptada | T-04.5 (aplazada) |
 | 0007 | Alta disponibilidad: un servidor con RTO de 4 h en el piloto; HA después | aceptada | T-02.6 |
-| 0008 | PyMuPDF (AGPL-3.0): se sustituye por reportlab y pypdf (pypdfium2 solo en tests), sin dependencias comerciales | aceptada | Todo el motor PDF, T-01.3 |
+| 0008 | PyMuPDF (AGPL-3.0): sustituido por reportlab y pypdf (pypdfium2 solo en tests), sin dependencias comerciales | aceptada y aplicada (2026-11-29) | — |
 | 0009 | Máquina de estados: modela el comportamiento real (decisiones del issue #11) | aceptada | T-00.6 |
 | 0010 | Estados `PENDIENTE_SELLO_TIEMPO` y `ERROR_SELLADO` con sus transiciones | aceptada | T-03.2, T-03.4 |
 

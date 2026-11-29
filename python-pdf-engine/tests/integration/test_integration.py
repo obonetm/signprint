@@ -156,7 +156,7 @@ def test_flatten_tsa_timeout():
 def test_sign_io_catastrophic_corrupt_pdf():
     """
     I/O Catastrófico: Simula un payload que dice ser PDF pero son bytes de basura.
-    Verifica que la app no colapse en C-level de PyMuPDF o pyHanko.
+    Verifica que la app no colapse al leer el PDF (pypdf) o al sellarlo (pyHanko).
     """
     files = {
         "file": ("basura.pdf", b"\x00\xFF\x01\x02"*1000, "application/pdf")

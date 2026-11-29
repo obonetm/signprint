@@ -3,7 +3,7 @@ python-pdf-engine / main.py
 ============================
 Microservicio FastAPI para la generación y aplanamiento de PDFs clínicos.
 Recibe un PDF original y una lista de elementos a inyectar (texto, firma, checkbox),
-los aplica con PyMuPDF, añade un sello de auditoría inmutable en cada página y
+los dibuja con reportlab y pypdf (pdf_canvas.py, ADR-0008), añade un sello de auditoría inmutable en cada página y
 devuelve el PDF resultante como un stream de bytes.
 
 Puerto: 8000
@@ -22,7 +22,8 @@ import textwrap
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-import pymupdf as fitz  # PyMuPDF (la API `fitz` está obsoleta)
+import pypdf
+import reportlab
 import uvicorn
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import Response
@@ -35,6 +36,7 @@ from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.sign.timestamps import HTTPTimeStamper, TimestampRequestError
 
 from engine_logging import configure_logging
+from pdf_canvas import Box, PdfDocument, blank_pdf
 from settings import (
     EngineSettings, build_default_signer, effective_api_key, load_settings, load_startup_settings, load_trust_roots,
     parse_tsa_policy,
@@ -371,10 +373,10 @@ def check_pages(draw_elements: List[DrawElement], total_pages: int, document_id:
     )
 
 
-def inject_elements(doc: fitz.Document, draw_elements: List[DrawElement]) -> None:
+def inject_elements(doc: PdfDocument, draw_elements: List[DrawElement]) -> None:
     """Dibuja cada elemento en su página; un fallo inesperado es un 500 que nombra el elemento."""
     for idx, element in enumerate(draw_elements):
-        page: fitz.Page = doc[element.pagina - 1]  # pagina >= 1 garantizado por el modelo
+        page = doc[element.pagina - 1]  # pagina >= 1 garantizado por el modelo
         try:
             if element.tipo == ElementType.firma:
                 inject_firma(page, element)
@@ -392,7 +394,7 @@ def inject_elements(doc: fitz.Document, draw_elements: List[DrawElement]) -> Non
             ) from exc
 
 
-def stamp_pages(doc: fitz.Document, document_id: str, verification: Optional[Tuple[str, Optional[str]]]) -> None:
+def stamp_pages(doc: PdfDocument, document_id: str, verification: Optional[Tuple[str, Optional[str]]]) -> None:
     """Pie de auditoría (y código de verificación, si lo hay) en TODAS las páginas, también las de evidencias."""
     timestamp_str = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     for page in doc:
@@ -401,22 +403,19 @@ def stamp_pages(doc: fitz.Document, document_id: str, verification: Optional[Tup
             stamp_verification(page, *verification)
 
 
-def embed_attachment(doc: fitz.Document, name: str, data: bytes, filename: str, desc: str, what: str) -> None:
+def embed_attachment(doc: PdfDocument, name: str, data: bytes, filename: str, desc: str, what: str) -> None:
     """Adjunto que forma parte de la evidencia: si no se puede incrustar, la operación falla (nunca un PDF sin él)."""
     try:
-        doc.embfile_add(name, data, filename=filename, desc=desc)
+        doc.add_attachment(name, data, filename=filename, desc=desc)
     except Exception as exc:
         logger.error("No se pudo adjuntar %s: %s", what, exc)
         raise HTTPException(status_code=500, detail=f"No se pudo incrustar {what} en el PDF: {exc}") from exc
 
 
-def serialize_visual(doc: fitz.Document) -> io.BytesIO:
+def serialize_visual(doc: PdfDocument) -> io.BytesIO:
     """El PDF ya dibujado, compactado, listo para el sellado PAdES."""
     try:
-        visual_buffer = io.BytesIO()
-        doc.save(visual_buffer, garbage=4, deflate=True, clean=True)
-        visual_buffer.seek(0)
-        return visual_buffer
+        return io.BytesIO(doc.to_bytes())
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Error al serializar el PDF visual: {exc}") from exc
 
@@ -469,7 +468,7 @@ def flatten_pdf(
 
     1. Validar que el archivo sea un PDF.
     2. Parsear y validar el array de elementos con Pydantic.
-    3. Abrir el PDF en memoria con PyMuPDF.
+    3. Abrir el PDF en memoria (pypdf).
     4. Para cada elemento, localizar la página y llamar al inyector correspondiente.
     5. Añadir el sello de auditoría en todas las páginas.
     6. Serializar el PDF resultante a bytes y devolverlo como stream.
@@ -496,29 +495,29 @@ def flatten_pdf(
     pdf_bytes = read_pdf_upload(file)
 
     try:
-        with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
-            check_pages(draw_elements, doc.page_count, document_id)
-            inject_elements(doc, draw_elements)
+        doc = PdfDocument(pdf_bytes)
+        check_pages(draw_elements, doc.page_count, document_id)
+        inject_elements(doc, draw_elements)
 
-            # B4: negativa del interesado → marca en cada página del documento
-            if consent_rejected(evidence):
-                for original_page in doc:
-                    stamp_rejected(original_page)
+        # B4: negativa del interesado → marca en cada página del documento
+        if consent_rejected(evidence):
+            for original_page in doc:
+                stamp_rejected(original_page)
 
-            # A4: hoja de evidencias al final
-            evidence_pages = append_evidence_pages(doc, evidence) if evidence is not None else 0
-            stamp_pages(doc, document_id, verification)
+        # A4: hoja de evidencias al final
+        evidence_pages = append_evidence_pages(doc, evidence) if evidence is not None else 0
+        stamp_pages(doc, document_id, verification)
 
-            if encrypted_vector:
-                logger.info("Incrustando vector biométrico cifrado como adjunto (ISO 19794-7).")
-                embed_attachment(doc, "biometric_data", encrypted_vector.encode("utf-8"), "biometric_data.b64",
-                                 "ISO 19794-7 Encrypted Biometric Signature Data", "el vector biométrico")
-            # A4: registro de evidencias legible por máquina: los bytes recibidos, sin reserializar
-            if evidence is not None:
-                embed_attachment(doc, EVIDENCE_ATTACHMENT, evidence_json.encode("utf-8"), f"{EVIDENCE_ATTACHMENT}.json",
-                                 "Registro de evidencias de firma (ClinicSign)", "el registro de evidencias")
+        if encrypted_vector:
+            logger.info("Incrustando vector biométrico cifrado como adjunto (ISO 19794-7).")
+            embed_attachment(doc, "biometric_data", encrypted_vector.encode("utf-8"), "biometric_data.b64",
+                             "ISO 19794-7 Encrypted Biometric Signature Data", "el vector biométrico")
+        # A4: registro de evidencias legible por máquina: los bytes recibidos, sin reserializar
+        if evidence is not None:
+            embed_attachment(doc, EVIDENCE_ATTACHMENT, evidence_json.encode("utf-8"), f"{EVIDENCE_ATTACHMENT}.json",
+                             "Registro de evidencias de firma (ClinicSign)", "el registro de evidencias")
 
-            visual_buffer = serialize_visual(doc)
+        visual_buffer = serialize_visual(doc)
     except HTTPException:
         raise
     except Exception as exc:
@@ -682,10 +681,7 @@ def validate_cert(
 
     # Prueba real: firmar un PDF en blanco (sin TSA) para descartar claves o algoritmos no soportados
     try:
-        probe = fitz.open()
-        probe.new_page()
-        seal_pdf_with_status(io.BytesIO(probe.write()), signer, use_tsa=False)
-        probe.close()
+        seal_pdf_with_status(io.BytesIO(blank_pdf()), signer, use_tsa=False)
     except HTTPException:
         raise HTTPException(status_code=422, detail="La clave del certificado no permite firmar documentos PDF.")
 
@@ -736,15 +732,15 @@ REVOCATION_TEXT = (
     response_class=Response,
 )
 def revocation_form(body: RevocationRequest) -> Response:
-    doc = fitz.open()
-    page = doc.new_page(width=595, height=842)
+    doc = PdfDocument()
+    page = doc.new_page(595, 842)
     margin = 60.0
     y = 70.0
 
     def line(text: str, size: float = 11.0, font: str = "helv", gap: float = 6.0, width_chars: int = 95) -> None:
         nonlocal y
         for chunk in textwrap.wrap(text, width=width_chars) or [""]:
-            page.insert_text((margin, y), chunk, fontsize=size, fontname=font, color=(0.1, 0.1, 0.1))
+            page.text(margin, y, chunk, size=size, font=font, color=(0.1, 0.1, 0.1))
             y += size + 3
         y += gap
 
@@ -761,13 +757,11 @@ def revocation_form(body: RevocationRequest) -> Response:
     line(REVOCATION_TEXT, gap=12, width_chars=92)
 
     for field in body.fields:
-        rect = fitz.Rect(field.x, field.y, field.x + field.width, field.y + field.height)
-        page.draw_rect(rect, color=(0.6, 0.6, 0.6), width=0.6, dashes="[3 2] 0")
-        page.insert_text((rect.x0, rect.y0 - 4), field.label, fontsize=8, fontname="helv", color=(0.35, 0.35, 0.35))
+        rect = Box(field.x, field.y, field.x + field.width, field.y + field.height)
+        page.rect_shape(rect, stroke=(0.6, 0.6, 0.6), width=0.6, dash=(3, 2))
+        page.text(rect.x0, rect.y0 - 4, field.label, size=8, font="helv", color=(0.35, 0.35, 0.35))
 
-    output = doc.tobytes(garbage=4, deflate=True)
-    doc.close()
-    return Response(content=output, media_type="application/pdf")
+    return Response(content=doc.to_bytes(), media_type="application/pdf")
 
 
 # ── Health check ───────────────────────────────────────────────────────────
@@ -778,7 +772,8 @@ async def health_check() -> dict:
     return {
         "status": "ok",
         "service": "pdf-engine",
-        "pymupdf_version": fitz.version[0],
+        # Bibliotecas PDF (ADR-0008). El backend lo muestra en el detalle de salud
+        "pdf_library": f"pypdf {pypdf.__version__} + reportlab {reportlab.Version}",
         # SEC-9: el backend marca el servicio como degradado y avisa a IT mientras sea true
         "dev_cert": DEV_CERT_ACTIVE,
         "timestamp": datetime.now(tz=timezone.utc).isoformat(),

@@ -73,8 +73,11 @@ async function checkEngine(): Promise<{ up: boolean; version?: string; devCert: 
     const res = await engineFetch('/health', { method: 'GET', timeoutMs: ENGINE_TIMEOUTS.health });
     if (!res.ok) return { up: false, devCert: false };
     const body: unknown = await res.json().catch(() => ({}));
-    const version = prop(body, 'pymupdf_version');
-    return { up: true, version: typeof version === 'string' ? `pymupdf ${version}` : undefined, devCert: prop(body, 'dev_cert') === true };
+    // ADR-0008: el motor informa de sus bibliotecas PDF en `pdf_library`; `pymupdf_version` es de motores anteriores
+    const library = prop(body, 'pdf_library');
+    const legacy = prop(body, 'pymupdf_version');
+    const version = typeof library === 'string' ? library : typeof legacy === 'string' ? `pymupdf ${legacy}` : undefined;
+    return { up: true, version, devCert: prop(body, 'dev_cert') === true };
   } catch {
     return { up: false, devCert: false };
   }

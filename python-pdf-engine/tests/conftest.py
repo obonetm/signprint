@@ -21,12 +21,12 @@ os.environ.pop("ENGINE_DEV_CERT", None)
 import pytest
 from unittest.mock import MagicMock
 import base64
-import pymupdf as fitz
 import io
 from fastapi.testclient import TestClient
 from pyhanko.sign import signers
 from settings import generate_dev_p12
 from main import app
+from pdf_canvas import Box, PageCanvas, blank_pdf
 
 
 @pytest.fixture
@@ -65,12 +65,11 @@ def dev_signer(dev_p12):
 @pytest.fixture
 def mock_page():
     """
-    Mock de una página PDF de PyMuPDF (fitz.Page) para probar los helpers de inserción
+    Mock de una página del motor (pdf_canvas.PageCanvas) para probar los helpers de inserción
     sin requerir documentos PDF reales.
     """
-    page = MagicMock(spec=fitz.Page)
-    # Mocking basic properties used in functions
-    page.rect = fitz.Rect(0, 0, 595, 842)  # Dimensiones A4 estándar
+    page = MagicMock(spec=PageCanvas)
+    page.rect = Box(0, 0, 595, 842)  # Dimensiones A4 estándar
     return page
 
 @pytest.fixture
@@ -88,8 +87,4 @@ def valid_pdf_bytes():
     Devuelve los bytes de un archivo PDF válido en memoria (generado al vuelo)
     para no depender de archivos externos en los tests.
     """
-    doc = fitz.open()
-    doc.new_page()
-    pdf_bytes = doc.write()
-    doc.close()
-    return pdf_bytes
+    return blank_pdf()

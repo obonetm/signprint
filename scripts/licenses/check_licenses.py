@@ -5,7 +5,7 @@ Lee la salida JSON de `license-checker-rseidelsohn` (Node) o de `pip-licenses` (
 de licencias permitidas de scripts/licenses/policy.json.
 
 - Ámbito `production`: falla ante cualquier licencia que no esté en la lista de permitidas, salvo las
-  excepciones documentadas en policy.json (PyMuPDF hasta que se decida el ADR-0008).
+  excepciones documentadas en policy.json (hoy solo certifi, MPL-2.0).
 - Ámbito `development`: falla solo ante copyleft fuerte (GPL, AGPL, SSPL...); el resto se avisa.
 
 No es un dictamen legal: la lista de permitidas la valida asesoría jurídica.

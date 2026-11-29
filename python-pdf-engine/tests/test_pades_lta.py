@@ -5,13 +5,13 @@ import datetime as dt
 import io
 
 import main
-import pymupdf as fitz
 import pytest
 from pyhanko.pdf_utils.reader import PdfFileReader
 from pyhanko.sign import signers
 from pyhanko.sign.validation import validate_pdf_signature
 from pyhanko_certvalidator import ValidationContext
 from pyhanko_certvalidator.registry import SimpleCertificateStore
+from pdf_helpers import text_pdf
 
 
 @pytest.fixture(scope="module")
@@ -34,9 +34,7 @@ def lta_env(pki, pki_trust_roots_file, monkeypatch):
 
 
 def _blank_pdf() -> bytes:
-    doc = fitz.open()
-    doc.new_page().insert_text((72, 72), "Consentimiento de prueba")
-    return doc.tobytes()
+    return text_pdf("Consentimiento de prueba")
 
 
 def _sig_kinds(pdf: bytes):

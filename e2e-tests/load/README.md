@@ -18,7 +18,7 @@ El objetivo «tamaño máximo de PDF» lo cubren los tests de límite del backen
 ## Uso
 
 ```bash
-# Requisitos: node >=22 y npm, python3 con el entorno del motor (pyHanko, PyMuPDF, uvicorn...), openssl, curl y,
+# Requisitos: node >=22 y npm, python3 con el entorno del motor (pyHanko, reportlab, pypdf, uvicorn...), openssl, curl y,
 # para k6, el binario `k6` o Docker (imagen grafana/k6, que se usa si no hay binario).
 python3 -m venv /tmp/venv-carga && /tmp/venv-carga/bin/pip install -r python-pdf-engine/requirements.txt
 export LOAD_PYTHON=/tmp/venv-carga/bin/python

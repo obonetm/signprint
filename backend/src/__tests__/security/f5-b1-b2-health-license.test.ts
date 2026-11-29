@@ -38,11 +38,23 @@ describe('B1 · /api/health', () => {
   it('todo bien → 200 { status: "ok" }', async () => {
     const real = global.fetch;
     const spy = jest.spyOn(global, 'fetch').mockImplementation((url: string | URL | Request, init?: RequestInit) =>
-      String(url).startsWith('http://127.0.0.1:9') ? Promise.resolve(new Response(JSON.stringify({ status: 'ok', pymupdf_version: '1.24' }))) : real(url, init));
+      String(url).startsWith('http://127.0.0.1:9') ? Promise.resolve(new Response(JSON.stringify({ status: 'ok', pdf_library: 'pypdf 7.2.0 + reportlab 5.1.2' }))) : real(url, init));
     try {
       const res = await api().get('/api/health');
       expect(res.status).toBe(200);
       expect(res.body).toEqual({ status: 'ok' });
+      const details = await api().get('/api/health/details').set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${it_}`);
+      expect(details.body.versions.pythonEngine).toBe('pypdf 7.2.0 + reportlab 5.1.2');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('un motor anterior (pymupdf_version) sigue mostrando su versión (ADR-0008)', async () => {
+    const real = global.fetch;
+    const spy = jest.spyOn(global, 'fetch').mockImplementation((url: string | URL | Request, init?: RequestInit) =>
+      String(url).startsWith('http://127.0.0.1:9') ? Promise.resolve(new Response(JSON.stringify({ status: 'ok', pymupdf_version: '1.24' }))) : real(url, init));
+    try {
       const details = await api().get('/api/health/details').set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${it_}`);
       expect(details.body.versions.pythonEngine).toBe('pymupdf 1.24');
     } finally {

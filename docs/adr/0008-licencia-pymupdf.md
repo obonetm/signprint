@@ -61,6 +61,8 @@ Decidir con el informe de T-00.5. No hay recomendación cerrada entre A y B. Mie
 3. Los PDF ya sellados siguen siendo legibles: pypdf lee sus adjuntos con los mismos bytes.
 4. La comprobación de licencias de la CI debe fallar con licencias AGPL o GPL.
 
+**Aplicada el 2026-11-29**: `python-pdf-engine/pdf_canvas.py` (reportlab + pypdf), la herramienta del custodio lee los adjuntos con pypdf y las excepciones de PyMuPDF se retiraron de `scripts/licenses/policy.json`. La comparación con el motor anterior dio páginas idénticas salvo las dos diferencias esperadas.
+
 ## Consecuencias
 
 - Aceptar A: se adjunta la licencia a la documentación y se registra en `docs/LICENCIAS.md`; no cambia el código.
