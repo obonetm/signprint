@@ -1,11 +1,11 @@
 # ADR-0008: Licencia de PyMuPDF (AGPL-3.0): licencia comercial o sustitución
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha de la propuesta:** 2026-11-28
-- **Fecha de la decisión:** —
+- **Fecha de la decisión:** 2026-11-29
 - **Quién decide:** Dirección, con asesoría jurídica (licencias y modelo comercial). **Requiere validación humana; no es una decisión técnica.**
 - **Tareas que bloquea:** todo el motor PDF (`python-pdf-engine/`). Hoy ninguna fila del backlog lo recoge como dependencia; ver discrepancias.
-- **Depende de:** el informe de licencias de **T-00.5** (`docs/LICENCIAS.md`), que **aún no existe**. Este ADR no puede aceptarse con fundamento hasta que ese informe esté hecho y revisado.
+- **Depende de:** el informe de licencias de **T-00.5** (`docs/LICENCIAS.md`), ya hecho.
 
 ## Contexto y problema
 
@@ -51,7 +51,15 @@ Decidir con el informe de T-00.5. No hay recomendación cerrada entre A y B. Mie
 
 ## Decisión
 
-_(vacío: la rellena una persona al aceptar o rechazar)_
+**Aceptada el 2026-11-29 por obonetm**.
+
+1. **Se sustituye PyMuPDF por bibliotecas con licencias permisivas, sin dependencias comerciales:**
+   - reportlab (BSD) para dibujar firmas, textos, QR, marcas de agua y páginas de evidencias;
+   - pypdf (BSD-3) para fusionar el dibujo con cada página y leer y escribir los adjuntos;
+   - pypdfium2 (Apache-2.0/BSD) solo en los tests, para extraer texto y renderizar.
+2. **Antes de retirar PyMuPDF**, un test de paridad compara la salida nueva con la del motor actual en escenarios fijos. Diferencias esperadas y aceptadas: páginas giradas (hoy mal colocadas) y la raya «—» (hoy sale «·»).
+3. Los PDF ya sellados siguen siendo legibles: pypdf lee sus adjuntos con los mismos bytes.
+4. La comprobación de licencias de la CI debe fallar con licencias AGPL o GPL.
 
 ## Consecuencias
 

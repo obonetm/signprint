@@ -1,8 +1,8 @@
 # ADR-0005: Lenguaje y empaquetado del agente Windows (Node SEA, Go o .NET)
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha de la propuesta:** 2026-11-28
-- **Fecha de la decisión:** —
+- **Fecha de la decisión:** 2026-11-29
 - **Quién decide:** dirección técnica del producto, con IT del hospital (política de antivirus, GPO e Intune). **Requiere validación humana.**
 - **Tareas que bloquea:** T-05.4 (empaquetado como servicio): T-05.4a, T-05.4b, T-05.4c y T-05.4d. T-05.5b (actualizador) depende de T-05.4a.
 
@@ -52,7 +52,10 @@ Node SEA a corto plazo; Go si pesa el tamaño o el antivirus. Recomendación, no
 
 ## Decisión
 
-_(vacío: la rellena una persona al aceptar o rechazar)_
+**Aceptada el 2026-11-29 por obonetm**.
+
+1. **El agente sigue en Node.** Se conserva el código actual, empaquetado como ejecutable único (hoy `@yao-pkg/pkg`; Node SEA si conviene) e instalado como servicio de Windows (WinSW) con un MSI hecho con WiX.
+2. No se reescribe en .NET ni en Go. Se revisa si el tamaño del ejecutable o los falsos positivos del antivirus dan problemas en un cliente.
 
 ## Consecuencias
 

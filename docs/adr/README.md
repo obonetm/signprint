@@ -26,12 +26,13 @@ propuesta ──► aceptada ──► sustituida (por un ADR posterior)
 | [0001](0001-algoritmo-sobre-biometrico.md) | Algoritmo del sobre biométrico | aceptada | DPD + IT (con la dirección técnica) | T-01.2a (plan: T-01.2) |
 | [0002](0002-proveedor-tsa-cualificada.md) | Proveedor de TSA cualificada | aceptada | Dirección + IT | T-03.2 (a, b y c) |
 | [0003](0003-certificado-de-sello.md) | Certificado de sello: .p12 o HSM/PKCS#11 | aceptada | IT + Dirección | T-03.5 |
-| [0004](0004-ca-del-tls.md) | CA del TLS | propuesta | IT | T-06.2 (el plan dice T-06.1) |
-| [0005](0005-lenguaje-del-agente-windows.md) | Lenguaje del agente Windows | propuesta | Dirección técnica + IT | T-05.4 (a, b, c, d) |
-| [0006](0006-conector-his-inicial.md) | Conector HIS inicial | propuesta | IT del hospital + Dirección | T-04.5c, T-04.5d |
-| [0007](0007-alta-disponibilidad.md) | Alta disponibilidad | propuesta | Dirección + IT | T-02.6 |
-| [0008](0008-licencia-pymupdf.md) | Licencia de PyMuPDF (AGPL-3.0) | propuesta | Dirección (con asesoría jurídica) | Todo el motor PDF |
+| [0004](0004-ca-del-tls.md) | CA del TLS | aceptada (2026-11-29) | IT | T-06.2 |
+| [0005](0005-lenguaje-del-agente-windows.md) | Lenguaje del agente Windows | aceptada (2026-11-29) | Dirección técnica + IT | T-05.4 (a, b, c, d) |
+| [0006](0006-conector-his-inicial.md) | Conector HIS inicial | aceptada (2026-11-29): sin conector por ahora | IT del hospital + Dirección | T-04.5 |
+| [0007](0007-alta-disponibilidad.md) | Alta disponibilidad | aceptada (2026-11-29) | Dirección + IT | T-02.6 |
+| [0008](0008-licencia-pymupdf.md) | Licencia de PyMuPDF (AGPL-3.0) | aceptada (2026-11-29): sustituir | Dirección (con asesoría jurídica) | Todo el motor PDF |
 | [0009](0009-maquina-de-estados-estado-real.md) | Máquina de estados del documento: estado real y decisiones del issue #11 | aceptada (2026-11-28) | El usuario (responsable del producto), issue #11 | T-00.6 |
+| [0010](0010-estados-de-sellado.md) | Estados de sellado pendiente y error de sellado | aceptada (2026-11-29) | Responsable del producto | T-03.2, T-03.4 |
 
-Fuente de la lista y del orden: tabla «Decisiones pendientes y riesgos» de [../PLAN_REMEDIACION.md](../PLAN_REMEDIACION.md). Fecha de redacción de todos los ADR: 2026-11-28.
+Fuente de la lista: sección «Decisiones y riesgos» de [../PLAN_REMEDIACION.md](../PLAN_REMEDIACION.md).
 

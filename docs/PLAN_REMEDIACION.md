@@ -11,7 +11,7 @@ Cada punto débil sigue la misma estructura:
 - **Problema**: qué falla y por qué importa.
 - **Solución propuesta**: la arquitectura objetivo y por qué es la adecuada frente a las alternativas.
 - **Desfases con el código**: dónde la orden original no encaja con lo que ya existe. Estas notas mandan sobre la orden.
-- **Tareas**: órdenes numeradas (T-xx.y) con archivos, pasos y criterios de aceptación. Bajo cada una, su **estado real** comprobado en el código el 2026-11-29: *Hecha*, *Parcial* (existe una base y falta lo que se indica) o *Pendiente*.
+- **Tareas**: órdenes numeradas (T-xx.y) con archivos, pasos y criterios de aceptación. Bajo cada una, su **estado real** comprobado en el código el 2026-11-29: *Hecha*, *Parcial* (existe una base y falta lo que se indica), *Pendiente* o *Aplazada* (fuera de las fases actuales por decisión).
 - **Pruebas en CI**: qué tests deben existir y pasar.
 
 El plan se escribió el 2026-11-28 a partir del README; esta versión lo contrasta con el código. El análisis detallado de PD-01 y PD-03 está en `docs/pd-01-recon.md` y `docs/pd-03-recon.md`, el registro de las tareas ya hechas en `docs/historial-tareas/` y la auditoría de partida en `AUDITORIA.md`.
@@ -20,28 +20,30 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 
 ## Estado general (2026-11-29)
 
-| Bloque | Fase | Hechas | Parciales | Pendientes | Situación |
-| --- | --- | --- | --- | --- | --- |
-| Preparación | −1 | 6 | 3 | 0 | Cerrada; quedan flecos (protección de rama, D3, prueba de 1 h). |
-| PD-01 | 0 | 1 | 4 | 2 | Cifrado v2 con AAD hecho; la privada sigue en el servidor. |
-| PD-03 | 0 | 2 | 2 | 6 | Control de reloj hecho; falta B-LT, TSA obligatoria y autovalidación. |
-| PD-02 | 1 | 0 | 3 | 8 | Sin empezar; hay filtro por tenant en la aplicación, sin RLS. |
-| PD-05 | 1 | 0 | 2 | 11 | Agente con clave por departamento y subida robusta; sin mTLS ni servicio. |
-| PD-06 | 1 | 0 | 3 | 2 | TLS 1.2/1.3 y HSTS; sin PKI ni guía MDM. |
-| PD-09 | 1 | 0 | 3 | 5 | TOTP y logs JSON; credenciales en el log, sin E2E automático. |
-| PD-04 | 2 | 0 | 6 | 6 | API v1, webhooks y SDK ya existen con otro diseño; faltan conectores HIS. |
-| PD-07 | 2 | 0 | 3 | 6 | Inventario y bloqueo de tablets; la cola offline va en claro. |
-| PD-08 | 2 | 0 | 2 | 4 | Cadena de hash por departamento; sin anclaje externo. |
-| PD-10 | 0 a 3 | 3 | 3 | 1 | Derecho de acceso y EIPD hechos; falta retención por tipo y ENS. |
-| **Total** | | **12** | **34** | **51** | |
+| Bloque | Fase | Hechas | Parciales | Pendientes | Aplazadas | Situación |
+| --- | --- | --- | --- | --- | --- | --- |
+| Preparación | −1 | 6 | 3 | 0 | 0 | Cerrada; quedan flecos (protección de rama, D3, prueba de 1 h). |
+| PD-01 | 0 | 1 | 4 | 2 | 0 | Cifrado v2 con AAD hecho; la privada sigue en el servidor. |
+| PD-03 | 0 | 2 | 2 | 6 | 0 | Control de reloj hecho; falta B-LT, TSA obligatoria y autovalidación. |
+| PD-02 | 1 | 0 | 3 | 8 | 0 | Sin empezar; hay filtro por tenant en la aplicación, sin RLS. |
+| PD-05 | 1 | 0 | 2 | 11 | 0 | Agente con clave por departamento y subida robusta; sin mTLS ni servicio. |
+| PD-06 | 1 | 0 | 3 | 2 | 0 | TLS 1.2/1.3 y HSTS; sin PKI ni guía MDM. |
+| PD-09 | 1 | 0 | 3 | 5 | 0 | TOTP y logs JSON; credenciales en el log, sin E2E automático. |
+| PD-04 | 2 | 0 | 4 | 0 | 8 | Reducido a identificar al paciente; la integración con el HIS queda aplazada. |
+| PD-07 | 2 | 0 | 3 | 6 | 0 | Inventario y bloqueo de tablets; la cola offline va en claro. |
+| PD-08 | 2 | 0 | 2 | 4 | 0 | Cadena de hash por departamento; sin anclaje externo. |
+| PD-10 | 0 a 3 | 3 | 3 | 1 | 0 | Derecho de acceso y EIPD hechos; falta retención por tipo y ENS. |
+| **Total** | | **12** | **32** | **45** | **8** | |
 
 Lo más importante según el estado real:
 
 1. **La fase 0 está a medio hacer.** El servidor sigue generando la clave privada biométrica (T-01.1) y no hay sellado B-LT ni TSA obligatoria (T-03.1, T-03.2): son los dos bloqueos legales para pacientes reales.
-2. **PyMuPDF (AGPL-3.0) sigue en el motor.** El ADR-0008 está sin formalizar; la orientación del responsable es sustituirlo por bibliotecas permisivas, sin dependencias comerciales. Afecta a T-01.3 y a todo el motor.
-3. **PD-02 (PostgreSQL) no ha empezado** y bloquea PD-04, PD-07, PD-08 y parte de PD-05.
+2. **PyMuPDF (AGPL-3.0) se sustituye** (ADR-0008 aceptado) por reportlab y pypdf, sin dependencias comerciales. Es la siguiente tarea: desbloquea T-01.3 y deja el motor con licencias permisivas.
+3. **PD-02 (PostgreSQL) no ha empezado** y bloquea PD-07, PD-08 y parte de PD-04 y PD-05. El modo standalone con SQLite se retira al migrar.
 4. **Mucho de las fases 1 a 3 ya existe con otro diseño** (API v1 para el HIS, cola de webhooks, inventario de tablets, derecho de acceso, EIPD): las órdenes se ajustan a lo que hay en lugar de rehacerlo (ver «Desfases» de cada PD).
-5. **La CI de GitHub no corre** mientras no haya créditos de Actions: hasta entonces la definición de hecho se comprueba en local.
+5. **Sin integración con el HIS por ahora** (ADR-0006): PD-04 se reduce a identificar al paciente, con la confirmación en la tablet activable desde el panel de IT.
+6. **Todas las decisiones abiertas están tomadas** (2026-11-29): ADR-0004 a 0008 aceptados, ADR-0010 nuevo y las decisiones de la sección «Decisiones y riesgos».
+7. **La CI de GitHub no corre** mientras no haya créditos de Actions: hasta entonces la definición de hecho se comprueba en local.
 
 ## Hoja de ruta por fases
 
@@ -52,8 +54,9 @@ Una fase empieza cuando se cumple el hito de la anterior; PD-10 avanza en parale
 | −1 Preparación | T-00.x | PKI de prueba, CI, contratos, configuración validada y ADR en `main` | Cerrada, con flecos |
 | 0 Legal y custodia | PD-01, PD-03 | Firmas con valor legal, biometría custodiada | En curso |
 | 1 Plataforma segura | PD-02, PD-05, PD-06, PD-09 | Listo para piloto con pacientes reales | Por empezar (bases parciales) |
-| 2 Producto clínico | PD-04, PD-07, PD-08 | Auditoría externa de seguridad superada | Por empezar (bases parciales) |
+| 2 Producto clínico | PD-04 (solo identificación del paciente), PD-07, PD-08 | Auditoría externa de seguridad superada | Por empezar (bases parciales) |
 | 3 Escala y cierre | Alta disponibilidad, ENS y EIPD validadas | Producción general | Por empezar |
+| Futuro | Integración con el HIS: outbox, conectores, QR/DataMatrix y conciliación (PD-04) | Cuando un cliente lo necesite | Aplazado (ADR-0006) |
 
 Dependencias que obligan a este orden:
 
@@ -102,9 +105,9 @@ Alternativa descartada: un HSM en el servidor. Protege la clave de robo, pero el
 ### Desfases con el código (2026-11-29)
 
 - T-01.2: la orden pide un formato de sobre nuevo (`wrappedKey`, AAD `documentId|pdfSha256|keyId`). El ADR-0001 manda mantener el sobre v2 actual (`encryptedKey`, vínculo `CLINICSIGN-BIO-v2`) y añadir `alg`. El Anexo B y `docs/contracts/futuro/` deben alinearse con el ADR.
-- T-01.1: un Docker secret global `biometric_public_keys` chocaría con las claves públicas por departamento que ya están en la BD, con panel de IT y auditoría. El `keyId` real es un hash SPKI, no `bio-AAAA-MM`. El criterio «grep de private sin resultados» es incompatible con detectar la privada al arrancar.
-- T-01.4: `generate` ya existe y el acta se genera siempre (`decrypt --case/--witness`), no con `--acta`. «Borrar la privada de memoria» no se puede garantizar en Python. Shamir está implementado a mano: hay que decidir revisión externa o librería auditada.
-- T-01.3 depende de ADR-0008: hoy el adjunto se escribe con PyMuPDF.
+- T-01.1: un Docker secret global `biometric_public_keys` chocaría con las claves públicas por departamento que ya están en la BD, con panel de IT y auditoría. El `keyId` real es un hash SPKI, no `bio-AAAA-MM`. El criterio «grep de private sin resultados» es incompatible con detectar la privada al arrancar. **Decidido:** las claves públicas siguen en la BD por departamento; T-01.1 solo elimina la generación, carga y uso de la privada en el servidor.
+- T-01.4: `generate` ya existe y el acta se genera siempre (`decrypt --case/--witness`), no con `--acta`. «Borrar la privada de memoria» no se puede garantizar en Python. Shamir está implementado a mano: **decidido** sustituirlo por una librería auditada.
+- T-01.3 depende de ADR-0008: hoy el adjunto se escribe con PyMuPDF. ADR-0008 aceptado: PyMuPDF se sustituye antes de T-01.3.
 
 ### Tareas
 
@@ -156,7 +159,7 @@ Se mantiene SQLite solo para desarrollo rápido si el equipo lo quiere; la CI de
 ### Desfases con el código (2026-11-29)
 
 - T-02.3: la extensión de Prisma ya existe; hay que endurecerla (sin contexto no debe consultar, no respetar `tenantId` explícito ajeno, cubrir `/api/v1`, Socket.io y cron), no crearla.
-- T-02.1 no menciona el modo standalone (ejecutable con SQLite) ni el `Dockerfile`: hay que decidir si el standalone se mantiene.
+- T-02.1 no menciona el modo standalone (ejecutable con SQLite) ni el `Dockerfile`: **decidido:** el standalone se retira al pasar a PostgreSQL.
 
 ### Tareas
 
@@ -218,7 +221,7 @@ T-02.1 y T-02.3 son demasiado grandes para una sesión y cruzan ámbitos. Se eje
 
 - T-03.1: `PADES_LEVEL` y el `ValidationContext` ya existen, pero sin B-LT; hoy `PADES_LEVEL=B-LT` impide arrancar el motor. El nivel por defecto real es B-B, no B-T.
 - T-03.3: el endpoint y el trabajo ya existen como `renew-archive-timestamp` y la renovación de las 4:30; falta versionar y cubrir los B-LT.
-- T-03.2 y T-03.4 crean estados nuevos (`PENDIENTE_SELLO_TIEMPO`, `ERROR_SELLADO`): hace falta un ADR. El test con toxiproxy solo existe hoy contra la TSA real de DigiCert; debe usar la TSA de `tests/pki`.
+- T-03.2 y T-03.4 crean estados nuevos (`PENDIENTE_SELLO_TIEMPO`, `ERROR_SELLADO`): los define el ADR-0010 (aceptado). El test con toxiproxy solo existe hoy contra la TSA real de DigiCert; debe usar la TSA de `tests/pki`.
 
 ### Tareas
 
@@ -248,6 +251,8 @@ T-02.1 y T-02.3 son demasiado grandes para una sesión y cruzan ámbitos. Se eje
 
 ## PD-04 Integración con HIS e identificación del paciente
 
+> **Alcance decidido (2026-11-29).** De momento no se ofrece integración con el HIS a ningún cliente (ADR-0006). PD-04 se reduce a la identificación del paciente. La confirmación del paciente en la tablet debe poder activarse o desactivarse desde el panel de IT, nunca fijada en el código. La outbox, los conectores (carpeta, FHIR, HL7), la lectura QR/DataMatrix y la conciliación quedan aplazados hasta que un cliente con HIS lo necesite.
+
 **Prioridad: alta · Fase 2.** Cada documento debe llegar con paciente y episodio identificados de forma inequívoca, confirmarse en la tablet antes de firmar y volver firmado al repositorio documental del HIS por un conector estándar.
 
 ### Problema
@@ -272,7 +277,7 @@ El README no explica cómo se asocia el PDF al paciente ni adónde vuelve el fir
 
 ### Desfases con el código (2026-11-29)
 
-- T-04.3: la API ya existe como `/api/v1/documents` con clave Bearer por departamento y su OpenAPI en `docs/contracts/openapi.json`; decidir si se adapta el plan o el código.
+- T-04.3: la API ya existe como `/api/v1/documents` con clave Bearer por departamento y su OpenAPI en `docs/contracts/openapi.json`; **decidido:** se mantiene la API actual y se amplía con episodio y tipo documental.
 - Identificación: hoy el texto del PDF es el método principal (con la API), no el último recurso; la estrategia de nombre de archivo no existe.
 - T-04.5: la outbox debe generalizar la cola de webhooks existente; el webhook firmado con HMAC del punto 3 ya está hecho.
 - T-04.1: `identificationMethod` choca con el campo homónimo de `SignatureSlot`; usar otro nombre.
@@ -280,21 +285,21 @@ El README no explica cómo se asocia el PDF al paciente ni adónde vuelve el fir
 ### Tareas
 
 1. **T-04.0 Descubrimiento con el cliente (humano).** Antes de programar, IT del hospital debe indicar qué HIS usa, qué interfaces expone (FHIR, HL7 v2, carpeta, API propia) y el identificador de paciente de referencia. Plantilla de preguntas en docs/pd-04-preguntas-his.md.
-   - **Estado (2026-11-29): Pendiente.** ADR-0006 recoge el contexto; falta la plantilla y las respuestas del hospital (H-04).
+   - **Estado (2026-11-29): Aplazada** (ADR-0006: sin cliente con HIS).
 2. **T-04.1 Modelo de datos.** Orden: «Añade a Document los campos `patientMrn`, `encounterId`, `patientDisplayName`, `documentType`, `sourceSystem`, `externalId` y `identificationMethod` (API | FILENAME | QR | TEXT | MANUAL). Migración Prisma nueva. Los documentos sin paciente identificado quedan en estado `PENDIENTE_IDENTIFICACION` y no aparecen en la bandeja de firma.»
    - **Estado (2026-11-29): Parcial.** `Document.externalId` ya existe (único por departamento); NHC, DNI y nombre solo viven en el JSON `extractedMetadata`. Ojo: `identificationMethod` ya existe en `SignatureSlot` con otro significado.
 3. **T-04.2 Extractores de identificación.** Orden: «Implementa en el backend una interfaz `PatientIdentifier` con las estrategias nombre de archivo (plantilla configurable por tenant y regex validada), QR/DataMatrix (endpoint nuevo del motor con zxing-cpp o pyzbar sobre la primera página) y API. La configuración por tenant elige el orden. Cada estrategia devuelve el resultado y su confianza.»
-   - **Estado (2026-11-29): Parcial.** Hoy la identificación sale del texto del PDF por regex (`document-intelligence.service.ts`) o del campo `patient` de la API v1. Falta la interfaz común, la estrategia de nombre de archivo (`Template.filenamePattern` es el nombre de salida, no de entrada), el orden configurable, la confianza y el QR/DataMatrix.
+   - **Estado (2026-11-29): Parcial.** Hoy la identificación sale del texto del PDF por regex (`document-intelligence.service.ts`) o del campo `patient` de la API v1. Falta la interfaz común, la estrategia de nombre de archivo (`Template.filenamePattern` es el nombre de salida, no de entrada), el orden configurable y la confianza. El QR/DataMatrix (T-04.2b) queda aplazado.
    - Aceptación: tests por estrategia con PDF de ejemplo; test de que un nombre de archivo no válido acaba en `PENDIENTE_IDENTIFICACION`.
 4. **T-04.3 API de entrada para el HIS.** Orden: «Crea `POST /api/v1/integrations/documents` (multipart: PDF + metadatos JSON) autenticada con credencial de integración por tenant (OAuth2 client credentials o mTLS). Valida con zod y exige idempotencia por `externalId`. Publica el contrato en OpenAPI 3.1 en docs/api/.»
-   - **Estado (2026-11-29): Parcial.** Casi hecha con otro diseño: `POST /api/v1/documents` (multipart, zod, 409 por `externalId` duplicado, clave Bearer por departamento con permisos), OpenAPI 3.1 en `docs/contracts/openapi.json` y SDK TypeScript y .NET. Falta decidir si se adapta el plan o el código (ruta, OAuth2/mTLS) y los metadatos de episodio y tipo documental.
+   - **Estado (2026-11-29): Parcial.** Casi hecha con otro diseño: `POST /api/v1/documents` (multipart, zod, 409 por `externalId` duplicado, clave Bearer por departamento con permisos), OpenAPI 3.1 en `docs/contracts/openapi.json` y SDK TypeScript y .NET. Decidido mantenerla: falta añadir los metadatos de episodio y tipo documental.
 5. **T-04.4 Confirmación en la tablet.** Orden: «En frontend-tablet/, añade antes del lienzo de firma una pantalla de confirmación con nombre, NHC parcial y tipo de documento. El profesional confirma; opcionalmente (configurable por plantilla) el paciente introduce su fecha de nacimiento y se compara con la del HIS. La confirmación se registra en la auditoría.»
-   - **Estado (2026-11-29): Parcial.** `SignerIdentityDialog` ya propone nombre y DNI del PDF y el profesional confirma. Falta la pantalla previa con NHC parcial y tipo, la fecha de nacimiento configurable y el evento de auditoría propio.
+   - **Estado (2026-11-29): Parcial.** `SignerIdentityDialog` ya propone nombre y DNI del PDF y el profesional confirma. Falta la pantalla previa con NHC parcial y tipo, la fecha de nacimiento y el evento de auditoría propio. **Decidido:** la confirmación del paciente (y la de la fecha de nacimiento) se activa o desactiva desde el panel de IT; nunca fija en el código.
 6. **T-04.5 Outbox y conectores de salida.** Orden: «Crea la tabla `outbox` y un trabajador con reintentos exponenciales, cola de mensajes muertos y panel en IT. Implementa los adaptadores `FolderConnector`, `FhirConnector` (DocumentReference + Binary, autenticación configurable) y `Hl7MdmConnector` (MLLP, ACK obligatorio). Cada tenant configura uno o varios.»
-   - **Estado (2026-11-29): Parcial.** Ya hay una cola persistente de webhooks firmados con HMAC (`WebhookDelivery`, 7 reintentos con retroceso, estado FAILED) y su lista en el panel. Falta generalizarla a outbox en la misma transacción del sellado, entregar el PDF y los conectores de carpeta, FHIR y HL7.
+   - **Estado (2026-11-29): Aplazada** (ADR-0006). Base existente: una cola persistente de webhooks firmados con HMAC (`WebhookDelivery`, 7 reintentos con retroceso, estado FAILED) y su lista en el panel. Falta generalizarla a outbox en la misma transacción del sellado, entregar el PDF y los conectores de carpeta, FHIR y HL7.
    - Aceptación: tests con un servidor FHIR de prueba (HAPI FHIR en contenedor) y un receptor MLLP simulado; test de reintento tras caída.
 7. **T-04.6 Conciliación.** Orden: «Añade un informe diario para IT: documentos recibidos, firmados, entregados al HIS y pendientes por cada estado, con alerta si algo lleva más de 24 h sin entregar.»
-   - **Estado (2026-11-29): Pendiente.**
+   - **Estado (2026-11-29): Aplazada** (ADR-0006).
 
 ### Subdivisión
 
@@ -305,7 +310,7 @@ El README no explica cómo se asocia el PDF al paciente ni adónde vuelve el fir
 - **T-04.5c**: `FhirConnector`, con test contra HAPI FHIR en contenedor.
 - **T-04.5d**: `Hl7MdmConnector` con receptor MLLP simulado.
 - **T-04.5e**: panel de IT de la bandeja de salida (pendientes, errores, reintentar).
-- Solo se construye en primer lugar el conector que decida el ADR del conector HIS; los demás quedan `pendiente` hasta que un cliente lo necesite.
+- Aplazadas hasta que un cliente con HIS lo necesite (ADR-0006): T-04.0, T-04.2b, T-04.5a a T-04.5e y T-04.6.
 
 ### Pruebas en CI
 
@@ -336,7 +341,7 @@ El README no explica cómo se asocia el PDF al paciente ni adónde vuelve el fir
 
 - La `AGENT_KEY` ya es por departamento, no global: el riesgo real es no poder revocar un solo PC.
 - T-05.3: el agente usa `procesados/`, no `enviados/`, y ya espera a que el archivo esté completo.
-- T-05.4: el repositorio usa `@yao-pkg/pkg`, no Node SEA (ADR-0005), y hoy no hay servicio sino un `.bat` en la carpeta Inicio.
+- T-05.4: el repositorio usa `@yao-pkg/pkg`, no Node SEA (ADR-0005), y hoy no hay servicio sino un `.bat` en la carpeta Inicio. **Decidido (ADR-0005):** se sigue con Node, como servicio con WinSW y MSI.
 
 ### Tareas
 
@@ -390,7 +395,7 @@ Service workers, WebCrypto e IndexedDB persistente exigen un contexto seguro. Co
 
 ### Desfases con el código (2026-11-29)
 
-- T-06.1: hoy es un bind mount con nombres fijos, no Docker secrets; el autofirmado sale cuando no hay certificado, sin bandera. ADR-0004 bloquea T-06.2, no T-06.1.
+- T-06.1: hoy es un bind mount con nombres fijos, no Docker secrets; el autofirmado sale cuando no hay certificado, sin bandera. ADR-0004 (aceptado: AD CS si existe; si no, step-ca) afecta a T-06.2, no a T-06.1.
 - T-06.5: ya existe el aviso del certificado de sello, solo en el log y a 30 días.
 
 ### Tareas
@@ -433,9 +438,9 @@ Service workers, WebCrypto e IndexedDB persistente exigen un contexto seguro. Co
 ### Desfases con el código (2026-11-29)
 
 - IndexedDB ya no guarda PDF ni metadatos de paciente (tabla `documents` retirada) y el service worker no cachea `/api`: lo único local es la cola de firmas, que es lo que hay que cifrar (T-07.1).
-- T-07.2 no encaja: no hay nada descargado para offline. Hay que redefinirla (¿se quiere descargar documentos para trabajar sin red o solo encolar firmas?).
+- T-07.2 no encaja: no hay nada descargado para offline. **Decidido:** el modo offline solo encola firmas; T-07.2 se reduce a límites de la cola (número de firmas y tiempo máximo sin sincronizar).
 - T-07.5: el modelo `Device` y el bloqueo ya existen; falta la reacción de la tablet.
-- Al cerrar sesión se borran las firmas pendientes (`db.ts`): choca con el objetivo de 8 h offline si la tablet cambia de profesional. Decisión pendiente.
+- Al cerrar sesión se borran las firmas pendientes (`db.ts`): choca con el objetivo de 8 h offline si la tablet cambia de profesional. **Decidido:** las firmas pendientes se conservan cifradas con una clave del dispositivo (no del profesional) y se envían al volver la red aunque cambie el turno; solo se borran al revocar la tablet. T-07.1 lo implementa.
 
 ### Tareas
 
@@ -478,7 +483,7 @@ Una cadena de hash detecta cambios sueltos, pero quien tenga escritura en la BD 
 
 ### Desfases con el código (2026-11-29)
 
-- La tabla real es `AuditLog` con cadena por departamento (`chainSeq`), no `audit_events` con un `seq` global. Decidir si las raíces Merkle son por departamento o globales.
+- La tabla real es `AuditLog` con cadena por departamento (`chainSeq`), no `audit_events` con un `seq` global. **Decidido:** una raíz Merkle por departamento.
 - T-08.3: el motor usa el prefijo `/api/pdf/*` con `X-Engine-Key` (no `/tsa/timestamp`), y el syslog ya existe en `siem.service`: ampliarlo con TLS en lugar de crear `AUDIT_ANCHOR_SYSLOG`.
 
 ### Tareas
@@ -559,7 +564,7 @@ Una cadena de hash detecta cambios sueltos, pero quien tenga escritura en la BD 
 
 - T-10.3 ya está hecha y T-10.2 no necesita el modelo de paciente: sus dependencias de T-04.1 sobran.
 - T-10.5 pide `docs/EIPD_BORRADOR.md`; ya existe `docs/EIPD_FIRMA_BIOMETRICA.md`.
-- T-10.1: el «tipo documental» no existe en el esquema (lo más cercano es la plantilla) y la purga actual anonimiza para no romper la cadena; hay que definir qué significa «purgar».
+- T-10.1: el «tipo documental» no existe en el esquema (lo más cercano es la plantilla) y la purga actual anonimiza para no romper la cadena; **decidido:** purgar es anonimizar (se borran el PDF y los datos personales y queda un registro mínimo con la huella), como hoy.
 
 ### Tareas
 
@@ -608,7 +613,7 @@ Una fase no empieza hasta que se cumplen todos los criterios de la anterior. Los
 | −1 Preparación | T-00.2 a T-00.9 hechas; ADR-0001 (sobre biométrico), ADR-0002 (TSA) y ADR-0003 (certificado de sello) aceptados (H). Cumplido salvo los flecos de T-00.4, T-00.6 y T-00.9 |
 | 0 Legal y custodia | Ningún código del servidor carga una clave privada biométrica (test en CI); todo PDF sale B-LT y valida con pyHanko; ceremonia de claves H-01 hecha con acta (H); revisión de seguridad sin hallazgos altos abiertos |
 | 1 Plataforma segura | Suite completa contra PostgreSQL; test de fuga entre tenants con 0 fallos; restauración de copia probada; agentes con mTLS en preproducción; ningún certificado autofirmado; rendimiento no peor que la línea base en más de un 10 % |
-| 2 Producto clínico | E2E HIS de punta a punta; E2E de conflicto offline; el verificador de auditoría detecta alteración, borrado y recadenado; auditoría externa sin hallazgos críticos o altos abiertos (H) |
+| 2 Producto clínico | E2E de identificación y confirmación del paciente; E2E de conflicto offline; el verificador de auditoría detecta alteración, borrado y recadenado; auditoría externa sin hallazgos críticos o altos abiertos (H) |
 | 3 Escala y cierre | Objetivos no funcionales cumplidos en la prueba de carga; matriz ENS revisada por consultor (H); EIPD validada por el DPD (H); simulacro de recuperación dentro del RTO |
 
 ### De las tareas documentales
@@ -792,7 +797,7 @@ Variables que el backend ya lee y esta tabla no recoge (a añadir cuando se deci
 
 ## Decisiones y riesgos
 
-Estas decisiones las toma el responsable del producto antes de lanzar las tareas afectadas.
+Las decisiones las toma el responsable del producto. Todas las que estaban abiertas se tomaron el 2026-11-29.
 
 ### Decisiones registradas (ADR)
 
@@ -801,25 +806,28 @@ Estas decisiones las toma el responsable del producto antes de lanzar las tareas
 | 0001 | Sobre biométrico: RSA-OAEP-SHA256 de 4096 bits con campo `alg` para migrar a HPKE; se mantiene el sobre v2 actual | aceptada | T-01.2 |
 | 0002 | TSA cualificada: dos prestadores (principal y respaldo, `TSA_URLS`); sin TSA no se entrega; DigiCert solo para pruebas | aceptada | T-03.2 |
 | 0003 | Certificado de sello: `.p12` cifrado como mínimo; PKCS#11/HSM opcional con `SIGNER_BACKEND` | aceptada | T-03.5 |
-| 0004 | CA del TLS: AD CS del hospital si existe; si no, step-ca propia | propuesta | T-06.2 |
-| 0005 | Lenguaje del agente Windows: recomendado Node SEA (hoy se usa `@yao-pkg/pkg`); Go si pesan el tamaño o el antivirus | propuesta | T-05.4 |
-| 0006 | Conector HIS inicial: según el HIS del primer cliente (T-04.0) | propuesta | T-04.5c, T-04.5d |
-| 0007 | Alta disponibilidad: un servidor con RTO de 4 h en el piloto; HA después | propuesta | T-02.6 |
-| 0008 | Licencia de PyMuPDF (AGPL-3.0): orientación del responsable, sustituirlo por bibliotecas permisivas (reportlab y pypdf; pypdfium2 solo en tests) sin dependencias comerciales; falta formalizarla | propuesta | Todo el motor PDF, T-01.3 |
+| 0004 | CA del TLS: AD CS del hospital si existe; si no, step-ca propia con ACME | aceptada | T-06.2 |
+| 0005 | Agente Windows: se sigue con Node (ejecutable único, servicio con WinSW y MSI); sin reescritura | aceptada | T-05.4 |
+| 0006 | Conector HIS: de momento no se ofrece integración con el HIS; cuando haga falta, outbox y carpeta primero | aceptada | T-04.5 (aplazada) |
+| 0007 | Alta disponibilidad: un servidor con RTO de 4 h en el piloto; HA después | aceptada | T-02.6 |
+| 0008 | PyMuPDF (AGPL-3.0): se sustituye por reportlab y pypdf (pypdfium2 solo en tests), sin dependencias comerciales | aceptada | Todo el motor PDF, T-01.3 |
 | 0009 | Máquina de estados: modela el comportamiento real (decisiones del issue #11) | aceptada | T-00.6 |
+| 0010 | Estados `PENDIENTE_SELLO_TIEMPO` y `ERROR_SELLADO` con sus transiciones | aceptada | T-03.2, T-03.4 |
 
-### Decisiones nuevas que ha destapado el análisis del código
+### Decisiones que destapó el análisis del código (tomadas el 2026-11-29)
 
-| Decisión | Opciones | Bloquea |
+| Asunto | Decisión | Afecta a |
 | --- | --- | --- |
-| Estados nuevos de sellado (`PENDIENTE_SELLO_TIEMPO`, `ERROR_SELLADO`) | Ampliar el ADR-0009 / ADR nuevo | T-03.2, T-03.4 |
-| Modo standalone con SQLite | Mantenerlo / retirarlo al pasar a PostgreSQL | T-02.1 |
-| API de entrada del HIS | Mantener `/api/v1/documents` con clave Bearer / pasar a `/integrations/documents` con OAuth2 o mTLS | T-04.3 |
-| Shamir implementado a mano en la herramienta de custodia | Revisión externa / librería auditada | T-01.4 |
-| Firmas offline pendientes al cerrar sesión | Borrarlas (hoy) / conservarlas cifradas para el siguiente turno | T-07.1 |
-| Alcance del modo offline | Solo encolar firmas (hoy) / descargar documentos para trabajar sin red | T-07.2 |
-| Significado de «purgar» | Anonimizar conservando la cadena (hoy) / suprimir | T-10.1 |
-| Raíces Merkle de la auditoría | Por departamento / globales | T-08.2 |
+| Estados nuevos de sellado | ADR nuevo: ADR-0010 | T-03.2, T-03.4 |
+| Origen de las claves públicas biométricas | La BD por departamento, como hoy (no un Docker secret) | T-01.1 |
+| Shamir implementado a mano en la herramienta de custodia | Sustituirlo por una librería auditada | T-01.4 |
+| Modo standalone con SQLite | Se retira al pasar a PostgreSQL | T-02.1 |
+| API de entrada del HIS | Se mantiene `/api/v1/documents` con clave Bearer y se amplía con episodio y tipo documental | T-04.3 |
+| Confirmación del paciente en la tablet | Activable o desactivable desde el panel de IT, nunca fija en el código | T-04.4 |
+| Firmas offline pendientes al cerrar sesión | Se conservan cifradas con una clave del dispositivo y se envían al volver la red | T-07.1 |
+| Alcance del modo offline | Solo encolar firmas; no se descargan documentos | T-07.2 |
+| Significado de «purgar» | Anonimizar conservando la cadena, como hoy | T-10.1 |
+| Raíces Merkle de la auditoría | Una por departamento | T-08.2 |
 
 ### Riesgos principales
 
@@ -837,7 +845,7 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 - **Tamaño:** S pequeña, M mediana, L grande.
 - **Esquema:** Sí = crea una migración de base de datos. Las migraciones van de una en una.
 - **Revisión:** CI = basta con la CI; SR = además revisión de seguridad; H = además revisión humana antes de fusionar.
-- **Estado:** comprobado en el código el 2026-11-29.
+- **Estado:** comprobado en el código el 2026-11-29. *Aplazada* = fuera de las fases actuales por decisión (ADR-0006).
 
 | ID | Tarea | Depende de | Tamaño | Esquema | Revisión | Fase | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -903,18 +911,18 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | T-09.4a | Logs estructurados, correlación y métricas | T-00.7a | M | No | CI | 1 | Parcial |
 | T-09.4b | Stack de observabilidad y alertas | T-09.4a | M | No | CI | 1 | Pendiente |
 | T-09.5 | SBOM, escaneo Trivy y firma de imágenes | T-00.4 | S | No | CI | 1 | Pendiente |
-| T-04.0 | Plantilla de preguntas para el HIS | — | S | No | H | 2 | Pendiente |
-| T-04.1 | Modelo de datos de paciente y episodio | T-02.3a, H-04 | M | Sí | SR | 2 | Parcial |
+| T-04.0 | Plantilla de preguntas para el HIS | — | S | No | H | 2 | Aplazada |
+| T-04.1 | Modelo de datos de paciente y episodio | T-02.3a | M | Sí | SR | 2 | Parcial |
 | T-04.2a | Estrategias de identificación | T-04.1 | M | No | CI | 2 | Parcial |
-| T-04.2b | Lectura QR y DataMatrix | T-04.1 | S | No | CI | 2 | Pendiente |
+| T-04.2b | Lectura QR y DataMatrix | T-04.1 | S | No | CI | 2 | Aplazada |
 | T-04.3 | API de entrada para el HIS | T-04.2a | M | No | SR | 2 | Parcial |
 | T-04.4 | Confirmación de paciente en la tablet | T-04.1 | M | No | CI | 2 | Parcial |
-| T-04.5a | Outbox y trabajador de entrega | T-04.1 | M | Sí | SR | 2 | Parcial |
-| T-04.5b | Conector de carpeta | T-04.5a | S | No | CI | 2 | Pendiente |
-| T-04.5c | Conector FHIR | T-04.5a, ADR-0006 | M | No | SR | 2 | Pendiente |
-| T-04.5d | Conector HL7 v2 MDM | T-04.5a, ADR-0006 | M | No | SR | 2 | Pendiente |
-| T-04.5e | Panel de bandeja de salida | T-04.5a | S | No | CI | 2 | Parcial |
-| T-04.6 | Informe de conciliación | T-04.5b | S | No | CI | 2 | Pendiente |
+| T-04.5a | Outbox y trabajador de entrega | T-04.1 | M | Sí | SR | 2 | Aplazada |
+| T-04.5b | Conector de carpeta | T-04.5a | S | No | CI | 2 | Aplazada |
+| T-04.5c | Conector FHIR | T-04.5a, ADR-0006 | M | No | SR | 2 | Aplazada |
+| T-04.5d | Conector HL7 v2 MDM | T-04.5a, ADR-0006 | M | No | SR | 2 | Aplazada |
+| T-04.5e | Panel de bandeja de salida | T-04.5a | S | No | CI | 2 | Aplazada |
+| T-04.6 | Informe de conciliación | T-04.5b | S | No | CI | 2 | Aplazada |
 | T-07.0 | Reconocimiento del modo offline | — | S | No | CI | 2 | Pendiente |
 | T-07.1 | Almacén cifrado en la tablet | T-07.0, T-01.2a | L | No | SR + H | 2 | Pendiente |
 | T-07.2a | Límites offline por departamento | T-02.3b | S | Sí | CI | 2 | Pendiente |
@@ -945,8 +953,8 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | --- | --- | --- | --- |
 | H-01 | Ceremonia de claves biométricas con dos custodios y un testigo | Tras T-01.4 | Cierre de fase 0 |
 | H-02 | Contratar dos TSA cualificadas y obtener el certificado de sello (o HSM) | Ahora | Preproducción de fase 0 |
-| H-03 | Decidir los ADR-0004 a 0008 y las decisiones nuevas de la sección «Decisiones y riesgos» | Ahora | Tareas que dependen de cada decisión |
-| H-04 | Descubrimiento del HIS con IT del hospital (respuestas a T-04.0) | Durante la fase 1 | T-04.1 |
+| H-03 | Decidir los ADR-0004 a 0008 y las decisiones nuevas de la sección «Decisiones y riesgos» | Hecha el 2026-11-29 | Tareas que dependen de cada decisión |
+| H-04 | Descubrimiento del HIS con IT del hospital (respuestas a T-04.0) | Aplazada: sin cliente con HIS | Integración con el HIS |
 | H-05 | Configurar el MDM, distribuir la CA a las tablets y probar la guía T-06.4 | Tras T-06.4 | Cierre de fase 1 |
 | H-06 | Contratar y supervisar la auditoría externa de seguridad | Final de fase 2 | Cierre de fase 2 |
 | H-07 | Certificado de firma de código para el MSI y secretos en GitHub | Antes de T-05.4c | T-05.4c |
