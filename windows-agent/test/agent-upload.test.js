@@ -60,3 +60,10 @@ test('la cola persistente sobrevive a un reinicio y tolera un archivo corrupto',
   fs.writeFileSync(file, '{no es json');
   assert.deepEqual(new PersistentQueue(file).get('x'), { attempts: 0, notBefore: 0 });
 });
+
+// ── T-05.2: URL de subida con certificado ──
+const { agentUploadUrl } = require('../agent-lib');
+test('con certificado la subida va a /api/v1/agents/upload sobre API_BASE_URL e ignora API_UPLOAD_URL', () => {
+  assert.equal(agentUploadUrl({ API_BASE_URL: 'https://srv.local/' }), 'https://srv.local/api/v1/agents/upload');
+  assert.equal(agentUploadUrl({ API_BASE_URL: 'https://srv.local', API_UPLOAD_URL: 'https://srv.local/api/documents/upload' }), 'https://srv.local/api/v1/agents/upload');
+});
