@@ -1,15 +1,11 @@
 import type { APIRequestContext, Page } from '@playwright/test';
+import { API_BASE, IT_OPERATOR, IT_PIN, TENANT_PASSWORD, TENANT_SLUG } from './env';
 
 /**
  * Los E2E usan las credenciales de DEMOSTRACIÓN, que solo existen si el seed se ejecutó con
  * SEED_DEMO=true  (cd backend && npm run seed:demo). En una instalación normal las credenciales
- * son aleatorias y estos valores no funcionan. Se pueden sobrescribir con variables de entorno.
+ * son aleatorias y estos valores no funcionan. Se pueden sobrescribir con variables de entorno (helpers/env.ts).
  */
-const API_BASE = process.env.E2E_API_BASE || 'http://localhost:3000';
-const TENANT_SLUG = process.env.E2E_TENANT_SLUG || 'departamento-it';
-const TENANT_PASSWORD = process.env.E2E_TENANT_PASSWORD || 'admin1234';
-const IT_OPERATOR = process.env.E2E_IT_OPERATOR || 'IT-ADMIN';
-const IT_PIN = process.env.E2E_IT_PIN || '1234';
 
 export interface E2ESession {
   tenantId: string;

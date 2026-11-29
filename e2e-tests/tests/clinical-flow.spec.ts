@@ -4,9 +4,7 @@ import { SignaturePage } from '../pages/Signature.page';
 import fs from 'fs';
 import path from 'path';
 
-// Configuraciones globales para la prueba
-const API_BASE = 'http://localhost:3000';
-const FRONTEND_URL = 'http://localhost:3000'; // Asumiendo que Vite corre aquí
+import { API_BASE, FRONTEND_URL } from '../helpers/env';
 
 test.describe('Flujo Clínico End-to-End', () => {
 

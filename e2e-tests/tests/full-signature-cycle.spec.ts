@@ -1,11 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { agentKeyFor, loginDoctorInBrowser, E2E_DOCTOR } from '../helpers/session';
+import { API_BASE, FRONTEND_URL } from '../helpers/env';
 import { SignaturePage } from '../pages/Signature.page';
 import fs from 'fs';
 import path from 'path';
 
-const API_BASE = 'http://localhost:3000';
-const FRONTEND_URL = 'http://localhost:3000';
 
 test.describe('Pilar Clínico Total: Ciclo de Firma Biométrica', () => {
   // El paso 2 usa el documento que sube el paso 1

@@ -1,13 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { agentKeyFor } from '../helpers/session';
+import { API_BASE, FRONTEND_URL, IT_OPERATOR, IT_PIN, TENANT_PASSWORD, TENANT_SLUG } from '../helpers/env';
 import fs from 'fs';
 import path from 'path';
 
 import { PinPadPage } from '../pages/PinPad.page';
 import { SignaturePage } from '../pages/Signature.page';
 
-const API_BASE = 'http://localhost:3000';
-const FRONTEND_URL = 'http://localhost:3000';
 
 test.describe('Pilar de Seguridad: Auth & PinPad', () => {
 
@@ -63,14 +62,14 @@ test.describe('Pilar de Seguridad: Auth & PinPad', () => {
 
   test('Test 3: Login de Administrador IT API', async ({ request }) => {
     const tenantRes = await request.post(`${API_BASE}/api/tenants/login`, {
-      data: { slug: 'departamento-it', password: 'admin1234' }
+      data: { slug: TENANT_SLUG, password: TENANT_PASSWORD }
     });
     expect(tenantRes.status()).toBe(200);
     const tenantData = await tenantRes.json();
     expect(tenantData).toHaveProperty('id');
 
     const response = await request.post(`${API_BASE}/api/users/login`, {
-      data: { operatorId: 'IT-ADMIN', pin: '1234' },
+      data: { operatorId: IT_OPERATOR, pin: IT_PIN },
       headers: { 'x-tenant-id': tenantData.id, 'x-device-token': tenantData.deviceToken }
     });
     
