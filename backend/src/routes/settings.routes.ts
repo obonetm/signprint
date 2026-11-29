@@ -4,6 +4,7 @@ import { requireGlobalAdmin } from '../middlewares/require-global-admin';
 import { getSettings, updateSetting, updateTenantProfile, getAgentKeyStatus, rotateAgentKey } from '../controllers/settings.controller';
 import { getBiometricKeyStatus, importBiometricKey } from '../controllers/biometric-key.controller';
 import { ROLES, USER_ROLES } from '../constants';
+import { listAgents, revokeAgent } from '../services/agent.service';
 import { createApiKey, listApiKeys, revokeApiKey } from '../services/api-key.service';
 import { createWebhook, deleteWebhook, listDeliveries, listWebhooks, setWebhookActive } from '../services/webhook.service';
 
@@ -22,6 +23,10 @@ router.post('/biometric-key', checkRole([ROLES.IT]), importBiometricKey);
 
 // D1: claves de la API v1 del departamento (la clave en claro solo se devuelve al crearla): solo IT
 const it = checkRole([ROLES.IT]);
+// T-05.1: agentes Windows del departamento (lista y revocación): solo IT. El registro está en /api/v1/agents
+router.get('/agents', it, async (req, res, next) => { try { res.json(await listAgents(req.tenantId)); } catch (e) { next(e); } });
+router.post('/agents/:id/revoke', it, async (req, res, next) => { try { res.json(await revokeAgent(req.tenantId, req.operatorId!, String(req.params.id))); } catch (e) { next(e); } });
+
 router.get('/api-keys', it, async (req, res, next) => { try { res.json(await listApiKeys(req.tenantId)); } catch (e) { next(e); } });
 router.post('/api-keys', it, async (req, res, next) => { try { res.status(201).json(await createApiKey(req.tenantId, req.operatorId!, req.body?.name, req.body?.scopes)); } catch (e) { next(e); } });
 router.delete('/api-keys/:id', it, async (req, res, next) => { try { res.json(await revokeApiKey(req.tenantId, req.operatorId!, String(req.params.id))); } catch (e) { next(e); } });

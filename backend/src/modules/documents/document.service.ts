@@ -29,7 +29,7 @@ export class DocumentService {
     body: unknown,
     file: Express.Multer.File,
     actor: DocumentActor,
-    extra: { externalId?: string; patientMetadata?: string } = {},
+    extra: { externalId?: string; patientMetadata?: string; idempotencyKey?: string; sourceAgent?: string } = {},
   ) {
     // 1. Zod Validation & Sanitization
     const validatedBody = await DocumentUploadService.validatePayload(body, file.path);

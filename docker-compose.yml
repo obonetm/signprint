@@ -34,6 +34,9 @@ services:
       - CRYPTO_SECRET_FILE=/run/secrets/crypto_secret
       # Clave compartida con el motor PDF (cabecera X-Engine-Key)
       - ENGINE_API_KEY_FILE=/run/secrets/engine_api_key
+      # CA que firma los certificados de los agentes Windows (T-05.1); la crea setup-install.sh
+      - AGENT_CA_KEY_FILE=/run/secrets/agent_ca_key
+      - AGENT_CA_CERT_FILE=/run/secrets/agent_ca_cert
       - PYTHON_ENGINE_URL=http://python-engine:8000
       # PostgreSQL (PD-02, ADR-0011): rol clinicsign_app, sin privilegios propios y sujeto a RLS.
       # docker-entrypoint.sh compone DATABASE_URL con el secreto db_app_password
@@ -106,6 +109,8 @@ services:
       - crypto_secret
       - engine_api_key
       - db_app_password
+      - agent_ca_key
+      - agent_ca_cert
     tmpfs:
       - /tmp
     volumes:
@@ -359,6 +364,10 @@ services:
       - ./nginx-proxy.conf:/etc/nginx/templates/default.conf.template:ro
       # Certificados generados por el script setup-install.sh
       - ${SSL_CERTS_PATH:-./volumes/certs}:/etc/nginx/certs:ro
+    # Certificado de la CA de agentes para validar el certificado de cliente (mTLS, T-05.2a). Es público: 644,
+    # porque el proxy no tiene CAP_DAC_OVERRIDE (ver scripts/secret-perms.sh)
+    secrets:
+      - agent_ca_cert
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "--no-check-certificate", "https://127.0.0.1:443/"]
       interval: 30s
@@ -395,6 +404,10 @@ secrets:
     file: ${SECRETS_DIR:-./secrets}/db_app_password
   pgbackrest_cipher_pass:
     file: ${SECRETS_DIR:-./secrets}/pgbackrest_cipher_pass
+  agent_ca_key:
+    file: ${SECRETS_DIR:-./secrets}/agent_ca_key
+  agent_ca_cert:
+    file: ${SECRETS_DIR:-./secrets}/agent_ca_cert
 
 networks:
   clinicsign-network:

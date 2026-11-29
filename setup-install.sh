@@ -8,6 +8,8 @@ set -e
 # Permisos de los Docker secrets (B5)
 # shellcheck source=scripts/secret-perms.sh
 . "$(dirname "$0")/scripts/secret-perms.sh"
+# shellcheck source=scripts/agent-ca.sh
+. "$(dirname "$0")/scripts/agent-ca.sh"
 
 # Colores
 CYAN='\033[1;36m'
@@ -128,6 +130,8 @@ write_secret_once db_password
 write_secret_once db_app_password
 # Contraseña de cifrado del repositorio de pgBackRest (T-02.5b): la lee el contenedor db. Va también en la copia de claves
 write_secret_once pgbackrest_cipher_pass
+# CA de agentes Windows (T-05.1): agent_ca_key y agent_ca_cert; no se regenera si ya existe (scripts/agent-ca.sh)
+ensure_agent_ca "$SECRETS_DIR" || exit 1
 # Contraseña del certificado de la clínica (ENGINE_CERT_FILE): vacío salvo que se configure; no se pisa si ya existe
 if [ ! -f "$SECRETS_DIR/engine_cert_password" ]; then write_secret engine_cert_password ""; fi
 

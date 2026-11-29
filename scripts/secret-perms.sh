@@ -9,6 +9,7 @@
 #   - PostgreSQL (UID 70) y db-migrate:            db_password (dueño 70, grupo 1000)                 → 0640
 #   - backend y db-migrate (UID 1000):             db_app_password                                    → 0600
 #   - PostgreSQL (UID 70), pgBackRest:             pgbackrest_cipher_pass                             → 0600
+#   - backend y proxy nginx:                       agent_ca_cert (certificado público)                → 0644
 # El directorio queda en 0700. Si chown falla (instalación sin sudo) se deja 0644 para que los
 # contenedores puedan arrancar, con un aviso para repetir la instalación con sudo.
 
@@ -23,6 +24,8 @@ secure_secret() {
         engine_api_key)       owner=$BACKEND_UID; group=$ENGINE_UID; mode=640 ;;
         db_password)          owner=$POSTGRES_UID; group=$BACKEND_UID; mode=640 ;;
         pgbackrest_cipher_pass) owner=$POSTGRES_UID; group=$POSTGRES_UID; mode=600 ;;
+        # Certificado (público) de la CA de agentes: lo leen el backend (1000) y el proxy nginx (root sin DAC_OVERRIDE)
+        agent_ca_cert)        owner=$BACKEND_UID; group=$BACKEND_UID; mode=644 ;;
         *)                    owner=$BACKEND_UID; group=$BACKEND_UID; mode=600 ;;
     esac
     if chown "$owner:$group" "$file" 2>/dev/null; then

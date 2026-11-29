@@ -56,6 +56,9 @@ export type AuditEventType =
   | 'CONSENT_REVOKED'           // B5: revocación firmada: el consentimiento del documento queda revocado
   | 'API_KEY_CREATED'           // D1: IT crea una clave de la API v1
   | 'API_KEY_REVOKED'           // D1: IT revoca una clave de la API v1
+  | 'AGENT_ENROLLMENT_CODE_CREATED' // T-05.1: IT genera un código de registro de agente
+  | 'AGENT_ENROLLED'            // T-05.1: un agente se registra con su código y recibe su certificado
+  | 'AGENT_REVOKED'             // T-05.1: IT revoca un agente
   | 'DOCUMENT_CANCELLED'        // D1: un sistema externo cancela por la API un documento pendiente
   | 'WEBHOOK_CHANGED'           // D2: alta, cambio o baja de un webhook
   | 'DATA_SUBJECT_ACCESS'       // F3: búsqueda o exportación de los documentos de un paciente (derecho de acceso)

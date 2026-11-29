@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import { toJsonOrNull } from '../lib/json-column';
 import { AppError } from '../errors';
@@ -6,6 +7,7 @@ import { DocumentIntelligenceService } from './document-intelligence.service';
 import { appendAuditEntry, withAuditTransaction, type AuditEntry } from './audit.service';
 import { uploadDocumentSchema } from '../schemas/document.schema';
 import { logger } from '../lib/logger';
+import { config } from '../config-schema';
 import { createDocument, DocumentEvent, type DocumentActor } from '../domain/documentState';
 
 interface UploadParams {
@@ -24,6 +26,10 @@ interface UploadParams {
    * `INGESTA-LOCAL` para el agente, el operatorId del token en el panel y `API:<clave>` en la API v1).
    */
   actor: DocumentActor;
+  /** T-05.3b: Idempotency-Key del agente ("sha256-<hex>"): activa la comprobación del hash y el rechazo de duplicados */
+  idempotencyKey?: string;
+  /** T-05.2b: agente de origen para detectar duplicados: el agentId del certificado (por defecto, originPc) */
+  sourceAgent?: string;
 }
 
 export class DocumentUploadService {
@@ -63,6 +69,25 @@ export class DocumentUploadService {
     } finally {
       if (handle) await handle.close();
     }
+  }
+
+  /** SHA-256 del archivo en disco (en flujo, sin cargarlo en memoria). */
+  private static sha256OfFile(filePath: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const hash = crypto.createHash('sha256');
+      fs.createReadStream(filePath).on('data', chunk => hash.update(chunk)).on('error', reject).on('end', () => resolve(hash.digest('hex')));
+    });
+  }
+
+  /** Valida el formato `sha256-<64 hex>` y que coincida con el archivo recibido (si no, se subió truncado o alterado). */
+  private static async verifyIdempotencyKey(key: string, filePath: string): Promise<string> {
+    const match = /^sha256-([0-9a-f]{64})$/.exec(key);
+    if (!match) throw new AppError('Idempotency-Key no válida (se espera sha256-<hex>).', 400, 'INVALID_IDEMPOTENCY_KEY');
+    const actual = await this.sha256OfFile(filePath);
+    if (actual !== match[1]) {
+      throw new AppError('El SHA-256 del archivo no coincide con la Idempotency-Key.', 422, 'HASH_MISMATCH');
+    }
+    return actual;
   }
 
   /**
@@ -109,6 +134,21 @@ export class DocumentUploadService {
     const isValidPdf = await this.validatePdfMagicNumber(filePath);
     if (!isValidPdf) {
       throw new AppError('El archivo subido no es un PDF válido.', 415, 'INVALID_PDF_FORMAT');
+    }
+
+    // 1b. T-05.3b: con Idempotency-Key el servidor recalcula el SHA-256, comprueba que coincide con el declarado y
+    // rechaza (409) el mismo PDF del mismo agente dentro de la ventana de duplicados
+    let contentSha256: string | null = null;
+    if (params.idempotencyKey !== undefined) {
+      contentSha256 = await this.verifyIdempotencyKey(params.idempotencyKey, filePath);
+      const since = new Date(Date.now() - config.uploadDuplicateWindowMinutes * 60_000);
+      const duplicate = await prisma.document.findFirst({
+        where: { tenantId, sourceAgent: params.sourceAgent ?? originPc, contentSha256, createdAt: { gte: since } },
+        select: { id: true },
+      });
+      if (duplicate) {
+        throw new AppError('Este PDF ya fue recibido de este agente.', 409, 'DUPLICATE_UPLOAD');
+      }
     }
 
     // 2. Rule Engine (Motor de Reglas)
@@ -183,6 +223,8 @@ export class DocumentUploadService {
         extractedMetadata: toJsonOrNull(extractedMetadata),
         deviceGroup,
         externalId: externalId ?? null,
+        contentSha256,
+        sourceAgent: contentSha256 ? (params.sourceAgent ?? originPc) : null,
       }, receivedDescription);
       for (const event of followUpEvents) {
         await appendAuditEntry(tx, { ...event, documentId: created.id });
