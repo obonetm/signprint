@@ -5,6 +5,7 @@
 #   $SECRETS_DIR/<nombre> y los comenta en el .env (se guarda una copia .bak).
 # - Si ENGINE_API_KEY no existe aún (instalaciones anteriores a la autenticación del motor) la genera.
 # - Si DB_PASSWORD o DB_APP_PASSWORD no existen (instalaciones anteriores a PostgreSQL, PD-02) las genera.
+# - Si PGBACKREST_CIPHER_PASS no existe (instalaciones anteriores al archivado de WAL, T-02.5b) la genera.
 # - NO regenera los secretos existentes: CRYPTO_SECRET debe conservarse (cifra las contraseñas de los .p12).
 set -e
 
@@ -23,7 +24,7 @@ BACKUP="$ENV_FILE.bak.$(date +%Y%m%d%H%M%S)"
 cp "$ENV_FILE" "$BACKUP"
 chmod 600 "$BACKUP"
 
-for pair in JWT_SECRET:jwt_secret SUPERADMIN_JWT_SECRET:superadmin_jwt_secret CRYPTO_SECRET:crypto_secret ENGINE_API_KEY:engine_api_key ENGINE_CERT_PASSWORD:engine_cert_password DB_PASSWORD:db_password DB_APP_PASSWORD:db_app_password; do
+for pair in JWT_SECRET:jwt_secret SUPERADMIN_JWT_SECRET:superadmin_jwt_secret CRYPTO_SECRET:crypto_secret ENGINE_API_KEY:engine_api_key ENGINE_CERT_PASSWORD:engine_cert_password DB_PASSWORD:db_password DB_APP_PASSWORD:db_app_password PGBACKREST_CIPHER_PASS:pgbackrest_cipher_pass; do
     var="${pair%%:*}"
     file="${pair##*:}"
     value="$(grep -E "^${var}=" "$ENV_FILE" | head -1 | cut -d= -f2- | tr -d '\r')"
@@ -41,7 +42,7 @@ for pair in JWT_SECRET:jwt_secret SUPERADMIN_JWT_SECRET:superadmin_jwt_secret CR
         echo "✓ $var → $SECRETS_DIR/$file"
     elif [ -s "$SECRETS_DIR/$file" ] || { [ "$var" = ENGINE_CERT_PASSWORD ] && [ -f "$SECRETS_DIR/$file" ]; }; then
         echo "= $var: ya existe $SECRETS_DIR/$file (sin cambios)"
-    elif [ "$var" = ENGINE_API_KEY ] || [ "$var" = DB_PASSWORD ] || [ "$var" = DB_APP_PASSWORD ]; then
+    elif [ "$var" = ENGINE_API_KEY ] || [ "$var" = DB_PASSWORD ] || [ "$var" = DB_APP_PASSWORD ] || [ "$var" = PGBACKREST_CIPHER_PASS ]; then
         openssl rand -hex 32 | tr -d '\n' > "$SECRETS_DIR/$file"
         echo "+ $var: generada (no existía)"
     elif [ "$var" = ENGINE_CERT_PASSWORD ]; then

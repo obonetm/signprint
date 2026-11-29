@@ -58,6 +58,8 @@ UPLOADS_VOLUME_PATH="$BASE_VOLUME_PATH/uploads"
 SSL_CERTS_PATH="$BASE_VOLUME_PATH/certs"
 # Datos de PostgreSQL (PD-02). En instalaciones anteriores, volumes/db conserva la BD SQLite para migrarla (T-02.4)
 PG_VOLUME_PATH="$BASE_VOLUME_PATH/pg"
+# Repositorio de pgBackRest: copias físicas y WAL archivado para recuperar a un instante (T-02.5b)
+PGBACKREST_REPO_PATH="$BASE_VOLUME_PATH/pgbackrest"
 KEYS_VOLUME_PATH="$BASE_VOLUME_PATH/keys"
 echo ""
 
@@ -124,6 +126,8 @@ write_secret_once engine_api_key
 write_secret_once db_password
 # Contraseña del rol de la aplicación clinicsign_app (ADR-0011): la usa el backend; db-migrate la fija en PostgreSQL
 write_secret_once db_app_password
+# Contraseña de cifrado del repositorio de pgBackRest (T-02.5b): la lee el contenedor db. Va también en la copia de claves
+write_secret_once pgbackrest_cipher_pass
 # Contraseña del certificado de la clínica (ENGINE_CERT_FILE): vacío salvo que se configure; no se pisa si ya existe
 if [ ! -f "$SECRETS_DIR/engine_cert_password" ]; then write_secret engine_cert_password ""; fi
 
@@ -144,6 +148,7 @@ HTTPS_PORT=$HTTPS_PORT
 UPLOADS_VOLUME_PATH=$UPLOADS_VOLUME_PATH
 SSL_CERTS_PATH=$SSL_CERTS_PATH
 PG_VOLUME_PATH=$PG_VOLUME_PATH
+PGBACKREST_REPO_PATH=$PGBACKREST_REPO_PATH
 KEYS_VOLUME_PATH=$KEYS_VOLUME_PATH
 # Certificado de sellado de la clínica (se monta en /app/cert del motor); en la NAS si se eligió
 ENGINE_CERT_DIR=$BASE_VOLUME_PATH/engine-cert
@@ -178,6 +183,7 @@ echo -e "${GREEN}📁 Creando estructura de directorios persistentes...${NC}"
 mkdir -p "$UPLOADS_VOLUME_PATH"
 mkdir -p "$SSL_CERTS_PATH"
 mkdir -p "$PG_VOLUME_PATH"
+mkdir -p "$PGBACKREST_REPO_PATH"
 mkdir -p "$KEYS_VOLUME_PATH"
 mkdir -p "$BASE_VOLUME_PATH/engine-cert"
 
@@ -186,6 +192,7 @@ echo -e "${GREEN}🔐 Ajustando permisos (chown UID 1000) para el acceso seguro 
 chown -R 1000:1000 "$UPLOADS_VOLUME_PATH" "$SSL_CERTS_PATH" "$KEYS_VOLUME_PATH" 2>/dev/null || echo -e "${YELLOW}⚠️ chown falló (requiere sudo). Ejecuta: sudo chown -R 1000:1000 $BASE_VOLUME_PATH${NC}"
 # PostgreSQL se ejecuta como UID 70 (usuario postgres de la imagen alpine) y exige su directorio en 0700
 chown -R 70:70 "$PG_VOLUME_PATH" 2>/dev/null && chmod 700 "$PG_VOLUME_PATH" || echo -e "${YELLOW}⚠️ chown falló (requiere sudo). Ejecuta: sudo chown -R 70:70 $PG_VOLUME_PATH && sudo chmod 700 $PG_VOLUME_PATH${NC}"
+chown -R 70:70 "$PGBACKREST_REPO_PATH" 2>/dev/null && chmod 750 "$PGBACKREST_REPO_PATH" || echo -e "${YELLOW}⚠️ chown falló (requiere sudo). Ejecuta: sudo chown -R 70:70 $PGBACKREST_REPO_PATH && sudo chmod 750 $PGBACKREST_REPO_PATH${NC}"
 # Solo las carpetas (755, para que el contenedor las recorra). Los archivos no se tocan: los PDF de pacientes,
 # la BD y key.pem deben seguir sin permiso de lectura para otros si el script se vuelve a ejecutar (B5).
 find "$UPLOADS_VOLUME_PATH" "$SSL_CERTS_PATH" -type d -exec chmod 755 {} +

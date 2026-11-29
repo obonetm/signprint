@@ -139,7 +139,8 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
   interface Service {
     read_only: boolean; privileged?: boolean; cap_drop: string[]; cap_add?: string[]; security_opt: string[]; tmpfs: string[];
     healthcheck?: { test?: unknown }; deploy?: { resources?: { limits?: { pids?: number } } };
-    volumes: Array<{ target: string; read_only?: boolean }>;
+    volumes: Array<{ target: string; source?: string; read_only?: boolean }>;
+    build?: { context?: string };
     environment: Record<string, string>;
     secrets: Array<{ source: string }>;
     ports?: Array<{ target: number }>;
@@ -204,8 +205,27 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
     for (const name of ['python-engine', 'frontend', 'proxy']) expect(Object.keys(services[name].networks ?? {})).not.toContain('clinicsign-db');
     expect(services.backend.depends_on?.['db-migrate']?.condition).toBe('service_completed_successfully');
     expect(services['db-migrate'].depends_on?.db?.condition).toBe('service_healthy');
-    expect(db.volumes.filter(v => !v.read_only).map(v => v.target)).toEqual(['/var/lib/postgresql/data']);
+    expect(db.volumes.filter(v => !v.read_only).map(v => v.target)).toEqual(['/var/lib/postgresql/data', '/var/lib/pgbackrest']);
     expect(db.tmpfs).toEqual(expect.arrayContaining(['/tmp', '/var/run/postgresql']));
+  });
+
+  it('PostgreSQL archiva el WAL con pgBackRest en un repositorio cifrado y propio (T-02.5b)', () => {
+    const db = services.db;
+    expect(db.build?.context).toBe(path.join(ROOT, 'db'));
+    const vol = db.volumes.find(v => v.target === '/var/lib/pgbackrest');
+    expect(vol?.source).toMatch(/volumes\/pgbackrest$/);
+    expect(db.healthcheck?.test).toEqual(['CMD', 'db-healthcheck']);
+    const dockerfile = read('db/Dockerfile');
+    expect(dockerfile).toMatch(/^FROM postgres:16-alpine$/m);
+    expect(dockerfile).toContain('archive_mode=on');
+    expect(dockerfile).toContain('archive_command=pgbackrest --stanza=clinicsign archive-push %p');
+    const conf = read('db/pgbackrest.conf');
+    expect(conf).toMatch(/^repo1-cipher-type=aes-256-cbc$/m);
+    expect(conf).toMatch(/^repo1-retention-full=\d+$/m);
+    expect(conf).toMatch(/^lock-path=\/tmp\//m);           // sistema de archivos de solo lectura
+    expect(conf).toMatch(/^log-level-file=off$/m);
+    expect(conf).not.toMatch(/cipher-pass/);                // la contraseña nunca va en la configuración
+    expect(read('db/pgbackrest-wrapper.sh')).toContain('/run/secrets/pgbackrest_cipher_pass');
   });
 
   it('ningún servicio lleva secretos en variables de entorno (se verían con docker inspect)', () => {
@@ -218,14 +238,14 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
   });
 
   it('los secretos se montan como archivos y backend/motor los leen de /run/secrets', () => {
-    expect(Object.keys(top.secrets).sort()).toEqual(['crypto_secret', 'db_app_password', 'db_password', 'engine_api_key', 'engine_cert_password', 'jwt_secret', 'superadmin_jwt_secret']);
+    expect(Object.keys(top.secrets).sort()).toEqual(['crypto_secret', 'db_app_password', 'db_password', 'engine_api_key', 'engine_cert_password', 'jwt_secret', 'pgbackrest_cipher_pass', 'superadmin_jwt_secret']);
     const b = services.backend;
     // ADR-0011: el backend se conecta como clinicsign_app y NO tiene la contraseña del superusuario (db_password)
     expect(b.secrets.map(s => s.source).sort()).toEqual(['crypto_secret', 'db_app_password', 'engine_api_key', 'jwt_secret', 'superadmin_jwt_secret']);
     expect(b.environment.DB_USER).toBe('clinicsign_app');
     expect(b.environment.DB_PASSWORD_FILE).toBe('/run/secrets/db_app_password');
     expect(services['db-migrate'].environment.DB_PASSWORD_FILE).toBe('/run/secrets/db_password');
-    expect(services.db.secrets.map(s => s.source)).toEqual(['db_password']);
+    expect(services.db.secrets.map(s => s.source)).toEqual(['db_password', 'pgbackrest_cipher_pass']);
     expect(services.db.environment.POSTGRES_PASSWORD_FILE).toBe('/run/secrets/db_password');
     expect(b.environment.JWT_SECRET_FILE).toBe('/run/secrets/jwt_secret');
     expect(b.environment.CRYPTO_SECRET_FILE).toBe('/run/secrets/crypto_secret');
@@ -267,6 +287,7 @@ describe('M11 · instalación y migración de secretos', () => {
       expect(sec('crypto_secret')).toBe('crypto-viejo');          // CRYPTO_SECRET se conserva: cifra las contraseñas de los .p12
       expect(sec('engine_api_key')).toMatch(/^[0-9a-f]{64}$/);    // instalaciones anteriores a H5: se genera
       expect(sec('engine_cert_password')).toBe('');
+      expect(sec('pgbackrest_cipher_pass')).toMatch(/^[0-9a-f]{64}$/); // anteriores a T-02.5b: se genera
 
       const env = fs.readFileSync(path.join(tmp, '.env'), 'utf8');
       expect(env).not.toMatch(/^(JWT_SECRET|SUPERADMIN_JWT_SECRET|CRYPTO_SECRET)=/m);

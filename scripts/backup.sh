@@ -8,6 +8,9 @@
 # Modo datos (por defecto): base de datos + PDF (uploads). La BD (PostgreSQL, PD-02) se vuelca en caliente y de forma
 #   coherente con `pg_dump` (formato custom) dentro del contenedor de la BD, junto con los roles (`pg_dumpall
 #   --roles-only`, sin contraseñas) y el recuento de filas por tabla, que comprueban restore.sh y restore-test.sh.
+#   Además hace la copia física de pgBackRest (T-02.5b), base de la recuperación a un instante con el WAL archivado:
+#   completa el día PGBACKREST_FULL_DAY y diferencial el resto. Queda en el repositorio de pgBackRest
+#   (PGBACKREST_REPO_PATH, cifrado), no en BACKUP_DEST; pgBackRest borra las antiguas según su retención.
 # Modo --keys: secretos (./secrets), claves biométricas PÚBLICAS (volumen keys; la privada nunca se copia: T-01.1), certificado del motor,
 #   licencia y .env. Va SEPARADO de los datos, a otro destino y con otra contraseña: quien tenga una copia
 #   de los datos no debe tener también con qué descifrar la biometría ni falsificar sesiones.
@@ -20,6 +23,7 @@
 #   BACKUP_PASSPHRASE_FILE  archivo con la contraseña de cifrado (obligatoria; permisos 600, fuera de BACKUP_DEST)
 #   BACKUP_RETENTION_DAYS   días que se conservan las copias en BACKUP_DEST (por defecto 30; 0 = no borrar)
 #   DB_CONTAINER            contenedor de PostgreSQL (por defecto clinicsign-db)
+#   PGBACKREST_FULL_DAY     día de la semana de la copia física completa (1 = lunes … 7 = domingo; por defecto 7)
 #   La ubicación de los volúmenes se lee del .env (UPLOADS_VOLUME_PATH, KEYS_VOLUME_PATH,
 #   ENGINE_CERT_DIR, SECRETS_DIR) con los mismos valores por defecto que docker-compose.yml.
 #
@@ -69,6 +73,16 @@ if [ "$MODE" = "data" ]; then
         || die "no se pudieron volcar los roles"
     pg_counts "$DB" "$PG_DB" > "$WORK/$NAME/db/counts.txt" || die "no se pudieron contar las filas"
     log "Base de datos: $(awk -F'|' '{s+=$2} END {print s+0}' "$WORK/$NAME/db/counts.txt") filas en $(wc -l < "$WORK/$NAME/db/counts.txt") tablas"
+
+    # Copia física de pgBackRest (T-02.5b). Va después del volcado: si falla, el volcado ya está hecho
+    FULL_DAY="${PGBACKREST_FULL_DAY:-7}"
+    case "$FULL_DAY" in [1-7]) ;; *) die "PGBACKREST_FULL_DAY debe ser un día de la semana de 1 a 7" ;; esac
+    PITR_TYPE="diff"; [ "$(date +%u)" = "$FULL_DAY" ] && PITR_TYPE="full"
+    log "Copia física de pgBackRest ($PITR_TYPE; la primera siempre es completa)…"
+    docker exec "$DB" db-healthcheck || die "el repositorio de pgBackRest no está listo (docker logs $DB)"
+    docker exec "$DB" pgbackrest --stanza="$PGBR_STANZA" --type="$PITR_TYPE" backup \
+        || die "falló la copia de pgBackRest: la recuperación a un instante no tiene copia reciente"
+    log "pgBackRest: $(pgbr_summary "$DB")"
 
     log "Copiando los PDF ($UPLOADS)…"
     [ -d "$UPLOADS" ] || die "no existe $UPLOADS"

@@ -25,3 +25,14 @@ pg_wait() {
     for _ in $(seq 1 60); do docker exec "$c" pg_isready -q -U "$PG_USER" >/dev/null 2>&1 && return 0; sleep 1; done
     return 1
 }
+
+# pgBackRest (T-02.5b): stanza del repositorio de WAL del contenedor db (db/pgbackrest.conf)
+PGBR_STANZA="${PGBR_STANZA:-clinicsign}"
+
+# Resumen de una línea del repositorio de pgBackRest del contenedor $1: copias y rango de WAL archivado
+pgbr_summary() {
+    docker exec "$1" pgbackrest --stanza="$PGBR_STANZA" info | awk '
+        /wal archive min\/max/ { sub(/.*: /, ""); wal = $0 }
+        /(full|diff|incr) backup:/ { n++; last = $1 " " $3 }
+        END { printf "%d copias, la última %s; WAL archivado %s", n, last, wal }'
+}
