@@ -9,7 +9,7 @@ pydantic-settings (ver docs/historial-tareas/T-00.7b.md).
 
 | Variable | Por defecto | Regla |
 | --- | --- | --- |
-| `ENVIRONMENT` | `production` | Solo `development` (exacto) permite arrancar sin clave del motor |
+| `ENVIRONMENT` | `production` | Solo `development` (exacto) permite arrancar sin clave del motor y usar la PKI de prueba de `tests/pki` (issue #7) |
 | `ENGINE_API_KEY` o `ENGINE_API_KEY_FILE` | — | Obligatoria salvo en desarrollo; al menos 32 caracteres |
 | `ENGINE_CERT_FILE` | vacío | Certificado .p12 de la clínica; si está, exige contraseña y debe cargar |
 | `ENGINE_CERT_PASSWORD` o `ENGINE_CERT_PASSWORD_FILE` | — | Obligatoria con `ENGINE_CERT_FILE` (solo se lee entonces) |
@@ -361,6 +361,18 @@ class StartupSettings(BaseModel):
     sealing: EngineSettings
     tsa_policy: TsaPolicy = Field(DEFAULT_TSA_POLICY, validation_alias="TSA_POLICY")
 
+    @model_validator(mode="after")
+    def _no_test_pki_roots_in_production(self) -> StartupSettings:
+        """Issue #7: PADES_TRUST_ROOTS_FILE con la raíz de tests/pki validaría sellos falsificados con sus claves."""
+        roots_file = self.sealing.trust_roots_file
+        test_cert = find_test_pki_certificate(load_trust_roots(roots_file)) if roots_file and not self.api.is_development else None
+        if test_cert:
+            raise ValueError(
+                f"PADES_TRUST_ROOTS_FILE contiene la PKI de prueba de tests/pki ({test_cert}): sus claves son públicas "
+                "y no se admite fuera de ENVIRONMENT=development."
+            )
+        return self
+
     @model_validator(mode="before")
     @classmethod
     def _from_flat_environ(cls, data: Any) -> Any:
@@ -427,6 +439,39 @@ def uses_dev_cert(environ: Mapping[str, str]) -> bool:
     return _uses_dev_cert(_text(environ.get("ENGINE_CERT_FILE")), _lenient_true(environ.get("ENGINE_DEV_CERT")))
 
 
+# ── PKI de prueba de tests/pki (issue #7) ──────────────────────────────────
+# Sus claves privadas están en el repositorio: cualquiera con acceso a él podría falsificar sellos, sellos de tiempo,
+# respuestas OCSP o un TLS que validen con ellas. Fuera de ENVIRONMENT=development se rechaza cualquier certificado
+# suyo. El certificado autofirmado de ENGINE_DEV_CERT no entra aquí: su clave es aleatoria y vive solo en memoria
+# (SEC-9 permite el modo demo con avisos visibles). tests/test_test_pki_guard.py comprueba que estas dos señales
+# siguen coincidiendo con el generador de tests/pki.
+TEST_PKI_ORGANIZATION = "ClinicSign PRUEBAS - SIN VALIDEZ LEGAL"
+TEST_PKI_ROOT_SHA256 = frozenset({"40d1308ed151aca5bc727371c12747d7e247b37fd2645029bc4e199e52cd0176"})
+
+
+def _organizations(name: Any) -> list[str]:
+    value = name.native.get("organization_name") if hasattr(name, "native") else None
+    if value is None:
+        return []
+    return [value] if isinstance(value, str) else [str(v) for v in value]
+
+
+def find_test_pki_certificate(certs: Any) -> str | None:
+    """Sujeto del primer certificado (asn1crypto) que pertenece a la PKI de prueba de tests/pki, o None.
+    Se reconoce por la organización del sujeto o del emisor y por la huella de su raíz."""
+    for cert in certs:
+        if cert.sha256.hex() in TEST_PKI_ROOT_SHA256 or TEST_PKI_ORGANIZATION in (
+            _organizations(cert.subject) + _organizations(cert.issuer)
+        ):
+            return cert.subject.human_friendly
+    return None
+
+
+def signer_certificates(signer: signers.SimpleSigner) -> list:
+    """Certificado de firma y el resto de la cadena que trae el PKCS#12."""
+    return [signer.signing_cert, *list(signer.cert_registry or [])]
+
+
 # ── Certificado de sellado por defecto ─────────────────────────────────────
 
 
@@ -460,9 +505,10 @@ def generate_dev_p12() -> tuple[bytes, str]:
     return p12, password
 
 
-def build_default_signer(cert: DefaultCertSettings) -> signers.SimpleSigner | None:
+def build_default_signer(cert: DefaultCertSettings, *, production: bool) -> signers.SimpleSigner | None:
     """Certificado de sellado por defecto del motor, o None si no hay (entonces solo sellan los certificados
-    de departamento enviados en cada petición, y sin ninguno el motor se niega a devolver PDF sin sello)."""
+    de departamento enviados en cada petición, y sin ninguno el motor se niega a devolver PDF sin sello).
+    Con `production` (ENVIRONMENT distinto de development), un ENGINE_CERT_FILE de la PKI de prueba aborta."""
     if cert.engine_cert_file:
         if cert.engine_cert_password is None:  # DefaultCertSettings ya lo impide; no se confía en un assert
             raise RuntimeError("ENGINE_CERT_FILE requiere ENGINE_CERT_PASSWORD.")
@@ -476,6 +522,12 @@ def build_default_signer(cert: DefaultCertSettings) -> signers.SimpleSigner | No
             raise RuntimeError(f"No se pudo cargar ENGINE_CERT_FILE ({cert.engine_cert_file}): {exc}") from exc
         if signer is None:
             raise RuntimeError(f"ENGINE_CERT_FILE ({cert.engine_cert_file}) no contiene una clave privada utilizable.")
+        test_cert = find_test_pki_certificate(signer_certificates(signer)) if production else None
+        if test_cert:
+            raise RuntimeError(
+                f"ENGINE_CERT_FILE ({cert.engine_cert_file}) es de la PKI de prueba de tests/pki ({test_cert}): "
+                "sus claves son públicas y no se admiten fuera de ENVIRONMENT=development."
+            )
         return signer
 
     if cert.uses_dev_cert:
@@ -492,7 +544,7 @@ def build_default_signer(cert: DefaultCertSettings) -> signers.SimpleSigner | No
 
 def load_default_signer(environ: Mapping[str, str]) -> signers.SimpleSigner | None:
     """Como build_default_signer, leyendo y validando antes ENGINE_CERT_FILE, su contraseña y ENGINE_DEV_CERT."""
-    return build_default_signer(load_default_cert_settings(environ))
+    return build_default_signer(load_default_cert_settings(environ), production=not is_development(environ))
 
 
 # ── Raíces de confianza para B-LTA ─────────────────────────────────────────

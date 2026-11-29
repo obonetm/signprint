@@ -40,7 +40,7 @@ from engine_logging import configure_logging
 from pdf_canvas import Box, PdfDocument, blank_pdf, read_attachments
 from settings import (
     EngineSettings, build_default_signer, effective_api_key, load_settings, load_startup_settings, load_trust_roots,
-    parse_tsa_policy,
+    parse_tsa_policy, signer_certificates, find_test_pki_certificate,
 )
 
 # ── Logging ────────────────────────────────────────────────────────────────
@@ -56,7 +56,7 @@ SETTINGS = load_startup_settings(os.environ)
 # ── Seguridad: clave de acceso y certificado por defecto ──
 ENGINE_API_KEY = effective_api_key(SETTINGS.api)
 # Sin certificado por defecto, el motor solo sella con el certificado del departamento que llega en cada petición
-pades_signer = build_default_signer(SETTINGS.default_cert)
+pades_signer = build_default_signer(SETTINGS.default_cert, production=not SETTINGS.api.is_development)
 # SEC-9: el certificado por defecto es el autofirmado de pruebas. Se informa en /health y en X-Seal-Info.
 DEV_CERT_ACTIVE = pades_signer is not None and SETTINGS.default_cert.uses_dev_cert
 # Qué hacer si la TSA no responde: 'strict' (503) o 'fallback' (sellar sin sello de tiempo y avisar)
@@ -104,16 +104,35 @@ from pdf_evidence import (  # noqa: F401  (reexportados: los usan los endpoints 
 # ── Sellado PAdES ──────────────────────────────────────────────────────────
 
 
+def is_production() -> bool:
+    """Cualquier ENVIRONMENT distinto de development (el valor por defecto es production)."""
+    return not SETTINGS.api.is_development
+
+
+def reject_test_pki_signer(signer: signers.SimpleSigner) -> None:
+    """Issue #7: fuera de development no se sella ni se admite un certificado de la PKI de prueba de tests/pki,
+    cuyas claves privadas son públicas (están en el repositorio)."""
+    test_cert = find_test_pki_certificate(signer_certificates(signer)) if is_production() else None
+    if test_cert:
+        logger.error("Certificado de la PKI de prueba rechazado: %s", test_cert)
+        raise HTTPException(
+            status_code=422,
+            detail="El certificado es de la PKI de pruebas del proyecto (sin validez legal y con claves públicas): no se admite en producción.",
+        )
+
+
 def resolve_signer(cert_file: Optional[UploadFile], cert_pass: Optional[str]) -> signers.SimpleSigner:
     """Certificado con el que sellar: el del departamento (llega en la petición) o, si no, el del motor.
     Si no hay ninguno, se rechaza la petición: NUNCA se devuelve un PDF sin sello como si estuviera firmado."""
     if cert_file and cert_pass:
         try:
             cert_bytes = cert_file.file.read()
-            return signers.SimpleSigner.load_pkcs12_data(cert_bytes, (), passphrase=cert_pass.encode("utf-8"))
+            department_signer = signers.SimpleSigner.load_pkcs12_data(cert_bytes, (), passphrase=cert_pass.encode("utf-8"))
         except Exception as e:
             logger.error("Error al cargar el certificado proporcionado: %s", e)
             raise HTTPException(status_code=400, detail=f"Contraseña o certificado inválido: {e}")
+        reject_test_pki_signer(department_signer)
+        return department_signer
     if cert_file or cert_pass:
         raise HTTPException(status_code=400, detail="Para usar un certificado propio deben enviarse el archivo y su contraseña.")
     if pades_signer is not None:
@@ -211,7 +230,12 @@ def _load_extra_trust_roots() -> list:
     """Raíces de confianza adicionales (PEM o DER) para validar la cadena del sello y de la TSA:
     PADES_TRUST_ROOTS_FILE. Se leen una vez por versión del archivo, no en cada sellado."""
     path = current_settings().trust_roots_file
-    return load_trust_roots(path) if path else []
+    roots = load_trust_roots(path) if path else []
+    # Issue #7: el archivo puede cambiar con el motor en marcha (se relee por versión); el arranque ya lo comprueba
+    test_cert = find_test_pki_certificate(roots) if is_production() else None
+    if test_cert:
+        raise RuntimeError(f"PADES_TRUST_ROOTS_FILE contiene la PKI de prueba de tests/pki ({test_cert}): no se admite en producción.")
+    return roots
 
 
 def build_validation_context(signer: Optional[signers.SimpleSigner] = None, extra_certs: Optional[list] = None,
@@ -810,6 +834,7 @@ def validate_cert(
         raise HTTPException(status_code=400, detail="Contraseña incorrecta o archivo PKCS#12 inválido.")
     if signer is None:
         raise HTTPException(status_code=400, detail="El archivo no contiene una clave privada utilizable.")
+    reject_test_pki_signer(signer)
 
     cert = signer.signing_cert
     validity = cert["tbs_certificate"]["validity"]

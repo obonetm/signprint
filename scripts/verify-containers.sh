@@ -1,6 +1,6 @@
 #!/bin/bash
 # Comprueba, sobre los contenedores EN EJECUCIÓN, que el endurecimiento se ha aplicado (auditoría M11)
-# y que el reloj del servidor no se desvía del NTP del hospital (T-03.6).
+# que el reloj del servidor no se desvía del NTP del hospital (T-03.6) y que el TLS del proxy no es de tests/pki (issue #7).
 # Uso: docker compose up -d && ./scripts/verify-containers.sh
 #
 # Códigos de salida: 0 todo correcto (aunque haya avisos de reloj) · 1 alguna comprobación de endurecimiento falló.
@@ -83,6 +83,22 @@ if docker inspect clinicsign-backend >/dev/null 2>&1; then
     esac
 else
     info "backend no está en ejecución: deriva no comprobada"
+fi
+
+# Issue #7: la PKI de prueba de tests/pki tiene las claves en el repositorio; su TLS no puede servir en un despliegue
+echo
+echo "[tls]"
+if docker ps --format '{{.Names}}' | grep -qx clinicsign-proxy; then
+    TLS_NAMES=$(docker exec clinicsign-proxy cat /etc/nginx/certs/cert.pem 2>/dev/null | openssl x509 -noout -subject -issuer 2>/dev/null)
+    if [ -z "$TLS_NAMES" ]; then
+        bad "no se pudo leer el certificado TLS del proxy (/etc/nginx/certs/cert.pem)"
+    elif echo "$TLS_NAMES" | grep -q 'ClinicSign PRUEBAS - SIN VALIDEZ LEGAL'; then
+        bad "el certificado TLS del proxy es de la PKI de prueba de tests/pki (claves públicas): sustitúyalo por el del hospital"
+    else
+        ok "el certificado TLS del proxy no es de la PKI de prueba"
+    fi
+else
+    info "proxy no está en ejecución: certificado TLS no comprobado"
 fi
 
 echo
