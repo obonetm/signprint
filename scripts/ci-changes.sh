@@ -40,7 +40,7 @@ while IFS= read -r f || [[ -n "$f" ]]; do
   esac
   case "$f" in
     backend/*|shared/*|docs/contracts/*|tests/pki/*|docker-compose.yml|.env.example|nginx-proxy.conf|setup-install.sh|\
-    scripts/*|frontend-tablet/src/types/*|frontend-tablet/nginx.conf|frontend-tablet/Dockerfile|python-pdf-engine/Dockerfile)
+    scripts/*|db/*|frontend-tablet/src/types/*|frontend-tablet/nginx.conf|frontend-tablet/Dockerfile|python-pdf-engine/Dockerfile)
       run[backend]=true ;;
   esac
   case "$f" in
@@ -70,7 +70,7 @@ while IFS= read -r f || [[ -n "$f" ]]; do
   # Imágenes: solo lo que puede romper su construcción sin que lo detecten los otros jobs. El código lo compilan ya
   # `tsc` (backend) y `npm run build` (tablet) con las mismas dependencias; el motor solo instala requirements.txt.
   case "$f" in
-    */Dockerfile|*/.dockerignore|docker-compose.yml|nginx-proxy.conf|\
+    */Dockerfile|*/.dockerignore|docker-compose.yml|nginx-proxy.conf|db/*|\
     backend/package.json|backend/package-lock.json|backend/prisma/*|backend/tsconfig.json|backend/keys/*|\
     frontend-tablet/package.json|frontend-tablet/package-lock.json|frontend-tablet/nginx.conf|\
     python-pdf-engine/requirements*.txt)

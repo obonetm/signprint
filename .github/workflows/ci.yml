@@ -110,7 +110,7 @@ jobs:
       - name: Scripts (shellcheck)
         if: steps.areas.outputs.shell == 'true'
         run: |
-          shellcheck --severity=error setup-install.sh start_poc_mac.sh scripts/*.sh
+          shellcheck --severity=error setup-install.sh start_poc_mac.sh scripts/*.sh db/*.sh
           # Los scripts nuevos (T-00.5 y el filtro de la CI) sí se exigen sin avisos
           shellcheck scripts/check-licenses.sh scripts/ci-changes.sh scripts/ci-changes.test.sh
       - name: Scripts (tests del filtro de la CI)
@@ -357,6 +357,7 @@ jobs:
   restore-test:
     name: Copia y restauración de PostgreSQL (semanal)
     # T-02.5: backup.sh (pg_dump cifrado) y restore-test.sh (restauración en un PostgreSQL temporal) de punta a punta.
+    # T-02.5b: con la copia física de pgBackRest que hace backup.sh, recuperación a un instante (restore-test.sh --pitr).
     # Solo en la ejecución semanal y a mano: construye la imagen del backend.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -365,14 +366,15 @@ jobs:
       - uses: actions/checkout@v5
       - name: Secretos y volúmenes efímeros
         run: |
-          mkdir -p secrets volumes/pg volumes/uploads
-          for f in jwt_secret superadmin_jwt_secret crypto_secret engine_api_key db_password db_app_password; do
+          mkdir -p secrets volumes/pg volumes/pgbackrest volumes/uploads
+          for f in jwt_secret superadmin_jwt_secret crypto_secret engine_api_key db_password db_app_password pgbackrest_cipher_pass; do
             openssl rand -hex 32 | tr -d '\n' > "secrets/$f"
           done
           : > secrets/engine_cert_password
           chmod 644 secrets/*
           # PostgreSQL se ejecuta como UID 70 y exige su carpeta en 0700
           sudo chown 70:70 volumes/pg && sudo chmod 700 volumes/pg
+          sudo chown 70:70 volumes/pgbackrest && sudo chmod 750 volumes/pgbackrest
           openssl rand -hex 32 > "$RUNNER_TEMP/backup.pass"
       - name: Base de datos con migraciones y datos iniciales
         run: |
@@ -382,6 +384,11 @@ jobs:
         run: |
           BACKUP_DEST="$RUNNER_TEMP/copias" BACKUP_PASSPHRASE_FILE="$RUNNER_TEMP/backup.pass" ./scripts/backup.sh
           BACKUP_PASSPHRASE_FILE="$RUNNER_TEMP/backup.pass" ./scripts/restore-test.sh "$(ls -t "$RUNNER_TEMP"/copias/clinicsign-datos-*.tar.gz.enc | head -1)"
+      - name: Recuperación a un instante (restore-test.sh --pitr)
+        run: ./scripts/restore-test.sh --pitr
+      - name: Registro de PostgreSQL si algo falla
+        if: failure()
+        run: docker logs --tail 100 clinicsign-db
       - name: Parar
         if: always()
         run: docker compose down -v

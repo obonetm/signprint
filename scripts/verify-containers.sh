@@ -47,6 +47,12 @@ for c in clinicsign-backend clinicsign-python-engine clinicsign-frontend clinics
         else
             bad "redes inesperadas: $NETS"
         fi
+        # T-02.5b: el WAL se archiva en el repositorio de pgBackRest (check fuerza un cambio de segmento y espera)
+        if docker exec "$c" pgbackrest --stanza=clinicsign check >/dev/null 2>&1; then
+            ok "archivado de WAL con pgBackRest operativo"
+        else
+            bad "el WAL no se archiva: docker exec $c pgbackrest --stanza=clinicsign check"
+        fi
     fi
 done
 

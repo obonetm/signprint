@@ -37,6 +37,7 @@ Firma de documentos clínicos en tablet, **on-premise**. Los PC de la clínica �
 | [`windows-agent/`](windows-agent) | Agente de los PC clínicos: vigila la carpeta de impresión y sube los PDF | Node, chokidar | — |
 | [`e2e-tests/`](e2e-tests) | Pruebas de punta a punta en navegador | Playwright | — |
 | [`tools/biometric-escrow/`](tools/biometric-escrow) | Herramienta offline del custodio: genera y reparte (Shamir 2 de 3) la clave biométrica, descifra con acta | Python, cryptography, pypdf | pytest |
+| [`db/`](db) | Imagen de PostgreSQL 16 con pgBackRest: archivado continuo de WAL y recuperación a un instante | postgres:16-alpine, pgBackRest | `restore-test.sh --pitr` |
 | [`scripts/`](scripts) | Copias de seguridad y restauración, migración de secretos, verificación de contenedores | bash / Node | — |
 
 El backend es el único que habla con el motor PDF (red interna de Docker, clave compartida `X-Engine-Key`); el motor no publica puertos.
@@ -62,7 +63,7 @@ docker compose up -d --build
 - Defina `PUBLIC_BASE_URL` en `.env` (lo usa el instalador del agente Windows).
 - Cargue un certificado de sellado (por departamento desde el panel de IT, o el de la clínica en `volumes/engine-cert`). **Sin certificado el sistema no sella**: nunca devuelve un PDF sin firma.
 - Anote las credenciales iniciales que el backend escribe en el log en el primer arranque y cámbielas.
-- Haga copia de `volumes/` (BD y PDF) y, por separado, de `secrets/`. `volumes/keys` solo guarda claves públicas: la privada biométrica la tienen los custodios (guía de IT, «Custodia de la clave biométrica»).
+- Haga copia de `volumes/` (BD y PDF) y, por separado, de `secrets/`. El WAL de la BD se archiva de forma continua en `volumes/pgbackrest` (`PGBACKREST_REPO_PATH`, mejor en otro disco o la NAS). `volumes/keys` solo guarda claves públicas: la privada biométrica la tienen los custodios (guía de IT, «Custodia de la clave biométrica»).
 
 Todo lo de operación (red, egress, copias, agentes, certificados, auditoría, actualizaciones) está en la [guía de despliegue para IT](docs/IT_DEPLOYMENT_GUIDE.md).
 

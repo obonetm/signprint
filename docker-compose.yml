@@ -183,7 +183,9 @@ services:
   # Se ejecuta directamente como el usuario postgres de la imagen (UID 70), sin pasar por root.
   db:
     <<: *hardening
-    image: postgres:16-alpine
+    # postgres:16-alpine con pgBackRest: archivado continuo de WAL para recuperar a un instante (T-02.5b, ADR-0012)
+    build:
+      context: ./db
     container_name: clinicsign-db
     restart: unless-stopped
     user: "70:70"
@@ -193,16 +195,23 @@ services:
       - POSTGRES_USER=app_migrator
       - POSTGRES_PASSWORD_FILE=/run/secrets/db_password
       - POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --data-checksums
+      # Copias completas de pgBackRest que se conservan (el WAL anterior a la más antigua se borra con ella)
+      - PGBACKREST_REPO1_RETENTION_FULL=${PGBACKREST_RETENTION_FULL:-2}
     secrets:
       - db_password
+      # Contraseña de cifrado del repositorio de WAL (la lee /usr/local/bin/pgbackrest, nunca una variable)
+      - pgbackrest_cipher_pass
     tmpfs:
       - /tmp
       - /var/run/postgresql
     volumes:
       # Datos de PostgreSQL (el directorio debe pertenecer al UID 70; lo prepara setup-install.sh)
       - ${PG_VOLUME_PATH:-./volumes/pg}:/var/lib/postgresql/data
+      # Repositorio de pgBackRest: copias físicas y WAL archivado, cifrados (UID 70; mejor en otro disco o la NAS)
+      - ${PGBACKREST_REPO_PATH:-./volumes/pgbackrest}:/var/lib/pgbackrest
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "clinicsign", "-d", "clinicsign"]
+      # PostgreSQL acepta conexiones y el repositorio de WAL existe (lo crea la primera vez: db/healthcheck.sh)
+      test: ["CMD", "db-healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -354,6 +363,8 @@ secrets:
     file: ${SECRETS_DIR:-./secrets}/db_password
   db_app_password:
     file: ${SECRETS_DIR:-./secrets}/db_app_password
+  pgbackrest_cipher_pass:
+    file: ${SECRETS_DIR:-./secrets}/pgbackrest_cipher_pass
 
 networks:
   clinicsign-network:

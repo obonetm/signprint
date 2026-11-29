@@ -46,13 +46,14 @@ La base de datos es PostgreSQL 16, en su propio contenedor (`clinicsign-db`), si
 
 **Aislamiento entre departamentos en la base de datos (ADR-0011).** PostgreSQL aplica Row-Level Security en todas las tablas: el backend se conecta como `clinicsign_app`, un rol sin privilegios propios que en cada consulta adopta `app_user` (solo las filas de su departamento) o `app_superadmin` (operaciones globales). Antes del backend se ejecuta una vez el servicio `clinicsign-db-migrate`, que aplica las migraciones, fija la contraseña de `clinicsign_app` y carga los datos iniciales, y termina (`docker compose ps -a` lo muestra como `Exited (0)`; si termina con otro código, el backend no arranca: revise `docker logs clinicsign-db-migrate`). La contraseña del superusuario (`db_password`) solo la tienen el contenedor de la BD y `db-migrate`, nunca el backend.
 
-No copie `./volumes/pg` con `rsync` con el servicio en marcha: los archivos de PostgreSQL copiados en caliente no forman una BD coherente. Use los scripts de la instalación, que vuelcan la BD en caliente con `pg_dump` (más los roles y el recuento de filas por tabla), cifran cada copia con AES-256 y guardan la huella de cada archivo. El archivado continuo de WAL (recuperación a un instante) aún no está: la pérdida máxima es lo que pase desde la última copia diaria.
+No copie `./volumes/pg` con `rsync` con el servicio en marcha: los archivos de PostgreSQL copiados en caliente no forman una BD coherente. Use los scripts de la instalación, que vuelcan la BD en caliente con `pg_dump` (más los roles y el recuento de filas por tabla), cifran cada copia con AES-256 y guardan la huella de cada archivo. Además, PostgreSQL archiva su WAL de forma continua con pgBackRest (ver «Recuperación a un instante»): si se pierde la BD se puede recuperar hasta el último minuto, no solo hasta la copia diaria.
 
 **Dos copias separadas, con destinos y contraseñas distintos:**
 
 | Copia | Contiene | Frecuencia | Destino |
 |---|---|---|---|
 | Datos (`backup.sh`) | BD + PDF (`uploads`) | Diaria | NAS del hospital |
+| Física y WAL (pgBackRest, la lanza `backup.sh`) | Archivos de PostgreSQL (completa los domingos, diferencial el resto de días) y todo el WAL desde la más antigua | Continua (WAL cada minuto como mucho) | `PGBACKREST_REPO_PATH`: mejor otro disco o la NAS |
 | Claves (`backup.sh --keys`) | `secrets/`, clave biométrica del servidor (si aún existe), certificado del motor, `license.key`, `.env` | Al instalar y tras cada cambio de claves o certificados | Otro soporte (p. ej. USB cifrado en caja fuerte) |
 
 Separarlas evita que quien obtenga una copia de los datos tenga también con qué descifrar la biometría o falsificar sesiones. La contraseña de cada copia va en un archivo con permisos 600 fuera del destino; guárdela también en el gestor de contraseñas de IT: sin ella la copia es irrecuperable.
@@ -79,6 +80,41 @@ BACKUP_PASSPHRASE_FILE=/root/clinicsign-backup.pass ./scripts/restore.sh /mnt/na
 ```
 
 **Restauración real:** igual, con `--yes` en lugar de `--drill`. Primero verifica la copia como el ensayo y, si no pasa, no toca nada. Después para el backend, aparta los PDF (`*.pre-restore-FECHA`) y la BD actual (la renombra a `clinicsign_pre_restore_FECHA`: no se borra), restaura el volcado, ejecuta `db-migrate` (migraciones pendientes y contraseña de `clinicsign_app`) y vuelve a arrancar el backend. Cuando compruebe que todo está bien, puede borrar la BD apartada (`docker exec clinicsign-db dropdb -U app_migrator clinicsign_pre_restore_FECHA`). Para restaurar las claves en un servidor nuevo, restaure primero la copia de claves (`--yes`) y después la de datos. Las copias anteriores a PD-02 (con SQLite) no se restauran así: restáurelas con su versión y migre los datos.
+
+### Recuperación a un instante (PITR) con pgBackRest (T-02.5b, ADR-0012)
+
+El contenedor `clinicsign-db` lleva [pgBackRest](https://pgbackrest.org) (licencia MIT, paquete de Alpine). PostgreSQL entrega cada segmento de WAL al repositorio de pgBackRest en cuanto se llena, y como mucho cada 60 s (`archive_timeout`): la pérdida máxima con la BD perdida es de un minuto. `backup.sh` hace cada día, además del volcado, una copia física en ese repositorio (completa el día `PGBACKREST_FULL_DAY`, por defecto el domingo; diferencial el resto). Con la última copia física y el WAL posterior se puede volver a cualquier instante desde la copia completa más antigua que se conserve.
+
+- **Repositorio:** `PGBACKREST_REPO_PATH` (por defecto `./volumes/pgbackrest`), carpeta del UID 70 en `750` (la prepara `setup-install.sh`). Póngalo en **otro disco o en la NAS** (montaje NFS con escritura para el UID 70): en el mismo disco que `volumes/pg` no protege de la pérdida del disco. Va cifrado con AES-256 (`repo1-cipher-type`) con la contraseña del secreto `pgbackrest_cipher_pass`, que solo lee el contenedor de la BD (dueño UID 70, `600`) y que entra en la copia de claves (`backup.sh --keys`, carpeta `secrets/`): **sin ella el repositorio es irrecuperable**.
+- **Retención:** `PGBACKREST_RETENTION_FULL` (por defecto `2`) copias completas; al caducar una completa, pgBackRest borra sus diferenciales y el WAL anterior a la siguiente. Con una completa semanal, la ventana de PITR va de 1 a 2 semanas. Las copias diarias del volcado siguen su propia retención (`BACKUP_RETENTION_DAYS`).
+- **Endurecimiento:** el contenedor sigue con el sistema de archivos de solo lectura, sin capacidades, como UID 70 y solo en la red interna; pgBackRest escribe solo en el repositorio y sus cerrojos en `/tmp` (tmpfs).
+- **Vigilancia:** el healthcheck de `clinicsign-db` crea el repositorio la primera vez y marca el contenedor como no sano si no existe (si el WAL no se archiva, se acumula en `volumes/pg` hasta llenar el disco). `./scripts/verify-containers.sh` comprueba que el archivado funciona (`pgbackrest check`). Estado del repositorio: `docker exec clinicsign-db pgbackrest --stanza=clinicsign info`.
+
+**Prueba semanal de PITR.** `./scripts/restore-test.sh --pitr` verifica el repositorio (`pgbackrest verify`), crea un punto de restauración con nombre en la BD en marcha (no cambia datos), restaura la última copia física más el WAL hasta ese punto en un contenedor **temporal, sin red y con el repositorio en solo lectura**, y comprueba que la recuperación se detiene exactamente en el punto, que está el último registro de auditoría anterior y la cadena de auditoría de cada departamento. Añádala al cron semanal detrás de la del volcado:
+
+```bash
+0 5 * * 1 cd /opt/clinicsign && BACKUP_PASSPHRASE_FILE=/root/clinicsign-backup.pass ./scripts/restore-test.sh "$(ls -t /mnt/nas/clinicsign/clinicsign-datos-*.tar.gz.enc | head -1)" >> /var/log/clinicsign-restore-test.log 2>&1 && ./scripts/restore-test.sh --pitr >> /var/log/clinicsign-restore-test.log 2>&1
+```
+
+**Recuperación real a un instante** (por ejemplo, un borrado masivo por error a las 10:42). Anote la hora justo **anterior** al incidente, en UTC o con zona (`2026-12-01 10:41:00+01`), y:
+
+1. Ensaye antes en un contenedor temporal, sin tocar el servicio, y compruebe los datos:
+   ```bash
+   REPO="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/pgbackrest"}}{{.Source}}{{end}}{{end}}' clinicsign-db)"
+   PASS="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/run/secrets/pgbackrest_cipher_pass"}}{{.Source}}{{end}}{{end}}' clinicsign-db)"
+   docker run -d --name clinicsign-pitr --network none --user 70:70 --read-only --tmpfs /tmp --tmpfs /var/run/postgresql \
+     -v "$REPO:/var/lib/pgbackrest:ro" -v "$PASS:/run/secrets/pgbackrest_cipher_pass:ro" --entrypoint sh "$(docker inspect -f '{{.Image}}' clinicsign-db)" \
+     -c 'pgbackrest --stanza=clinicsign --type=time --target="$1" --target-action=promote restore && exec postgres -c archive_mode=off' sh "2026-12-01 10:41:00+01"
+   docker exec -it clinicsign-pitr psql -U app_migrator -d clinicsign   # consulte lo que necesite; luego: docker rm -f -v clinicsign-pitr
+   ```
+2. Si es lo esperado: haga una copia (`backup.sh`), pare la aplicación y la BD (`docker compose stop backend db`), **aparte** la carpeta de datos (`sudo mv volumes/pg volumes/pg.pre-pitr-FECHA && sudo install -d -o 70 -g 70 -m 700 volumes/pg`) y restaure en ella:
+   ```bash
+   docker compose run --rm --no-deps --entrypoint pgbackrest db --stanza=clinicsign --type=time --target="2026-12-01 10:41:00+01" --target-action=promote restore
+   docker compose up -d
+   ```
+3. Compruebe `/api/health`, la integridad de la auditoría desde el panel de IT y algún PDF firmado (los PDF no van en el repositorio de pgBackRest: los documentos firmados después del instante elegido quedan en `uploads` sin su fila en la BD). La BD continúa en una línea temporal nueva; haga enseguida una copia completa (`docker exec clinicsign-db pgbackrest --stanza=clinicsign --type=full backup`) y, cuando todo esté bien, borre `volumes/pg.pre-pitr-FECHA`.
+
+Para volver a la última transacción archivada (disco de la BD perdido, sin error humano), omita `--type` y `--target`.
 
 ### Migración de una instalación con SQLite (PD-02, T-02.4)
 
@@ -226,13 +262,14 @@ En Docker (detrás del proxy) se aceptan el propio host y los orígenes de `ALLO
 - Al arrancar avisa en el log si encuentra copias `.env.bak.*` (las deja `migrate-secrets.sh` con los secretos en claro: bórrelas cuando compruebe que todo funciona) o un `.env` / `license.key` legible por otros usuarios (`chmod 600`).
 - Los volúmenes de una instalación anterior pueden conservar `755`/`644`: `sudo chmod -R go-rwx volumes/uploads volumes/keys volumes/db`.
 - PostgreSQL se ejecuta como UID 70 y exige su carpeta en `0700`: `sudo chown -R 70:70 volumes/pg && sudo chmod 700 volumes/pg` (lo hace `setup-install.sh`).
+- El repositorio de pgBackRest también es del UID 70: `sudo mkdir -p volumes/pgbackrest && sudo chown -R 70:70 volumes/pgbackrest && sudo chmod 750 volumes/pgbackrest` (o la ruta de `PGBACKREST_REPO_PATH`; lo hace `setup-install.sh`). Si falta o no es del UID 70, `clinicsign-db` no pasa a sano y la aplicación no arranca.
 - **Cuarentena de departamentos eliminados.** Al dar de baja un departamento, sus PDF, plantillas y certificado no se borran: se mueven a `uploads/_deleted/<id>-<fecha>/` (la baja queda en la auditoría global con esa ruta). Pueden estar sujetos a plazos legales de conservación (por defecto 5 años, `RETENTION_YEARS`): vacíe esa carpeta a mano cuando venzan, y consérvela mientras tanto en las copias de seguridad.
 
 ### Endurecimiento de contenedores y secretos
-- **Secretos como archivos.** `./setup-install.sh` crea `./secrets/` (permisos 700) con `jwt_secret`, `superadmin_jwt_secret`, `crypto_secret`, `engine_api_key`, `engine_cert_password`, `db_password` (superusuario de PostgreSQL `app_migrator`, que leen el contenedor de la BD y el servicio `db-migrate`: dueño UID 70, grupo 1000, `640`) y `db_app_password` (rol `clinicsign_app` del backend, `600`); Docker los monta en `/run/secrets`. Ya no están en el `.env` ni son visibles con `docker inspect`. **Ejecute la instalación con `sudo`**: cada archivo se asigna al usuario del contenedor que lo lee y queda en `600` (backend UID 1000; `engine_cert_password` del motor, UID 10001) y `engine_api_key`, que comparten ambos, en `640` con el grupo del motor. Sin `sudo` no se pueden asignar y quedan en `644` con un aviso (los contenedores no podrían leer un `600` ajeno). En una instalación existente: `sudo ./scripts/migrate-secrets.sh` los deja igual. **Incluya `./secrets` en las copias de seguridad** (en especial `crypto_secret`: sin él no se pueden descifrar las contraseñas de los certificados guardados) y no lo suba a ningún repositorio.
-- **Instalación existente con secretos en el `.env`:** ejecute una vez `./scripts/migrate-secrets.sh` (conserva los valores actuales, genera `engine_api_key`, `db_password` y `db_app_password` si no existían y guarda una copia `.env.bak.*` que debe borrar cuando todo funcione) y luego `docker compose up -d --build`.
+- **Secretos como archivos.** `./setup-install.sh` crea `./secrets/` (permisos 700) con `jwt_secret`, `superadmin_jwt_secret`, `crypto_secret`, `engine_api_key`, `engine_cert_password`, `db_password` (superusuario de PostgreSQL `app_migrator`, que leen el contenedor de la BD y el servicio `db-migrate`: dueño UID 70, grupo 1000, `640`), `db_app_password` (rol `clinicsign_app` del backend, `600`) y `pgbackrest_cipher_pass` (cifrado del repositorio de WAL, solo el contenedor de la BD: dueño UID 70, `600`); Docker los monta en `/run/secrets`. Ya no están en el `.env` ni son visibles con `docker inspect`. **Ejecute la instalación con `sudo`**: cada archivo se asigna al usuario del contenedor que lo lee y queda en `600` (backend UID 1000; `engine_cert_password` del motor, UID 10001) y `engine_api_key`, que comparten ambos, en `640` con el grupo del motor. Sin `sudo` no se pueden asignar y quedan en `644` con un aviso (los contenedores no podrían leer un `600` ajeno). En una instalación existente: `sudo ./scripts/migrate-secrets.sh` los deja igual. **Incluya `./secrets` en las copias de seguridad** (en especial `crypto_secret`: sin él no se pueden descifrar las contraseñas de los certificados guardados) y no lo suba a ningún repositorio.
+- **Instalación existente con secretos en el `.env`:** ejecute una vez `./scripts/migrate-secrets.sh` (conserva los valores actuales, genera `engine_api_key`, `db_password`, `db_app_password` y `pgbackrest_cipher_pass` si no existían y guarda una copia `.env.bak.*` que debe borrar cuando todo funcione) y luego `docker compose up -d --build`.
 - **Contenedores:** sistema de archivos de solo lectura, sin capacidades de Linux, sin escalada de privilegios, límite de procesos y healthchecks. Ningún proceso de aplicación se ejecuta como root; el proxy nginx arranca como root solo para abrir los puertos 80/443 y sus procesos de trabajo pasan a un usuario sin privilegios.
-- **Comprobación tras desplegar:** `docker compose up -d && ./scripts/verify-containers.sh` (revisa solo lectura, capacidades, usuario, healthcheck y que no haya secretos en el entorno; en `clinicsign-db`, además, que no publique puertos y que solo esté en la red interna; y avisa si el reloj del host no está sincronizado o se desvía del NTP; ver «Reloj del servidor y NTP»).
+- **Comprobación tras desplegar:** `docker compose up -d && ./scripts/verify-containers.sh` (revisa solo lectura, capacidades, usuario, healthcheck y que no haya secretos en el entorno; en `clinicsign-db`, además, que no publique puertos, que solo esté en la red interna y que el WAL se archive con pgBackRest; y avisa si el reloj del host no está sincronizado o se desvía del NTP; ver «Reloj del servidor y NTP»).
 - **Si un contenedor no arranca tras activar el endurecimiento**, mire `docker compose logs <servicio>`: un error "Read-only file system" indica una ruta de escritura no prevista; añádala como volumen o `tmpfs` en `docker-compose.yml` (no desactive `read_only` globalmente).
 - El frontend escucha en el puerto interno **8080** (el proxy apunta a `frontend:8080`).
 

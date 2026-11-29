@@ -46,6 +46,9 @@ expect "backend/prisma/schema.prisma" "backend docker"
 expect "backend/prisma/seed.ts" "backend docker"
 expect "frontend-tablet/.dockerignore" "frontend docker"
 expect "nginx-proxy.conf" "backend docker"
+# Imagen de PostgreSQL con pgBackRest (T-02.5b)
+expect "db/Dockerfile" "backend docker"
+expect "db/healthcheck.sh" "backend shell docker"
 expect "tools/biometric-escrow/requirements.txt" "escrow licenses"
 # Scripts
 expect "scripts/backup.sh" "backend shell"
