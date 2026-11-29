@@ -1,4 +1,4 @@
-import type { TemplateElement } from '../editor/TemplatePdfCanvas';
+import type { TemplateElement } from '../../features/templates/components/TemplatePdfCanvas';
 import { FIELD_TYPE_LABEL } from '../../features/signatures/fields';
 import { DOC_SIGNER_ROLES, SIGNER_ROLE_LABEL, type DocSignerRole } from '../../features/signatures/signers';
 

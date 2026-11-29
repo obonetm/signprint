@@ -78,7 +78,7 @@ el resumen que recibió el agente):
 ## Consecuencias
 
 - La tabla de `backend/src/domain/documentState.ts` conserva D1, D2, D4–D7 y D9 con su comentario, y su test
-  (`backend/src/__tests__/security/t00-6-document-state.test.ts`) recorre la matriz completa.
+  (`backend/src/__tests__/plan/t00-6-document-state.test.ts`) recorre la matriz completa.
 - **D3, pendiente de aplicar (2026-11-28).** El panel de IT de la tablet depende hoy del reclamo: en
   `frontend-tablet/src/App.tsx` la vista de IT (`isAdmin`, rol IT o SuperAdmin) abre un documento pendiente con
   plantilla mediante `useClaimDocument` (`POST /api/documents/:id/claim`) y el editor. Quitar el reclamo a IT rompería

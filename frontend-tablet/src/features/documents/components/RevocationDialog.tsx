@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { FileX2, Loader2 } from 'lucide-react';
-import api from '../../lib/api';
-import { notify } from '../../lib/notify';
-import { apiErrorMessage } from '../../lib/api-error';
-import { normalizeCsv } from '../../lib/verification';
+import api from '../../../lib/api';
+import { notify } from '../../../lib/notify';
+import { apiErrorMessage } from '../../../lib/api-error';
+import { normalizeCsv } from '../../../lib/verification';
 
 interface RevocationDialogProps {
   /** Documento concreto (listado de firmados). Sin él, se pide el CSV de la copia del paciente. */

@@ -1,5 +1,5 @@
 import { Settings, PenTool, Type, CheckSquare, Save, Upload, X, Loader2 } from 'lucide-react';
-import { TemplatePdfCanvas } from '../editor/TemplatePdfCanvas';
+import { TemplatePdfCanvas } from '../../features/templates/components/TemplatePdfCanvas';
 import { useTemplateEditor, UseTemplateEditorProps } from '../../features/templates/hooks/useTemplateEditor';
 import type { EvidenceLevel } from '../../features/signatures/biometrics/evidence';
 import { DOC_SIGNER_ROLES, SIGNER_ROLE_LABEL, type DocSignerRole } from '../../features/signatures/signers';

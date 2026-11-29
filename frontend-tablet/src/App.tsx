@@ -22,15 +22,15 @@ import { useSession } from './contexts/AuthContext';
 import { lazyView, ViewLoading } from './lib/lazy-view';
 import { useClaimDocument } from './features/documents/hooks/useClaimDocument';
 import { useSocket } from './hooks/useSocket';
-import { useDocuments } from './hooks/useDocuments';
+import { useDocuments } from './features/documents/hooks/useDocuments';
 import { ROLES } from './types';
-import type { SettingsTab } from './pages/admin/Settings';
+import type { SettingsTab } from './pages/it/Settings';
 import { sessionStore } from './lib/session';
 
-// Fase 10c: las pantallas de administraciÃ³n se descargan al abrirlas (el editor de firma, no: ha de ir sin red)
-const TemplateBuilder = lazyView(() => import('./pages/admin/TemplateBuilder').then(m => m.TemplateBuilder));
-const SignedDocumentsList = lazyView(() => import('./pages/admin/SignedDocumentsList').then(m => m.SignedDocumentsList));
-const SettingsView = lazyView(() => import('./pages/admin/Settings').then(m => m.Settings));
+// Fase 10c: las pantallas de IT se descargan al abrirlas (el editor de firma, no: ha de ir sin red)
+const TemplateBuilder = lazyView(() => import('./pages/it/TemplateBuilder').then(m => m.TemplateBuilder));
+const SignedDocumentsList = lazyView(() => import('./pages/it/SignedDocumentsList').then(m => m.SignedDocumentsList));
+const SettingsView = lazyView(() => import('./pages/it/Settings').then(m => m.Settings));
 const SuperAdminLayout = lazyView(() => import('./components/superadmin/SuperAdminLayout').then(m => m.SuperAdminLayout));
 
 type AppView = 'list' | 'editor' | 'template-builder' | 'signed' | 'settings' | 'it-command-center';

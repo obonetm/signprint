@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { endDeviceSession, endOperatorSession, sessionStore } from '../lib/session';
-import { onAdminRefresh, requestAdminRefresh } from '../lib/admin-refresh';
+import { onPanelRefresh, requestPanelRefresh } from '../lib/panel-refresh';
 
 /** AUDITORIA SPA-5 (restos): acceso tipado a la sesión y canal de recarga de los paneles de administración. */
 describe('sessionStore', () => {
@@ -31,13 +31,13 @@ describe('sessionStore', () => {
   });
 });
 
-describe('admin-refresh', () => {
+describe('panel-refresh', () => {
   it('avisa a los suscritos hasta que se dan de baja', () => {
     const a = vi.fn();
-    const off = onAdminRefresh(a);
-    requestAdminRefresh();
+    const off = onPanelRefresh(a);
+    requestPanelRefresh();
     off();
-    requestAdminRefresh();
+    requestPanelRefresh();
     expect(a).toHaveBeenCalledTimes(1);
   });
 });

@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../lib/api', () => ({ API_BASE: '', default: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }));
 // Solo se usan sus tipos; el módulo real configura el worker de pdf.js, que no hace falta aquí
-vi.mock('../components/editor/TemplatePdfCanvas', () => ({}));
+vi.mock('../features/templates/components/TemplatePdfCanvas', () => ({}));
 
 import { useIdleTimer } from '../hooks/useIdleTimer';
 import { useTemplateEditor, type UseTemplateEditorProps } from '../features/templates/hooks/useTemplateEditor';
-import { initialEditorData } from '../pages/admin/TemplateBuilder';
+import { initialEditorData } from '../pages/it/TemplateBuilder';
 import type { Template } from '../types';
 
 /** Regresiones de la fase 1 de AUDITORIA.md (ROB-5 y ROB-6). Ambas fallan con el código anterior. */

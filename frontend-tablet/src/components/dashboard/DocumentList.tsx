@@ -2,7 +2,7 @@ import { useState } from 'react';
 import api, { API_BASE } from '../../lib/api';
 import { FileText, AlertCircle, Loader2 } from 'lucide-react';
 import type { Document } from '../../types/index';
-import type { DocumentsLoadState } from '../../hooks/useDocuments';
+import type { DocumentsLoadState } from '../../features/documents/hooks/useDocuments';
 import { FallbackModal } from './FallbackModal';
 
 import { DocumentCard } from './DocumentCard';

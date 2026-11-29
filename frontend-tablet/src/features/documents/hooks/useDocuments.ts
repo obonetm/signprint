@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
-import api, { API_BASE } from '../lib/api';
-import { socket } from '../lib/socket';
-import { notify } from '../lib/notify';
-import type { Document, DocumentEventPayload } from '../types/index';
-import { DOCUMENT_STATUS, isActiveStatus } from '../types';
-import { sessionStore } from '../lib/session';
+import api, { API_BASE } from '../../../lib/api';
+import { socket } from '../../../lib/socket';
+import { notify } from '../../../lib/notify';
+import type { Document, DocumentEventPayload } from '../../../types/index';
+import { DOCUMENT_STATUS, isActiveStatus } from '../../../types';
+import { sessionStore } from '../../../lib/session';
 
 const KIOSK_GROUP_KEY = 'kiosk_device_group';
 /** Agrupa varios eventos seguidos (p. ej. una ráfaga de subidas) en una sola recarga de la lista. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildValueElements, selectRadio, validateFieldValues, type FieldDef } from '../features/signatures/fields';
-import { parseOptions } from '../components/admin/FieldProperties';
+import { parseOptions } from '../components/it/FieldProperties';
 import { deriveSlots } from '../features/signatures/signers';
 
 const g = { x: 1, y: 2, width: 3, height: 4, page: 1 };

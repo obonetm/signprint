@@ -22,7 +22,7 @@ vi.mock('../lib/socket', () => ({
 }));
 const emit = (event: string, payload: DocumentEventPayload) => act(() => { handlers.get(event)?.forEach(h => h(payload)); });
 
-import { useDocuments } from '../hooks/useDocuments';
+import { useDocuments } from '../features/documents/hooks/useDocuments';
 
 const doc = (id: string, deviceGroup: string | null, createdAt = '2026-10-31T10:00:00Z') => ({
   id, deviceGroup, createdAt, status: 'PENDING', fileName: `${id}.pdf`,
