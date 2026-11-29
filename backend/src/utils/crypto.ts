@@ -10,8 +10,8 @@ import { config } from '../config-schema';
  *  - `context` (p. ej. "p12_password:<tenantId>") se autentica como AAD: un valor cifrado para un
  *    ajuste/departamento no se puede copiar a otro y seguir siendo válido.
  *
- * El formato antiguo (AES-256-CBC sin autenticación, "iv:hex", clave = SHA-256 del secreto) solo se
- * puede LEER para migrarlo (upgrade-ciphertexts); nunca se escribe.
+ * El formato antiguo (AES-256-CBC sin autenticación, "iv:hex") ya no se lee: nunca hubo instalaciones con
+ * datos en ese formato y aceptarlo permitía un descifrado sin autenticar.
  *
  * Un fallo de descifrado SIEMPRE lanza error: antes se devolvía el texto cifrado como si fuera la
  * contraseña, lo que ocultaba manipulaciones y errores de configuración.
@@ -23,7 +23,6 @@ const IV_BYTES = 12;
 const TAG_BYTES = 16;
 const MIN_SECRET_LENGTH = 16;
 const SCRYPT = { N: 16384, r: 8, p: 1 } as const;
-const LEGACY_RE = /^[0-9a-f]{32}:[0-9a-f]+$/;
 
 export class CryptoError extends Error {
   constructor(message: string) {
@@ -61,10 +60,6 @@ export function isV2Ciphertext(value: string): boolean {
   return typeof value === 'string' && value.startsWith(V2_PREFIX);
 }
 
-export function isLegacyCiphertext(value: string): boolean {
-  return typeof value === 'string' && LEGACY_RE.test(value);
-}
-
 export function encryptString(plain: string, context = ''): string {
   const salt = crypto.randomBytes(SALT_BYTES);
   const iv = crypto.randomBytes(IV_BYTES);
@@ -94,22 +89,5 @@ export function decryptString(token: string, context = ''): string {
     }
   }
 
-  if (isLegacyCiphertext(token)) {
-    return decryptLegacyCbc(token);
-  }
-
   throw new CryptoError('El valor no tiene un formato cifrado reconocido.');
-}
-
-/** Solo lectura del formato antiguo (para migrarlo). CBC no autentica: un fallo de relleno es la única señal. */
-function decryptLegacyCbc(token: string): string {
-  try {
-    const [ivHex, encryptedHex] = token.split(':');
-    const key = crypto.createHash('sha256').update(String(getSecret())).digest();
-    const decipher = crypto.createDecipheriv('aes-256-cbc', key, Buffer.from(ivHex, 'hex'));
-    return decipher.update(encryptedHex, 'hex', 'utf8') + decipher.final('utf8');
-  } catch (error) {
-    if (error instanceof CryptoError) throw error;
-    throw new CryptoError('No se pudo descifrar el valor (formato antiguo).');
-  }
 }

@@ -258,7 +258,7 @@ En Docker (detrás del proxy) se aceptan el propio host y los orígenes de `ALLO
 ### Cabeceras de seguridad y puerto HTTPS
 - El proxy (`nginx-proxy.conf`) y el contenedor del frontend (`frontend-tablet/nginx.conf`) envían HSTS, `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` y `Referrer-Policy: no-referrer`, y no revelan la versión de nginx. Si cambia la CSP, cámbiela **en los dos archivos** (un test lo comprueba).
 - **HSTS:** tras la primera visita por HTTPS, el navegador se niega durante un año a usar HTTP en ese nombre de host. Use un certificado en el que las tablets confíen antes de exponerlo; no active HSTS en un nombre que también sirva otras aplicaciones solo por HTTP.
-- La fuente Inter se descarga de Google Fonts (permitido en la CSP). Sin salida a Internet la interfaz usa la fuente del sistema; para no depender de Google, sirva la fuente desde el propio frontend y quite esos dominios de la CSP.
+- La tablet usa las fuentes del sistema (Roboto en Android, San Francisco en iPad, Segoe UI en Windows): no descarga nada de Internet y la CSP no admite ningún origen externo.
 - **Puerto HTTPS no estándar:** `nginx-proxy.conf` es una plantilla. Al arrancar, la imagen nginx sustituye `${HTTPS_PORT}` (lo pasa `docker-compose.yml` desde el `.env`) y el redirect HTTP→HTTPS apunta a `https://<host>:<HTTPS_PORT>/`. Si cambia `HTTPS_PORT`, basta con `docker compose up -d proxy`. Si usa nginx fuera de este compose, sustituya `${HTTPS_PORT}` a mano en el archivo.
 - Comprobación: `curl -sI http://<host>:<HTTP_PORT>/` debe devolver `301` con `Location: https://<host>:<HTTPS_PORT>/`, y `curl -skI https://<host>:<HTTPS_PORT>/` las cabeceras anteriores.
 
@@ -268,15 +268,6 @@ En Docker (detrás del proxy) se aceptan el propio host y los orígenes de `ALLO
 
 ### Nombres de los PDF firmados (sin datos personales)
 - Los PDF firmados se guardan como `uploads/<departamento>/completed/AAAA/MM/<uuid>_firmado.pdf`: ni el nombre ni la ruta llevan DNI, nombre, apellidos o NHC. El **patrón de nombre de la plantilla** (`[DNI]_[APELLIDO1]…`) ya no se usa en disco: solo da el nombre que ve el usuario al descargar (cabecera `Content-Disposition`). Los originales pendientes ya se guardaban con un nombre aleatorio. Al imprimir, el trabajo de CUPS lleva el nombre UUID.
-- **Instalaciones existentes:** los PDF firmados con versiones anteriores (`DNI_APELLIDOS_NHC…_firmado.pdf`) se renombran solos al arrancar el backend a `<id del documento>_firmado.pdf` en la misma carpeta, actualizando la ruta en la BD y en el registro de auditoría. El log muestra `[M9-a] PDF firmados: N renombrados, …`; sin nada que migrar no escribe nada. Es idempotente y seguro ante fallos: si la BD falla, el archivo recupera su nombre; si el proceso se corta entre el renombrado y la BD, el siguiente arranque lo completa (`recuperados`). Los documentos cuyo PDF no está en disco se dejan como están y se avisan por id (`sin archivo`).
-- Antes de actualizar, haga copia de `volumes/uploads` y de la BD (como en cualquier despliegue). Para ver qué haría sin cambiar nada, o relanzarlo a mano:
-
-  ```bash
-  docker compose exec backend node dist/bootstrap/rename-signed-pdfs.js --dry-run
-  docker compose exec backend node dist/bootstrap/rename-signed-pdfs.js
-  ```
-
-  En desarrollo: `cd backend && npx ts-node src/bootstrap/rename-signed-pdfs.ts [--dry-run]`. Sale con código 1 si algún documento no se pudo migrar (revise los avisos `[M9-a]`).
 - Los PDF del puesto (carpeta del agente Windows: `spooler-mock`, `procesados`, `errores`) conservan el nombre que les da el sistema que imprime; el agente no lo cambia y en sus logs solo aparece un hash. Si ese nombre lleva datos del paciente, limpie esas carpetas según la política del centro.
 
 ### Verificación de documentos firmados (CSV y QR)

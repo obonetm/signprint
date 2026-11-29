@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenFor, prisma } from '../helpers';
 import appPrisma from '../../lib/prisma';
-import { detectDefaultCredentials, seedInitialData } from '../../bootstrap/initial-data';
+import { detectDefaultCredentials, seedInitialData } from '../../seed/initial-data';
 
 const KNOWN_DEFAULTS = ['admin1234', '1234'];
 

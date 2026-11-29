@@ -5,10 +5,8 @@ import fs from 'fs';
 import path from 'path';
 import { removeTestDb } from '../test-db';
 import { api, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
-import appPrisma from '../../lib/prisma';
-import { CryptoError, decryptString, encryptString, isLegacyCiphertext, isV2Ciphertext } from '../../utils/crypto';
+import { CryptoError, decryptString, encryptString, isV2Ciphertext } from '../../utils/crypto';
 import { settingContext } from '../../services/settings-security';
-import { upgradeLegacyCiphertexts } from '../../bootstrap/upgrade-ciphertexts';
 import { TsaService } from '../../services/tsa.service';
 import { MAX_CERTIFICATE_BYTES } from '../../routes/certificate.routes';
 
@@ -80,46 +78,9 @@ describe('M1 · cifrado AES-GCM', () => {
     expect(() => encryptString('x')).toThrow(/CRYPTO_SECRET/);
   });
 
-  it('el formato antiguo (AES-CBC) todavía se puede LEER para migrarlo, pero nunca se escribe', () => {
-    const old = legacyCbc('clave-antigua');
-    expect(isLegacyCiphertext(old)).toBe(true);
-    expect(decryptString(old)).toBe('clave-antigua');
-    expect(isLegacyCiphertext(encryptString('x'))).toBe(false);
-    // CBC no autentica: con otra clave, el relleno PKCS#7 sale válido por azar ~1 de cada 256 veces. Con un IV
-    // aleatorio este caso fallaba de forma intermitente; con un IV fijo el resultado es determinista.
-    const fixedIv = Buffer.alloc(16, 7);
-    expect(() => decryptString(legacyCbc('x', 'otro-secreto-' + 'q'.repeat(20), fixedIv))).toThrow(CryptoError);
-  });
-});
-
-describe('M1 · migración de secretos antiguos', () => {
-  it('migra p12_password (CBC), smtp_pass (enc1: y en claro); deja intactos los ya migrados y los ilegibles; es idempotente', async () => {
-    const [t1, t2, t3, t4] = await Promise.all([makeTenant(), makeTenant(), makeTenant(), makeTenant()]);
-    const put = (tenantId: string, key: string, value: string) => prisma.setting.create({ data: { tenantId, key, value } });
-    const unreadable = legacyCbc('perdida', 'otro-secreto-' + 'q'.repeat(20));
-    const alreadyV2 = encryptString('ya-migrada', settingContext('smtp_pass', t4.tenant.id));
-
-    await put(t1.tenant.id, 'p12_password', legacyCbc('p12-uno'));
-    await put(t1.tenant.id, 'smtp_pass', 'enc1:' + legacyCbc('smtp-uno'));
-    await put(t2.tenant.id, 'smtp_pass', 'smtp-en-claro');
-    await put(t3.tenant.id, 'p12_password', unreadable);
-    await put(t4.tenant.id, 'smtp_pass', alreadyV2);
-
-    const quiet = { log: jest.fn(), warn: jest.fn() };
-    const first = await upgradeLegacyCiphertexts(appPrisma, quiet);
-    expect(first).toEqual({ upgraded: 3, failed: 1 });
-    expect(quiet.warn).toHaveBeenCalledWith(expect.stringContaining(t3.tenant.id));
-
-    const get = async (tenantId: string, key: string) => (await prisma.setting.findUniqueOrThrow({ where: { tenantId_key: { tenantId, key } } })).value;
-    expect(await get(t1.tenant.id, 'p12_password')).toMatch(/^v2\./);
-    expect(decryptString(await get(t1.tenant.id, 'p12_password'), settingContext('p12_password', t1.tenant.id))).toBe('p12-uno');
-    expect(decryptString(await get(t1.tenant.id, 'smtp_pass'), settingContext('smtp_pass', t1.tenant.id))).toBe('smtp-uno');
-    expect(decryptString(await get(t2.tenant.id, 'smtp_pass'), settingContext('smtp_pass', t2.tenant.id))).toBe('smtp-en-claro');
-    expect(await get(t3.tenant.id, 'p12_password')).toBe(unreadable);          // no se destruye lo que no se puede leer
-    expect(await get(t4.tenant.id, 'smtp_pass')).toBe(alreadyV2);
-
-    const second = await upgradeLegacyCiphertexts(appPrisma, quiet);
-    expect(second.upgraded).toBe(0);
+  it('el formato antiguo (AES-CBC sin autenticar) ya no se acepta: nunca hubo datos que migrar', () => {
+    expect(() => decryptString(legacyCbc('clave-antigua'))).toThrow(CryptoError);
+    expect(() => decryptString(legacyCbc('clave-antigua'))).toThrow(/formato cifrado reconocido/);
   });
 });
 
@@ -320,11 +281,11 @@ describe('M1 · uso del certificado al firmar', () => {
     expect(form.get('cert_file')).toBeInstanceOf(Blob);
   });
 
-  it('sigue funcionando con una contraseña guardada en el formato antiguo (antes de migrar)', async () => {
+  it('una contraseña en el formato antiguo (AES-CBC) no se descifra: 422 y no se llama al motor', async () => {
     putCert();
     await putPassword(legacyCbc('clave-vieja'));
-    await sign();
-    expect((fetchSpy.mock.calls[0][1].body as FormData).get('cert_pass')).toBe('clave-vieja');
+    await expect(sign()).rejects.toMatchObject({ statusCode: 422, message: expect.stringContaining('no se puede descifrar') });
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('sin certificado propio no adjunta nada (usa el del motor)', async () => {
