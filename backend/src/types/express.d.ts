@@ -9,6 +9,8 @@ declare global {
       tenant?: Tenant | null;
       currentUser?: CurrentUser;
       operatorId?: string;
+      /** ADR-0009: la petición la hace el agente de ingesta con la clave del departamento (allowLocalhostOrAuth) */
+      isLocalAgent?: boolean;
       /** SEC-7: `iat` (segundos) del token de sesión; sirve para exigir un PIN reciente */
       authenticatedAt?: number;
       requestId?: string;

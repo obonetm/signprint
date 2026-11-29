@@ -1,0 +1,276 @@
+{
+  "$comment": "Ejemplos de docs/contracts/audit-event.schema.json. Los dos registros válidos de la raíz forman una cadena real: el test comprueba que prevHash enlaza y que hash coincide con computeAuditHash. Cada caso puede apuntar a una definición con `def` (apiView, siemMessage); sin `def`, a la raíz.",
+  "valid": [
+    {
+      "nombre": "primer registro de la cadena (prevHash = 64 ceros)",
+      "valor": {
+        "id": "5a0f9c34-1b2d-4e67-8c90-a1b2c3d4e5f6",
+        "tenantId": "7c1e4b9a-2d63-4f08-8a51-9b6e0d3f4c27",
+        "documentId": null,
+        "eventType": "LOGIN_OK",
+        "operatorId": "IT01",
+        "timestamp": "2026-11-28T08:15:02.114Z",
+        "description": "Inicio de sesión de IT.",
+        "chainSeq": 1,
+        "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "hash": "5a4763be8cd7a8423523f0b9cd33a53cb40fc1a22883a11df2cb7983b5ddc234"
+      }
+    },
+    {
+      "nombre": "segundo registro, con documento",
+      "valor": {
+        "id": "9d8e7f60-5a4b-4c3d-b2a1-0f9e8d7c6b5a",
+        "tenantId": "7c1e4b9a-2d63-4f08-8a51-9b6e0d3f4c27",
+        "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+        "eventType": "DOCUMENT_SIGNED",
+        "operatorId": "TAB-0007",
+        "timestamp": "2026-11-28T08:21:47.903Z",
+        "description": "Documento firmado y sellado.",
+        "chainSeq": 2,
+        "prevHash": "5a4763be8cd7a8423523f0b9cd33a53cb40fc1a22883a11df2cb7983b5ddc234",
+        "hash": "53d9bee789faa98fe861efda086ed222b4cec8b5dbb1dcb9e6f41aae1754ca2d"
+      }
+    },
+    {
+      "nombre": "tercer registro: caducidad marcada por el cron (DOCUMENT_EXPIRING, T-00.6)",
+      "valor": {
+        "id": "3c2b1a09-8f7e-4d6c-a5b4-c3d2e1f0a9b8",
+        "tenantId": "7c1e4b9a-2d63-4f08-8a51-9b6e0d3f4c27",
+        "documentId": "4e6a8c0b-2d4f-4a6b-8c0d-2e4f6a8b0c1d",
+        "eventType": "DOCUMENT_EXPIRING",
+        "operatorId": "SYSTEM_CRON",
+        "timestamp": "2026-11-28T09:00:00.412Z",
+        "description": "Plazo de firma de 12 horas vencido: el documento se marca para caducar y se borrará su archivo.",
+        "chainSeq": 3,
+        "prevHash": "53d9bee789faa98fe861efda086ed222b4cec8b5dbb1dcb9e6f41aae1754ca2d",
+        "hash": "2f01a7a7e208850a9e249dd8abee342120bf1a2ae139ba594705f8db6d45d484"
+      }
+    },
+    {
+      "def": "apiView",
+      "nombre": "elemento de GET /api/audit",
+      "valor": {
+        "id": "9d8e7f60-5a4b-4c3d-b2a1-0f9e8d7c6b5a",
+        "timestamp": "2026-11-28T08:21:47.903Z",
+        "eventType": "DOCUMENT_SIGNED",
+        "operatorId": "TAB-0007",
+        "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+        "description": "Documento firmado y sellado.",
+        "chainSeq": 2,
+        "hash": "53d9bee789faa98fe861efda086ed222b4cec8b5dbb1dcb9e6f41aae1754ca2d"
+      }
+    },
+    {
+      "def": "siemMessage",
+      "nombre": "mensaje del SIEM sin descripción",
+      "valor": {
+        "id": "9d8e7f60-5a4b-4c3d-b2a1-0f9e8d7c6b5a",
+        "ts": "2026-11-28T08:21:47.903Z",
+        "tenantId": "7c1e4b9a-2d63-4f08-8a51-9b6e0d3f4c27",
+        "event": "DOCUMENT_SIGNED",
+        "operator": "TAB-0007",
+        "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+        "chainSeq": 2,
+        "hash": "53d9bee789faa98fe861efda086ed222b4cec8b5dbb1dcb9e6f41aae1754ca2d"
+      }
+    },
+    {
+      "def": "siemMessage",
+      "nombre": "mensaje del SIEM con descripción (SIEM_INCLUDE_DESCRIPTION=true)",
+      "valor": {
+        "id": "5a0f9c34-1b2d-4e67-8c90-a1b2c3d4e5f6",
+        "ts": "2026-11-28T08:15:02.114Z",
+        "tenantId": "7c1e4b9a-2d63-4f08-8a51-9b6e0d3f4c27",
+        "event": "LOGIN_OK",
+        "operator": "IT01",
+        "documentId": null,
+        "chainSeq": 1,
+        "hash": "5a4763be8cd7a8423523f0b9cd33a53cb40fc1a22883a11df2cb7983b5ddc234",
+        "description": "Inicio de sesión de IT."
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "nombre": "tipo de evento fuera del catálogo",
+      "motivo": "eventType es un catálogo cerrado",
+      "valor": {
+        "id": "9d8e7f60-5a4b-4c3d-b2a1-0f9e8d7c6b5a",
+        "tenantId": "7c1e4b9a-2d63-4f08-8a51-9b6e0d3f4c27",
+        "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+        "eventType": "DOCUMENT_DELETED",
+        "operatorId": "TAB-0007",
+        "timestamp": "2026-11-28T08:21:47.903Z",
+        "description": "Documento firmado y sellado.",
+        "chainSeq": 2,
+        "prevHash": "5a4763be8cd7a8423523f0b9cd33a53cb40fc1a22883a11df2cb7983b5ddc234",
+        "hash": "53d9bee789faa98fe861efda086ed222b4cec8b5dbb1dcb9e6f41aae1754ca2d"
+      }
+    },
+    {
+      "nombre": "campos del Anexo B (seq, at, actor)",
+      "motivo": "forma futura del Anexo B, no la vigente",
+      "valor": {
+        "id": "9d8e7f60-5a4b-4c3d-b2a1-0f9e8d7c6b5a",
+        "tenantId": "7c1e4b9a-2d63-4f08-8a51-9b6e0d3f4c27",
+        "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+        "eventType": "DOCUMENT_SIGNED",
+        "operatorId": "TAB-0007",
+        "timestamp": "2026-11-28T08:21:47.903Z",
+        "description": "Documento firmado y sellado.",
+        "chainSeq": 2,
+        "prevHash": "5a4763be8cd7a8423523f0b9cd33a53cb40fc1a22883a11df2cb7983b5ddc234",
+        "hash": "53d9bee789faa98fe861efda086ed222b4cec8b5dbb1dcb9e6f41aae1754ca2d",
+        "seq": 2,
+        "at": "2026-11-28T08:21:47.903Z",
+        "actor": {
+          "type": "user",
+          "id": "TAB-0007"
+        }
+      }
+    },
+    {
+      "nombre": "sin hash",
+      "motivo": "hash es obligatorio",
+      "valor": {
+        "id": "9d8e7f60-5a4b-4c3d-b2a1-0f9e8d7c6b5a",
+        "tenantId": "7c1e4b9a-2d63-4f08-8a51-9b6e0d3f4c27",
+        "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+        "eventType": "DOCUMENT_SIGNED",
+        "operatorId": "TAB-0007",
+        "timestamp": "2026-11-28T08:21:47.903Z",
+        "description": "Documento firmado y sellado.",
+        "chainSeq": 2,
+        "prevHash": "5a4763be8cd7a8423523f0b9cd33a53cb40fc1a22883a11df2cb7983b5ddc234"
+      }
+    },
+    {
+      "nombre": "hash que no es SHA-256 hex",
+      "motivo": "hash son 64 hex en minúscula",
+      "valor": {
+        "id": "9d8e7f60-5a4b-4c3d-b2a1-0f9e8d7c6b5a",
+        "tenantId": "7c1e4b9a-2d63-4f08-8a51-9b6e0d3f4c27",
+        "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+        "eventType": "DOCUMENT_SIGNED",
+        "operatorId": "TAB-0007",
+        "timestamp": "2026-11-28T08:21:47.903Z",
+        "description": "Documento firmado y sellado.",
+        "chainSeq": 2,
+        "prevHash": "5a4763be8cd7a8423523f0b9cd33a53cb40fc1a22883a11df2cb7983b5ddc234",
+        "hash": "xyz"
+      }
+    },
+    {
+      "nombre": "chainSeq cero",
+      "motivo": "la cadena empieza en 1",
+      "valor": {
+        "id": "9d8e7f60-5a4b-4c3d-b2a1-0f9e8d7c6b5a",
+        "tenantId": "7c1e4b9a-2d63-4f08-8a51-9b6e0d3f4c27",
+        "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+        "eventType": "DOCUMENT_SIGNED",
+        "operatorId": "TAB-0007",
+        "timestamp": "2026-11-28T08:21:47.903Z",
+        "description": "Documento firmado y sellado.",
+        "chainSeq": 0,
+        "prevHash": "5a4763be8cd7a8423523f0b9cd33a53cb40fc1a22883a11df2cb7983b5ddc234",
+        "hash": "53d9bee789faa98fe861efda086ed222b4cec8b5dbb1dcb9e6f41aae1754ca2d"
+      }
+    },
+    {
+      "nombre": "registro sin sellar (hash nulo)",
+      "motivo": "los registros sin sellar no son parte de la cadena",
+      "valor": {
+        "id": "9d8e7f60-5a4b-4c3d-b2a1-0f9e8d7c6b5a",
+        "tenantId": "7c1e4b9a-2d63-4f08-8a51-9b6e0d3f4c27",
+        "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+        "eventType": "DOCUMENT_SIGNED",
+        "operatorId": "TAB-0007",
+        "timestamp": "2026-11-28T08:21:47.903Z",
+        "description": "Documento firmado y sellado.",
+        "chainSeq": null,
+        "prevHash": null,
+        "hash": null
+      }
+    },
+    {
+      "nombre": "marca de tiempo sin formato",
+      "motivo": "timestamp es ISO 8601",
+      "valor": {
+        "id": "9d8e7f60-5a4b-4c3d-b2a1-0f9e8d7c6b5a",
+        "tenantId": "7c1e4b9a-2d63-4f08-8a51-9b6e0d3f4c27",
+        "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+        "eventType": "DOCUMENT_SIGNED",
+        "operatorId": "TAB-0007",
+        "timestamp": "ayer",
+        "description": "Documento firmado y sellado.",
+        "chainSeq": 2,
+        "prevHash": "5a4763be8cd7a8423523f0b9cd33a53cb40fc1a22883a11df2cb7983b5ddc234",
+        "hash": "53d9bee789faa98fe861efda086ed222b4cec8b5dbb1dcb9e6f41aae1754ca2d"
+      }
+    },
+    {
+      "nombre": "identificador que no es uuid",
+      "motivo": "id es uuid",
+      "valor": {
+        "id": "123",
+        "tenantId": "7c1e4b9a-2d63-4f08-8a51-9b6e0d3f4c27",
+        "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+        "eventType": "DOCUMENT_SIGNED",
+        "operatorId": "TAB-0007",
+        "timestamp": "2026-11-28T08:21:47.903Z",
+        "description": "Documento firmado y sellado.",
+        "chainSeq": 2,
+        "prevHash": "5a4763be8cd7a8423523f0b9cd33a53cb40fc1a22883a11df2cb7983b5ddc234",
+        "hash": "53d9bee789faa98fe861efda086ed222b4cec8b5dbb1dcb9e6f41aae1754ca2d"
+      }
+    },
+    {
+      "nombre": "campo extra",
+      "motivo": "additionalProperties: false (p. ej. la IP del Anexo B)",
+      "valor": {
+        "id": "9d8e7f60-5a4b-4c3d-b2a1-0f9e8d7c6b5a",
+        "tenantId": "7c1e4b9a-2d63-4f08-8a51-9b6e0d3f4c27",
+        "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+        "eventType": "DOCUMENT_SIGNED",
+        "operatorId": "TAB-0007",
+        "timestamp": "2026-11-28T08:21:47.903Z",
+        "description": "Documento firmado y sellado.",
+        "chainSeq": 2,
+        "prevHash": "5a4763be8cd7a8423523f0b9cd33a53cb40fc1a22883a11df2cb7983b5ddc234",
+        "hash": "53d9bee789faa98fe861efda086ed222b4cec8b5dbb1dcb9e6f41aae1754ca2d",
+        "ip": "10.0.0.5"
+      }
+    },
+    {
+      "def": "apiView",
+      "nombre": "GET /api/audit con prevHash",
+      "motivo": "la vista de la API no lleva prevHash ni tenantId",
+      "valor": {
+        "id": "9d8e7f60-5a4b-4c3d-b2a1-0f9e8d7c6b5a",
+        "timestamp": "2026-11-28T08:21:47.903Z",
+        "eventType": "DOCUMENT_SIGNED",
+        "operatorId": "TAB-0007",
+        "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+        "description": "Documento firmado y sellado.",
+        "chainSeq": 2,
+        "hash": "53d9bee789faa98fe861efda086ed222b4cec8b5dbb1dcb9e6f41aae1754ca2d",
+        "prevHash": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "def": "siemMessage",
+      "nombre": "SIEM con nombres del registro",
+      "motivo": "el SIEM usa ts, event y operator",
+      "valor": {
+        "id": "9d8e7f60-5a4b-4c3d-b2a1-0f9e8d7c6b5a",
+        "ts": "2026-11-28T08:21:47.903Z",
+        "tenantId": "7c1e4b9a-2d63-4f08-8a51-9b6e0d3f4c27",
+        "operator": "TAB-0007",
+        "documentId": "0b7d2f1e-6c58-4a34-9e0a-5d3c8f21a7b4",
+        "chainSeq": 2,
+        "hash": "53d9bee789faa98fe861efda086ed222b4cec8b5dbb1dcb9e6f41aae1754ca2d",
+        "eventType": "LOGIN_OK"
+      }
+    }
+  ]
+}

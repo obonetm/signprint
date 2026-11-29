@@ -10,6 +10,7 @@ import { appendAuditEntry, withAuditTransaction } from './audit.service';
 import { AppError } from '../errors';
 import { logger } from '../lib/logger';
 import { DOCUMENT_STATUS } from '../constants';
+import { actorForRole, DocumentEvent, resolveTransition, transition } from '../domain/documentState';
 import { errorCode } from '../utils/unknown';
 import { BiometricKeyService } from './biometric-key.service';
 import { assertBindingMatches, fileSha256, sha256Hex, signatureHashes } from './biometric-binding';
@@ -65,7 +66,7 @@ function findDocument(documentId: string, tenantId: string) {
 /** Paso 1: el documento existe, está en PROCESSING y lo firma quien lo reclamó, en la tablet que lo reclamó. */
 async function loadSignableDocument(
   documentId: string, tenantId: string, operatorId?: string, tabletId?: string, expectedVersion?: number,
-): Promise<{ document: SignableDocument; operatorId: string; tabletId: string }> {
+): Promise<{ signableDocument: SignableDocument; operatorId: string; tabletId: string }> {
   const document = await findDocument(documentId, tenantId);
   if (!document) {
     throw new AppError('Documento no encontrado.', 404);
@@ -87,7 +88,7 @@ async function loadSignableDocument(
   if (expectedVersion !== undefined && document.version !== expectedVersion) {
     throw conflictError();
   }
-  return { document, operatorId, tabletId };
+  return { signableDocument: document, operatorId, tabletId };
 }
 
 /** Paso 2: el PDF original en disco. Sin caer en document.filename: es el nombre original, que puede llevar datos del paciente (M9-a). */
@@ -246,11 +247,19 @@ export class SignatureService {
     /** B3: informe de la tablet sobre cada traspaso (páginas leídas, voz alta, ampliación, horas) */
     handoff?: unknown,
     /** B4: { decision: 'REJECTED', role, reason } si el paciente o su representante deniega el consentimiento */
-    consentDecision?: unknown
+    consentDecision?: unknown,
+    /** T-00.6: rol autenticado de quien firma (`req.currentUser.role`); de él sale el actor de la máquina de estados */
+    actorRole?: string
   ) {
+    // T-00.6: el actor sale del rol de la sesión (un rol desconocido o ausente: 403)
+    const actorKind = actorForRole(actorRole, operatorId ?? 'UNKNOWN').kind;
+
     // ── 1-2. Documento firmable y su PDF original ──
     const signable = await loadSignableDocument(documentId, tenantId, operatorId, tabletId, expectedVersion);
-    const { document } = signable;
+    // T-00.6: la clave no se llama `document` (el guardián marca cualquier desestructuración o acceso con ese nombre)
+    const document = signable.signableDocument;
+    // T-00.6: fallo rápido si ese actor no puede firmar (403), antes de llamar al motor; transition() lo repite
+    resolveTransition(document.status, DocumentEvent.SIGN, actorKind);
     // Comprobados en loadSignableDocument: quien firma es quien reclamó, en la tablet que reclamó
     operatorId = signable.operatorId;
     tabletId = signable.tabletId;
@@ -356,11 +365,13 @@ export class SignatureService {
     let result;
     try {
       result = await withAuditTransaction(tenantId, async (tx) => {
-        const { count } = await tx.document.updateMany({
+        // T-00.6: transición SIGN (PROCESSING → COMPLETED) con el OCC de siempre y DOCUMENT_SIGNED en la misma
+        // transacción. La auditoría de la firma va ahora antes de CONSENT_REVOKED del original (B5)
+        const signed = await transition(tx, document, DocumentEvent.SIGN, {
+          kind: actorKind,
+          operatorId: document.lockedByOperatorId ?? document.lockedByTabletId ?? 'UNKNOWN',
+        }, {
           where: {
-            id: documentId,
-            tenantId,
-            status: DOCUMENT_STATUS.PROCESSING,
             lockedByOperatorId: operatorId,
             lockedByTabletId: tabletId,
             // A2: el nonce comprobado sigue siendo el del reclamo (nadie liberó y volvió a reclamar entre medias)
@@ -368,7 +379,6 @@ export class SignatureService {
             ...(expectedVersion !== undefined ? { version: expectedVersion } : {}),
           },
           data: {
-            status: DOCUMENT_STATUS.COMPLETED,
             signedAt,
             signedPdfPath: signedRelPath,
             lockedByTabletId: null,
@@ -388,22 +398,6 @@ export class SignatureService {
             version: { increment: 1 },
             ...(encryptedVector ? { encryptedVector } : {}),
           },
-        });
-
-        if (count === 0) {
-          throw conflictError();
-        }
-
-        if (revokes) await markOriginalRevoked(tx, tenantId, documentId, revokes, signedAt, lockOperator, verificationCode);
-        await createSignatureSlots(tx, tenantId, documentId, signerSlots, tabletId, signedAt);
-
-        const updatedDocument = await tx.document.findUniqueOrThrow({ where: { id: documentId } });
-
-        const auditLog = await appendAuditEntry(tx, {
-          tenantId,
-          documentId,
-          eventType: 'DOCUMENT_SIGNED',
-          operatorId: document.lockedByOperatorId ?? document.lockedByTabletId ?? 'UNKNOWN',
           description: [
             'Documento firmado exitosamente y sellado de forma inmutable.',
             `Tableta: ${document.lockedByTabletId ?? 'desconocida'}.`,
@@ -419,6 +413,16 @@ export class SignatureService {
             ...(seal?.testCertificate ? [TEST_CERTIFICATE_MARK] : []),
           ].filter(Boolean).join(' '),
         });
+
+        if (!signed) {
+          throw conflictError();
+        }
+
+        if (revokes) await markOriginalRevoked(tx, tenantId, documentId, revokes, signedAt, lockOperator, verificationCode);
+        await createSignatureSlots(tx, tenantId, documentId, signerSlots, tabletId, signedAt);
+
+        const updatedDocument = await tx.document.findUniqueOrThrow({ where: { id: documentId } });
+        const auditLog = signed.auditLog;
 
         await appendSecondaryAudit(tx, tenantId, documentId, lockOperator, consent, evidenceDecision, timestamp);
 

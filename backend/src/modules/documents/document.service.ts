@@ -10,6 +10,7 @@ import path from 'path';
 import fs from 'fs';
 import { logger } from '../../lib/logger';
 import { AppError } from '../../errors';
+import type { DocumentActor } from '../../domain/documentState';
 
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
 
@@ -26,7 +27,8 @@ export class DocumentService {
     tenantId: string,
     body: unknown,
     file: Express.Multer.File,
-    extra: { externalId?: string; patientMetadata?: string; createdBy?: string } = {},
+    actor: DocumentActor,
+    extra: { externalId?: string; patientMetadata?: string } = {},
   ) {
     // 1. Zod Validation & Sanitization
     const validatedBody = await DocumentUploadService.validatePayload(body, file.path);
@@ -39,6 +41,7 @@ export class DocumentService {
       templateId: validatedBody.templateId,
       filePath: file.path,
       fileStorageName: path.join(tenantId, 'pending', file.filename),
+      actor,
       ...extra,
     });
 
@@ -57,14 +60,14 @@ export class DocumentService {
     return document;
   }
 
-  static async claimDocument(id: string, tenantId: string, tabletId: string, operatorId: string) {
-    const result = await DocumentRepository.claimDocument(id, tenantId, tabletId, operatorId);
+  static async claimDocument(id: string, tenantId: string, tabletId: string, actor: DocumentActor) {
+    const result = await DocumentRepository.claimDocument(id, tenantId, tabletId, actor);
     SocketService.emitDocument(tenantId, 'document:locked', result.updatedDocument);
     return result;
   }
 
-  static async releaseDocument(id: string, tenantId: string, operatorId: string, isIT: boolean) {
-    const document = await DocumentRepository.releaseDocument(id, tenantId, operatorId, isIT);
+  static async releaseDocument(id: string, tenantId: string, actor: DocumentActor) {
+    const document = await DocumentRepository.releaseDocument(id, tenantId, actor);
     SocketService.emitDocument(tenantId, 'document:updated', document);
     return document;
   }
@@ -81,7 +84,8 @@ export class DocumentService {
     privacyNoticeSha256?: unknown,
     signers?: unknown,
     handoff?: unknown,
-    consentDecision?: unknown
+    consentDecision?: unknown,
+    actorRole?: string
   ) {
     // ── Validaciones de entrada ──────────────────────────────────────
     // B4: con la negativa verbal puede no haber ninguna firma ni valor (pero sí una lista)
@@ -114,19 +118,19 @@ export class DocumentService {
       BiometricKeyService.validateEnvelope(encryptedVector);
     }
 
-    const result = await SignatureService.processSignature(id, tenantId, elements, version, encryptedVector, operatorId, tabletId, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision);
+    const result = await SignatureService.processSignature(id, tenantId, elements, version, encryptedVector, operatorId, tabletId, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision, actorRole);
     SocketService.emitDocument(tenantId, 'document:completed', result.updatedDocument);
     return result;
   }
 
   /** Cancela un documento pendiente. `auditDescription` sustituye el texto de auditoría por defecto (p. ej. la API v1). */
-  static async deleteDocument(id: string, tenantId: string, operatorId: string, auditDescription?: string) {
+  static async deleteDocument(id: string, tenantId: string, actor: DocumentActor, auditDescription?: string) {
     const document = await DocumentRepository.findById(id, tenantId);
     if (!document) {
       throw new AppError('Documento no encontrado o no pertenece a su departamento.', 404);
     }
 
-    const deletedDoc = await DocumentRepository.softDelete(id, document.tenantId, operatorId, auditDescription);
+    const deletedDoc = await DocumentRepository.softDelete(id, document.tenantId, actor, auditDescription);
 
     SocketService.emitDocument(document.tenantId, 'document:updated', deletedDoc);
 

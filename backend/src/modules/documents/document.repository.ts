@@ -4,6 +4,7 @@ import { AppError } from '../../errors';
 import { appendAuditEntry, withAuditTransaction } from '../../services/audit.service';
 import { DOCUMENT_STATUS } from '../../constants';
 import { newSignNonce } from '../../services/biometric-binding';
+import { actorMayEver, DocumentActorKind, DocumentEvent, DocumentTransitionError, resolveTransition, TRANSITION_FORBIDDEN, transition, type DocumentActor } from '../../domain/documentState';
 
 /**
  * Campos que necesitan la bandeja, el histórico y el editor (AUDITORIA SEC-2). Nunca el vector biométrico
@@ -108,14 +109,15 @@ export class DocumentRepository {
   }
 
   /**
-   * Ejecuta la lógica de OCC para reclamar un documento (Lock).
+   * Ejecuta la lógica de OCC para reclamar un documento (Lock). Transición CLAIM (PENDING → PROCESSING).
    */
   static async claimDocument(
     id: string,
     tenantId: string,
     tabletId: string,
-    operatorId: string
+    actor: DocumentActor
   ) {
+    const operatorId = actor.operatorId;
     return withAuditTransaction(tenantId, async (tx) => {
       const document = await tx.document.findUnique({ where: { id } });
 
@@ -133,19 +135,18 @@ export class DocumentRepository {
       // A2: nonce de un solo uso para vincular el vector biométrico a ESTE reclamo (en BD solo su hash)
       const { nonce: signNonce, hash: signNonceHash } = newSignNonce();
 
-      const countResult = await tx.document.updateMany({
-        where: { id, status: DOCUMENT_STATUS.PENDING },
+      const result = await transition(tx, document, DocumentEvent.CLAIM, actor, {
         data: {
-          status: DOCUMENT_STATUS.PROCESSING,
           lockedByTabletId: tabletId,
           lockedByOperatorId: operatorId,
           lockedAt: new Date(),
           signNonceHash,
           version: { increment: 1 }
-        }
+        },
+        description: `Documento bloqueado para firma por la tableta ${tabletId} (Operador: ${operatorId})`
       });
 
-      if (countResult.count === 0) {
+      if (!result) {
         throw new AppError('Conflicto de concurrencia: el documento fue modificado o bloqueado por otro proceso.', 409);
       }
 
@@ -154,28 +155,20 @@ export class DocumentRepository {
         include: { template: true }
       });
 
-      const auditLog = await appendAuditEntry(tx, {
-        tenantId,
-        documentId: id,
-        eventType: 'DOCUMENT_LOCKED',
-        operatorId,
-        description: `Documento bloqueado para firma por la tableta ${tabletId} (Operador: ${operatorId})`
-      });
-
-      return { updatedDocument, auditLog, signNonce };
+      return { updatedDocument, auditLog: result.auditLog, signNonce };
     });
   }
 
   /**
-   * Libera el bloqueo de un documento en PROCESSING y lo devuelve a PENDING.
+   * Libera el bloqueo de un documento en PROCESSING y lo devuelve a PENDING (transición RELEASE).
    * Solo quien lo reclamó (o un IT) puede liberarlo.
    */
   static async releaseDocument(
     id: string,
     tenantId: string,
-    operatorId: string,
-    isIT: boolean
+    actor: DocumentActor
   ) {
+    const isIT = actor.kind === DocumentActorKind.IT;
     return withAuditTransaction(tenantId, async (tx) => {
       const current = await tx.document.findFirst({ where: { id, tenantId } });
 
@@ -185,77 +178,69 @@ export class DocumentRepository {
       if (current.status !== DOCUMENT_STATUS.PROCESSING) {
         throw new AppError(`El documento no está bloqueado. Estado actual: ${current.status}.`, 409);
       }
-      if (!isIT && current.lockedByOperatorId !== operatorId) {
+      if (!isIT && current.lockedByOperatorId !== actor.operatorId) {
         throw new AppError('Solo quien reclamó el documento (o un perfil IT) puede liberarlo.', 403);
       }
 
-      const { count } = await tx.document.updateMany({
-        where: { id, tenantId, status: DOCUMENT_STATUS.PROCESSING, version: current.version },
+      const result = await transition(tx, current, DocumentEvent.RELEASE, actor, {
+        where: { version: current.version },
         data: {
-          status: DOCUMENT_STATUS.PENDING,
           lockedByTabletId: null,
           lockedByOperatorId: null,
           lockedAt: null,
           signNonceHash: null,
           version: { increment: 1 }
-        }
-      });
-
-      if (count === 0) {
-        throw new AppError('Conflicto de concurrencia: el documento cambió mientras se liberaba.', 409);
-      }
-
-      const document = await tx.document.findUniqueOrThrow({ where: { id }, include: { template: true } });
-
-      await appendAuditEntry(tx, {
-        tenantId,
-        documentId: id,
-        eventType: 'DOCUMENT_UNLOCKED',
-        operatorId,
+        },
         description: `Documento liberado (antes bloqueado por la tableta ${current.lockedByTabletId ?? 'desconocida'}, operador ${current.lockedByOperatorId ?? 'desconocido'}).`
       });
 
-      return document;
+      if (!result) {
+        throw new AppError('Conflicto de concurrencia: el documento cambió mientras se liberaba.', 409);
+      }
+
+      return tx.document.findUniqueOrThrow({ where: { id }, include: { template: true } });
     });
   }
 
   /**
-   * Realiza un borrado lógico (soft-delete) del documento.
+   * Realiza un borrado lógico (soft-delete) del documento: transición CANCEL (PENDING/PROCESSING → CANCELLED).
+   * El actor decide desde qué estados se puede (la integración solo cancela PENDING).
    */
   static async softDelete(
     id: string,
     tenantId: string,
-    operatorId: string,
+    actor: DocumentActor,
     description = 'Documento cancelado sin ser firmado (borrado por usuario).'
   ) {
+    const conflict = () => new AppError('Conflicto de concurrencia: el documento no existe o ya no se puede cancelar.', 409);
     return withAuditTransaction(tenantId, async (tx) => {
-      const countResult = await tx.document.updateMany({
-        where: { id, tenantId, status: { in: [DOCUMENT_STATUS.PENDING, DOCUMENT_STATUS.PROCESSING] } },
-        data: { 
-          status: DOCUMENT_STATUS.CANCELLED,
+      const current = await tx.document.findFirst({ where: { id, tenantId }, select: { id: true, tenantId: true, status: true } });
+      if (!current) throw conflict();
+      // 403 si este actor no cancela nunca (B4). Si cancela, pero no desde el estado actual, el 409 de siempre: el
+      // estado no lo admite, o cambió desde que la ruta lo miró (ADR-0009: la API v1 ve PENDING y una tablet lo
+      // reclama antes de escribir → conflicto, no prohibición)
+      try {
+        resolveTransition(current.status, DocumentEvent.CANCEL, actor.kind);
+      } catch (error) {
+        const forbidden = error instanceof DocumentTransitionError && error.code === TRANSITION_FORBIDDEN;
+        if (forbidden && !actorMayEver(DocumentEvent.CANCEL, actor.kind)) throw error;
+        throw conflict();
+      }
+
+      const result = await transition(tx, current, DocumentEvent.CANCEL, actor, {
+        data: {
           lockedByTabletId: null,
           lockedByOperatorId: null,
           lockedAt: null,
           signNonceHash: null,
           version: { increment: 1 }
-        }
-      });
-
-      if (countResult.count === 0) {
-        throw new AppError('Conflicto de concurrencia: el documento no existe o ya no se puede cancelar.', 409);
-      }
-
-      const document = await tx.document.findUniqueOrThrow({ where: { id } });
-
-      await appendAuditEntry(tx, {
-        tenantId,
-        documentId: id,
-        eventType: 'DOCUMENT_CANCELLED',
-        operatorId,
+        },
         description
       });
 
-      return document;
+      if (!result) throw conflict();
+
+      return tx.document.findUniqueOrThrow({ where: { id } });
     });
   }
 }

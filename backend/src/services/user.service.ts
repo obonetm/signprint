@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import prisma from '../lib/prisma';
 import { Prisma } from '@prisma/client';
 import { AppError } from '../errors';
-import { isValidPin, PIN_RULE_MESSAGE, ROLES, USER_ROLES } from '../constants';
+import { isReservedOperatorId, isValidPin, PIN_RULE_MESSAGE, RESERVED_OPERATOR_ID_MESSAGE, ROLES, USER_ROLES } from '../constants';
 
 /** Roles válidos de un profesional (alias de USER_ROLES para las comprobaciones con cualquier texto). */
 export const VALID_ROLES: readonly string[] = USER_ROLES;
@@ -65,6 +65,11 @@ export class UserService {
     // Sin PIN por defecto: un alta sin PIN (o con uno mal formado) se rechaza (L3)
     if (!isValidPin(data.pin)) {
       throw new AppError(PIN_RULE_MESSAGE, 400, 'INVALID_PIN');
+    }
+
+    // ADR-0009: los operadores del agente, del sistema y del SuperAdmin no se pueden suplantar en la auditoría
+    if (typeof data.operatorId === 'string' && isReservedOperatorId(data.operatorId)) {
+      throw new AppError(RESERVED_OPERATOR_ID_MESSAGE, 400, 'RESERVED_OPERATOR_ID');
     }
 
     const existing = await this.getUserByTenantAndOperator(data.tenantId, data.operatorId);

@@ -17,7 +17,8 @@
     "test:watch": "jest --watch",
     "lint": "eslint .",
     "typecheck:tests": "tsc -p tsconfig.test.json",
-    "gen:env-example": "ts-node src/config-env-example.ts"
+    "gen:env-example": "ts-node src/config-env-example.ts",
+    "gen:openapi": "ts-node --files src/gen-openapi.ts"
   },
   "pkg": {
     "assets": [
@@ -58,6 +59,8 @@
     "@types/node": "^22.10.0",
     "@types/supertest": "^6.0.3",
     "@yao-pkg/pkg": "^6.14.2",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "eslint": "^9.39.5",
     "globals": "^17.13.0",
     "jest": "^30.4.2",
