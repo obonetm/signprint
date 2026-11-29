@@ -51,13 +51,13 @@ describe('B1 · /api/health', () => {
     }
   });
 
-  it('un motor anterior (pymupdf_version) sigue mostrando su versión (ADR-0008)', async () => {
+  it('ADR-0008: la versión del motor sale de pdf_library; el campo pymupdf_version de motores anteriores ya no se lee', async () => {
     const real = global.fetch;
     const spy = jest.spyOn(global, 'fetch').mockImplementation((url: string | URL | Request, init?: RequestInit) =>
       String(url).startsWith('http://127.0.0.1:9') ? Promise.resolve(new Response(JSON.stringify({ status: 'ok', pymupdf_version: '1.24' }))) : real(url, init));
     try {
       const details = await api().get('/api/health/details').set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${it_}`);
-      expect(details.body.versions.pythonEngine).toBe('pymupdf 1.24');
+      expect(details.body.versions.pythonEngine).toBeUndefined();
     } finally {
       spy.mockRestore();
     }
@@ -74,7 +74,7 @@ describe('B1 · /api/health', () => {
 
     const real = global.fetch;
     const engine = (devCert: boolean) => jest.spyOn(global, 'fetch').mockImplementation((url: string | URL | Request, init?: RequestInit) =>
-      String(url).startsWith('http://127.0.0.1:9') ? Promise.resolve(new Response(JSON.stringify({ status: 'ok', pymupdf_version: '1.24', dev_cert: devCert }))) : real(url, init));
+      String(url).startsWith('http://127.0.0.1:9') ? Promise.resolve(new Response(JSON.stringify({ status: 'ok', pdf_library: 'pypdf 7.2.0 + reportlab 5.1.2', dev_cert: devCert }))) : real(url, init));
     const details = () => api().get('/api/health/details').set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${it_}`);
 
     let spy = engine(true);
@@ -120,7 +120,7 @@ describe('B1 · /api/health', () => {
   it('SEC-9: con el motor sellando con el certificado de pruebas, reconocer no quita ese estado', async () => {
     const real = global.fetch;
     const spy = jest.spyOn(global, 'fetch').mockImplementation((url: string | URL | Request, init?: RequestInit) =>
-      String(url).startsWith('http://127.0.0.1:9') ? Promise.resolve(new Response(JSON.stringify({ status: 'ok', pymupdf_version: '1.24', dev_cert: true }))) : real(url, init));
+      String(url).startsWith('http://127.0.0.1:9') ? Promise.resolve(new Response(JSON.stringify({ status: 'ok', pdf_library: 'pypdf 7.2.0 + reportlab 5.1.2', dev_cert: true }))) : real(url, init));
     try {
       const done = await api().post('/api/health/test-certificate/ack').set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${it_}`);
       expect(done.status).toBe(200);

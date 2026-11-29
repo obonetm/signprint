@@ -10,7 +10,7 @@ const os = require('os');
 
 const crypto = require('crypto');
 const winston = require('winston');
-const { classifyUploadError, retryAfterMs, uniqueDestination, httpsAgentFor, uploadUrl } = require('./agent-lib');
+const { classifyUploadError, retryAfterMs, uniqueDestination, httpsAgentFor, uploadUrl, requiredTenantId } = require('./agent-lib');
 const DailyRotateFile = require('winston-daily-rotate-file');
 
 const logger = winston.createLogger({
@@ -43,7 +43,6 @@ function logError(msg, error = null) {
 // ── Configuración ─────────────────────────────────────────────────────────
 
 const API_UPLOAD_URL = uploadUrl(process.env);
-const API_BASE_URL = process.env.API_BASE_URL || 'http://127.0.0.1:3000';
 const ORIGIN_PC = os.hostname();
 let TENANT_ID = process.env.TENANT_ID;
 // Clave del agente de SU departamento (panel IT > Integraciones). LOCAL_AGENT_SECRET se acepta por compatibilidad.
@@ -65,31 +64,14 @@ try {
   process.exit(1);
 }
 
-// Función para inicializar el agente y resolver el tenant si es necesario
-async function initAgent() {
-  if (!TENANT_ID) {
-    if (process.env.STANDALONE_MODE === 'true') {
-      console.log('🔄 Standalone Mode: Intentando resolver TENANT_ID por defecto...');
-      let attempts = 0;
-      while (attempts < 20) { // Reintentar hasta 60 segundos
-        try {
-          const res = await axios.get(`${API_BASE_URL}/api/tenants/default`);
-          TENANT_ID = res.data.id;
-          console.log(`✅ TENANT_ID resuelto automáticamente: ${TENANT_ID}`);
-          return;
-        } catch (err) {
-          attempts++;
-          console.log(`⏳ Backend no responde aún. Reintentando en 3s... (Intento ${attempts}/20)`);
-          await new Promise(r => setTimeout(r, 3000));
-        }
-      }
-      console.error('❌ ERROR FATAL: No se pudo resolver el tenant por defecto. El backend nunca arrancó.');
-      process.exit(1);
-    } else {
-      console.error('❌ ERROR FATAL: La variable de entorno TENANT_ID no está definida.');
-      console.error('El agente debe configurarse con el código (id) del centro de salud correspondiente.');
-      process.exit(1);
-    }
+// Departamento del agente: lo escribe el instalador en el .env (sin TENANT_ID no se puede subir nada).
+// El modo standalone, que lo resolvía pidiendo el departamento por defecto al backend, se retiró con PD-02.
+function initAgent() {
+  try {
+    TENANT_ID = requiredTenantId(process.env);
+  } catch (error) {
+    console.error(`❌ ERROR FATAL: ${error.message}`);
+    process.exit(1);
   }
 }
 
@@ -327,4 +309,5 @@ function startAgent() {
 }
 
 // ── Ejecución Principal ──
-initAgent().then(startAgent);
+initAgent();
+startAgent();

@@ -56,4 +56,15 @@ function uploadUrl(env) {
   return `${(env.API_BASE_URL || 'http://127.0.0.1:3000').replace(/\/+$/, '')}/api/documents/upload`;
 }
 
-module.exports = { classifyUploadError, retryAfterMs, uniqueDestination, httpsAgentFor, uploadUrl, REJECTED_STATUSES };
+/**
+ * Id del departamento (TENANT_ID del .env que escribe el instalador). Sin él el backend rechaza cada subida, así que
+ * el agente no arranca. Mismo formato que admite install.bat: un UUID (hexadecimal y guiones).
+ */
+function requiredTenantId(env) {
+  const id = String(env.TENANT_ID ?? '').trim();
+  if (!id) throw new Error('falta TENANT_ID (id del departamento que muestra IT al descargar el instalador).');
+  if (!/^[0-9a-fA-F-]+$/.test(id)) throw new Error('TENANT_ID no tiene el formato de un id de departamento (UUID).');
+  return id;
+}
+
+module.exports = { classifyUploadError, retryAfterMs, uniqueDestination, httpsAgentFor, uploadUrl, requiredTenantId, REJECTED_STATUSES };
