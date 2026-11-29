@@ -47,7 +47,7 @@ RSA-OAEP por su soporte nativo en WebCrypto; HPKE cuando haya una librería audi
 
 ## Decisión
 
-**Aceptada el 2026-11-28 por obonetm** (en la sesión de orquestación, a propuesta del orquestador).
+**Aceptada el 2026-11-28 por obonetm**.
 
 1. **Algoritmo: opción A, RSA-OAEP (SHA-256) con clave de 4096 bits.** El mínimo del código (`MIN_RSA_BITS`, hoy 3072) sube a 4096 en `backend/src/services/biometric-key.service.ts`, en la tablet y en `tools/biometric-escrow`.
 2. **El sobre lleva un campo de algoritmo**, para poder migrar a HPKE (opción B) más adelante sin romper el contrato. HPKE se reconsiderará cuando haya una librería auditada y con licencia permisiva.

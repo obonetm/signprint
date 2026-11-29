@@ -1,8 +1,8 @@
 # ADR-0006: Conector HIS inicial (carpeta, FHIR o HL7 v2)
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha de la propuesta:** 2026-11-28
-- **Fecha de la decisión:** —
+- **Fecha de la decisión:** 2026-11-29
 - **Quién decide:** IT del hospital del primer cliente (qué interfaces expone su HIS) y Dirección (prioridad comercial). **Requiere validación humana.** Depende de H-04 / T-04.0.
 - **Tareas que bloquea:** T-04.5c (conector FHIR) y T-04.5d (conector HL7 v2 MDM). T-04.5b (carpeta) no depende del ADR en el backlog.
 
@@ -51,7 +51,11 @@ Según el HIS del primer cliente (resultado de T-04.0/H-04). El plan no fija una
 
 ## Decisión
 
-_(vacío: la rellena una persona al aceptar o rechazar)_
+**Aceptada el 2026-11-29 por obonetm**.
+
+1. **De momento no se ofrece integración con el HIS a ningún cliente**, así que no se construye ningún conector.
+2. **Cuando un cliente lo necesite:** primero la bandeja de salida (outbox) genérica, que generaliza la cola de webhooks actual, y el conector de carpeta; después FHIR o HL7 v2 según el HIS de ese cliente.
+3. La entrada para integraciones sigue siendo la API v1 actual (`POST /api/v1/documents` con clave Bearer por departamento, OpenAPI y SDK).
 
 ## Consecuencias
 

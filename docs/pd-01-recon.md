@@ -1,6 +1,6 @@
 # PD-01 · Reconocimiento de la custodia biométrica (T-01.0)
 
-2026-11-29 · agente `pdf-pades-python` · rama `pd-01/T-01.0` desde `origin/main` (8297b39)
+2026-11-29 · rama `pd-01/T-01.0` desde `origin/main` (8297b39)
 
 Este informe responde a la orden de T-01.0 de `docs/PLAN_REMEDIACION.md` (PD-01, línea 194). No cambia código. Parte de la tabla «Estado real del código» del plan (línea 15) y del ADR-0001 **aceptado** (`docs/adr/0001-algoritmo-sobre-biometrico.md`, sección «Decisión»), y comprueba cada afirmación en el código. Todas las referencias son `archivo:línea` sobre el commit 8297b39.
 
@@ -180,7 +180,7 @@ Los tres lados se prueban con los mismos vectores (`shared/contract-vectors.json
 1. **La pública que usa la tablet no está autenticada por el custodio.**
    - La tablet cifra con lo que devuelve `GET /api/crypto/public-key` (`crypto.ts:43-55`). Un servidor comprometido puede servir su propia pública para las firmas nuevas.
    - La `custodianSignature` del plan solo protege si **la tablet la verifica contra una clave del custodio fijada fuera del servidor**: en la compilación, por MDM o por configuración de la tablet. Hoy no existe ni la firma ni esa verificación.
-2. **Shamir está implementado a mano** sobre GF(256) (`tools/biometric-escrow/escrow.py:53-122`). AGENTS.md prohíbe la criptografía propia. Tiene tests (`tools/biometric-escrow/tests/test_escrow.py:30-49`), pero la decisión (mantenerlo con revisión externa o usar una librería auditada) es de `security-reviewer` y de una persona, no de este informe.
+2. **Shamir está implementado a mano** sobre GF(256) (`tools/biometric-escrow/escrow.py:53-122`). AGENTS.md prohíbe la criptografía propia. Tiene tests (`tools/biometric-escrow/tests/test_escrow.py:30-49`), pero la decisión (mantenerlo con revisión externa o usar una librería auditada) es del responsable del producto, no de este informe.
 3. **«Borrar la privada de memoria».** En Python, `del key` (`escrow.py:442`, `:571`, `:579`) no pone a cero la memoria. Tampoco se limpian los bytes DER (`escrow.py:187`) ni el secreto reconstruido (`escrow.py:212`). La guía de la ceremonia debe decirlo con honestidad: equipo aislado, apagado al terminar y sin intercambio en disco, en lugar de prometer un borrado que no se puede garantizar.
 4. **Documentación desfasada respecto al ADR-0001 aceptado.**
    - `docs/contracts/futuro/biometric-envelope-anexo-b.schema.json` (`description`), `docs/contracts/biometric-envelope-v2.schema.json` (`description`) y `docs/contracts/README.md:13` dicen que el ADR-0001 está «en propuesta».
@@ -189,9 +189,9 @@ Los tres lados se prueban con los mismos vectores (`shared/contract-vectors.json
 
 ## Impacto en las órdenes de PD-01
 
-Para el orquestador. No edito el plan. Para cada tarea: qué parte de la orden ya está hecha, qué hay que ajustar para respetar el ADR-0001 y qué falta.
+Para cada tarea: qué parte de la orden ya está hecha, qué hay que ajustar para respetar el ADR-0001 y qué falta.
 
-### T-01.1 Eliminar la privada del servidor (`backend-node`)
+### T-01.1 Eliminar la privada del servidor
 
 - **Ya hecho:**
   - las claves de custodia por departamento son solo públicas (`schema.prisma:326-342`);
@@ -226,7 +226,7 @@ Para el orquestador. No edito el plan. Para cada tarea: qué parte de la orden y
     - que el lector trate un v2 sin `alg` como RSA-OAEP-256+A256GCM, porque los sobres guardados no lo llevan;
     - si `alg` entra en la AAD. Recomiendo **no** meterlo: cambiaría la forma canónica que el ADR fija, y un `alg` falso solo hace fallar el descifrado.
   - Tanto `alg` como la regla de compatibilidad exigen actualizar `docs/contracts/biometric-envelope-v2.schema.json` (hoy `additionalProperties: false`) y sus ejemplos. Esto lo ampara el ADR-0001.
-  - El Anexo B y `docs/contracts/futuro/biometric-envelope-anexo-b.schema.json` deben corregirse o retirarse (§ 5.4). Lo hace el orquestador o esta tarea, según decida.
+  - El Anexo B y `docs/contracts/futuro/biometric-envelope-anexo-b.schema.json` deben corregirse o retirarse (§ 5.4). Lo decide el responsable del producto.
   - **4096 bits en la tablet:** comprobar `publicKey.algorithm.modulusLength >= 4096` tras `importKey` y rechazar si no. Los tests pasan a usar claves de 4096 (`crypto.test.ts:29`, `biometric-binding.test.ts:23`).
 - **Falta:**
   - Decidir si la tablet deja de **producir** v1 (`crypto.ts:100`, `:126`; `SignatureSyncService.ts:47`; test `biometric-binding.test.ts:96`). La orden dice «mantén la lectura de v1», no su emisión.
@@ -234,7 +234,7 @@ Para el orquestador. No edito el plan. Para cada tarea: qué parte de la orden y
   - Corregir el comentario `crypto.ts:8`.
   - La prueba en tablet real de RSA-OAEP 4096 sigue pendiente (ADR-0001, «Siguen pendientes»).
 
-### T-01.2b Validación del sobre v2 en backend (`backend-node`)
+### T-01.2b Validación del sobre v2 en backend
 
 - **Ya hecho:**
   - validación de forma sin descifrar (`biometric-key.service.ts:229-261`, `biometric-binding.ts:75-88`);
@@ -249,7 +249,7 @@ Para el orquestador. No edito el plan. Para cada tarea: qué parte de la orden y
 - **Falta:**
   - El criterio de T-01.2 «test de la herramienta de custodia que descifra un sobre v2 y falla con AAD alterado» **no existe** en `tools/biometric-escrow/tests/test_escrow.py`: hay prueba con otra clave (líneas 181-186), pero no con el binding alterado. Hoy solo lo cubre el backend con `decrypt()` (`a2-biometric-binding.test.ts:97-103`), que T-01.1 elimina. Conviene asignarlo explícitamente a T-01.2b o a T-01.4.
 
-### T-01.3 Incrustar el sobre bajo el sello (`pdf-pades-python`)
+### T-01.3 Incrustar el sobre bajo el sello
 
 - **Ya hecho:**
   - el sobre se incrusta como adjunto **antes** del sello PAdES y queda cubierto (`main.py:512-515`, `:521`, `:532`; sonda de § 3.3);
@@ -259,13 +259,13 @@ Para el orquestador. No edito el plan. Para cada tarea: qué parte de la orden y
     - la lectura del custodio (`escrow.py:336`), que debe seguir leyendo los PDF ya firmados;
     - la hoja de evidencias (`pdf_evidence.py:246`);
     - `envelopeSha256`, calculado sobre la cadena base64 (`signature.service.ts:332`) y comprobado por el custodio.
-    Recomiendo conservar los bytes tal cual. Si se renombra, la lectura debe aceptar los dos nombres. El cambio de nombre lo decide el orquestador o una persona.
+    Recomiendo conservar los bytes tal cual. Si se renombra, la lectura debe aceptar los dos nombres. El cambio de nombre lo decide el responsable del producto.
   - **`AFRelationship=Data`.** PyMuPDF no lo pone. `pyhanko.pdf_utils.embed.embed_file` con `FileSpec(af_relationship=...)` sí lo pone y además añade la entrada a `/AF` del catálogo, pero sube la versión del PDF a 2.0. Hay que valorar el efecto en visores y en PDF/A antes de elegir entre pyHanko y edición de bajo nivel con PyMuPDF.
 - **Falta:**
   - el endpoint de verificación que confirme que el adjunto está dentro del rango firmado;
   - el test pytest que altera **el adjunto** y comprueba con pyHanko que la firma deja de validar (§ 3.4).
 
-### T-01.4 Herramienta y guía de ceremonia de claves (`pdf-pades-python`)
+### T-01.4 Herramienta y guía de ceremonia de claves
 
 - **Ya hecho:**
   - `generate` reparte 2 de 3 y escribe solo `public.pem` y las partes (`escrow.py:183-199`, `:543-547`, `:568-573`);
@@ -282,7 +282,7 @@ Para el orquestador. No edito el plan. Para cada tarea: qué parte de la orden y
   - el comando `rotate`: hoy la rotación es importar otra pública en el panel de IT (`biometric-key.service.ts:171-209`). Hay que definir qué añade `rotate` en la herramienta: nueva clave y entrada firmada en el historial;
   - `docs/CEREMONIA_CLAVES.md`, que no existe, con lo que pide el plan («De las tareas documentales»).
 
-### T-01.5 Copias y documentación (`docs-compliance`)
+### T-01.5 Copias y documentación
 
 - **Ya hecho:** solo la guía de IT explica el paso a custodia (`docs/IT_DEPLOYMENT_GUIDE.md:75-90`).
 - **Ajustar:** el historial de claves públicas ya se respalda con la BD (`BiometricKey`). Si T-01.1 lo pasa a un Docker secret, el que hay que respaldar es ese archivo. La pública heredada también se conserva.

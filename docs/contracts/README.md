@@ -10,7 +10,7 @@ Los esquemas de esta carpeta describen **lo que el código hace hoy**. Lo que el
 
 | Contrato | Vigente (hoy) | Futuro (Anexo B) |
 | --- | --- | --- |
-| Sobre biométrico | `biometric-envelope-v2.schema.json` | `futuro/biometric-envelope-anexo-b.schema.json` (T-01.2a; bloqueado por ADR-0001, en `propuesta`) |
+| Sobre biométrico | `biometric-envelope-v2.schema.json` | `futuro/biometric-envelope-anexo-b.schema.json` (T-01.2a; ADR-0001 aceptado: manda el sobre v2 actual, este esquema debe alinearse con él) |
 | Evento de auditoría | `audit-event.schema.json` | `futuro/audit-event-anexo-b.schema.json` |
 | Mensaje outbox | `webhook-delivery.schema.json` (la cola persistente de webhooks, lo más parecido que hay) | `futuro/outbox-message.schema.json` (no existe cola por documento y conector) |
 | API v1 | `openapi.json` | — |

@@ -1,8 +1,8 @@
 # ADR-0007: Alta disponibilidad (un servidor o dos con PostgreSQL replicado)
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha de la propuesta:** 2026-11-28
-- **Fecha de la decisión:** —
+- **Fecha de la decisión:** 2026-11-29
 - **Quién decide:** Dirección (coste y compromiso de servicio) con IT del hospital (infraestructura y operación). **Requiere validación humana.**
 - **Tareas que bloquea:** T-02.6 (escalado horizontal con Redis). Condiciona los objetivos no funcionales (plan, líneas 562-564: RTO ≤ 4 h con un servidor y ≤ 15 min con HA) y la fase 3.
 
@@ -46,7 +46,11 @@ Un servidor con copias y RTO de 4 h en piloto; HA después. Recomendación, no d
 
 ## Decisión
 
-_(vacío: la rellena una persona al aceptar o rechazar)_
+**Aceptada el 2026-11-29 por obonetm**.
+
+1. **El piloto se despliega en un solo servidor** con copias cifradas y un tiempo de recuperación de 4 h.
+2. La alta disponibilidad (PostgreSQL replicado, Redis para Socket.io) queda para después del piloto (T-02.6).
+3. Relacionado: el modo standalone (ejecutable con SQLite, sin Docker) se retira al pasar a PostgreSQL.
 
 ## Consecuencias
 

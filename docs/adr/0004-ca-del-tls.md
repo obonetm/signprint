@@ -1,8 +1,8 @@
 # ADR-0004: CA del TLS (AD CS del hospital o step-ca propia)
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha de la propuesta:** 2026-11-28
-- **Fecha de la decisión:** —
+- **Fecha de la decisión:** 2026-11-29
 - **Quién decide:** IT del hospital (es quien opera la PKI y el MDM). **Requiere validación humana.**
 - **Tareas que bloquea:** T-06.2 (perfil ACME con step-ca) según el backlog. El plan, en la tabla de decisiones, cita T-06.1; ver discrepancia.
 
@@ -44,7 +44,11 @@ AD CS si existe; si no, step-ca. Recomendación, no decisión.
 
 ## Decisión
 
-_(vacío: la rellena una persona al aceptar o rechazar)_
+**Aceptada el 2026-11-29 por obonetm**.
+
+1. **Por defecto, el certificado TLS del servidor lo emite la CA corporativa del hospital (AD CS)** cuando existe; tablets y PC gestionados ya confían en ella.
+2. **Si el hospital no tiene CA corporativa, se usa una CA propia del sistema (step-ca)** con emisión y renovación automática por ACME (perfil `pki`, T-06.2); su raíz se distribuye por MDM.
+3. En ninguno de los dos casos se admite un certificado autofirmado en producción.
 
 ## Consecuencias
 

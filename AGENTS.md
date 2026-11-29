@@ -4,11 +4,11 @@ Producto de firma de documentos clínicos en tablet, on-premise, para hospitales
 Los errores aquí pueden exponer datos de pacientes o invalidar firmas con valor legal.
 Ante la duda, para y pregunta; nunca improvises en seguridad.
 
-Estas reglas valen para cualquier persona o sesión de Claude Code que trabaje en el repositorio. El sistema de
-agentes (orquestador y subagentes) se retiró el 2026-11-29; sus diarios están en docs/historial-tareas/.
+Estas reglas valen para cualquier persona o sesión de Claude Code que trabaje en el repositorio.
 
 ## Fuentes de verdad
-- Plan de trabajo: docs/PLAN_REMEDIACION.md (las columnas de agente son orientativas).
+- Plan de trabajo y estado de cada tarea: docs/PLAN_REMEDIACION.md.
+- Historial de las tareas ya hechas (decisiones y detalles): docs/historial-tareas/.
 - Decisiones: docs/adr/. Lo que depende de un ADR no `aceptada` espera a que una persona lo acepte.
 - Contratos: docs/contracts/. No los cambies sin un ADR.
 

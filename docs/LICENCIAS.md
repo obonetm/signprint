@@ -239,7 +239,7 @@ Licencias de las alternativas (comprobadas instalándolas, 2026-11-28; **[VALIDA
   contrato (`/health`) exige ADR.
 - **Ventajas**: sin dependencia de Artifex, se eliminan unos 190 MB de `pymupdf` y `onnxruntime`, y toda la pila queda
   con licencias permisivas (más MPL-2.0 de `pikepdf` y `certifi`).
-- **Dependencias del plan**: una tarea nueva en el área `pdf-pades-python`, con revisión H; no empezar hasta que el ADR-0008
+- **Dependencias del plan**: una tarea nueva en el motor PDF, con revisión humana; no empezar hasta que el ADR-0008
   esté `aceptado`.
 
 ### 4.6 Comparativa y recomendación a validar
