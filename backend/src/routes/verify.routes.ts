@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
+import { sharedRateLimitStore } from '../lib/redis';
 import { sendError } from '../errors';
 import { logger } from '../lib/logger';
 import { findPublicVerification, normalizeVerificationCode } from '../services/verification.service';
@@ -18,6 +19,7 @@ import { config } from '../config-schema';
 const router = Router();
 
 const verifyLimiter = rateLimit({
+  store: sharedRateLimitStore('verify'), passOnStoreError: true,
   windowMs: 60 * 1000,
   max: config.verifyRateLimitMax,
   standardHeaders: true,

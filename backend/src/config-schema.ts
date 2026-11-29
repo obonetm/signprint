@@ -118,6 +118,7 @@ export const EXAMPLE_VALUES: Readonly<Record<string, string>> = {
 export const SECRET_VARIABLES: ReadonlySet<string> = new Set([
   'JWT_SECRET', 'SUPERADMIN_JWT_SECRET', 'CRYPTO_SECRET', 'ENGINE_API_KEY',
   'DEFAULT_TENANT_PASSWORD', 'INITIAL_IT_PIN', 'SUPERADMIN_INITIAL_PASSWORD',
+  'REDIS_URL', // puede llevar la contraseña de Redis
 ]);
 
 // ── Esquema ────────────────────────────────────────────────────────────────────────────────────
@@ -178,6 +179,8 @@ export const envSchema = z.object({
   SIEM_SYSLOG_HOST: text,
   SIEM_APP_NAME: text,
   CUPS_SERVER: text,                  // se valida al imprimir (print.service.ts)
+  // Alta disponibilidad (T-02.6): vacía = un solo backend, todo en memoria
+  REDIS_URL: optional(z.string().regex(/^rediss?:\/\/\S+$/, 'use redis://host:6379 o rediss://host:6379')),
   // Credenciales iniciales (solo la siembra)
   DEFAULT_TENANT_PASSWORD: text,
   INITIAL_IT_PIN: text,               // se valida al sembrar (4 a 8 dígitos)
@@ -312,6 +315,9 @@ export function createConfig(getEnv: () => NodeJS.ProcessEnv) {
     get agentCaKeyFile(): string | undefined { return raw('AGENT_CA_KEY_FILE') || undefined; },
     get agentCaCertFile(): string | undefined { return raw('AGENT_CA_CERT_FILE') || undefined; },
     get agentDownloadsDir(): string { return raw('AGENT_DOWNLOADS_DIR') || path.join(process.cwd(), 'downloads'); },
+
+    /** REDIS_URL (vacía = undefined): con ella varias réplicas comparten Socket.io, límites y cerrojos (lib/redis.ts). */
+    get redisUrl(): string | undefined { return raw('REDIS_URL') || undefined; },
 
     // Interruptores
     get admin2faRequired(): boolean { return raw('ADMIN_2FA_REQUIRED') === 'true'; },

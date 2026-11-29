@@ -101,6 +101,8 @@ services:
       - PDF_TEXT_TIMEOUT_MS=${PDF_TEXT_TIMEOUT_MS:-15000}
       - PDF_TEXT_MAX_PAGES=${PDF_TEXT_MAX_PAGES:-10}
       - SIEM_APP_NAME=${SIEM_APP_NAME:-clinicsign}
+      # T-02.6: Redis para varias réplicas del backend (perfil ha; vacío = un solo backend, todo en memoria)
+      - REDIS_URL=${REDIS_URL:-}
     secrets:
       - jwt_secret
       - superadmin_jwt_secret
@@ -131,6 +133,7 @@ services:
     networks:
       - clinicsign-network
       - clinicsign-db
+      - clinicsign-redis
     deploy:
       resources:
         limits:
@@ -230,6 +233,33 @@ services:
           memory: 1G
           pids: 256
 
+  # ── Redis (T-02.6, perfil ha): estado compartido entre varias réplicas del backend ──
+  # Solo estado efímero: eventos de Socket.io, contadores de límites de peticiones y cerrojos de trabajos. No guarda
+  # datos de pacientes ni de documentos y puede reiniciarse sin perder nada. Sin puertos y en una red interna.
+  # Se activa con docker compose --profile ha up -d y REDIS_URL=redis://redis:6379 en el .env (docs/IT_DEPLOYMENT_GUIDE.md).
+  # Imagen 7.2 a propósito: es la última con licencia BSD-3 (Redis 7.4 y posteriores: RSALv2/SSPL, y 8.x además AGPL).
+  redis:
+    <<: *hardening
+    profiles: ["ha"]
+    image: redis:7.2-alpine
+    container_name: clinicsign-redis
+    restart: unless-stopped
+    user: "999:1000"
+    # Sin persistencia (ni RDB ni AOF): no hay nada que conservar
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - clinicsign-redis
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+          pids: 64
   # ── Python Engine (Microservicio de firmas) ──
   python-engine:
     <<: *hardening
@@ -386,5 +416,10 @@ networks:
   # Red solo entre el backend y PostgreSQL: interna (sin salida a otras redes ni a Internet)
   clinicsign-db:
     name: clinicsign-db
+    driver: bridge
+    internal: true
+  # Red solo entre el backend y Redis (perfil ha): interna, sin salida a otras redes ni a Internet
+  clinicsign-redis:
+    name: clinicsign-redis
     driver: bridge
     internal: true

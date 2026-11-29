@@ -9,6 +9,7 @@ import { validateTemplatePolicies } from '../services/evidence-policy';
 import { validateTemplateSigners } from '../services/signer-slots';
 import { validateTemplateFields } from '../services/template-fields';
 import { MAX_EXPIRATION_HOURS, MIN_EXPIRATION_HOURS } from '../constants';
+import { toJson } from '../lib/json-column';
 
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
 
@@ -63,6 +64,8 @@ const parseExpirationHours = (value: unknown): { value?: number | null; error?: 
 /** Motivo por el que la plantilla no es válida, o null. No responde: así se puede limpiar antes de contestar. */
 const templatePayloadError = (name: unknown, schemaJson: unknown): string | null => {
   if (!name || !schemaJson) return 'El nombre y el schemaJson son obligatorios';
+  // T-02.1d: la API recibe el JSON como texto (se guarda como jsonb); cualquier otro tipo se rechaza aquí
+  if (typeof schemaJson !== 'string') return 'El schemaJson debe ser un texto JSON.';
   // A3: nivel mínimo de evidencia por firma
   // B1: rol de firmante y opcionalidad por firma
   return validateTemplatePolicies(schemaJson) ?? validateTemplateSigners(schemaJson) ?? validateTemplateFields(schemaJson) ?? null;
@@ -109,7 +112,7 @@ export const createTemplate = async (req: Request, res: Response) => {
       data: {
         tenantId,
         name,
-        schemaJson,
+        schemaJson: toJson(schemaJson), // validado arriba: texto JSON; la BD lo guarda como jsonb
         basePdfPath,
         filenamePattern: filenamePattern || null,
         requireFullRead: parseRequireFullRead(requireFullRead) ?? false,
@@ -156,7 +159,7 @@ export const updateTemplate = async (req: Request, res: Response) => {
         },
         data: {
           name,
-          schemaJson,
+          schemaJson: toJson(schemaJson),
           filenamePattern: filenamePattern || null,
           ...(fullRead !== undefined ? { requireFullRead: fullRead } : {}),
           ...(expiration.value !== undefined ? { expirationHours: expiration.value } : {}),

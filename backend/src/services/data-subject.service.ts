@@ -42,14 +42,25 @@ export function retainUntil(signedAt: Date | null, createdAt: Date): Date {
 
 export async function findSubjectDocuments(tenantId: string, q: SubjectQuery) {
   const or: object[] = [];
-  // extractedMetadata es el JSON de Document Intelligence o de la API v1: {"DNI":"…","NHC":"…",…}
-  // Sin distinguir mayúsculas: NHC y DNI se guardan tal como venían en el PDF o en la API v1, y en PostgreSQL
-  // `contains` distingue mayúsculas y minúsculas (PD-02)
-  if (q.nhc) or.push({ extractedMetadata: { contains: `"NHC":"${q.nhc}"`, mode: 'insensitive' } });
+  // extractedMetadata es el JSON de Document Intelligence o de la API v1: {"DNI":"…","NHC":"…",…} (jsonb, T-02.1d).
+  // NHC y DNI se guardan tal como venían en el PDF o en la API v1 y la búsqueda no debe distinguir mayúsculas. Los
+  // filtros JSON de Prisma no admiten `mode: 'insensitive'`, así que los ids se buscan con una consulta de solo lectura
+  // (lower() de la clave, igualdad exacta). Va dentro de una transacción para que lleve el contexto del departamento (RLS).
+  if (q.nhc || q.dni) {
+    const nhc = q.nhc ?? null;
+    const dni = q.dni ?? null;
+    const ids = await prisma.$transaction(tx => tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "Document"
+      WHERE "tenantId" = ${tenantId}::uuid
+        AND (   (${nhc}::text IS NOT NULL AND lower("extractedMetadata"->>'NHC') = lower(${nhc}::text))
+             OR (${dni}::text IS NOT NULL AND lower("extractedMetadata"->>'DNI') = lower(${dni}::text)))`);
+    if (ids.length) or.push({ id: { in: ids.map(r => r.id) } });
+  }
   if (q.dni) {
-    or.push({ extractedMetadata: { contains: `"DNI":"${q.dni}"`, mode: 'insensitive' } });
     or.push({ signatureSlots: { some: { signerIdNumber: { equals: q.dni, mode: 'insensitive' } } } });
   }
+  // Sin coincidencias posibles (ni por metadatos ni por firmante) no se consulta: `OR: []` devolvería todo vacío
+  if (or.length === 0) return [];
   return prisma.document.findMany({
     where: { tenantId, OR: or },
     orderBy: { createdAt: 'asc' },

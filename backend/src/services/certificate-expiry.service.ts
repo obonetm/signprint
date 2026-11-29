@@ -1,4 +1,5 @@
-import { runAsSystem, runAsTenant } from '../lib/tenant-context';
+import { runAsTenant } from '../lib/tenant-context';
+import { forEachTenant } from '../lib/tenant-jobs';
 import { promises as fsAsync } from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma';
@@ -85,17 +86,17 @@ async function backfillExpiry(tenantId: string): Promise<string | null> {
  * Revisa los certificados de todos los departamentos activos y avisa en el log de los que caducan en menos
  * de CERT_EXPIRY_WARNING_DAYS días o ya han caducado. Devuelve los avisos emitidos (para tests y métricas).
  */
-async function checkCertificateExpiryUnscoped(now: Date = new Date()): Promise<{ tenantId: string; daysRemaining: number; expired: boolean }[]> {
-  const tenants = await prisma.tenant.findMany({ where: { isActive: true }, select: { id: true, name: true } });
+export async function checkCertificateExpiry(now: Date = new Date()): Promise<{ tenantId: string; daysRemaining: number; expired: boolean }[]> {
   const warnings: { tenantId: string; daysRemaining: number; expired: boolean }[] = [];
 
-  for (const tenant of tenants) {
+  // Departamento a departamento (T-02.3, ADR-0011): cada uno con su contexto
+  await forEachTenant('cron: caducidad de certificados', async (tenant) => {
     try {
       let status = await getCertificateStatus(tenant.id, now);
-      if (!status.configured) continue;
+      if (!status.configured) return;
       if (status.notAfter === null) {
         const notAfter = await backfillExpiry(tenant.id);
-        if (!notAfter) continue;
+        if (!notAfter) return;
         status = { configured: true, ...describeExpiry(notAfter, now) };
       }
       if (status.expired) {
@@ -108,12 +109,11 @@ async function checkCertificateExpiryUnscoped(now: Date = new Date()): Promise<{
     } catch (error) {
       logger.error({ err: error }, `[Cron] No se pudo revisar el certificado del departamento ${tenant.id}`);
     }
-  }
+  }, { isActive: true });
   return warnings;
 }
 
-/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
-export const checkCertificateExpiry: typeof checkCertificateExpiryUnscoped = (...args) => runAsSystem('cron: caducidad de certificados', () => checkCertificateExpiryUnscoped(...args));
+
 
 /** Con el contexto del departamento que recibe (RLS, ADR-0011), se llame desde donde se llame. */
 export const recordCertificateExpiry: typeof recordCertificateExpiryUnscoped = (tenantId, ...rest) => runAsTenant(tenantId, () => recordCertificateExpiryUnscoped(tenantId, ...rest));

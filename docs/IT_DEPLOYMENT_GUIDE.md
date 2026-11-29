@@ -337,3 +337,22 @@ En Docker (detrás del proxy) se aceptan el propio host y los orígenes de `ALLO
 - **Nivel.** Variable `LOG_LEVEL` en el `.env` (Docker la pasa al backend y al motor): `trace`, `debug`, `info`, `warn`, `error`, `fatal` o `silent`; en el motor un valor no reconocido equivale a `info`, que es el valor por defecto; el backend, en cambio, no arranca con un valor no válido (ver *Configuración del backend*). Con `debug` el backend añade las conexiones de sockets y los eventos emitidos; no lo deje activado de forma permanente.
 - **Sin datos personales.** Antes de escribir, el backend y el motor sustituyen por `[REDACTED]` contraseñas, PIN, tokens, cabeceras de autenticación, vectores biométricos y metadatos del paciente; en el texto, los DNI/NIE pasan a `[DNI]`, los NHC y la cadena `DNI_APELLIDOS_NHC…` se ocultan y las rutas de `uploads/` se recortan a `uploads/[REDACTED]`. Los logs pueden contener identificadores internos (documento, departamento, operador) para poder investigar incidencias. Si un recolector de logs centralizado los reenvía fuera del servidor, aplique igualmente la política de retención del centro.
 - **Excepción:** la primera vez que se inicializa la BD, el seed muestra las credenciales iniciales en el log a propósito (ver *Primer arranque*); cámbielas y, si su sistema conserva los logs, purgue esas líneas.
+
+## 5. Alta disponibilidad: varias réplicas del backend (opcional)
+
+El piloto funciona con **un solo backend** (ADR-0007: un servidor, RTO de 4 h) y no necesita nada de esta sección: sin REDIS_URL todo va en memoria, como siempre. Esta sección es para quien, más adelante, quiera ejecutar varias réplicas del backend.
+
+- **Activar el estado compartido.** En el .env pon REDIS_URL=redis://redis:6379 y arranca con docker compose --profile ha up -d. El servicio edis (imagen 7.2, la última con licencia BSD) solo guarda estado efímero (eventos de Socket.io, contadores de límites y cerrojos): sin persistencia, sin puertos y en una red interna; puede reiniciarse sin perder datos.
+- **Qué falta para desplegar réplicas.** Este cambio deja el backend preparado, pero el compose actual no escala: hay que quitar container_name del backend, poner un balanceador con **afinidad de sesión** (Socket.io usa sondeo largo) y compartir el volumen uploads entre réplicas. Está fuera de esta tarea.
+
+Estado que vive en la memoria de cada proceso y cómo queda con varias réplicas:
+
+| Estado | Con varias réplicas |
+| --- | --- |
+| Cadena de auditoría por departamento (cola en memoria) | Resuelto, con o sin Redis: withAuditTransaction toma pg_advisory_xact_lock en PostgreSQL hasta el commit, y el índice único (tenantId, chainSeq) queda como última red |
+| Eventos de Socket.io | Con REDIS_URL pasan por el adaptador de Redis: una tablet recibe lo que emite cualquier réplica |
+| Límites de peticiones (login, subida, API v1, verificación, telemetría…) | Con REDIS_URL el contador es del conjunto. Sin él, cada réplica cuenta aparte (el límite real es N veces mayor). Si Redis cae, los límites no bloquean (se registra el error): no debe impedir el login |
+| Trabajos programados (
+ode-cron) y cola de webhooks | Con REDIS_URL un cerrojo por trabajo hace que solo una réplica lo ejecute en cada turno; si Redis falla, el turno se salta y se reintenta. **Sin REDIS_URL, todas lo ejecutarían: no se admiten varias réplicas sin Redis** |
+| Caché de 30 s del estado de las tablets | No se comparte: bloquear una tablet puede tardar hasta 30 s en verse en cada réplica (igual que hoy en una sola) |
+| Hash del instalador del agente, comprobación de reloj (NTP), cola de envío al SIEM, temporizador de licencia, caché de claves | Por proceso y sin efecto: cada réplica hace lo suyo (cada una envía al SIEM los registros que escribe y verifica la licencia) |

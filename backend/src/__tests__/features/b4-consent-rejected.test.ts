@@ -4,7 +4,7 @@ import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { removeTestDb } from '../test-db';
-import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
+import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor, jsonOf } from '../helpers';
 import { encryptLikeTablet, PEN_EVIDENCE, initTestServerKey } from '../biometric-helpers';
 import { sha256Hex, type BiometricBinding } from '../../services/biometric-binding';
 import { TsaService } from '../../services/tsa.service';
@@ -86,7 +86,7 @@ describe('B4 · firma de la negativa', () => {
   });
 
   const claimed = async () => {
-    const template = await prisma.template.create({ data: { tenantId: t.tenant.id, name: 'Transfusión', schemaJson: JSON.stringify(SCHEMA) } });
+    const template = await prisma.template.create({ data: { tenantId: t.tenant.id, name: 'Transfusión', schemaJson: jsonOf(SCHEMA) } });
     const rel = `${t.tenant.id}/pending/b4-${crypto.randomBytes(4).toString('hex')}.pdf`;
     fs.mkdirSync(path.join(process.cwd(), 'uploads', path.dirname(rel)), { recursive: true });
     fs.writeFileSync(path.join(process.cwd(), 'uploads', rel), MINIMAL_PDF);

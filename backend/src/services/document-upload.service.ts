@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import fs from 'fs';
+import { toJsonOrNull } from '../lib/json-column';
 import { AppError } from '../errors';
 import prisma from '../lib/prisma';
 import { DocumentIntelligenceService } from './document-intelligence.service';
@@ -219,7 +220,7 @@ export class DocumentUploadService {
         filename,
         templateId: resolvedTemplateId,
         pdfFilePath: fileStorageName,
-        extractedMetadata,
+        extractedMetadata: toJsonOrNull(extractedMetadata),
         deviceGroup,
         externalId: externalId ?? null,
         contentSha256,

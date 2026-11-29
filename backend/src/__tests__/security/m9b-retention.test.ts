@@ -14,7 +14,7 @@ describe('M9-b · purga RGPD con conservación de 5 años', () => {
     const rel = `${tenantId}/completed/${Math.random().toString(36).slice(2)}.pdf`;
     fs.mkdirSync(path.dirname(path.join(uploads, rel)), { recursive: true });
     fs.writeFileSync(path.join(uploads, rel), MINIMAL_PDF);
-    const doc = await prisma.document.create({ data: { tenantId, originPc: 'PC', filename: 'consentimiento.pdf', status: signedAt ? 'COMPLETED' : 'EXPIRED', signedAt, createdAt, signedPdfPath: rel, extractedMetadata: '{"DNI":"12345678Z"}' } });
+    const doc = await prisma.document.create({ data: { tenantId, originPc: 'PC', filename: 'consentimiento.pdf', status: signedAt ? 'COMPLETED' : 'EXPIRED', signedAt, createdAt, signedPdfPath: rel, extractedMetadata: { DNI: '12345678Z' } } });
     return { doc, file: path.join(uploads, rel) };
   };
 
@@ -38,7 +38,7 @@ describe('M9-b · purga RGPD con conservación de 5 años', () => {
     const row = await prisma.document.findUniqueOrThrow({ where: { id: old.doc.id } });
     expect(row).toMatchObject({ filename: '[PURGED].pdf', signedPdfPath: null, extractedMetadata: '[GDPR_PURGED]' });
     expect(await prisma.auditLog.count({ where: { documentId: old.doc.id, eventType: 'DOCUMENT_PURGED' } })).toBe(1);
-    expect((await prisma.document.findUniqueOrThrow({ where: { id: recent.doc.id } })).extractedMetadata).toContain('12345678Z');
+    expect((await prisma.document.findUniqueOrThrow({ where: { id: recent.doc.id } })).extractedMetadata).toMatchObject({ DNI: '12345678Z' });
   });
 
   it('es idempotente: una segunda ejecución no vuelve a purgar ni a auditar', async () => {

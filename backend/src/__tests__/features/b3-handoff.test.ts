@@ -4,7 +4,7 @@ import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { removeTestDb } from '../test-db';
-import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
+import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor, jsonOf } from '../helpers';
 import { encryptLikeTablet, PEN_EVIDENCE, initTestServerKey } from '../biometric-helpers';
 import { sha256Hex, type BiometricBinding } from '../../services/biometric-binding';
 import { TsaService } from '../../services/tsa.service';
@@ -118,7 +118,7 @@ describe('B3 · firma con traspaso', () => {
     const template = await prisma.template.create({
       data: {
         tenantId: t.tenant.id, name: 'Consentimiento B3', requireFullRead,
-        schemaJson: JSON.stringify([{ id: 'f1', type: 'firma', x: 10, y: 10, width: 100, height: 40, page: 1, signerRole: 'PATIENT' }]),
+        schemaJson: jsonOf([{ id: 'f1', type: 'firma', x: 10, y: 10, width: 100, height: 40, page: 1, signerRole: 'PATIENT' }]),
       },
     });
     const rel = `${t.tenant.id}/pending/b3-${crypto.randomBytes(4).toString('hex')}.pdf`;

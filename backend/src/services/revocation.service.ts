@@ -1,4 +1,6 @@
 import crypto from 'crypto';
+import { isDeepStrictEqual } from 'util';
+import { reuseJson, toJson } from '../lib/json-column';
 import fs from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma';
@@ -66,12 +68,13 @@ async function ensureRevocationTemplate(tenantId: string): Promise<string> {
   const schemaJson = revocationTemplateSchema();
   const existing = await prisma.template.findFirst({ where: { tenantId, name: REVOCATION_TEMPLATE_NAME }, select: { id: true, schemaJson: true } });
   if (existing) {
-    if (existing.schemaJson !== schemaJson) {
-      await prisma.template.update({ where: { id: existing.id }, data: { schemaJson, requireFullRead: false } });
+    // jsonb normaliza el orden de las claves: se compara el contenido, no el texto
+    if (!isDeepStrictEqual(existing.schemaJson, JSON.parse(schemaJson))) {
+      await prisma.template.update({ where: { id: existing.id }, data: { schemaJson: toJson(schemaJson), requireFullRead: false } });
     }
     return existing.id;
   }
-  const created = await prisma.template.create({ data: { tenantId, name: REVOCATION_TEMPLATE_NAME, schemaJson } });
+  const created = await prisma.template.create({ data: { tenantId, name: REVOCATION_TEMPLATE_NAME, schemaJson: toJson(schemaJson) } });
   return created.id;
 }
 
@@ -164,7 +167,7 @@ export async function createRevocation(input: CreateRevocationInput) {
         pdfFilePath: rel,
         templateId,
         // Los datos del paciente del original permiten proponer su identificación al firmar
-        extractedMetadata: original.extractedMetadata,
+        extractedMetadata: reuseJson(original.extractedMetadata),
         deviceGroup: original.deviceGroup,
         revokesDocumentId: original.id,
       }, `Documento de revocación generado por el servidor para el consentimiento del documento ${original.id}; pendiente de la firma del paciente.`);

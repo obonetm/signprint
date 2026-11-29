@@ -1,4 +1,6 @@
-import { runAsSystem, runAsTenant } from '../lib/tenant-context';
+import { runAsTenant } from '../lib/tenant-context';
+import { jsonText, toJson } from '../lib/json-column';
+import { forEachTenant } from '../lib/tenant-jobs';
 import fs from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma';
@@ -284,7 +286,7 @@ export class SignatureService {
     // Antes de llamar al motor: una firma que no llega al mínimo no consume sellado ni TSA.
     const firmaFieldIds = elements.filter(el => el.tipo === 'firma').map(el => el.campoId);
     const evidenceDecision = evaluateEvidence(
-      alignPolicies(parseFieldPolicies(document.template?.schemaJson), firmaFieldIds),
+      alignPolicies(parseFieldPolicies(jsonText(document.template?.schemaJson)), firmaFieldIds),
       firmaFieldIds.length,
       evidence,
       evidenceJustification
@@ -293,7 +295,7 @@ export class SignatureService {
     // ── 2.65. Firmantes e identificación (B1); B4: negativa del paciente o su representante ──
     const rejection = parseConsentDecision(consentDecision);
     const signerSlots = resolveSigners(
-      deriveSlots(document.template?.schemaJson),
+      deriveSlots(jsonText(document.template?.schemaJson)),
       firmaFieldIds,
       signers,
       operatorId,
@@ -313,7 +315,7 @@ export class SignatureService {
 
     // ── 2.66. Campos de la plantilla (B2): geometría de la plantilla, valores validados, fecha y nombres del servidor ──
     const professional = await prisma.user.findFirst({ where: { tenantId, operatorId }, select: { name: true } });
-    const engineElements = composeEngineElements(document.template?.schemaJson, elements, {
+    const engineElements = composeEngineElements(jsonText(document.template?.schemaJson), elements, {
       now: new Date(),
       signers: signerSlots,
       professionalName: professional?.name ?? null,
@@ -391,14 +393,24 @@ export class SignatureService {
    * T-03.2b (ADR-0010): reintenta los sellados pendientes que tocan. Retroceso exponencial de 1 min a 1 h; aviso a IT
    * (auditoría TSA_PENDING_ALERT, que va al SIEM) cuando uno lleva más de 30 min esperando a la TSA.
    */
-  /** Trabajador de sellado pendiente: trabajo global (ADR-0011), con el rol app_superadmin. */
-  static retryPendingSeals(now: Date = new Date(), limit = 20): Promise<{ sealed: number; pending: number; failed: number }> {
-    return runAsSystem('trabajador de sellado pendiente', () => SignatureService.retryPendingSealsUnscoped(now, limit));
+  /** Trabajador de sellado pendiente: departamento a departamento (ADR-0011), con el contexto de cada uno; limit es por departamento. */
+  static async retryPendingSeals(now: Date = new Date(), limit = 20): Promise<{ sealed: number; pending: number; failed: number }> {
+    // `limit` es de toda la pasada (como antes de T-02.3), no de cada departamento: cada uno gasta del mismo presupuesto
+    const total = { sealed: 0, pending: 0, failed: 0 };
+    await forEachTenant('trabajador de sellado pendiente', async (t) => {
+      const remaining = limit - (total.sealed + total.pending + total.failed);
+      if (remaining <= 0) return;
+      const counts = await SignatureService.retryPendingSealsForTenant(t.id, now, remaining);
+      total.sealed += counts.sealed;
+      total.pending += counts.pending;
+      total.failed += counts.failed;
+    });
+    return total;
   }
 
-  private static async retryPendingSealsUnscoped(now: Date, limit: number): Promise<{ sealed: number; pending: number; failed: number }> {
+  private static async retryPendingSealsForTenant(tenantId: string, now: Date, limit: number): Promise<{ sealed: number; pending: number; failed: number }> {
     const due = await prisma.pendingSeal.findMany({
-      where: { state: 'PENDING', nextAttemptAt: { lte: now } },
+      where: { tenantId, state: 'PENDING', nextAttemptAt: { lte: now } },
       orderBy: { nextAttemptAt: 'asc' },
       take: limit,
     });
@@ -546,12 +558,13 @@ async function confirmSeal(
           lockedAt: null,
           signNonceHash: null, // un solo uso
           // A3/A4: registro de evidencias incrustado en el PDF + huella y estado del sello de tiempo
-          evidenceJson: JSON.stringify({ ...evidenceRecord, signedPdfSha256: signedSha256, timestampStatus: timestamp }),
+          // (jsonb, T-02.1d: se pasa por texto para que `undefined` se descarte como antes)
+          evidenceJson: toJson(JSON.stringify({ ...evidenceRecord, signedPdfSha256: signedSha256, timestampStatus: timestamp })),
           // A6: lo que consulta /verificar (sobrevive a la purga RGPD: no son datos personales)
           verificationCode,
           signedPdfSha256: signedSha256,
           // T-03.4: el informe de la autovalidación del motor queda junto al certificado y el sello de tiempo
-          sealJson: JSON.stringify({ certificate: seal ?? null, timestamp, validation: validation ?? null }),
+          sealJson: toJson(JSON.stringify({ certificate: seal ?? null, timestamp, validation: validation ?? null })),
           padesLevel: padesLevel ?? null,
           archiveExpiresAt: archiveExpiresAt ?? null,
           // B4: la negativa se sella igual que el consentimiento; aquí queda el sentido de la decisión

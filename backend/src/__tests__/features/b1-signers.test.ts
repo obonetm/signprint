@@ -1,4 +1,5 @@
 import '../test-db';
+import { toJson } from '../../lib/json-column';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -107,7 +108,7 @@ describe('B1 · firma con varios firmantes', () => {
     await makeUser(t.tenant.id, 'nurse', { operatorId: 'ENF-B1', pin: '4682' });
     nurse = await sessionFor(t.tenant, t.password, 'ENF-B1', '4682');
     tablet = deviceTokenOf(nurse);
-    templateId = (await prisma.template.create({ data: { tenantId: t.tenant.id, name: 'Consentimiento con testigo', schemaJson: SCHEMA } })).id;
+    templateId = (await prisma.template.create({ data: { tenantId: t.tenant.id, name: 'Consentimiento con testigo', schemaJson: toJson(SCHEMA) } })).id;
   });
   beforeEach(() => {
     flatten.mockReset();
