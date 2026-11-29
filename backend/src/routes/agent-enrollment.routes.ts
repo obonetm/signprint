@@ -2,6 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { documentPdfUpload } from '../lib/uploads';
 import { uploadDocument } from '../modules/documents/document.controller';
+import { readSignedManifest } from '../services/agent-manifest.service';
 import { requireAgentCertificate } from '../middlewares/agent-cert-auth';
 import { checkRole } from '../middlewares/check-role';
 import { resolveTenant } from '../middlewares/resolve-tenant';
@@ -12,6 +13,7 @@ import { sendError } from '../errors';
 /**
  * Agentes Windows (PD-05, T-05.1), montado en /api/v1/agents ANTES de la API v1 (que exige clave de API):
  *  - POST /enroll: sin sesión; lo autoriza el código de un solo uso (el departamento sale del código);
+ *  - GET /manifest: igual que /upload (certificado de agente); sirve el manifiesto de actualización firmado;
  *  - POST /upload: certificado de cliente del agente (mTLS), sin X-Tenant-Id;
  *  - POST /enrollment-codes: IT del departamento (X-Tenant-Id + JWT). La lista y la revocación (API interna del panel,
  *    fuera del contrato público) están en /api/settings/agents.
@@ -44,6 +46,16 @@ const uploadLimiter = rateLimit({
   message: { error: 'Demasiadas peticiones de este agente, intente de nuevo en 15 minutos.' },
 });
 router.post('/upload', requireAgentCertificate, uploadLimiter, documentPdfUpload.single('pdf'), uploadDocument);
+
+// T-05.5a: manifiesto de actualización firmado (Ed25519, firmado en la publicación). Solo con certificado de agente.
+router.get('/manifest', requireAgentCertificate, async (_req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(await readSignedManifest());
+  } catch (error) {
+    sendError(res, error, 'No se pudo obtener el manifiesto.');
+  }
+});
 
 router.use(resolveTenant());
 const it = checkRole([ROLES.IT]);
