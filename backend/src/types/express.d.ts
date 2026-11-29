@@ -11,6 +11,8 @@ declare global {
       operatorId?: string;
       /** ADR-0009: la petición la hace el agente de ingesta con la clave del departamento (allowLocalhostOrAuth) */
       isLocalAgent?: boolean;
+      /** T-05.2b: id del agente que se autenticó con su certificado de cliente (mTLS) */
+      agentId?: string;
       /** SEC-7: `iat` (segundos) del token de sesión; sirve para exigir un PIN reciente */
       authenticatedAt?: number;
       requestId?: string;
