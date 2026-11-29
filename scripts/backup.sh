@@ -5,8 +5,9 @@
 #   BACKUP_DEST=/mnt/nas/clinicsign BACKUP_PASSPHRASE_FILE=/root/clinicsign-backup.pass ./scripts/backup.sh          # datos
 #   BACKUP_DEST=/mnt/usb/clinicsign-claves BACKUP_PASSPHRASE_FILE=/root/clinicsign-claves.pass ./scripts/backup.sh --keys  # claves
 #
-# Modo datos (por defecto): base de datos + PDF (uploads). La BD se copia en caliente y de forma coherente con
-#   SQLite `VACUUM INTO` dentro del contenedor del backend (no hace falta parar el servicio).
+# Modo datos (por defecto): base de datos + PDF (uploads). La BD (PostgreSQL, PD-02) se vuelca en caliente y de forma
+#   coherente con `pg_dump` (formato custom) dentro del contenedor de la BD, junto con los roles (`pg_dumpall
+#   --roles-only`, sin contraseñas) y el recuento de filas por tabla, que comprueban restore.sh y restore-test.sh.
 # Modo --keys: secretos (./secrets), claves biométricas PÚBLICAS (volumen keys; la privada nunca se copia: T-01.1), certificado del motor,
 #   licencia y .env. Va SEPARADO de los datos, a otro destino y con otra contraseña: quien tenga una copia
 #   de los datos no debe tener también con qué descifrar la biometría ni falsificar sesiones.
@@ -18,8 +19,8 @@
 #   BACKUP_DEST             carpeta de destino (obligatoria; un NAS o disco distinto del servidor)
 #   BACKUP_PASSPHRASE_FILE  archivo con la contraseña de cifrado (obligatoria; permisos 600, fuera de BACKUP_DEST)
 #   BACKUP_RETENTION_DAYS   días que se conservan las copias en BACKUP_DEST (por defecto 30; 0 = no borrar)
-#   BACKEND_CONTAINER       contenedor del backend (por defecto clinicsign-backend)
-#   La ubicación de los volúmenes se lee del .env (UPLOADS_VOLUME_PATH, DB_VOLUME_PATH, KEYS_VOLUME_PATH,
+#   DB_CONTAINER            contenedor de PostgreSQL (por defecto clinicsign-db)
+#   La ubicación de los volúmenes se lee del .env (UPLOADS_VOLUME_PATH, KEYS_VOLUME_PATH,
 #   ENGINE_CERT_DIR, SECRETS_DIR) con los mismos valores por defecto que docker-compose.yml.
 #
 # Programación diaria (cron de root, 02:30):
@@ -37,45 +38,37 @@ log() { echo "[backup] $(date '+%Y-%m-%d %H:%M:%S') $*"; }
 [ -n "${BACKUP_DEST:-}" ] || die "defina BACKUP_DEST (carpeta de destino)"
 [ -n "${BACKUP_PASSPHRASE_FILE:-}" ] && [ -s "$BACKUP_PASSPHRASE_FILE" ] || die "defina BACKUP_PASSPHRASE_FILE (archivo con la contraseña, no vacío)"
 command -v openssl >/dev/null || die "falta openssl"
+# shellcheck source=scripts/pg-common.sh
+. "$(dirname "$0")/pg-common.sh"
 
 # Valores del .env (solo las rutas; nunca se ejecuta el archivo)
 env_value() { [ -f .env ] && grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d '"' || true; }
 UPLOADS="$(env_value UPLOADS_VOLUME_PATH)"; UPLOADS="${UPLOADS:-./volumes/uploads}"
-DB_DIR="$(env_value DB_VOLUME_PATH)";       DB_DIR="${DB_DIR:-./volumes/db}"
 KEYS_DIR="$(env_value KEYS_VOLUME_PATH)";   KEYS_DIR="${KEYS_DIR:-./volumes/keys}"
 CERT_DIR="$(env_value ENGINE_CERT_DIR)";    CERT_DIR="${CERT_DIR:-./volumes/engine-cert}"
 SECRETS="$(env_value SECRETS_DIR)";         SECRETS="${SECRETS:-./secrets}"
-BACKEND="${BACKEND_CONTAINER:-clinicsign-backend}"
+DB="${DB_CONTAINER:-clinicsign-db}"
 RETENTION="${BACKUP_RETENTION_DAYS:-30}"
 
 mkdir -p "$BACKUP_DEST"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 WORK="$(mktemp -d)"
-SNAPSHOT=""
-cleanup() {
-    rm -rf "$WORK"
-    [ -n "$SNAPSHOT" ] && rm -f "$DB_DIR/$SNAPSHOT"
-    return 0
-}
-trap cleanup EXIT
+trap 'rm -rf "$WORK"' EXIT
 
 if [ "$MODE" = "data" ]; then
     NAME="clinicsign-datos-$STAMP"
     mkdir -p "$WORK/$NAME/db"
 
-    # Copia coherente de la BD con el servicio en marcha: VACUUM INTO escribe una BD compacta y consistente
-    SNAPSHOT=".backup-$STAMP.db"
-    log "Copiando la base de datos (VACUUM INTO, en caliente)…"
-    docker exec "$BACKEND" node -e "
-      const { PrismaClient } = require('@prisma/client');
-      const p = new PrismaClient();
-      p.\$executeRawUnsafe(\"VACUUM INTO '/app/data/$SNAPSHOT'\")
-        .then(() => p.\$disconnect())
-        .catch((e) => { console.error(e.message); process.exit(1); });
-    " || die "no se pudo copiar la base de datos (¿está en marcha $BACKEND?)"
-    [ -s "$DB_DIR/$SNAPSHOT" ] || die "la copia de la BD no aparece en $DB_DIR"
-    mv "$DB_DIR/$SNAPSHOT" "$WORK/$NAME/db/dev.db"
-    SNAPSHOT=""
+    # Volcado coherente con el servicio en marcha: pg_dump trabaja sobre una instantánea transaccional
+    log "Volcando la base de datos (pg_dump, en caliente)…"
+    docker exec "$DB" pg_dump -U "$PG_USER" -d "$PG_DB" --format=custom > "$WORK/$NAME/db/clinicsign.dump" \
+        || die "no se pudo volcar la base de datos (¿está en marcha $DB?)"
+    [ -s "$WORK/$NAME/db/clinicsign.dump" ] || die "el volcado de la BD está vacío"
+    # Roles (app_user, app_superadmin, clinicsign_app…) sin contraseñas: las políticas de RLS y los permisos los nombran
+    docker exec "$DB" pg_dumpall -U "$PG_USER" --roles-only --no-role-passwords > "$WORK/$NAME/db/roles.sql" \
+        || die "no se pudieron volcar los roles"
+    pg_counts "$DB" "$PG_DB" > "$WORK/$NAME/db/counts.txt" || die "no se pudieron contar las filas"
+    log "Base de datos: $(awk -F'|' '{s+=$2} END {print s+0}' "$WORK/$NAME/db/counts.txt") filas en $(wc -l < "$WORK/$NAME/db/counts.txt") tablas"
 
     log "Copiando los PDF ($UPLOADS)…"
     [ -d "$UPLOADS" ] || die "no existe $UPLOADS"

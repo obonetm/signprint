@@ -3,11 +3,12 @@
 #
 # Uso (desde la carpeta de la instalación):
 #   BACKUP_PASSPHRASE_FILE=/root/clinicsign-backup.pass ./scripts/restore.sh <copia.tar.gz.enc> --drill
-#       Ensayo: descifra, comprueba las huellas y la integridad de la BD y cuenta los PDF. NO toca nada.
+#       Ensayo: descifra y comprueba las huellas; si es de datos, la restaura en un PostgreSQL temporal y la verifica
+#       (restore-test.sh: recuentos, cadena de auditoría y un PDF firmado). NO toca nada.
 #       Hágalo cada trimestre y guarde la salida como evidencia del ensayo.
 #   BACKUP_PASSPHRASE_FILE=/root/clinicsign-backup.pass ./scripts/restore.sh <copia.tar.gz.enc> --yes
-#       Restauración real. Datos: para el backend, aparta la BD y los PDF actuales (*.pre-restore-FECHA),
-#       pone los de la copia y vuelve a arrancar. Claves: aparta y sustituye secretos, claves biométricas públicas,
+#       Restauración real. Datos: la verifica igual que el ensayo; para el backend, aparta los PDF (*.pre-restore-FECHA)
+#       y la BD actual (renombrada a clinicsign_pre_restore_FECHA, no se borra), restaura y ejecuta db-migrate. Claves: aparta y sustituye secretos, claves biométricas públicas,
 #       certificado del motor, licencia y .env; después hay que reiniciar todo (docker compose up -d).
 #
 # Nada se borra: lo que había queda apartado junto al original hasta que IT compruebe la restauración.
@@ -25,7 +26,6 @@ ARCHIVE="${1:-}"; ACTION="${2:-}"
 
 env_value() { [ -f .env ] && grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d '"' || true; }
 UPLOADS="$(env_value UPLOADS_VOLUME_PATH)"; UPLOADS="${UPLOADS:-./volumes/uploads}"
-DB_DIR="$(env_value DB_VOLUME_PATH)";       DB_DIR="${DB_DIR:-./volumes/db}"
 KEYS_DIR="$(env_value KEYS_VOLUME_PATH)";   KEYS_DIR="${KEYS_DIR:-./volumes/keys}"
 CERT_DIR="$(env_value ENGINE_CERT_DIR)";    CERT_DIR="${CERT_DIR:-./volumes/engine-cert}"
 SECRETS="$(env_value SECRETS_DIR)";         SECRETS="${SECRETS:-./secrets}"
@@ -58,22 +58,9 @@ case "$NAME" in
 esac
 
 if [ "$KIND" = "data" ]; then
-    [ -f "$SRC/db/dev.db" ] || die "la copia no contiene la base de datos"
-    # El motor no corre como root: necesita poder leer la copia temporal (solo lectura)
-    chmod 755 "$SRC/db"; chmod 644 "$SRC/db/dev.db"
-    # 4. Integridad de la BD con el intérprete del motor (Python trae sqlite3; el host no tiene por qué)
-    RESULT="$(docker compose run --rm --no-deps -T -v "$SRC/db:/restore:ro" --entrypoint python python-engine -c "
-import sqlite3
-c = sqlite3.connect('file:/restore/dev.db?mode=ro', uri=True)
-ok = c.execute('pragma integrity_check').fetchone()[0]
-docs = c.execute('select count(*) from Document').fetchone()[0]
-signed = c.execute(\"select count(*) from Document where status = 'COMPLETED'\").fetchone()[0]
-print(ok, docs, signed)
-")" || die "no se pudo comprobar la BD (¿está construida la imagen del motor?)"
-    read -r INTEGRITY DOCS SIGNED <<< "$(echo "$RESULT" | tail -1)"
-    [ "$INTEGRITY" = "ok" ] || die "integridad de la BD: $RESULT"
-    PDFS="$(find "$SRC/uploads" -type f -name '*.pdf' 2>/dev/null | wc -l)"
-    log "BD íntegra: $DOCS documentos ($SIGNED firmados); $PDFS PDF en la copia"
+    [ -s "$SRC/db/clinicsign.dump" ] || die "la copia no contiene el volcado de PostgreSQL: es anterior a PD-02 (SQLite). Restáurela con esa versión y migre los datos (T-02.4, guía de IT)"
+    log "Verificando la copia en un PostgreSQL temporal (restore-test.sh)…"
+    "$(dirname "$0")/restore-test.sh" "$ARCHIVE" || die "la verificación de la copia ha fallado: no se restaura nada"
 fi
 
 if [ "$ACTION" = "--drill" ]; then
@@ -85,14 +72,24 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 set_aside() { [ -e "$1" ] && mv "$1" "$1.pre-restore-$STAMP" && log "Apartado: $1.pre-restore-$STAMP"; return 0; }
 
 if [ "$KIND" = "data" ]; then
+    # shellcheck source=scripts/pg-common.sh
+    . "$(dirname "$0")/pg-common.sh"
+    DB="${DB_CONTAINER:-clinicsign-db}"
+    OLD_DB="${PG_DB}_pre_restore_$(date +%Y%m%d%H%M%S)"
     log "Parando el backend…"
     docker compose stop backend
-    set_aside "$DB_DIR"; set_aside "$UPLOADS"
-    mkdir -p "$DB_DIR"
-    cp -a "$SRC/db/dev.db" "$DB_DIR/dev.db"
+    set_aside "$UPLOADS"
     cp -a "$SRC/uploads" "$UPLOADS"
-    chown -R 1000:1000 "$DB_DIR" "$UPLOADS" 2>/dev/null || log "AVISO: chown 1000:1000 falló (ejecute como root)"
-    log "Arrancando el backend (aplica migraciones pendientes si la copia es de una versión anterior)…"
+    chown -R 1000:1000 "$UPLOADS" 2>/dev/null || log "AVISO: chown 1000:1000 falló (ejecute como root)"
+    # La BD actual se aparta con otro nombre (no se borra) y se crea una vacía para el volcado
+    pg_psql "$DB" postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$PG_DB' AND pid <> pg_backend_pid()" >/dev/null
+    pg_psql "$DB" postgres -c "ALTER DATABASE \"$PG_DB\" RENAME TO \"$OLD_DB\""
+    log "Apartada la BD actual: $OLD_DB"
+    pg_psql "$DB" postgres -c "CREATE DATABASE \"$PG_DB\""
+    docker exec -i "$DB" psql -X -q -U "$PG_USER" -d postgres < "$SRC/db/roles.sql" >/dev/null 2>&1 || true   # «ya existe» es esperable
+    docker exec -i "$DB" pg_restore -U "$PG_USER" -d "$PG_DB" --exit-on-error < "$SRC/db/clinicsign.dump" || die "pg_restore falló: la BD anterior sigue en $OLD_DB"
+    log "Aplicando migraciones pendientes y la contraseña del rol de la aplicación (db-migrate)…"
+    docker compose run --rm db-migrate
     docker compose up -d backend
     log "RESTAURACIÓN DE DATOS TERMINADA. Compruebe /api/health, la auditoría (verificar integridad) y algún PDF firmado."
 else
