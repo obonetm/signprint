@@ -44,11 +44,13 @@ motor y TSA), `<escenario>.disco.txt` (BD y PDF), `entorno.txt` y `tsa-stats.jso
 | `TSA_LATENCY_MS` | `300` | latencia añadida por la TSA simulada |
 | `K6_IMAGE` | `grafana/k6:latest` | imagen de k6 si no hay binario |
 | `LOAD_ENFORCE_THRESHOLDS` | `0` | `1`: un umbral de k6 cruzado hace fallar `run.sh` (código 99) |
+| `LOAD_RESULT_TAG` | vacío | sufijo de los archivos de resultados (varias ejecuciones del mismo escenario con otros parámetros) |
+| `BASE_URL` | `http://127.0.0.1:3000` | URL del backend (permite pasar por un proxy de fallos para comprobar que los escenarios detectan defectos) |
 | `LOAD_K6_*` | ver cada escenario | parámetros de los escenarios (se pasan a k6 como `-e`) |
 
 Parámetros de los escenarios (cabecera de cada archivo de `scenarios/`): `LOAD_K6_DURATION`, `LOAD_K6_RATE_PER_MIN`,
 `LOAD_K6_TABLETS`, `LOAD_K6_LEVELS`, `LOAD_K6_HOLD`, `LOAD_K6_STEP`, `LOAD_K6_LADDER_RATES`, `LOAD_K6_LADDER=0`,
-`LOAD_K6_STORM=0`, `LOAD_K6_OBSERVERS`, `LOAD_K6_LISTENERS`, `LOAD_K6_UPLOAD_EVERY_S`, `LOAD_K6_TABLET_POOL`.
+`LOAD_K6_STORM=0`, `LOAD_K6_BACKLOG`, `LOAD_K6_OBSERVERS`, `LOAD_K6_LISTENERS`, `LOAD_K6_UPLOAD_EVERY_S`, `LOAD_K6_TABLET_POOL`.
 
 ### La prueba de 1 hora del plan
 
