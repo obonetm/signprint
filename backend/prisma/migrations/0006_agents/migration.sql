@@ -1,5 +1,4 @@
 -- PD-05 · T-05.1 · agentes Windows y códigos de registro, con RLS por departamento (ADR-0011).
--- Reversión: DROP TABLE "AgentEnrollmentCode"; DROP TABLE "Agent";
 
 CREATE TABLE "Agent" (
     "id" UUID NOT NULL,
