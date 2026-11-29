@@ -22,16 +22,16 @@ ALL="backend frontend engine escrow agent sdk licenses shell docker"
 expect "docs/PLAN_REMEDIACION.md README.md AGENTS.md" ""
 # Los contratos sí: los leen los tests del backend y los SDK
 expect "docs/contracts/openapi.yaml" "backend sdk"
-# Código de un componente
-expect "backend/src/app.ts" "backend docker"
-expect "frontend-tablet/src/App.tsx" "frontend docker"
-expect "python-pdf-engine/main.py" "engine docker"
+# El código no reconstruye las imágenes: lo compilan los jobs de cada componente
+expect "backend/src/app.ts" "backend"
+expect "frontend-tablet/src/App.tsx" "frontend"
+expect "python-pdf-engine/main.py" "engine"
 expect "tools/biometric-escrow/escrow.py" "escrow"
 expect "windows-agent/agent.js" "agent"
 expect "sdk/typescript/src/index.ts" "sdk licenses"
 # Archivos de fuera que leen los tests del backend
 expect "frontend-tablet/nginx.conf" "backend frontend docker"
-expect "frontend-tablet/src/types/index.ts" "backend frontend docker"
+expect "frontend-tablet/src/types/index.ts" "backend frontend"
 expect "python-pdf-engine/Dockerfile" "backend engine docker"
 expect "docker-compose.yml" "backend docker"
 expect ".env.example" "backend"
@@ -40,6 +40,12 @@ expect "shared/contract-vectors.json" "backend frontend engine escrow"
 expect "tests/pki/generate.py" "backend engine escrow"
 # Dependencias: licencias
 expect "backend/package-lock.json" "backend licenses docker"
+expect "python-pdf-engine/requirements.txt" "engine licenses docker"
+# Lo que copian o usan los Dockerfile sí reconstruye las imágenes
+expect "backend/prisma/schema.prisma" "backend docker"
+expect "backend/prisma/seed.ts" "backend docker"
+expect "frontend-tablet/.dockerignore" "frontend docker"
+expect "nginx-proxy.conf" "backend docker"
 expect "tools/biometric-escrow/requirements.txt" "escrow licenses"
 # Scripts
 expect "scripts/backup.sh" "backend shell"
@@ -55,6 +61,12 @@ expect "windows-agent/agent.js docs/README.md sdk/dotnet/ClinicSign.Client/Clien
 got=$("$SCRIPT" --all | awk -F= '$2=="true"{print $1}' | sort | xargs)
 want=$(tr ' ' '\n' <<<"$ALL" | sort | xargs)
 [[ "$got" == "$want" ]] || { echo "FALLO: --all → [$got]" >&2; fails=$((fails + 1)); }
+
+# --none: nada (PR en borrador)
+got=$("$SCRIPT" --none | awk -F= '$2=="true"{print $1}' | xargs)
+[[ -z "$got" ]] || { echo "FALLO: --none → [$got]" >&2; fails=$((fails + 1)); }
+# Opción desconocida: error
+if "$SCRIPT" --otra </dev/null >/dev/null 2>&1; then echo "FALLO: --otra no da error" >&2; fails=$((fails + 1)); fi
 
 if [[ "$fails" -gt 0 ]]; then
   echo "$fails fallo(s)" >&2

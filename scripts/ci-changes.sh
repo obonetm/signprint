@@ -3,14 +3,15 @@
 #
 # Uso:
 #   git diff --name-only HEAD^1 HEAD | scripts/ci-changes.sh   # una ruta por línea en la entrada
-#   scripts/ci-changes.sh --all                                 # todos los jobs (push a main, ejecución manual)
+#   scripts/ci-changes.sh --all                                 # todos los jobs (semanal, ejecución manual)
+#   scripts/ci-changes.sh --none                                # ninguno (PR en borrador)
 #
 # Escribe una línea `área=true|false` por área, en el formato de $GITHUB_OUTPUT. Ante la duda ejecuta de más:
 # sin archivos en la entrada, o si cambia la propia CI, todas las áreas salen a true.
 #
 # Las listas incluyen los archivos de fuera de cada carpeta que leen sus tests (p. ej. los tests de jest leen los
 # Dockerfile, docker-compose.yml, shared/ y docs/contracts/). Si un test empieza a leer otro archivo, añádalo aquí;
-# el push a main ejecuta siempre todo y descubre lo que se haya escapado.
+# la ejecución semanal completa (lunes) descubre lo que se haya escapado.
 set -euo pipefail
 
 AREAS=(backend frontend engine escrow agent sdk licenses shell docker)
@@ -22,11 +23,12 @@ all_true() { for a in "${AREAS[@]}"; do run[$a]=true; done; }
 
 print() { for a in "${AREAS[@]}"; do echo "$a=${run[$a]}"; done; }
 
-if [[ "${1:-}" == "--all" ]]; then
-  all_true
-  print
-  exit 0
-fi
+case "${1:-}" in
+  --all) all_true; print; exit 0 ;;
+  --none) print; exit 0 ;;
+  "") ;;
+  *) echo "Uso: $0 [--all|--none] < lista de archivos" >&2; exit 2 ;;
+esac
 
 seen=0
 while IFS= read -r f || [[ -n "$f" ]]; do
@@ -65,8 +67,14 @@ while IFS= read -r f || [[ -n "$f" ]]; do
   case "$f" in
     *.sh|scripts/*) run[shell]=true ;;
   esac
+  # Imágenes: solo lo que puede romper su construcción sin que lo detecten los otros jobs. El código lo compilan ya
+  # `tsc` (backend) y `npm run build` (tablet) con las mismas dependencias; el motor solo instala requirements.txt.
   case "$f" in
-    backend/*|frontend-tablet/*|python-pdf-engine/*|docker-compose.yml) run[docker]=true ;;
+    */Dockerfile|*/.dockerignore|docker-compose.yml|nginx-proxy.conf|\
+    backend/package.json|backend/package-lock.json|backend/prisma/*|backend/tsconfig.json|backend/keys/*|\
+    frontend-tablet/package.json|frontend-tablet/package-lock.json|frontend-tablet/nginx.conf|\
+    python-pdf-engine/requirements*.txt)
+      run[docker]=true ;;
   esac
 done
 

@@ -1,0 +1,5 @@
+{
+  "//": "Solo para ts-jest: con isolatedModules transpila archivo a archivo sin comprobar tipos (mucho más rápido). Los tipos de los tests los comprueba `npm run typecheck:tests` (tsconfig.test.json).",
+  "extends": "./tsconfig.test.json",
+  "compilerOptions": { "isolatedModules": true }
+}
