@@ -1,12 +1,12 @@
 import { useEffect, useState, useRef, type SVGProps } from 'react';
-import api from '../../lib/api';
+import api from '../../../lib/api';
 import { Rnd } from 'react-rnd';
 import { Document, Page, pdfjs } from 'react-pdf';
 import { Loader2, PenTool, Type, CheckSquare, X } from 'lucide-react';
-import type { EvidenceLevel } from '../../features/signatures/biometrics/evidence';
-import type { DocSignerRole } from '../../features/signatures/signers';
-import { FIELD_TYPE_LABEL, isSignatureType, type FieldType } from '../../features/signatures/fields';
-import { TEMPLATE_CANVAS_WIDTH } from '../../features/signatures/geometry';
+import type { EvidenceLevel } from '../../signatures/biometrics/evidence';
+import type { DocSignerRole } from '../../signatures/signers';
+import { FIELD_TYPE_LABEL, isSignatureType, type FieldType } from '../../signatures/fields';
+import { TEMPLATE_CANVAS_WIDTH } from '../../signatures/geometry';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
  'pdfjs-dist/build/pdf.worker.min.mjs',

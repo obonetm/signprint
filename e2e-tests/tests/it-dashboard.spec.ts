@@ -10,7 +10,7 @@ import { API_BASE, FRONTEND_URL } from '../helpers/env';
  * plantillas con `signatureBoxes`, `GET /api/telemetry`). Ahora sigue la API y la UI actuales.
  */
 
-test.describe('Pilar de Gestión IT: Admin Dashboard', () => {
+test.describe('Pilar de Gestión IT: panel de IT', () => {
   let session: E2ESession;
   const headers = () => ({ 'X-Tenant-Id': session.tenantId, Authorization: `Bearer ${session.itToken}` });
 

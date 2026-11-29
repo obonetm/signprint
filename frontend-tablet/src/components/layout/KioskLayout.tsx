@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { Activity, LogOut, RefreshCw, CloudOff, RefreshCcw, FileX2 } from 'lucide-react';
-import { RevocationDialog } from '../documents/RevocationDialog';
+import { RevocationDialog } from '../../features/documents/components/RevocationDialog';
 import { useTenant } from '../../contexts/TenantContext';
 import { useNetworkSync } from '../../hooks/useNetworkSync';
 import { SyncConflictBanner } from './SyncConflictBanner';
