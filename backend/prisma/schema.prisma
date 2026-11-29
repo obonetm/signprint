@@ -162,6 +162,9 @@ model Document {
   /// T-03.3: rutas (relativas a uploads) de las versiones anteriores del PDF firmado, JSON ["…"]. Cada ampliación
   /// B-LTA conserva la anterior en lugar de sobrescribirla
   previousPdfPaths    String?
+  /// T-05.3b: SHA-256 del PDF recibido del agente y agente que lo subió (originPc; el agentId del certificado desde T-05.2b)
+  contentSha256       String?
+  sourceAgent         String?
 
   // Optimistic Concurrency Control (OCC)
   version Int @default(1)
@@ -178,6 +181,7 @@ model Document {
   @@unique([tenantId, externalId])
   @@index([tenantId, status])
   @@index([status, createdAt])
+  @@index([tenantId, sourceAgent, contentSha256])
   @@index([status, lockedAt])
   @@index([revokesDocumentId])
 }

@@ -65,7 +65,10 @@ export const uploadDocument = async (req: Request, res: Response) => {
       await DocumentUploadService.discardUpload(req.file.path); // multer ya escribió el PDF (L9)
       throw error;
     }
-    const document = await DocumentService.processUpload(req.tenantId, req.body, req.file, actor);
+    // T-05.3b: el agente nuevo envía Idempotency-Key (sha256-<hex> del PDF); los clientes anteriores no la envían
+    const rawKey = req.headers['idempotency-key'];
+    const idempotencyKey = typeof rawKey === 'string' && req.isLocalAgent ? rawKey : undefined;
+    const document = await DocumentService.processUpload(req.tenantId, req.body, req.file, actor, { idempotencyKey });
 
     return res.status(201).json({
       message: 'Documento subido e inicializado exitosamente.',

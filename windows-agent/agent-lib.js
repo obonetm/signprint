@@ -13,10 +13,13 @@ const WAIT_STATUSES = new Set([401, 403, 408, 429]);
  *  - 'reject': el servidor rechaza el archivo → carpeta de errores;
  *  - 'wait': credenciales o demasiadas peticiones → reintentar más tarde sin contarlo como fallo (AUDITORIA INT-9:
  *    antes un 429 contaba y, tras 10, el documento acababa en errores aunque fuera válido);
+ *  - 'duplicate': ya entregado (409) → a procesados;
  *  - 'retry': error transitorio (red, 5xx) → reintentar, y tras `maxAttempts` a errores.
  */
 function classifyUploadError(status) {
   if (status === undefined || status === null) return 'retry';
+  // 409: el servidor ya tiene este PDF de este agente (T-05.3b): cuenta como entregado, no como error
+  if (status === 409) return 'duplicate';
   if (REJECTED_STATUSES.has(status)) return 'reject';
   if (WAIT_STATUSES.has(status)) return 'wait';
   return 'retry';
@@ -67,4 +70,73 @@ function requiredTenantId(env) {
   return id;
 }
 
-module.exports = { classifyUploadError, retryAfterMs, uniqueDestination, httpsAgentFor, uploadUrl, requiredTenantId, REJECTED_STATUSES };
+/** Tamaño máximo de un PDF (igual que el backend: PDF_UPLOAD_MAX_BYTES). MAX_PDF_BYTES del .env lo reduce o amplía. */
+const DEFAULT_MAX_PDF_BYTES = 20 * 1024 * 1024;
+function maxPdfBytes(env) {
+  const n = Number(env.MAX_PDF_BYTES);
+  return Number.isInteger(n) && n > 0 ? n : DEFAULT_MAX_PDF_BYTES;
+}
+
+/**
+ * Abre el archivo y lo valida SIN cargarlo en memoria: apertura de lectura/escritura (si el spooler aún lo tiene bloqueado
+ * falla con EBUSY/EPERM y el llamante lo reintenta), tamaño entre 1 byte y `maxBytes`, cabecera `%PDF-` y SHA-256.
+ * El descriptor se mantiene abierto durante el cálculo. Devuelve { ok: true, size, sha256 } o { ok: false, reason }.
+ */
+async function inspectPdfFile(filePath, maxBytes, fsImpl = fs) {
+  const fd = fsImpl.openSync(filePath, 'r+');
+  try {
+    const { size } = fsImpl.fstatSync(fd);
+    if (size === 0) return { ok: false, reason: 'archivo vacío (0 bytes)' };
+    if (size > maxBytes) return { ok: false, reason: `supera el tamaño máximo (${size} > ${maxBytes} bytes)` };
+    const head = Buffer.alloc(5);
+    fsImpl.readSync(fd, head, 0, 5, 0);
+    if (head.toString('latin1') !== '%PDF-') return { ok: false, reason: 'no empieza por %PDF- (no es un PDF)' };
+    const hash = require('crypto').createHash('sha256');
+    const chunk = Buffer.alloc(64 * 1024);
+    for (let pos = 0; pos < size;) {
+      const read = fsImpl.readSync(fd, chunk, 0, Math.min(chunk.length, size - pos), pos);
+      if (read === 0) break;
+      hash.update(chunk.subarray(0, read));
+      pos += read;
+    }
+    return { ok: true, size, sha256: hash.digest('hex') };
+  } finally {
+    fsImpl.closeSync(fd);
+  }
+}
+
+/** Idempotency-Key estable por contenido: reintentar el mismo PDF envía siempre la misma clave. */
+function idempotencyKey(sha256) {
+  return `sha256-${sha256}`;
+}
+
+/**
+ * Cola local persistente (JSON junto al spooler): intentos fallidos y «no reintentar antes de» de cada archivo,
+ * para que un reinicio del servicio no pierda el estado. Escritura atómica (archivo temporal + renombrado).
+ */
+class PersistentQueue {
+  constructor(file, fsImpl = fs) {
+    this.file = file;
+    this.fs = fsImpl;
+    try { this.entries = JSON.parse(this.fs.readFileSync(file, 'utf8')); } catch { this.entries = {}; }
+    if (typeof this.entries !== 'object' || this.entries === null || Array.isArray(this.entries)) this.entries = {};
+  }
+  get(key) { return this.entries[key] || { attempts: 0, notBefore: 0 }; }
+  set(key, patch) {
+    this.entries[key] = { ...this.get(key), ...patch };
+    this.save();
+  }
+  delete(key) {
+    if (key in this.entries) { delete this.entries[key]; this.save(); }
+  }
+  save() {
+    const tmp = `${this.file}.tmp`;
+    this.fs.writeFileSync(tmp, JSON.stringify(this.entries));
+    this.fs.renameSync(tmp, this.file);
+  }
+}
+
+module.exports = {
+  classifyUploadError, retryAfterMs, uniqueDestination, httpsAgentFor, uploadUrl, requiredTenantId, REJECTED_STATUSES,
+  maxPdfBytes, inspectPdfFile, idempotencyKey, PersistentQueue, DEFAULT_MAX_PDF_BYTES,
+};

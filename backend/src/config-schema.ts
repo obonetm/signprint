@@ -85,6 +85,7 @@ export const DEFAULTS = {
   RETENTION_YEARS: 5,
   DISPLAY_TIMEZONE: 'Europe/Madrid',
   LOCK_TIMEOUT_MINUTES: 30,
+  UPLOAD_DUPLICATE_WINDOW_MINUTES: 60,
   PDF_TEXT_TIMEOUT_MS: 15_000,
   PDF_TEXT_MAX_PAGES: 10,
   PADES_RENEW_BEFORE_DAYS: 180,
@@ -140,6 +141,7 @@ export const envSchema = z.object({
   RETENTION_YEARS: positiveInt(1, 100),
   DISPLAY_TIMEZONE: timeZone,
   LOCK_TIMEOUT_MINUTES: positiveInt(1, 24 * 60),
+  UPLOAD_DUPLICATE_WINDOW_MINUTES: positiveInt(1, 30 * 24 * 60),
   PDF_TEXT_TIMEOUT_MS: positiveInt(1000, 600_000),
   PDF_TEXT_MAX_PAGES: positiveInt(1, 1000),
   PADES_RENEW_BEFORE_DAYS: positiveInt(1, 3650),
@@ -272,6 +274,10 @@ export function createConfig(getEnv: () => NodeJS.ProcessEnv) {
     get lockTimeoutMinutes(): number {
       const minutes = Number(raw('LOCK_TIMEOUT_MINUTES'));
       return Number.isFinite(minutes) && minutes > 0 ? minutes : DEFAULTS.LOCK_TIMEOUT_MINUTES;
+    },
+    /** T-05.3b: ventana en la que el mismo PDF (hash) del mismo agente con Idempotency-Key se rechaza como duplicado */
+    get uploadDuplicateWindowMinutes(): number {
+      return positiveIntOr(raw('UPLOAD_DUPLICATE_WINDOW_MINUTES'), DEFAULTS.UPLOAD_DUPLICATE_WINDOW_MINUTES);
     },
     get pdfTextTimeoutMs(): number { return positiveIntOr(raw('PDF_TEXT_TIMEOUT_MS'), DEFAULTS.PDF_TEXT_TIMEOUT_MS); },
     get pdfTextMaxPages(): number { return positiveIntOr(raw('PDF_TEXT_MAX_PAGES'), DEFAULTS.PDF_TEXT_MAX_PAGES); },
