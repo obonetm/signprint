@@ -34,7 +34,7 @@ from pydantic import BaseModel, Field
 from pyhanko.sign import signers
 from pyhanko.sign.fields import SigFieldSpec, SigSeedSubFilter, append_signature_field
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
-from pyhanko.sign.timestamps import HTTPTimeStamper, TimestampRequestError
+from pyhanko.sign.timestamps import HTTPTimeStamper, TimeStamper, TimestampRequestError
 
 from engine_logging import configure_logging
 from pdf_canvas import Box, PdfDocument, blank_pdf, read_attachments
@@ -128,19 +128,52 @@ def resolve_signer(cert_file: Optional[UploadFile], cert_pass: Optional[str]) ->
     )
 
 
-def build_timestamper() -> Optional[HTTPTimeStamper]:
-    """Cliente TSA opcional (entornos On-Premise aislados de Internet pueden desactivarlo).
-    La URL ya se validó al arrancar (settings.EngineSettings: solo HTTPS)."""
+class FailoverTimeStamper(TimeStamper):
+    """ADR-0002: varias TSA en orden de preferencia; si una no responde se pide a la siguiente.
+
+    La petición RFC 3161 (con su nonce) la construye esta clase; cada HTTPTimeStamper solo la transporta.
+    Si ninguna responde se lanza TimestampRequestError con el último error (is_tsa_failure lo reconoce)."""
+
+    def __init__(self, urls: List[str], timeout: int = 5) -> None:
+        super().__init__()
+        self.urls = list(urls)
+        self._stampers = [HTTPTimeStamper(u, timeout=timeout, headers={"User-Agent": "ClinicSign-Engine/1.0"}) for u in urls]
+        self.used_url: Optional[str] = None
+
+    async def async_request_tsa_response(self, req: Any) -> Any:
+        last: Optional[BaseException] = None
+        for url, stamper in zip(self.urls, self._stampers):
+            try:
+                response = await stamper.async_request_tsa_response(req)
+                self.used_url = url
+                return response
+            except Exception as exc:  # noqa: BLE001 — se prueba la siguiente TSA
+                logger.warning("La TSA %s no respondió: %s", url, exc)
+                last = exc
+        raise TimestampRequestError(f"Ninguna TSA respondió ({len(self.urls)} configuradas).") from last
+
+
+def build_timestamper() -> Optional[FailoverTimeStamper]:
+    """Cliente TSA (ADR-0002: TSA_URLS en orden de preferencia). None si ENABLE_TSA=false.
+    Las URL ya se validaron al arrancar (settings.EngineSettings: solo HTTPS)."""
     s = current_settings()
-    if not s.enable_tsa:
+    if not s.enable_tsa or not s.tsa_url_list:
         return None
-    return HTTPTimeStamper(s.tsa_url, timeout=5, headers={"User-Agent": "ClinicSign-Engine/1.0"})
+    return FailoverTimeStamper(s.tsa_url_list, timeout=5)
 
 
 # Valores de la cabecera X-Timestamp-Status (el backend los traslada a la auditoría)
 TIMESTAMP_STAMPED = "stamped"          # sello de tiempo de la TSA incluido
 TIMESTAMP_UNAVAILABLE = "unavailable"  # TSA activada pero sin respuesta: sellado sin sello de tiempo (fallback)
 TIMESTAMP_DISABLED = "disabled"        # TSA desactivada (ENABLE_TSA=false)
+
+# Errores con código propio (application/problem+json en el detalle): el backend decide el estado del documento
+TSA_UNAVAILABLE_TYPE = "/errors/tsa-unavailable"          # ADR-0010: PENDIENTE_SELLO_TIEMPO
+SEAL_VALIDATION_TYPE = "/errors/seal-validation-failed"   # ADR-0010: ERROR_SELLADO
+
+
+def problem(status: int, type_: str, code: str, message: str) -> HTTPException:
+    return HTTPException(status_code=status, detail={"type": type_, "code": code, "title": message, "message": message})
 
 
 def is_tsa_failure(exc: BaseException) -> bool:
@@ -165,11 +198,11 @@ def effective_tsa_policy(requested: Optional[str]) -> str:
     return policy
 
 
-# ── E5 · PAdES B-LTA ─────────────────────────────────────────────────────────
-# Con PADES_LEVEL=B-LTA y la TSA activa, la firma incluye la información de validación (cadenas de
-# certificados y, si se pueden obtener, OCSP/CRL) en el DSS del PDF y un sello de tiempo de archivo
-# (documento). Así el PDF sigue siendo verificable cuando caduquen los certificados, renovando el sello
-# de archivo antes de que caduque el de la TSA (/api/pdf/renew-archive-timestamp).
+# ── PAdES B-LT / B-LTA (T-03.1, E5) ──────────────────────────────────────────
+# B-LT: firma con sello de tiempo de la TSA y la información de validación (cadenas, OCSP/CRL del sello y de la
+# TSA) en el DSS del PDF. B-LTA: además, un sello de tiempo de documento (archivo) que se renueva antes de que
+# caduque el de la TSA (/api/pdf/renew-archive-timestamp). Ninguno de los dos baja en silencio a B-T: si no se
+# puede reunir la revocación, el sellado falla (antes se anunciaba un nivel que el PDF no tenía: H1, H2).
 def pades_level() -> str:
     return current_settings().pades_level
 
@@ -181,12 +214,19 @@ def _load_extra_trust_roots() -> list:
     return load_trust_roots(path) if path else []
 
 
-def build_validation_context(signer: Optional[signers.SimpleSigner] = None, extra_certs: Optional[list] = None):
-    """Contexto para recoger la información de validación: confía en la raíz de la cadena del sello y en
-    PADES_TRUST_ROOTS_FILE; descarga OCSP/CRL salvo PADES_ALLOW_FETCHING=false; revocación 'soft-fail'."""
+def build_validation_context(signer: Optional[signers.SimpleSigner] = None, extra_certs: Optional[list] = None,
+                             revocation_mode: str = "hard-fail"):
+    """Contexto para reunir y comprobar la información de validación: confía en PADES_TRUST_ROOTS_FILE y en la raíz
+    de la cadena del sello; descarga OCSP/CRL salvo PADES_ALLOW_FETCHING=false. Revocación obligatoria
+    ('hard-fail', T-03.1): sin respuesta OCSP/CRL de un certificado que la necesita, falla."""
     from pyhanko_certvalidator import ValidationContext
     other = list(extra_certs or [])
     roots = _load_extra_trust_roots()
+    allow_fetching = current_settings().pades_allow_fetching
+    if not allow_fetching and revocation_mode != "soft-fail":
+        # Sin red (PADES_ALLOW_FETCHING=false) no se puede exigir OCSP/CRL: se reúne lo que haya y el informe lo
+        # dice (revocation=not-fetched). Pendiente: CRL precargadas para instalaciones sin acceso a OCSP.
+        revocation_mode = "soft-fail"
     if signer is not None:
         chain = [signer.signing_cert, *list(signer.cert_registry)]
         other.extend(chain)
@@ -194,42 +234,100 @@ def build_validation_context(signer: Optional[signers.SimpleSigner] = None, extr
     return ValidationContext(
         trust_roots=roots or None,
         other_certs=other,
-        allow_fetching=current_settings().pades_allow_fetching,
-        revocation_mode="soft-fail",
+        allow_fetching=allow_fetching,
+        revocation_mode=revocation_mode,
     )
 
 
 def archive_expiry(pdf_bytes: bytes) -> Optional[str]:
-    """Caducidad (ISO) del certificado de la TSA del último sello de tiempo de documento, o None."""
+    """Caducidad (ISO) del certificado de la TSA del último sello de tiempo: el de documento (B-LTA) o, si no hay,
+    el de la firma (B-LT). Es la fecha antes de la que hay que ampliar el PDF (T-03.3)."""
     try:
         from pyhanko.pdf_utils.reader import PdfFileReader
         reader = PdfFileReader(io.BytesIO(pdf_bytes))
-        doc_ts = [s for s in reader.embedded_signatures if s.sig_object_type == "/DocTimeStamp"]
-        if not doc_ts:
-            return None
-        cert = doc_ts[-1].signer_cert
+        sigs = reader.embedded_signatures
+        doc_ts = [s for s in sigs if s.sig_object_type == "/DocTimeStamp"]
+        if doc_ts:
+            cert = doc_ts[-1].signer_cert
+        else:
+            from pyhanko.sign.validation import validate_pdf_signature
+            seals = [s for s in sigs if s.sig_object_type == "/Sig"]
+            ts = validate_pdf_signature(seals[0]).timestamp_validity if seals else None
+            if ts is None:
+                return None
+            cert = ts.signing_cert
         return cert["tbs_certificate"]["validity"]["not_after"].native.isoformat()
     except Exception as exc:  # informativo: no debe impedir entregar el PDF
-        logger.warning("No se pudo leer la caducidad del sello de archivo: %s", exc)
+        logger.warning("No se pudo leer la caducidad del sello de tiempo: %s", exc)
         return None
 
 
-def _sign(pdf_bytes: bytes, signer: signers.SimpleSigner, timestamper: Optional[HTTPTimeStamper], validation_context: Any = None) -> bytes:
+# El uso de clave del certificado se comprueba al subirlo (/api/cert/validate: firma digital o no repudio); al
+# sellar no se exige ninguno concreto (pyHanko pide «no repudio» por defecto, que muchos sellos no traen)
+SEAL_KEY_USAGE: set = set()
+
+
+def _sign(pdf_bytes: bytes, signer: signers.SimpleSigner, timestamper: Optional[TimeStamper], level: str,
+          validation_context: Any = None) -> bytes:
     pdf_io = io.BytesIO(pdf_bytes)
     writer = IncrementalPdfFileWriter(pdf_io)
     append_signature_field(writer, SigFieldSpec("FirmaCriptografica"))
-    lta = validation_context is not None and timestamper is not None
+    with_validation = level in ("B-LT", "B-LTA")
     meta = signers.PdfSignatureMetadata(
         field_name="FirmaCriptografica",
         reason="Consentimiento Clínico Capturado",
         location="Plataforma Central",
         subfilter=SigSeedSubFilter.PADES,
-        embed_validation_info=lta,
-        use_pades_lta=lta,
-        validation_context=validation_context if lta else None,
+        embed_validation_info=with_validation,
+        use_pades_lta=level == "B-LTA",
+        validation_context=validation_context if with_validation else None,
+        signer_key_usage=SEAL_KEY_USAGE,
     )
     signers.sign_pdf(writer, signature_meta=meta, signer=signer, timestamper=timestamper, in_place=True)
     return pdf_io.getvalue()
+
+
+def validate_sealed(pdf_bytes: bytes, signer: signers.SimpleSigner, level: str, expect_timestamp: bool) -> Dict[str, Any]:
+    """T-03.4: autovalidación con pyHanko de lo que se acaba de sellar. Lanza 500 SEAL_VALIDATION_FAILED si el PDF
+    no valida (firma, confianza, revocación, sello de tiempo o información de validación del nivel prometido)."""
+    from pyhanko.pdf_utils.reader import PdfFileReader
+    from pyhanko.sign.validation import validate_pdf_signature
+    from pyhanko.sign.validation.settings import KeyUsageConstraints
+
+    reader = PdfFileReader(io.BytesIO(pdf_bytes))
+    seals = [s for s in reader.embedded_signatures if s.sig_object_type == "/Sig"]
+    problems: List[str] = []
+    report: Dict[str, Any] = {"level": level}
+    if not seals:
+        problems.append("el PDF no tiene la firma del sello")
+    else:
+        status = validate_pdf_signature(seals[-1], signer_validation_context=build_validation_context(signer),
+                                        key_usage_settings=KeyUsageConstraints(key_usage=SEAL_KEY_USAGE))
+        report.update(intact=bool(status.intact), valid=bool(status.valid), trusted=bool(status.trusted),
+                      timestamp=status.timestamp_validity is not None)
+        if not (status.intact and status.valid):
+            problems.append("la firma no es íntegra o no es válida")
+        if not status.trusted:
+            if current_settings().trust_roots_file:
+                problems.append("la cadena del certificado de sello no es de confianza o está revocada")
+            else:
+                # Sin raíces configuradas no se puede exigir la confianza: se avisa (IT debe fijar PADES_TRUST_ROOTS_FILE)
+                report["trust"] = "not-configured"
+                logger.warning("Autovalidación: sin PADES_TRUST_ROOTS_FILE no se comprueba la confianza del sello.")
+        if expect_timestamp:
+            ts = status.timestamp_validity
+            if ts is None or not (ts.intact and ts.valid):
+                problems.append("falta el sello de tiempo de la TSA o no es válido")
+    if level in ("B-LT", "B-LTA"):
+        report["dss"] = "/DSS" in reader.root
+        if not report["dss"]:
+            problems.append(f"el nivel {level} exige la información de validación (DSS) y no está")
+    report["ok"] = not problems
+    if problems:
+        logger.error("Autovalidación del sellado fallida: %s", "; ".join(problems))
+        raise problem(500, SEAL_VALIDATION_TYPE, "SEAL_VALIDATION_FAILED",
+                      "El PDF sellado no supera la validación y no se entrega: " + "; ".join(problems) + ".")
+    return report
 
 
 def seal_pdf_with_status(
@@ -238,49 +336,38 @@ def seal_pdf_with_status(
     use_tsa: bool = True,
     tsa_policy: Optional[str] = None,
     level_report: Optional[Dict[str, Any]] = None,
+    self_validate: bool = True,
 ) -> Tuple[bytes, str]:
-    """Aplica la firma PAdES (+TSA opcional) y comprueba que el resultado la contiene.
+    """Aplica la firma PAdES al nivel configurado y la autovalida (T-03.4).
 
-    Devuelve (pdf, estado del sello de tiempo). Si la TSA no responde: con política 'strict' → 503 (no se
-    devuelve nada); con 'fallback' → se vuelve a sellar SIN sello de tiempo y el estado es 'unavailable'.
-    Los demás errores (certificado, PDF) nunca se enmascaran como fallo de la TSA."""
+    Devuelve (pdf, estado del sello de tiempo). Si ninguna TSA responde: con política 'strict' → 503
+    /errors/tsa-unavailable (el backend deja el documento pendiente de sello, ADR-0010); con 'fallback' (solo
+    desarrollo y demo, ADR-0002) → se sella SIN sello de tiempo (B-B) y el estado es 'unavailable'.
+    Los demás errores (certificado, PDF, revocación) nunca se enmascaran como fallo de la TSA."""
     policy = tsa_policy or TSA_POLICY
     original = pdf_io.getvalue()  # sign_pdf escribe en el buffer: copia para poder reintentar sin TSA
     timestamper = build_timestamper() if use_tsa else None
     status = TIMESTAMP_STAMPED if timestamper is not None else TIMESTAMP_DISABLED
+    level = pades_level() if timestamper is not None else "B-B"
     report = level_report if level_report is not None else {}
-    report["level"] = "B-T" if timestamper is not None else "B-B"
+    report["level"] = level
     try:
         try:
-            output = None
-            # E5: primero B-LTA; si no se puede reunir la información de validación, B-T (y se informa)
-            if timestamper is not None and pades_level() == "B-LTA":
-                try:
-                    output = _sign(original, signer, timestamper, build_validation_context(signer))
-                    report["level"] = "B-LTA"
-                except Exception as exc:
-                    if is_tsa_failure(exc):
-                        raise
-                    logger.warning("No se pudo sellar en PAdES B-LTA; se sella en B-T. %s", exc)
-                    report["ltaError"] = str(exc)[:200]
-            if output is None:
-                output = _sign(original, signer, timestamper)
+            context = build_validation_context(signer) if level in ("B-LT", "B-LTA") else None
+            output = _sign(original, signer, timestamper, level, context)
         except Exception as exc:
             if timestamper is None or not is_tsa_failure(exc):
                 raise
             if policy == "strict":
-                logger.error("La TSA no responde y la política es 'strict': no se sella. %s", exc)
-                raise HTTPException(
-                    status_code=503,
-                    detail=(
-                        "El servicio de sellado de tiempo (TSA) no responde y la política del centro exige "
-                        "sello de tiempo (TSA_POLICY=strict). Inténtelo más tarde."
-                    ),
-                ) from exc
+                logger.error("Ninguna TSA responde y la política es 'strict': no se sella. %s", exc)
+                raise problem(503, TSA_UNAVAILABLE_TYPE, "TSA_UNAVAILABLE",
+                              "El servicio de sellado de tiempo (TSA) no responde y la política del centro exige "
+                              "sello de tiempo. El documento queda pendiente de sello.") from exc
             logger.warning("La TSA no responde: se sella SIN sello de tiempo (TSA_POLICY=fallback). %s", exc)
-            output = _sign(original, signer, None)
+            level = "B-B"
+            output = _sign(original, signer, None, level)
             status = TIMESTAMP_UNAVAILABLE
-            report["level"] = "B-B"
+            report["level"] = level
     except HTTPException:
         raise
     except Exception as exc:
@@ -290,7 +377,14 @@ def seal_pdf_with_status(
     if output is None or b"/ByteRange" not in output:
         logger.error("El PDF sellado no contiene /ByteRange: se descarta.")
         raise HTTPException(status_code=500, detail="El PDF resultante no contiene la firma criptográfica; se descarta.")
-    if report.get("level") == "B-LTA":
+    used_url = getattr(timestamper, "used_url", None)
+    if used_url:
+        report["tsa"] = used_url
+    if level in ("B-LT", "B-LTA") and not current_settings().pades_allow_fetching:
+        report["revocation"] = "not-fetched"
+    if self_validate:
+        report["validation"] = validate_sealed(output, signer, level, expect_timestamp=status == TIMESTAMP_STAMPED)
+    if level in ("B-LT", "B-LTA"):
         report["archiveExpires"] = archive_expiry(output)
     return output, status
 
@@ -551,6 +645,10 @@ def flatten_pdf(
             # E5: nivel PAdES alcanzado y caducidad del sello de archivo (para renovarlo a tiempo)
             "X-Pades-Level": level.get("level", "B-B"),
             "X-Archive-Expires": level.get("archiveExpires") or "",
+            # T-03.4: informe de la autovalidación (base64 de JSON); el backend lo guarda junto al documento
+            "X-Seal-Validation": base64.b64encode(
+                json.dumps({**level.get("validation", {}), "tsa": level.get("tsa"),
+                            "revocation": level.get("revocation", "checked")}).encode("utf-8")).decode("ascii"),
         },
     )
 
@@ -723,7 +821,7 @@ def validate_cert(
 
     # Prueba real: firmar un PDF en blanco (sin TSA) para descartar claves o algoritmos no soportados
     try:
-        seal_pdf_with_status(io.BytesIO(blank_pdf()), signer, use_tsa=False)
+        seal_pdf_with_status(io.BytesIO(blank_pdf()), signer, use_tsa=False, self_validate=False)
     except HTTPException:
         raise HTTPException(status_code=422, detail="La clave del certificado no permite firmar documentos PDF.")
 

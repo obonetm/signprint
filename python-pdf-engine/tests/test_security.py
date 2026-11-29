@@ -136,15 +136,25 @@ class TestEngineSettings:
     def test_valores_por_defecto(self):
         s = load_settings({})
         assert (s.enable_tsa, s.tsa_url, s.pades_level, s.pades_allow_fetching, s.trust_roots_file) == (
-            False, "https://timestamp.digicert.com", "B-T", True, "")
+            False, "", "B-LT", True, "")
 
     def test_tsa_sin_https_aborta_solo_si_esta_activada(self):
         with pytest.raises(RuntimeError, match="HTTPS"):
             load_settings({"ENABLE_TSA": "true", "TSA_URL": "http://timestamp.digicert.com"})
         assert load_settings({"ENABLE_TSA": "false", "TSA_URL": "http://x"}).enable_tsa is False
 
+    def test_tsa_urls_en_orden_y_obligatoria_con_la_tsa_activa(self):
+        """ADR-0002: TSA principal y de respaldo; con ENABLE_TSA=true sin ninguna, el motor no arranca."""
+        s = load_settings({"ENABLE_TSA": "true", "TSA_URLS": " https://a.example/tsa , https://b.example/tsa "})
+        assert s.tsa_url_list == ["https://a.example/tsa", "https://b.example/tsa"]
+        assert load_settings({"ENABLE_TSA": "true", "TSA_URL": "https://solo.example"}).tsa_url_list == ["https://solo.example"]
+        with pytest.raises(RuntimeError, match="TSA_URLS"):
+            load_settings({"ENABLE_TSA": "true"})
+        with pytest.raises(RuntimeError, match="HTTPS"):
+            load_settings({"ENABLE_TSA": "true", "TSA_URLS": "https://a.example,http://b.example"})
+
     @pytest.mark.parametrize("env,name", [
-        ({"PADES_LEVEL": "B-LT"}, "PADES_LEVEL"),          # antes se convertía en B-T sin avisar
+        ({"PADES_LEVEL": "B-XX"}, "PADES_LEVEL"),          # antes se convertía en B-T sin avisar
         ({"ENABLE_TSA": "si"}, "ENABLE_TSA"),
         ({"PADES_ALLOW_FETCHING": "no"}, "PADES_ALLOW_FETCHING"),
     ])

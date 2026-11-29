@@ -34,7 +34,8 @@ class TestStartupSettings:
         assert (s.default_cert.engine_cert_file, s.default_cert.engine_dev_cert, s.default_cert.uses_dev_cert) == ("", False, False)
         assert s.tsa_policy == DEFAULT_TSA_POLICY == "fallback"
         assert s.sealing == load_settings({})
-        assert s.sealing.tsa_url == DEFAULT_TSA_URL == "https://timestamp.digicert.com"
+        assert s.sealing.tsa_url == DEFAULT_TSA_URL == ""  # ADR-0002: sin TSA por defecto (DigiCert no es cualificada)
+        assert s.sealing.pades_level == "B-LT"
 
     def test_configuracion_de_produccion_valida(self, tmp_path):
         key_file = tmp_path / "engine_api_key"
@@ -53,7 +54,7 @@ class TestStartupSettings:
     def test_una_variable_vacia_equivale_a_no_definida(self):
         s = load_startup_settings({**DEV, "TSA_URL": "", "PADES_LEVEL": "  ", "TSA_POLICY": "", "ENABLE_TSA": " "})
         assert (s.sealing.tsa_url, s.sealing.pades_level, s.tsa_policy, s.sealing.enable_tsa) == (
-            DEFAULT_TSA_URL, "B-T", "fallback", False)
+            DEFAULT_TSA_URL, "B-LT", "fallback", False)
 
     def test_falta_la_clave_obligatoria_en_produccion(self):
         with pytest.raises(SettingsError, match="ENGINE_API_KEY no definida"):
@@ -67,7 +68,7 @@ class TestStartupSettings:
 
     @pytest.mark.parametrize("env,name", [
         ({"TSA_POLICY": "lenient"}, "TSA_POLICY"),
-        ({"PADES_LEVEL": "B-LT"}, "PADES_LEVEL"),
+        ({"PADES_LEVEL": "B-XX"}, "PADES_LEVEL"),
         ({"ENABLE_TSA": "yes"}, "ENABLE_TSA"),
         ({"PADES_ALLOW_FETCHING": "1"}, "PADES_ALLOW_FETCHING"),
         ({"ENABLE_TSA": "true", "TSA_URL": "http://tsa.example"}, "TSA_URL"),
@@ -81,7 +82,7 @@ class TestStartupSettings:
         with pytest.raises(SettingsError) as info:
             load_startup_settings({
                 "ENVIRONMENT": "production", "ENGINE_CERT_FILE": "/app/cert/clinica.p12", "TSA_POLICY": "lenient",
-                "PADES_LEVEL": "B-LT", "ENABLE_TSA": "true", "TSA_URL": "http://tsa.example",
+                "PADES_LEVEL": "B-XX", "ENABLE_TSA": "true", "TSA_URL": "http://tsa.example",
             })
         msg = str(info.value)
         assert "(5 errores)" in msg
@@ -91,7 +92,7 @@ class TestStartupSettings:
     def test_los_secretos_no_aparecen_en_errores_ni_en_repr(self, tmp_path):
         corta = "secreto-corto-NO-MOSTRAR"
         with pytest.raises(SettingsError, match="demasiado corta") as info:
-            load_startup_settings({"ENGINE_API_KEY": corta, "PADES_LEVEL": "B-LT"})
+            load_startup_settings({"ENGINE_API_KEY": corta, "PADES_LEVEL": "B-XX"})
         assert corta not in str(info.value)
 
         password = "contrasena-del-p12-NO-MOSTRAR"
@@ -151,7 +152,7 @@ class TestEngineProcess:
 
     def test_con_un_valor_invalido_el_motor_no_arranca_y_lista_todos_los_errores(self):
         secreto = "clave-corta-NO-MOSTRAR"
-        res = _import_main({"ENGINE_API_KEY": secreto, "PADES_LEVEL": "B-LT", "TSA_POLICY": "lenient"})
+        res = _import_main({"ENGINE_API_KEY": secreto, "PADES_LEVEL": "B-XX", "TSA_POLICY": "lenient"})
         assert res.returncode != 0
         assert "(3 errores)" in res.stderr
         assert "PADES_LEVEL" in res.stderr and "TSA_POLICY" in res.stderr and "ENGINE_API_KEY" in res.stderr
