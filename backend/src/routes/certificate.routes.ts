@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response, Router } from 'express';
 import multer from 'multer';
 import rateLimit from 'express-rate-limit';
+import { sharedRateLimitStore } from '../lib/redis';
 import { getCertificate, uploadCertificate } from '../controllers/certificate.controller';
 import { checkRole } from '../middlewares/check-role';
 import { ROLES } from '../constants';
@@ -20,6 +21,7 @@ const upload = multer({
 });
 
 const certificateLimiter = rateLimit({
+  store: sharedRateLimitStore('certificate'), passOnStoreError: true,
   windowMs: 15 * 60 * 1000,
   max: 20,
   standardHeaders: true,

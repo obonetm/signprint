@@ -1,6 +1,6 @@
 import { removeTestDb } from '../test-db';
 import type { Express } from 'express';
-import { api, deviceTokenOf, makeTenant, makeUser, prisma, sessionFor } from '../helpers';
+import { api, deviceTokenOf, makeTenant, makeUser, prisma, sessionFor, jsonOf } from '../helpers';
 import { app } from '../../app';
 import { runAsTenant } from '../../lib/tenant-context';
 import { createApiKey } from '../../services/api-key.service';
@@ -95,13 +95,13 @@ describe('T-02.3c · ninguna ruta devuelve ni cambia datos de otro departamento'
     const userB = await makeUser(b.tenant.id, 'nurse', { operatorId: `${MARK}-op`, pin: '2468' });
     idsB.user = userB.user.id;
     const template = await prisma.template.create({
-      data: { tenantId: b.tenant.id, name: `${MARK}-plantilla`, schemaJson: '[]', rules: { create: { keyword: `${MARK}-regla` } } },
+      data: { tenantId: b.tenant.id, name: `${MARK}-plantilla`, schemaJson: [], rules: { create: { keyword: `${MARK}-regla` } } },
     });
     idsB.template = template.id;
     const doc = await prisma.document.create({
       data: {
         tenantId: b.tenant.id, originPc: `${MARK}-pc`, filename: `${MARK}-paciente.pdf`, templateId: template.id,
-        extractedMetadata: JSON.stringify({ NHC: '99887766', DNI: '11223344B', NOMBRE: MARK }), externalId: `${MARK}-ext`,
+        extractedMetadata: jsonOf({ NHC: '99887766', DNI: '11223344B', NOMBRE: MARK }), externalId: `${MARK}-ext`,
       },
     });
     idsB.document = doc.id;

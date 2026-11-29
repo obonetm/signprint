@@ -20,7 +20,7 @@ describe('L1 · filtro por grupo de quiosco y L4 · payloads mínimos de socket'
   const as = (token: string, r: Test) => r.set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${token}`);
   const doc = (data: Record<string, unknown> = {}) =>
     prisma.document.create({
-      data: { tenantId: t.tenant.id, originPc: 'PC-1', filename: 'GARCIA_LOPEZ_Maria_consentimiento.pdf', extractedMetadata: '{"paciente":"María García"}', ...data },
+      data: { tenantId: t.tenant.id, originPc: 'PC-1', filename: 'GARCIA_LOPEZ_Maria_consentimiento.pdf', extractedMetadata: { paciente: 'María García' }, ...data },
     });
   const lastEmit = () => emitted[emitted.length - 1];
   const expectMinimal = (payload: object) => {
@@ -99,7 +99,7 @@ describe('L1 · filtro por grupo de quiosco y L4 · payloads mínimos de socket'
     });
 
     it('la asignación de plantilla emite el payload mínimo (sin plantilla ni metadatos)', async () => {
-      const tpl = await prisma.template.create({ data: { tenantId: t.tenant.id, name: 'Consentimiento', schemaJson: '{}' } });
+      const tpl = await prisma.template.create({ data: { tenantId: t.tenant.id, name: 'Consentimiento', schemaJson: {} } });
       const d = await doc();
       expect((await as(nurse, api().patch(`/api/documents/${d.id}/template`)).send({ templateId: tpl.id })).status).toBe(200);
       expect(lastEmit()).toEqual({ tenantId: t.tenant.id, event: 'document:updated', payload: { id: d.id, status: 'PENDING', deviceGroup: null } });

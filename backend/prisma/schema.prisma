@@ -99,8 +99,9 @@ model WebhookDelivery {
   tenantId      String    @db.Uuid
   webhookId     String    @db.Uuid
   event         String
-  /// Cuerpo JSON exacto que se firma y se envía (sin datos del paciente)
-  payload       String
+  /// Cuerpo JSON del aviso (sin datos del paciente), jsonb (T-02.1d). El texto que se firma y se envía se serializa
+  /// al entregar, una sola vez: la firma HMAC y el cuerpo enviado coinciden
+  payload       Json
   /// PENDING | DELIVERED | FAILED (agotados los reintentos)
   status        String    @default("PENDING")
   attempts      Int       @default(0)
@@ -141,7 +142,7 @@ model Document {
   signedPdfPath       String?
   createdAt           DateTime  @default(now()) @db.Timestamptz(3)
   signedAt            DateTime? @db.Timestamptz(3)
-  extractedMetadata   String?
+  extractedMetadata   Json?
   deviceGroup         String?
   lockedByOperatorId  String?
   // Momento del bloqueo (PROCESSING). El cron libera los bloqueos más antiguos que LOCK_TIMEOUT_MINUTES (L5)
@@ -150,14 +151,14 @@ model Document {
   // Se borra al firmar, liberar o cancelar: un vector biométrico solo vale para ese reclamo.
   signNonceHash       String?
   // A3: nivel de evidencia de cada firma, mínimo exigido y justificación (JSON). Base de la hoja de evidencias (A4)
-  evidenceJson        String?
+  evidenceJson        Json?
   // A6: Código Seguro de Verificación impreso (con QR) en cada página del PDF firmado; lo consulta /verificar.
   // Se conserva tras la purga RGPD (no es un dato personal): la verificación informa de que se purgó.
   verificationCode    String?   @unique
   // A6: SHA-256 del PDF firmado tal como se guardó; el navegador lo compara con el archivo que tiene el usuario
   signedPdfSha256     String?
   // A6: certificado de sellado (titular, emisor, vigencia) y estado del sello de tiempo, en JSON
-  sealJson            String?
+  sealJson            Json?
   // B4: null = consentimiento otorgado; 'REJECTED' = denegado (el PDF sellado lleva la marca y el motivo)
   consentDecision     String?
   // B5: este documento es la revocación (Ley 41/2002 art. 8.5) del consentimiento del documento indicado
@@ -172,10 +173,10 @@ model Document {
   archiveExpiresAt    DateTime? @db.Timestamptz(3)
   // E5: huellas SHA-256 de versiones anteriores del PDF firmado (antes de renovar el sello de archivo), JSON;
   // la verificación (A6) sigue aceptando esas copias
-  previousPdfSha256s  String?
+  previousPdfSha256s  Json?
   /// T-03.3: rutas (relativas a uploads) de las versiones anteriores del PDF firmado, JSON ["…"]. Cada ampliación
   /// B-LTA conserva la anterior en lugar de sobrescribirla
-  previousPdfPaths    String?
+  previousPdfPaths    Json?
 
   // Optimistic Concurrency Control (OCC)
   version Int @default(1)
@@ -223,7 +224,7 @@ model Template {
   id              String   @id @default(uuid()) @db.Uuid
   tenantId        String   @db.Uuid
   name            String
-  schemaJson      String
+  schemaJson      Json
   basePdfPath     String?
   createdAt       DateTime @default(now()) @db.Timestamptz(3)
   filenamePattern String?
@@ -383,7 +384,7 @@ model SuperAdmin {
 model GlobalTemplate {
   id              String   @id @default(uuid()) @db.Uuid
   name            String
-  schemaJson      String
+  schemaJson      Json
   basePdfPath     String?
   createdAt       DateTime @default(now()) @db.Timestamptz(3)
   filenamePattern String?

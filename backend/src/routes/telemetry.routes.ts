@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
+import { sharedRateLimitStore } from '../lib/redis';
 import { logger } from '../lib/logger';
 import { sendError } from '../errors';
 import { requireDeviceOrUser } from '../middlewares/device-auth';
@@ -15,6 +16,7 @@ const LEVELS = ['INFO', 'WARN', 'ERROR'] as const;
 
 // Una tablet envía como mucho un lote cada pocos segundos; el límite solo frena abusos
 const telemetryLimiter = rateLimit({
+  store: sharedRateLimitStore('telemetry'), passOnStoreError: true,
   windowMs: 60 * 1000,
   max: config.telemetryRateLimitMax,
   standardHeaders: true,

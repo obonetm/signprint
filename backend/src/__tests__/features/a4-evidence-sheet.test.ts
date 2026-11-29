@@ -5,7 +5,7 @@ import path from 'path';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { removeTestDb } from '../test-db';
-import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
+import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor, jsonOf, jsonRead } from '../helpers';
 import { encryptLikeTablet, PEN_EVIDENCE, initTestServerKey } from '../biometric-helpers';
 import { BiometricKeyService } from '../../services/biometric-key.service';
 import { sha256Hex, type BiometricBinding } from '../../services/biometric-binding';
@@ -52,7 +52,7 @@ describe('A4 · hoja de evidencias', () => {
 
   const claimed = async () => {
     const template = await prisma.template.create({
-      data: { tenantId: t.tenant.id, name: 'Consentimiento quirúrgico', schemaJson: JSON.stringify([{ id: 'f1', type: 'firma', x: 10, y: 10, width: 100, height: 40, page: 1, minEvidenceLevel: 'N2' }]) },
+      data: { tenantId: t.tenant.id, name: 'Consentimiento quirúrgico', schemaJson: jsonOf([{ id: 'f1', type: 'firma', x: 10, y: 10, width: 100, height: 40, page: 1, minEvidenceLevel: 'N2' }]) },
     });
     const rel = `${t.tenant.id}/pending/a4-${crypto.randomBytes(4).toString('hex')}.pdf`;
     fs.mkdirSync(path.join(process.cwd(), 'uploads', path.dirname(rel)), { recursive: true });
@@ -60,7 +60,7 @@ describe('A4 · hoja de evidencias', () => {
     const doc = await prisma.document.create({
       data: {
         tenantId: t.tenant.id, originPc: 'PC-PLANTA-3', filename: `consentimiento_${PATIENT_DNI}.pdf`, pdfFilePath: rel, templateId: template.id,
-        extractedMetadata: JSON.stringify({ DNI: PATIENT_DNI, NOMBRE: 'PACIENTE' }),
+        extractedMetadata: jsonOf({ DNI: PATIENT_DNI, NOMBRE: 'PACIENTE' }),
       },
     });
     const res = await api().post(`/api/documents/${doc.id}/claim`).set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${nurse}`).set('X-Device-Token', tablet).send({});
@@ -115,7 +115,7 @@ describe('A4 · hoja de evidencias', () => {
     const signed = await prisma.auditLog.findFirstOrThrow({ where: { documentId: d.id, eventType: 'DOCUMENT_SIGNED' } });
     expect(signed.description).toContain(`SHA-256 del PDF firmado: ${signedSha}.`);
 
-    const stored = JSON.parse((await prisma.document.findUniqueOrThrow({ where: { id: d.id } })).evidenceJson!);
+    const stored = jsonRead((await prisma.document.findUniqueOrThrow({ where: { id: d.id } })).evidenceJson);
     expect(stored).toMatchObject({ format: 'clinicsign-evidence', signedPdfSha256: signedSha, timestampStatus: 'STAMPED' });
     expect(stored.auditChain.seq).toBeLessThan(signed.chainSeq!);
 

@@ -2,6 +2,7 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import { ensurePrivateDir } from './secure-fs';
 import { prop } from './unknown';
+import { decodeJson } from '../lib/json-column';
 
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
 
@@ -32,18 +33,12 @@ export class FilenameUtils {
    * Nombre legible para la descarga (cabecera Content-Disposition), calculado al servir.
    * Aplica el patrón de la plantilla ([DNI], [NOMBRE]…) si lo hay; si no, el nombre original.
    */
-  static downloadFilename(document: { filename?: string | null; extractedMetadata?: string | null; signedPdfPath?: string | null; template?: { filenamePattern?: string | null } | null }): string {
+  static downloadFilename(document: { filename?: string | null; extractedMetadata?: unknown; signedPdfPath?: string | null; template?: { filenamePattern?: string | null } | null }): string {
     const parsedName = path.parse(document.filename || 'documento.pdf').name;
     let baseFilename = parsedName;
 
-    let metadataJson: unknown = null;
-    if (document.extractedMetadata) {
-      try {
-        metadataJson = JSON.parse(document.extractedMetadata);
-      } catch {
-        metadataJson = null;
-      }
-    }
+    // jsonb (T-02.1d): llega ya decodificado; la marca de la purga RGPD es una cadena y no da datos
+    const metadataJson: unknown = document.extractedMetadata ? decodeJson(document.extractedMetadata) : null;
 
     const pattern = document.template?.filenamePattern;
     if (pattern) {

@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 
 /**
  * Cliente ADMINISTRADOR de la BD de este archivo de test (superusuario, sin RLS): prepara datos y comprueba
@@ -11,6 +11,14 @@ const prisma = new PrismaClient({ datasourceUrl: process.env.TEST_ADMIN_DATABASE
 import { app } from '../app';
 
 export const api = () => request(app);
+
+/**
+ * Columnas jsonb (T-02.1d). `jsonOf` convierte un valor (o lo que iba en `JSON.stringify`) en el valor que se escribe;
+ * `jsonRead` lo lee como objeto sin tipar. Pasar el TEXTO JSON a una columna jsonb guardaría una cadena JSON, no el objeto.
+ */
+export const jsonOf = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const jsonRead = (value: unknown): any => JSON.parse(JSON.stringify(value));
 
 let counter = 0;
 const unique = (p: string) => `${p}-${Date.now().toString(36)}-${counter++}`;

@@ -1,4 +1,5 @@
 import { runAsSystem } from '../lib/tenant-context';
+import { decodeJson } from '../lib/json-column';
 import crypto from 'crypto';
 import prisma from '../lib/prisma';
 import { logger } from '../lib/logger';
@@ -74,8 +75,11 @@ export interface SealInfo {
   testCertificate: boolean;
 }
 
-/** Marca de los documentos sellados con el certificado de pruebas, tal como queda en `Document.sealJson`. */
-export const TEST_CERTIFICATE_SEAL_MARK = '"testCertificate":true';
+/**
+ * Ruta de la marca de los documentos sellados con el certificado de pruebas en `Document.sealJson` (jsonb):
+ * `{"certificate":{"testCertificate":true,…},…}`. Se consulta con `{ path, equals: true }`.
+ */
+export const TEST_CERTIFICATE_SEAL_PATH = ['certificate', 'testCertificate'];
 
 /** Cabecera X-Seal-Info del motor (Base64 de un JSON). Tolerante: null si falta o no es válida. */
 export function parseSealInfo(header: string | null): SealInfo | null {
@@ -126,20 +130,16 @@ export interface PublicVerification {
 }
 
 /** E5: lista JSON de huellas SHA-256 (hex). Ignora lo que no tenga ese formato. */
-export function parseHashList(raw: string | null): string[] {
-  if (!raw) return [];
-  try {
-    const list = JSON.parse(raw) as unknown;
-    return Array.isArray(list) ? list.filter((h): h is string => typeof h === 'string' && /^[0-9a-f]{64}$/.test(h)) : [];
-  } catch {
-    return [];
-  }
+export function parseHashList(raw: unknown): string[] {
+  const list = decodeJson(raw);
+  return Array.isArray(list) ? list.filter((h): h is string => typeof h === 'string' && /^[0-9a-f]{64}$/.test(h)) : [];
 }
 
-function parseSealJson(raw: string | null): PublicVerification['seal'] {
+function parseSealJson(raw: unknown): PublicVerification['seal'] {
   if (!raw) return null;
   try {
-    const o = JSON.parse(raw) as Record<string, unknown>;
+    const o = decodeJson(raw) as Record<string, unknown>;
+    if (!o || typeof o !== 'object') return null;
     const timestamp = ['STAMPED', 'UNAVAILABLE', 'DISABLED'].includes(o.timestamp as string) ? (o.timestamp as TimestampStatus) : null;
     const info = o.certificate && typeof o.certificate === 'object' ? (o.certificate as SealInfo) : null;
     if (!info) return { subject: '', issuer: '', serial: null, notBefore: null, notAfter: null, selfSigned: false, testCertificate: false, timestamp };

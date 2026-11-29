@@ -1,4 +1,5 @@
 import '../test-db';
+import { toJson } from '../../lib/json-column';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -137,7 +138,7 @@ describe('B2 · firma de una plantilla con campos ricos', () => {
   });
 
   const signDoc = async (elements: SignatureElement[]) => {
-    const template = await prisma.template.create({ data: { tenantId: t.tenant.id, name: 'Consentimiento completo', schemaJson: SCHEMA } });
+    const template = await prisma.template.create({ data: { tenantId: t.tenant.id, name: 'Consentimiento completo', schemaJson: toJson(SCHEMA) } });
     const rel = `${t.tenant.id}/pending/b2-${crypto.randomBytes(4).toString('hex')}.pdf`;
     fs.mkdirSync(path.join(process.cwd(), 'uploads', path.dirname(rel)), { recursive: true });
     fs.writeFileSync(path.join(process.cwd(), 'uploads', rel), MINIMAL_PDF);

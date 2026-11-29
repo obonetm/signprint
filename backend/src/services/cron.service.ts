@@ -1,4 +1,5 @@
-import { runAsSystem } from '../lib/tenant-context';
+import { forEachTenant, sum } from '../lib/tenant-jobs';
+import { Prisma } from '@prisma/client';
 import cron from 'node-cron';
 import fs from 'fs';
 import path from 'path';
@@ -13,6 +14,7 @@ export { MIN_EXPIRATION_HOURS, MAX_EXPIRATION_HOURS, PENDING_EXPIRATION_HOURS, r
 import { SocketService } from './socket.service';
 import { checkCertificateExpiry } from './certificate-expiry.service';
 import { logger } from '../lib/logger';
+import { runExclusive } from '../lib/redis';
 import { parsePathList, renewDueArchiveTimestamps } from './archive-renewal.service';
 
 /** B6: horas de caducidad de un documento según su plantilla. */
@@ -25,12 +27,12 @@ export const expirationHoursOf = (template?: { expirationHours: number | null } 
  * antes solo se miraban si en esta pasada se marcaba alguno nuevo, y se quedaban atascados para siempre.
  * Devuelve cuántos documentos han pasado a EXPIRED.
  */
-async function expirePendingDocumentsUnscoped(now: Date = new Date()): Promise<number> {
+async function expirePendingDocumentsForTenant(tenantId: string, now: Date): Promise<number> {
   const hourMs = 60 * 60 * 1000;
 
   // 1. B6: cada documento caduca a las horas de su plantilla (12 por defecto). Candidatos: los que superan el mínimo
   const candidates = await prisma.document.findMany({
-    where: { status: DOCUMENT_STATUS.PENDING, createdAt: { lt: new Date(now.getTime() - MIN_EXPIRATION_HOURS * hourMs) } },
+    where: { tenantId, status: DOCUMENT_STATUS.PENDING, createdAt: { lt: new Date(now.getTime() - MIN_EXPIRATION_HOURS * hourMs) } },
     select: { id: true, tenantId: true, status: true, createdAt: true, template: { select: { expirationHours: true } } },
   });
   const due = candidates.filter(d => d.createdAt.getTime() < now.getTime() - expirationHoursOf(d.template) * hourMs);
@@ -50,7 +52,7 @@ async function expirePendingDocumentsUnscoped(now: Date = new Date()): Promise<n
 
   // 2. Todos los marcados, recién o en una pasada anterior que no terminó
   const expiredDocs = await prisma.document.findMany({
-    where: { status: DOCUMENT_STATUS.MARKING_FOR_DELETION },
+    where: { tenantId, status: DOCUMENT_STATUS.MARKING_FOR_DELETION },
     include: { template: { select: { expirationHours: true } } },
   });
 
@@ -93,10 +95,10 @@ async function expirePendingDocumentsUnscoped(now: Date = new Date()): Promise<n
  * el umbral (LOCK_TIMEOUT_MINUTES) vuelve a PENDING. Los PROCESSING sin `lockedAt` (anteriores a la
  * migración) también se consideran abandonados. Devuelve cuántos se han liberado.
  */
-async function releaseStaleLocksUnscoped(now: Date = new Date(), timeoutMs: number = lockTimeoutMs()): Promise<number> {
+async function releaseStaleLocksForTenant(tenantId: string, now: Date, timeoutMs: number): Promise<number> {
   const threshold = new Date(now.getTime() - timeoutMs);
   const stale = await prisma.document.findMany({
-    where: { status: DOCUMENT_STATUS.PROCESSING, OR: [{ lockedAt: null }, { lockedAt: { lt: threshold } }] }
+    where: { tenantId, status: DOCUMENT_STATUS.PROCESSING, OR: [{ lockedAt: null }, { lockedAt: { lt: threshold } }] }
   });
 
   let released = 0;
@@ -136,7 +138,7 @@ export const startCronJobs = () => {
   cron.schedule('0 * * * *', async () => {
     logger.info('[Cron] Iniciando limpieza de PDFs PENDING antiguos...');
     try {
-      await expirePendingDocuments();
+      await runExclusive('cron:expire-pending', 30 * 60000, expirePendingDocuments);
     } catch (error: unknown) {
       logger.error({ err: error }, '[Cron] [CRÍTICO] Fallo en la limpieza de documentos antiguos (Riesgo de llenado de disco local / DoS pasivo)');
     }
@@ -145,7 +147,7 @@ export const startCronJobs = () => {
   // Cada 5 minutos: liberar bloqueos PROCESSING abandonados
   cron.schedule('*/5 * * * *', async () => {
     try {
-      await releaseStaleLocks();
+      await runExclusive('cron:release-stale-locks', 4 * 60000, releaseStaleLocks);
     } catch (error: unknown) {
       logger.error({ err: error }, '[Cron] Fallo al liberar bloqueos de firma abandonados');
     }
@@ -158,8 +160,8 @@ export const startCronJobs = () => {
     sealing = true;
     try {
       const { SignatureService } = await import('./signature.service');
-      const counts = await SignatureService.retryPendingSeals();
-      if (counts.sealed || counts.failed) logger.info(counts, '[Cron] Sellados pendientes reintentados');
+      const counts = await runExclusive('cron:retry-pending-seals', 10 * 60000, () => SignatureService.retryPendingSeals());
+      if (counts && (counts.sealed || counts.failed)) logger.info(counts, '[Cron] Sellados pendientes reintentados');
     } catch (error: unknown) {
       logger.error({ err: error }, '[Cron] Fallo al reintentar los sellados pendientes');
     } finally {
@@ -170,7 +172,7 @@ export const startCronJobs = () => {
   // Cada día a las 7:00: aviso en el log si el certificado de sellado de algún departamento caduca en < 30 días (L7)
   cron.schedule('0 7 * * *', async () => {
     try {
-      await checkCertificateExpiry();
+      await runExclusive('cron:certificate-expiry', 10 * 60000, checkCertificateExpiry);
     } catch (error: unknown) {
       logger.error({ err: error }, '[Cron] Fallo al revisar la caducidad de los certificados');
     }
@@ -179,7 +181,8 @@ export const startCronJobs = () => {
   // 2. Purga RGPD (M9-b) - a las 3 AM diariamente
   cron.schedule('0 3 * * *', async () => {
     try {
-      const { purged, failed } = await purgeExpiredDocuments();
+      const result = await runExclusive('cron:gdpr-purge', 120 * 60000, purgeExpiredDocuments);
+      const { purged, failed } = result ?? { purged: 0, failed: 0 };
       if (purged > 0 || failed > 0) logger.info(`[Cron] Purga RGPD: ${purged} documentos purgados, ${failed} con error.`);
     } catch (error) {
       logger.error({ err: error }, '[Cron] [CRÍTICO] Fallo en la purga RGPD');
@@ -189,7 +192,7 @@ export const startCronJobs = () => {
   // E5: renovar los sellos de tiempo de archivo (PAdES B-LTA) que caducan pronto - a las 4:30 diariamente
   cron.schedule('30 4 * * *', async () => {
     try {
-      await renewDueArchiveTimestamps();
+      await runExclusive('cron:renew-archive-timestamps', 120 * 60000, () => renewDueArchiveTimestamps());
     } catch (error) {
       logger.error({ err: error }, '[Cron] Fallo al renovar los sellos de tiempo de archivo');
     }
@@ -203,12 +206,13 @@ export const startCronJobs = () => {
  * conservación ha vencido y anonimiza sus datos personales en la BD. El registro y su auditoría se
  * conservan (sin datos personales) para no romper la cadena de hash. Idempotente: lo ya purgado no se toca.
  */
-async function purgeExpiredDocumentsUnscoped(now: Date = new Date()): Promise<{ purged: number; failed: number }> {
+async function purgeExpiredDocumentsForTenant(tenantId: string, now: Date): Promise<{ purged: number; failed: number }> {
   const cutoff = new Date(now);
   cutoff.setFullYear(cutoff.getFullYear() - retentionYears());
 
   const expired = await prisma.document.findMany({
     where: {
+      tenantId,
       filename: { not: PURGED_FILENAME },
       OR: [
         { signedAt: { lt: cutoff } },
@@ -238,7 +242,7 @@ async function purgeExpiredDocumentsUnscoped(now: Date = new Date()): Promise<{ 
             filename: PURGED_FILENAME,
             pdfFilePath: null,
             signedPdfPath: null,
-            previousPdfPaths: null,
+            previousPdfPaths: Prisma.DbNull,
           },
         });
         // B1: identificación de los firmantes
@@ -263,11 +267,17 @@ async function purgeExpiredDocumentsUnscoped(now: Date = new Date()): Promise<{ 
   return { purged, failed };
 }
 
-/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
-export const expirePendingDocuments: typeof expirePendingDocumentsUnscoped = (...args) => runAsSystem('cron: caducar documentos pendientes', () => expirePendingDocumentsUnscoped(...args));
+// Trabajos programados (ADR-0011): departamento a departamento, cada uno con su contexto (rol app_user y RLS)
+/** Caduca los documentos PENDING de cada departamento. Devuelve cuántos han pasado a EXPIRED. */
+export const expirePendingDocuments = async (now: Date = new Date()): Promise<number> =>
+  sum(await forEachTenant('cron: caducar documentos pendientes', t => expirePendingDocumentsForTenant(t.id, now)));
 
-/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
-export const releaseStaleLocks: typeof releaseStaleLocksUnscoped = (...args) => runAsSystem('cron: liberar bloqueos caducados', () => releaseStaleLocksUnscoped(...args));
+/** Libera los bloqueos de firma abandonados de cada departamento. Devuelve cuántos. */
+export const releaseStaleLocks = async (now: Date = new Date(), timeoutMs: number = lockTimeoutMs()): Promise<number> =>
+  sum(await forEachTenant('cron: liberar bloqueos caducados', t => releaseStaleLocksForTenant(t.id, now, timeoutMs)));
 
-/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
-export const purgeExpiredDocuments: typeof purgeExpiredDocumentsUnscoped = (...args) => runAsSystem('cron: purga por retención', () => purgeExpiredDocumentsUnscoped(...args));
+/** Purga RGPD de cada departamento. */
+export const purgeExpiredDocuments = async (now: Date = new Date()): Promise<{ purged: number; failed: number }> => {
+  const results = await forEachTenant('cron: purga por retención', t => purgeExpiredDocumentsForTenant(t.id, now));
+  return { purged: sum(results.map(r => r.purged)), failed: sum(results.map(r => r.failed)) };
+};

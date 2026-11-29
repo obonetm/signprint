@@ -4,7 +4,7 @@ import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { removeTestDb } from '../test-db';
-import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
+import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor, jsonOf, jsonRead } from '../helpers';
 import { encryptLikeTablet, FINGER_EVIDENCE, PEN_EVIDENCE, initTestServerKey } from '../biometric-helpers';
 import { sha256Hex, type BiometricBinding } from '../../services/biometric-binding';
 import { classifyEvidence, evidenceLine, type EvidenceSummary } from '../../services/evidence-level';
@@ -114,7 +114,7 @@ describe('A3 · firma con nivel mínimo de evidencia', () => {
   /** Documento con plantilla de una firma con la política dada, ya reclamado por la enfermera. */
   const claimedWithPolicy = async (policy: Record<string, unknown>) => {
     const template = await prisma.template.create({
-      data: { tenantId: t.tenant.id, name: 'Consentimiento', schemaJson: JSON.stringify([{ id: 'f1', type: 'firma', x: 10, y: 10, width: 100, height: 40, page: 1, ...policy }]) },
+      data: { tenantId: t.tenant.id, name: 'Consentimiento', schemaJson: jsonOf([{ id: 'f1', type: 'firma', x: 10, y: 10, width: 100, height: 40, page: 1, ...policy }]) },
     });
     const rel = `${t.tenant.id}/pending/a3-${crypto.randomBytes(4).toString('hex')}.pdf`;
     fs.mkdirSync(path.join(process.cwd(), 'uploads', path.dirname(rel)), { recursive: true });
@@ -138,7 +138,7 @@ describe('A3 · firma con nivel mínimo de evidencia', () => {
     const d = await claimedWithPolicy({ minEvidenceLevel: 'N2' });
     const res = await sign(d, { encryptedVector: await vectorFor(d, PEN_EVIDENCE) });
     expect(res.status).toBe(200);
-    const evidence = JSON.parse((await row(d.id)).evidenceJson!);
+    const evidence = jsonRead((await row(d.id)).evidenceJson);
     expect(evidence).toMatchObject({ fields: [{ field: 1, level: 'N2', required: 'N2' }], override: null });
     const signed = (await events(d.id)).find(e => e.eventType === 'DOCUMENT_SIGNED')!;
     expect(signed.description).toContain('Nivel de evidencia: firma 1 N2 (mínimo N2).');
@@ -164,7 +164,7 @@ describe('A3 · firma con nivel mínimo de evidencia', () => {
     const override = (await events(d.id)).find(e => e.eventType === 'EVIDENCE_LEVEL_OVERRIDE')!;
     expect(override.operatorId).toBe('ENF-A3');
     expect(override.description).toContain('El paciente no puede sujetar el lápiz');
-    expect(JSON.parse((await row(d.id)).evidenceJson!).override).toEqual({ fields: [1], reason: 'El paciente no puede sujetar el lápiz' });
+    expect(jsonRead((await row(d.id)).evidenceJson).override).toEqual({ fields: [1], reason: 'El paciente no puede sujetar el lápiz' });
   });
 
   it('una plantilla con nivel mínimo no se puede firmar sin vector biométrico', async () => {

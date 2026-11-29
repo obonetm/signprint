@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { removeTestDb } from '../test-db';
-import { makeTenant, prisma } from '../helpers';
+import { makeTenant, prisma, jsonRead } from '../helpers';
 import { renewDueArchiveTimestamps } from '../../services/archive-renewal.service';
 import { findPublicVerification } from '../../services/verification.service';
 import { logger } from '../../lib/logger';
@@ -57,10 +57,10 @@ describe('E5 · renovación del sello de archivo', () => {
     const onDisk = fs.readFileSync(abs);
     expect(onDisk.subarray(0, pdf.length).equals(pdf)).toBe(true);
     expect(updated.signedPdfSha256).toBe(sha(onDisk));
-    expect(JSON.parse(updated.previousPdfSha256s!)).toEqual([sha(pdf)]);
+    expect(jsonRead(updated.previousPdfSha256s)).toEqual([sha(pdf)]);
     expect(updated.archiveExpiresAt?.toISOString()).toBe('2031-01-01T00:00:00.000Z');
     // T-03.3: la versión anterior se conserva intacta junto al PDF
-    const [versionRel] = JSON.parse(updated.previousPdfPaths!);
+    const [versionRel] = jsonRead(updated.previousPdfPaths);
     expect(fs.readFileSync(path.join(process.cwd(), 'uploads', versionRel)).equals(pdf)).toBe(true);
 
     const pub = await findPublicVerification(updated.verificationCode!);
@@ -145,7 +145,7 @@ describe('E5 · renovación del sello de archivo', () => {
     await renewDueArchiveTimestamps();
     const updated = await prisma.document.findUniqueOrThrow({ where: { id: doc.id } });
     expect(updated.padesLevel).toBe('B-LTA');
-    const [versionRel] = JSON.parse(updated.previousPdfPaths!);
+    const [versionRel] = jsonRead(updated.previousPdfPaths);
     expect(fs.readFileSync(path.join(process.cwd(), 'uploads', versionRel)).equals(pdf)).toBe(true);
   });
 });

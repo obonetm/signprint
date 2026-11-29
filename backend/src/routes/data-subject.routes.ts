@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
+import { sharedRateLimitStore } from '../lib/redis';
 import { checkRole } from '../middlewares/check-role';
 import { ROLES } from '../constants';
 import { audit } from '../services/audit.service';
@@ -9,7 +10,7 @@ import { exportSubject, parseSubjectQuery, searchSubject } from '../services/dat
 const router = Router();
 const it = checkRole([ROLES.IT]);
 // Buscar por identificador es sensible: límite bajo para que no sirva para enumerar pacientes
-const limiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, message: { error: 'Demasiadas consultas; espere unos minutos.' } });
+const limiter = rateLimit({ store: sharedRateLimitStore('data-subject'), passOnStoreError: true, windowMs: 15 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, message: { error: 'Demasiadas consultas; espere unos minutos.' } });
 
 /** En la auditoría no va el identificador del paciente, solo qué tipo se usó y cuántos documentos salieron. */
 const describe = (q: { nhc?: string; dni?: string }) => [q.nhc ? 'NHC' : '', q.dni ? 'DNI/NIE' : ''].filter(Boolean).join(' y ');

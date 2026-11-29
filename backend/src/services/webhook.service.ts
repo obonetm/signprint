@@ -1,4 +1,8 @@
-import { runAsSystem, runAsTenant } from '../lib/tenant-context';
+import { runAsTenant } from '../lib/tenant-context';
+import { forEachTenant, sum } from '../lib/tenant-jobs';
+import type { Prisma } from '@prisma/client';
+import { toJson } from '../lib/json-column';
+import { runExclusive } from '../lib/redis';
 import crypto from 'crypto';
 import prisma from '../lib/prisma';
 import { AppError } from '../errors';
@@ -140,7 +144,7 @@ async function enqueueEventUnscoped(tenantId: string, event: WebhookEvent, docum
   for (const hook of targets) {
     const id = crypto.randomUUID();
     const payload = JSON.stringify({ id, event, createdAt: new Date().toISOString(), data });
-    await prisma.webhookDelivery.create({ data: { id, tenantId, webhookId: hook.id, event, payload } });
+    await prisma.webhookDelivery.create({ data: { id, tenantId, webhookId: hook.id, event, payload: toJson(payload) } });
   }
   scheduleSoon();
   return targets.length;
@@ -179,8 +183,10 @@ function scheduleSoon() {
   soonTimer.unref?.();
 }
 
-async function deliver(delivery: { id: string; event: string; payload: string; attempts: number; webhook: { url: string; secretEnc: string; active: boolean } }) {
+async function deliver(delivery: { id: string; event: string; payload: Prisma.JsonValue; attempts: number; webhook: { url: string; secretEnc: string; active: boolean } }) {
   const timestamp = Math.floor(Date.now() / 1000);
+  // jsonb no conserva el texto original: el cuerpo se serializa aquí, una vez, y es el mismo que se firma y se envía
+  const body = JSON.stringify(delivery.payload);
   let status: number | null = null;
   let error: string | null = null;
   try {
@@ -197,9 +203,9 @@ async function deliver(delivery: { id: string; event: string; payload: string; a
         'X-ClinicSign-Event': delivery.event,
         'X-ClinicSign-Delivery': delivery.id,
         'X-ClinicSign-Timestamp': String(timestamp),
-        'X-ClinicSign-Signature': signPayload(secret, timestamp, delivery.payload),
+        'X-ClinicSign-Signature': signPayload(secret, timestamp, body),
       },
-      body: delivery.payload,
+      body,
     });
     status = response.status;
     await response.body?.cancel().catch(() => {});
@@ -224,15 +230,13 @@ async function deliver(delivery: { id: string; event: string; payload: string; a
   if (failed) logger.warn({ deliveryId: delivery.id, event: delivery.event }, '[Webhooks] Entrega abandonada tras agotar los reintentos');
 }
 
-/** Envía las entregas pendientes que ya toca intentar. Una sola ejecución a la vez. */
-async function processQueueUnscoped(): Promise<number> {
-  if (running) return 0;
-  running = true;
+/** Envía las entregas pendientes de UN departamento que ya toca intentar (con su contexto: ADR-0011). */
+async function processQueueForTenant(tenantId: string): Promise<number> {
   let sent = 0;
   try {
     for (;;) {
       const due = await prisma.webhookDelivery.findMany({
-        where: { status: 'PENDING', nextAttemptAt: { lte: new Date() } },
+        where: { tenantId, status: 'PENDING', nextAttemptAt: { lte: new Date() } },
         orderBy: { nextAttemptAt: 'asc' }, take: BATCH,
         include: { webhook: { select: { url: true, secretEnc: true, active: true } } },
       });
@@ -248,11 +252,20 @@ async function processQueueUnscoped(): Promise<number> {
       if (due.length < BATCH) break;
     }
   } catch (err) {
-    logger.error({ err }, '[Webhooks] Error procesando la cola');
+    logger.error({ err, tenantId }, '[Webhooks] Error procesando la cola');
+  }
+  return sent;
+}
+
+/** Envía las entregas pendientes de todos los departamentos, uno a uno. Una sola ejecución a la vez. */
+async function processQueueAllTenants(): Promise<number> {
+  if (running) return 0;
+  running = true;
+  try {
+    return sum(await forEachTenant('trabajador de webhooks', t => processQueueForTenant(t.id)));
   } finally {
     running = false;
   }
-  return sent;
 }
 
 let interval: NodeJS.Timeout | null = null;
@@ -264,8 +277,10 @@ export function startWebhookWorker(): void {
   void processQueue();
 }
 
-/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
-export const processQueue: typeof processQueueUnscoped = (...args) => runAsSystem('trabajador de webhooks', () => processQueueUnscoped(...args));
+// T-02.6: con varias réplicas, solo una procesa la cola a la vez (cerrojo en Redis); si no, una entrega se enviaría dos veces.
+// ADR-0011: departamento a departamento, cada uno con su contexto (no con el rol app_superadmin).
+export const processQueue = async (): Promise<number> =>
+  (await runExclusive('webhook-queue', 10 * 60_000, processQueueAllTenants)) ?? 0;
 
 /** Con el contexto del departamento que recibe (RLS, ADR-0011), se llame desde donde se llame. */
 export const enqueueEvent: typeof enqueueEventUnscoped = (tenantId, ...rest) => runAsTenant(tenantId, () => enqueueEventUnscoped(tenantId, ...rest));
