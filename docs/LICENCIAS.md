@@ -114,6 +114,16 @@ transitivas). Los mismos cuatro hallazgos: PyMuPDF, `pymupdf4llm`, `pymupdf_layo
 y la CI falla si se añade alguna sin ampliar este chequeo. El SDK de TypeScript declara `"license": "UNLICENSED"` y el de .NET no
 declara licencia: la licencia con la que se entregan a los integradores es una decisión comercial **[VALIDAR]**.
 
+### 3.6 Herramientas externas de prueba que no son dependencias (T-00.9)
+
+Las pruebas de carga de `e2e-tests/load/` usan **k6** (Grafana Labs), con licencia **AGPL-3.0**. No es una dependencia de ningún
+paquete del repositorio (no está en ningún `package.json` ni `requirements.txt`), no se instala con el producto, no se incluye en
+ninguna imagen Docker ni se entrega a los hospitales: quien lanza las pruebas lo obtiene por su cuenta (binario oficial o la
+imagen `grafana/k6` de Docker, que `e2e-tests/load/run.sh` usa si no hay `k6` en el `PATH`). Los scripts de `e2e-tests/load/`
+son código propio que k6 interpreta; no enlazan con k6 ni lo modifican. Por eso el chequeo de licencias de la CI (sección 5), que
+solo mira dependencias de los paquetes, no lo incluye. **[VALIDAR]** que asesoría jurídica esté de acuerdo en que usar k6 como
+herramienta interna, sin modificarlo ni distribuirlo, no genera obligaciones AGPL para el producto.
+
 ## 4. PyMuPDF (AGPL-3.0): el hallazgo principal
 
 ### 4.1 Qué se instala realmente
