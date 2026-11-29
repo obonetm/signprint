@@ -24,13 +24,19 @@ function toPem(spki: ArrayBuffer): string {
 
 const fromB64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
-async function makeKeyPair(bits = 4096) {
+async function generateKeyPair(bits = 4096) {
   const pair = await subtle.generateKey(
     { name: 'RSA-OAEP', modulusLength: bits, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
     true,
     ['encrypt', 'decrypt']
   );
   return { privateKey: pair.privateKey, pem: toPem(await subtle.exportKey('spki', pair.publicKey)) };
+}
+// RSA de 4096 bits (ADR-0001) es lento de generar: un par por tamaño para todo el archivo
+const keyPairs = new Map<number, ReturnType<typeof generateKeyPair>>();
+function makeKeyPair(bits = 4096) {
+  if (!keyPairs.has(bits)) keyPairs.set(bits, generateKeyPair(bits));
+  return keyPairs.get(bits)!;
 }
 
 /** Descifra como lo hace el servidor: RSA-OAEP para la clave AES y AES-GCM para el payload. */

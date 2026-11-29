@@ -10,6 +10,7 @@ import {
   claimDocument,
   releaseDocument,
   processSignature,
+  retrySeal,
   createRevocation,
 } from './document.controller';
 import { checkRole, allowLocalhostOrAuth } from '../../middlewares/check-role';
@@ -63,5 +64,8 @@ router.patch('/:id/template', checkRole(USER_ROLES), assignTemplate);
 
 // DELETE /api/documents/:id
 router.delete('/:id', checkRole([ROLES.IT]), deleteDocument);
+
+// ADR-0010: IT autoriza reintentar el sellado de un documento con error de sellado (SEAL_ERROR)
+router.post('/:id/retry-seal', checkRole([ROLES.IT]), retrySeal);
 
 export default router;

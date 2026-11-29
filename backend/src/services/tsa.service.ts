@@ -59,14 +59,30 @@ export interface SignedPdf {
   /** E5: nivel PAdES alcanzado (X-Pades-Level) y caducidad del sello de archivo (X-Archive-Expires) */
   padesLevel?: string | null;
   archiveExpiresAt?: Date | null;
+  /** T-03.4: informe de la autovalidación del motor (X-Seal-Validation); se guarda en sealJson */
+  validation?: Record<string, unknown> | null;
 }
 
 /** E5: cabeceras de nivel PAdES y caducidad del sello de archivo del motor. */
+import { SEAL_VALIDATION_FAILED_CODE, TSA_UNAVAILABLE_CODE } from '../constants';
+export { SEAL_VALIDATION_FAILED_CODE, TSA_UNAVAILABLE_CODE };
+
+/** T-03.4: informe de la autovalidación del motor (cabecera X-Seal-Validation, base64 de JSON). */
+export function parseSealValidation(header: string | null): Record<string, unknown> | null {
+  if (!header) return null;
+  try {
+    const value: unknown = JSON.parse(Buffer.from(header, 'base64').toString('utf8'));
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
+}
+
 export function parsePadesHeaders(headers: Headers): { padesLevel: string | null; archiveExpiresAt: Date | null } {
   const level = (headers.get('X-Pades-Level') ?? '').trim().toUpperCase();
   const expires = new Date((headers.get('X-Archive-Expires') ?? '').trim());
   return {
-    padesLevel: ['B-B', 'B-T', 'B-LTA'].includes(level) ? level : null,
+    padesLevel: ['B-B', 'B-T', 'B-LT', 'B-LTA'].includes(level) ? level : null,
     archiveExpiresAt: Number.isNaN(expires.getTime()) ? null : expires,
   };
 }
@@ -203,12 +219,27 @@ export class TsaService {
           const rawBody = await response.text();
           let errorDetail = rawBody;
           let engineMessage: string | undefined;
+          let engineCode: string | undefined;
           try {
             const errorJson = JSON.parse(rawBody);
             errorDetail = JSON.stringify(errorJson);
             if (typeof errorJson?.detail === 'string') engineMessage = errorJson.detail;
+            // ADR-0010: errores con código propio (problem+json en `detail`)
+            if (errorJson?.detail && typeof errorJson.detail === 'object') {
+              if (typeof errorJson.detail.message === 'string') engineMessage = errorJson.detail.message;
+              if (typeof errorJson.detail.code === 'string') engineCode = errorJson.detail.code;
+            }
           } catch {
             // cuerpo no JSON: se deja el texto tal cual
+          }
+
+          // ADR-0010: ninguna TSA responde (el documento quedará pendiente de sello) o el PDF sellado no supera la
+          // autovalidación (error de sellado). SignatureService decide el estado con el código.
+          if (engineCode === TSA_UNAVAILABLE_CODE) {
+            throw new AppError(engineMessage ?? 'La TSA no responde.', 503, TSA_UNAVAILABLE_CODE);
+          }
+          if (engineCode === SEAL_VALIDATION_FAILED_CODE) {
+            throw new AppError(engineMessage ?? 'El PDF sellado no supera la validación.', 502, SEAL_VALIDATION_FAILED_CODE);
           }
 
           // 422 = el motor rechaza el contenido (p. ej. elementos fuera de las páginas del PDF):
@@ -235,13 +266,16 @@ export class TsaService {
         const timestamp = parseTimestampStatus(response.headers.get('X-Timestamp-Status'));
         // Defensa en profundidad: con 'strict' nunca se acepta un PDF sin sello de tiempo (motor antiguo o mal configurado)
         if (timestamp === 'UNAVAILABLE' && tsaPolicy === 'strict') {
-          throw new AppError('El servicio de sellado de tiempo (TSA) no responde y la política del centro exige sello de tiempo. Inténtelo más tarde.', 503);
+          throw new AppError('El servicio de sellado de tiempo (TSA) no responde y la política del centro exige sello de tiempo.', 503, TSA_UNAVAILABLE_CODE);
         }
         if (timestamp === 'UNAVAILABLE') {
           logger.warn(`[TsaService] Documento ${documentId} sellado SIN sello de tiempo: la TSA no respondió (TSA_POLICY=fallback).`);
         }
         logger.info(`[TsaService] Aplanamiento y sellado criptográfico aplicados correctamente.`);
-        return { pdf: signedPdfBuffer, timestamp, seal: parseSealInfo(response.headers.get('X-Seal-Info')), ...parsePadesHeaders(response.headers) };
+        return {
+          pdf: signedPdfBuffer, timestamp, seal: parseSealInfo(response.headers.get('X-Seal-Info')), ...parsePadesHeaders(response.headers),
+          validation: parseSealValidation(response.headers.get('X-Seal-Validation')),
+        };
       }
     } catch (error: unknown) {
       // Errores ya pensados para el usuario (422 contenido, 502/504 motor, 503 sin certificado): se propagan tal cual

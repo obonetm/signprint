@@ -150,6 +150,22 @@ export const startCronJobs = () => {
     }
   });
 
+  // Cada minuto: T-03.2b (ADR-0010) reintentar los sellados pendientes (TSA caída) que toquen según su retroceso
+  let sealing = false;
+  cron.schedule('* * * * *', async () => {
+    if (sealing) return; // un ciclo lento no se solapa con el siguiente
+    sealing = true;
+    try {
+      const { SignatureService } = await import('./signature.service');
+      const counts = await SignatureService.retryPendingSeals();
+      if (counts.sealed || counts.failed) logger.info(counts, '[Cron] Sellados pendientes reintentados');
+    } catch (error: unknown) {
+      logger.error({ err: error }, '[Cron] Fallo al reintentar los sellados pendientes');
+    } finally {
+      sealing = false;
+    }
+  });
+
   // Cada día a las 7:00: aviso en el log si el certificado de sellado de algún departamento caduca en < 30 días (L7)
   cron.schedule('0 7 * * *', async () => {
     try {

@@ -37,6 +37,12 @@ describe('SignatureSyncService', () => {
     expect(add).not.toHaveBeenCalled();
   });
 
+  it('T-03.2c: si el servidor recibe la firma pero el sello queda pendiente (202), no se guarda en la tablet', async () => {
+    post.mockResolvedValue({ status: 202, data: { pending: true } });
+    expect(await SignatureSyncService.submitSignature('doc-p', PAYLOAD)).toBe('sealPending');
+    expect(add).not.toHaveBeenCalled();
+  });
+
   // ── AUDITORIA ROB-7 ──
   it('con wifi pero sin servidor (sin respuesta) la firma se guarda en la tablet en vez de perderse', async () => {
     post.mockRejectedValue(httpError());

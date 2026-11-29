@@ -60,7 +60,11 @@ export type AuditEventType =
   | 'DATA_SUBJECT_ACCESS'       // F3: búsqueda o exportación de los documentos de un paciente (derecho de acceso)
   | 'ARCHIVE_TIMESTAMP_RENEWED' // E5: nuevo sello de tiempo de archivo (PAdES B-LTA) en el PDF firmado
   | 'TENANT_DELETED'            // ROB-4: baja de un departamento (en la auditoría global)
-  | 'TENANT_CHANGED';           // DUP-2: alta o cambio de un departamento (en la auditoría global)
+  | 'TENANT_CHANGED'            // DUP-2: alta o cambio de un departamento (en la auditoría global)
+  | 'DOCUMENT_SEAL_PENDING'     // ADR-0010: firmado, ninguna TSA respondió y queda pendiente de sello
+  | 'DOCUMENT_SEAL_FAILED'      // ADR-0010: el PDF sellado no superó la autovalidación (T-03.4)
+  | 'DOCUMENT_SEAL_RETRY'       // ADR-0010: IT autoriza reintentar el sellado
+  | 'TSA_PENDING_ALERT';        // T-03.2b: un documento lleva más de 30 min esperando a la TSA
 
 export interface AuditEntry {
   tenantId: string;

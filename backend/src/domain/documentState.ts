@@ -66,6 +66,14 @@ export const DocumentEvent = {
   MARK_EXPIRED: 'MARK_EXPIRED',
   /** B6: PDF borrado; el documento queda caducado. */
   EXPIRE: 'EXPIRE',
+  /** ADR-0010: ninguna TSA respondió al firmar: queda pendiente de sello (la firma ya está tomada) */
+  SEAL_PENDING: 'SEAL_PENDING',
+  /** ADR-0010: un reintento consiguió el sello de tiempo y la autovalidación */
+  SEAL_COMPLETED: 'SEAL_COMPLETED',
+  /** ADR-0010: el PDF sellado no superó la autovalidación (T-03.4) */
+  SEAL_FAILED: 'SEAL_FAILED',
+  /** ADR-0010: IT autoriza volver a intentar el sellado de un documento con error */
+  SEAL_RETRY: 'SEAL_RETRY',
 } as const;
 export type DocumentEvent = typeof DocumentEvent[keyof typeof DocumentEvent];
 
@@ -165,6 +173,12 @@ export const DOCUMENT_TRANSITIONS: readonly DocumentTransitionRule[] = [
   { from: DocumentState.PROCESSING, event: DocumentEvent.SIGN, to: DocumentState.COMPLETED, actors: [PROFESSIONAL], auditEventType: 'DOCUMENT_SIGNED' },
   // Anexo A «anulación → ANULADO» (profesional, IT). Hoy no anula el profesional: solo IT desde el panel y
   // (D4) la integración por la API v1, esta solo si nadie lo tiene abierto.
+  // ADR-0010: sellado pendiente (TSA caída) y error de sellado (autovalidación)
+  { from: DocumentState.PROCESSING, event: DocumentEvent.SEAL_PENDING, to: DocumentState.PENDING_TIMESTAMP, actors: [PROFESSIONAL], auditEventType: 'DOCUMENT_SEAL_PENDING' },
+  { from: DocumentState.PENDING_TIMESTAMP, event: DocumentEvent.SEAL_COMPLETED, to: DocumentState.COMPLETED, actors: [SYSTEM], auditEventType: 'DOCUMENT_SIGNED' },
+  { from: DocumentState.PROCESSING, event: DocumentEvent.SEAL_FAILED, to: DocumentState.SEAL_ERROR, actors: [PROFESSIONAL], auditEventType: 'DOCUMENT_SEAL_FAILED' },
+  { from: DocumentState.PENDING_TIMESTAMP, event: DocumentEvent.SEAL_FAILED, to: DocumentState.SEAL_ERROR, actors: [SYSTEM], auditEventType: 'DOCUMENT_SEAL_FAILED' },
+  { from: DocumentState.SEAL_ERROR, event: DocumentEvent.SEAL_RETRY, to: DocumentState.PENDING_TIMESTAMP, actors: [IT], auditEventType: 'DOCUMENT_SEAL_RETRY' },
   { from: DocumentState.PENDING, event: DocumentEvent.CANCEL, to: DocumentState.CANCELLED, actors: [IT, INTEGRATION], auditEventType: 'DOCUMENT_CANCELLED' },
   { from: DocumentState.PROCESSING, event: DocumentEvent.CANCEL, to: DocumentState.CANCELLED, actors: [IT], auditEventType: 'DOCUMENT_CANCELLED' },
   // D5: caducidad B6 en dos fases (marcar, borrar el PDF, cerrar). Ni los estados ni los eventos están en el Anexo A.

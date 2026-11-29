@@ -128,12 +128,19 @@ describe('L7 · firma resiliente', () => {
       expect(row.signedPdfPath).toBeNull();
     });
 
-    it('defensa en profundidad: si el motor devuelve un PDF sin sello de tiempo con strict, se rechaza (503)', async () => {
+    it('defensa en profundidad: si el motor devuelve un PDF sin sello de tiempo con strict, no se acepta: queda pendiente de sello (ADR-0010)', async () => {
       process.env.TSA_POLICY = 'strict';
       fetchSpy.mockResolvedValue(signedPdf('unavailable'));
       const { doc, version } = await claimedDocument();
-      expect((await sign(doc.id, version)).status).toBe(503);
-      expect((await prisma.document.findUniqueOrThrow({ where: { id: doc.id } })).status).toBe('PROCESSING');
+      const res = await sign(doc.id, version);
+      expect(res.status).toBe(202);
+      expect(res.body.pending).toBe(true);
+      const row = await prisma.document.findUniqueOrThrow({ where: { id: doc.id } });
+      expect(row.status).toBe('PENDING_TIMESTAMP');
+      expect(row.signedPdfPath).toBeNull(); // no se guardó el PDF sin sello de tiempo
+      const pending = await prisma.pendingSeal.findUniqueOrThrow({ where: { documentId: doc.id } });
+      expect(pending.state).toBe('PENDING');
+      expect(pending.payload).not.toContain(doc.id); // la orden de sellado va cifrada
     });
   });
 
