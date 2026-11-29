@@ -38,6 +38,6 @@ Lo que comprueba la CI, y lo que se ha probado a mano:
 
 ## Documentación
 
-- [ ] `AUDITORIA.md` o `docs/PLAN_DE_TRABAJO.md` (estado de la tarea)
+- [ ] `docs/PLAN_REMEDIACION.md` (estado de la tarea)
 - [ ] `docs/IT_DEPLOYMENT_GUIDE.md`, si cambia algo de operación
 - [ ] `README.md` o `docs/GUIA_PRUEBAS.md`, si cambia cómo se instala o se prueba

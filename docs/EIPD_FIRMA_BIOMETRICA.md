@@ -1,6 +1,6 @@
 # Firma biométrica de documentos clínicos — base técnica para la EIPD y el informe jurídico
 
-Fecha: 2026-11-26 · Tarea F7 del [plan de evolución](PLAN_EVOLUCION_FIRMA.md) · Estado: **borrador técnico para revisión**
+Fecha: 2026-11-26 · Tarea F7 del plan de evolución (retirado; en el historial de git) · Estado: **borrador técnico para revisión**
 
 > **Qué es y qué no es este documento.** Lo ha preparado el equipo de desarrollo a partir del código. Describe con exactitud qué datos trata el sistema, dónde, cómo los protege y qué límites tiene. **No es asesoramiento jurídico** ni sustituye a la Evaluación de Impacto (EIPD) que debe firmar el responsable del tratamiento con el Delegado de Protección de Datos (DPO), ni al informe de la asesoría jurídica. Las partes que les corresponden están marcadas **[DPO]**, **[Asesoría]** o **[IT]**. Las referencias al código permiten comprobar cada afirmación.
 >
