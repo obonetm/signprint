@@ -14,8 +14,8 @@ Estas reglas valen para cualquier persona o sesión de Claude Code que trabaje e
 
 ## Cambios
 - Trabaja en una rama creada desde main actualizado y entra por PR. Nunca hagas push a `main`.
-- `main` no tiene protección de rama (repositorio privado en el plan gratuito de GitHub): la fusión la hace o la
-  autoriza una persona. Lista de checks para cuando se pueda proteger: docs/PROTECCION_MAIN.md.
+- `main` no tiene protección de rama ni checks obligatorios (decisión del 2026-11-29): la fusión la hace o la
+  autoriza una persona, con la CI de la PR en verde. Una PR que solo cambia documentación no lanza la CI.
 - Si el plan contradice el código real, no lo fuerces: documenta la discrepancia y pregunta.
 
 ## Definición de hecho (antes de pedir la fusión)

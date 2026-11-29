@@ -3,14 +3,17 @@
 # levantar los tres servicios y van en un job manual (Actions → CI → Run workflow).
 #
 # T-00.4: todos los jobs son paralelos entre sí y usan la caché de gestor de paquetes que admiten (npm, pip).
-# Los nombres de los jobs (`name:`) son los nombres de los checks de GitHub: no los renombre sin actualizar la
-# lista de checks obligatorios de docs/PROTECCION_MAIN.md.
+# `main` no usa checks obligatorios (decisión del 2026-11-29): la CI informa y la fusión la decide una persona.
 #
 # Ahorro de minutos de Actions (GitHub cobra cada job redondeado al minuto hacia arriba):
+# - Una PR o un push que solo cambia documentación (`*.md` y docs/, salvo docs/contracts/) no lanza la CI.
 # - `push` solo en main. Antes cada commit de una PR se ejecutaba dos veces (push y pull_request).
 # - Las PR en borrador no ejecutan nada: la CI corre al marcarlas «Ready for review» y en cada commit posterior.
 # - El job `changes` (scripts/ci-changes.sh) decide qué jobs hacen falta según los archivos que cambian, en la PR
-#   y en el push a main; los demás quedan omitidos («skipped»), que para un check obligatorio cuenta como superado.
+#   y en el push a main; los demás quedan omitidos («skipped»).
+# - Jest con 2 procesos y transpilación sin comprobar tipos (backend/tsconfig.jest.json); los tipos de los tests los
+#   comprueba `npm run typecheck:tests`. En local: de 93 s a ~35 s.
+# - Licencias reutiliza la caché de node_modules de los jobs del backend y la tablet.
 # - Las comprobaciones de pocos segundos (shellcheck, agente Windows, SDK) van dentro del job `changes` en lugar de
 #   gastar un minuto cada una.
 # - Imágenes Docker solo cuando cambian los Dockerfile, las dependencias o la configuración que copian: el código lo
@@ -21,10 +24,22 @@
 name: CI
 
 on:
+  # Solo documentación: no se lanza nada. Los tests sí leen docs/contracts/, que se vuelve a incluir.
+  # (Sin checks obligatorios en main no hace falta que cada job informe aunque no se ejecute.)
   push:
     branches: [main]
+    paths:
+      - '**'
+      - '!**/*.md'
+      - '!docs/**'
+      - 'docs/contracts/**'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '**'
+      - '!**/*.md'
+      - '!docs/**'
+      - 'docs/contracts/**'
   schedule:
     # Lunes 04:17 UTC: ejecución completa semanal (filtros que se hayan quedado cortos y CVE nuevas)
     - cron: '17 4 * * 1'
@@ -168,7 +183,8 @@ jobs:
       - name: Lint
         run: npm run lint
       - name: Tests (jest)
-        run: npx jest --ci
+        # 2 procesos: el runner estándar de un repositorio privado tiene 2 vCPU y Jest usaría solo 1 (núcleos − 1)
+        run: npx jest --ci --maxWorkers=2
       - name: Auditoría de dependencias de producción
         run: npm audit --omit=dev
 
@@ -264,11 +280,15 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: |
-            backend/package-lock.json
-            frontend-tablet/package-lock.json
-            windows-agent/package-lock.json
+      # Mismas claves que los jobs del backend y la tablet: solo se restaura (no se guarda aquí)
+      - uses: actions/cache/restore@v4
+        with:
+          path: backend/node_modules
+          key: node-modules-backend-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('backend/package-lock.json') }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: frontend-tablet/node_modules
+          key: node-modules-frontend-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('frontend-tablet/package-lock.json') }}
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -278,8 +298,8 @@ jobs:
             tools/biometric-escrow/requirements.txt
       - name: Instalar dependencias de Node (sin ejecutar scripts de instalación)
         run: |
-          (cd backend && npm ci --ignore-scripts)
-          (cd frontend-tablet && npm ci --legacy-peer-deps --ignore-scripts)
+          [ -d backend/node_modules ] || (cd backend && npm ci --ignore-scripts)
+          [ -d frontend-tablet/node_modules ] || (cd frontend-tablet && npm ci --legacy-peer-deps --ignore-scripts)
           (cd windows-agent && npm ci --ignore-scripts)
       - name: Node, producción (falla con licencia no permitida)
         run: |
