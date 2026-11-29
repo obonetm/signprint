@@ -93,6 +93,10 @@ sistema. No se distribuye ninguna fuente, así que no hay aviso OFL que incluir,
 | | ISC | 3 (más el propio agente, excluido del recuento) |
 | Desarrollo (113) | MIT 82, ISC 13, Apache-2.0 10, BlueOak-1.0.0 4, BSD-3-Clause 2, `(MIT OR WTFPL)` 1, `(BSD-2-Clause OR MIT OR Apache-2.0)` 1, BSD-2-Clause 1 | |
 
+**Impresora virtual (ADR-0015):** el agente usa **bioPDF** (versión comercial de Bullzip), que **no forma parte del
+producto**: cada hospital compra su licencia y la instala su IT, junto con el Ghostscript que bioPDF necesita (licencia
+GNU). ClinicSign no redistribuye ni bioPDF ni Ghostscript; el MSI del agente solo configura la cola si bioPDF ya está.
+
 ### 3.4 `python-pdf-engine/` (55 paquetes de producción, con las transitivas)
 
 Recuento de `docs/licencias/inventario.csv` tras retirar PyMuPDF (ADR-0008).

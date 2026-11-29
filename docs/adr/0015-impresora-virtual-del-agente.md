@@ -1,6 +1,6 @@
 # ADR-0015: Impresora virtual con guardado automático para el agente Windows
 
-- **Estado:** propuesta
+- **Estado:** aceptada (2026-11-29): bioPDF (versión comercial de Bullzip) con licencia de cada hospital
 - **Fecha de la propuesta:** 2026-11-29
 - **Quién decide:** dirección técnica del producto, con IT del hospital (licencias y política de controladores).
   **Requiere decisión humana: hay licencias y AGPL de por medio.**
@@ -36,7 +36,21 @@ el MSI **no instala ninguna impresora**.
 
 ## Decisión
 
-Pendiente.
+Decidida por obonetm (responsable del producto) el 2026-11-29: **bioPDF**, la versión comercial de Bullzip PDF Printer
+(variante de la opción 2), con estas condiciones:
+
+- **Licencia del hospital, no de ClinicSign.** La versión gratuita de Bullzip solo admite uso comercial hasta 10 usuarios y
+  su redistribución junto con otro software exige una licencia aparte. Cada hospital compra su licencia de bioPDF y su IT la
+  instala (GPO o Intune). ClinicSign **no redistribuye** bioPDF ni Ghostscript.
+- **Nuestro MSI no instala la impresora.** Solo comprueba si bioPDF está instalado y, si lo está, crea o configura la cola
+  «Firma en tablet - {departamento}» con guardado automático y sin diálogos en `SPOOL_DIR`, con nombre de archivo único.
+  Si no está, el MSI termina igual y avisa en el registro de instalación; la guía de despliegue lo indica como requisito.
+- **Ghostscript:** bioPDF depende de Ghostscript (licencia GNU). Lo instala el hospital como parte de bioPDF, no ClinicSign,
+  así que no es una dependencia del producto ni cambia la licencia del paquete del agente. Si algún día ClinicSign tuviera que
+  distribuirlo, haría falta un ADR nuevo.
+
+Antes de dar T-05.4b por cerrada hay que comprobar, con la documentación vigente de bioPDF, el formato de su configuración
+de guardado automático y probarlo en el PC del piloto.
 
 ## Consecuencias
 
