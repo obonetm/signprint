@@ -1,4 +1,5 @@
-import { runAsSystem, runAsTenant } from '../lib/tenant-context';
+import { runAsTenant } from '../lib/tenant-context';
+import { forEachTenant, sum } from '../lib/tenant-jobs';
 import type { Prisma } from '@prisma/client';
 import { toJson } from '../lib/json-column';
 import { runExclusive } from '../lib/redis';
@@ -229,15 +230,13 @@ async function deliver(delivery: { id: string; event: string; payload: Prisma.Js
   if (failed) logger.warn({ deliveryId: delivery.id, event: delivery.event }, '[Webhooks] Entrega abandonada tras agotar los reintentos');
 }
 
-/** Envía las entregas pendientes que ya toca intentar. Una sola ejecución a la vez. */
-async function processQueueUnscoped(): Promise<number> {
-  if (running) return 0;
-  running = true;
+/** Envía las entregas pendientes de UN departamento que ya toca intentar (con su contexto: ADR-0011). */
+async function processQueueForTenant(tenantId: string): Promise<number> {
   let sent = 0;
   try {
     for (;;) {
       const due = await prisma.webhookDelivery.findMany({
-        where: { status: 'PENDING', nextAttemptAt: { lte: new Date() } },
+        where: { tenantId, status: 'PENDING', nextAttemptAt: { lte: new Date() } },
         orderBy: { nextAttemptAt: 'asc' }, take: BATCH,
         include: { webhook: { select: { url: true, secretEnc: true, active: true } } },
       });
@@ -253,11 +252,20 @@ async function processQueueUnscoped(): Promise<number> {
       if (due.length < BATCH) break;
     }
   } catch (err) {
-    logger.error({ err }, '[Webhooks] Error procesando la cola');
+    logger.error({ err, tenantId }, '[Webhooks] Error procesando la cola');
+  }
+  return sent;
+}
+
+/** Envía las entregas pendientes de todos los departamentos, uno a uno. Una sola ejecución a la vez. */
+async function processQueueAllTenants(): Promise<number> {
+  if (running) return 0;
+  running = true;
+  try {
+    return sum(await forEachTenant('trabajador de webhooks', t => processQueueForTenant(t.id)));
   } finally {
     running = false;
   }
-  return sent;
 }
 
 let interval: NodeJS.Timeout | null = null;
@@ -269,10 +277,10 @@ export function startWebhookWorker(): void {
   void processQueue();
 }
 
-/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
-// T-02.6: con varias réplicas, solo una procesa la cola a la vez (cerrojo en Redis); si no, una entrega se enviaría dos veces
-export const processQueue: typeof processQueueUnscoped = async (...args) =>
-  (await runExclusive('webhook-queue', 10 * 60_000, () => runAsSystem('trabajador de webhooks', () => processQueueUnscoped(...args)))) ?? 0;
+// T-02.6: con varias réplicas, solo una procesa la cola a la vez (cerrojo en Redis); si no, una entrega se enviaría dos veces.
+// ADR-0011: departamento a departamento, cada uno con su contexto (no con el rol app_superadmin).
+export const processQueue = async (): Promise<number> =>
+  (await runExclusive('webhook-queue', 10 * 60_000, processQueueAllTenants)) ?? 0;
 
 /** Con el contexto del departamento que recibe (RLS, ADR-0011), se llame desde donde se llame. */
 export const enqueueEvent: typeof enqueueEventUnscoped = (tenantId, ...rest) => runAsTenant(tenantId, () => enqueueEventUnscoped(tenantId, ...rest));

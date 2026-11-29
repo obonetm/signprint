@@ -1,5 +1,6 @@
 import { runAsSystem } from '../lib/tenant-context';
 import { decodeJson, reuseJson } from '../lib/json-column';
+import { forEachTenant, sum } from '../lib/tenant-jobs';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -156,12 +157,13 @@ async function renewArchiveTimestampUnscoped(documentId: string): Promise<RenewO
  * Renueva los sellos de archivo que caducan pronto, los más urgentes primero, hasta `limit` renovaciones.
  * Un documento que falla no detiene ni bloquea a los demás: se pasa al siguiente (antes, el primero que fallaba
  * cortaba la tanda y, al volver a salir el primero cada noche, ninguno se renovaba). Se para si la TSA está
- * desactivada, si el motor falla varias veces seguidas o al revisar `limit` × 10 documentos.
+ * desactivada, si el motor falla varias veces seguidas o al revisar `limit` × 10 documentos. Procesa un departamento a la vez
+ * (T-02.3, ADR-0011) y `limit` es por departamento.
  */
-async function renewDueArchiveTimestampsUnscoped(now = new Date(), limit = 50): Promise<{ renewed: number; failed: number }> {
+async function renewDueArchiveTimestampsForTenant(tenantId: string, now: Date, limit: number): Promise<{ renewed: number; failed: number }> {
   const before = new Date(now.getTime() + renewBeforeDays() * 86_400_000);
   // T-03.3: también los B-LT (nivel por defecto): su caducidad es la del certificado de la TSA del sello de firma
-  const where = { status: DOCUMENT_STATUS.COMPLETED, padesLevel: { in: ['B-LT', 'B-LTA'] }, archiveExpiresAt: { lte: before }, NOT: { filename: PURGED_FILENAME } };
+  const where = { tenantId, status: DOCUMENT_STATUS.COMPLETED, padesLevel: { in: ['B-LT', 'B-LTA'] }, archiveExpiresAt: { lte: before }, NOT: { filename: PURGED_FILENAME } };
   const maxScanned = limit * 10;
   let renewed = 0;
   let failed = 0;
@@ -185,7 +187,7 @@ async function renewDueArchiveTimestampsUnscoped(now = new Date(), limit = 50): 
       scanned++;
       let outcome: RenewOutcome;
       try {
-        outcome = await renewArchiveTimestamp(id);
+        outcome = await renewArchiveTimestampUnscoped(id); // ya con el contexto del departamento
       } catch (err) {
         logger.error({ err, documentId: id }, '[E5] Error inesperado al renovar el sello de archivo');
         outcome = 'failed';
@@ -208,12 +210,14 @@ async function renewDueArchiveTimestampsUnscoped(now = new Date(), limit = 50): 
     }
     if (page.length < limit) break;
   }
-  if (scanned) logger.info({ renewed, failed }, '[E5] Renovación de sellos de archivo');
+  if (scanned) logger.info({ renewed, failed, tenantId }, '[E5] Renovación de sellos de archivo');
   return { renewed, failed };
 }
 
-/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
-export const renewDueArchiveTimestamps: typeof renewDueArchiveTimestampsUnscoped = (...args) => runAsSystem('cron: renovación de sellos de archivo', () => renewDueArchiveTimestampsUnscoped(...args));
-
+/** Renueva los sellos de archivo que caducan pronto de cada departamento (departamento a departamento: ADR-0011). */
+export const renewDueArchiveTimestamps = async (now: Date = new Date(), limit = 50): Promise<{ renewed: number; failed: number }> => {
+  const results = await forEachTenant('cron: renovación de sellos de archivo', t => renewDueArchiveTimestampsForTenant(t.id, now, limit));
+  return { renewed: sum(results.map(r => r.renewed)), failed: sum(results.map(r => r.failed)) };
+};
 /** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
 export const renewArchiveTimestamp: typeof renewArchiveTimestampUnscoped = (...args) => runAsSystem('renovación del sello de archivo de un documento', () => renewArchiveTimestampUnscoped(...args));

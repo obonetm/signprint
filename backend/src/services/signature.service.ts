@@ -1,5 +1,6 @@
-import { runAsSystem, runAsTenant } from '../lib/tenant-context';
+import { runAsTenant } from '../lib/tenant-context';
 import { jsonText, toJson } from '../lib/json-column';
+import { forEachTenant, sum } from '../lib/tenant-jobs';
 import fs from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma';
@@ -392,14 +393,19 @@ export class SignatureService {
    * T-03.2b (ADR-0010): reintenta los sellados pendientes que tocan. Retroceso exponencial de 1 min a 1 h; aviso a IT
    * (auditoría TSA_PENDING_ALERT, que va al SIEM) cuando uno lleva más de 30 min esperando a la TSA.
    */
-  /** Trabajador de sellado pendiente: trabajo global (ADR-0011), con el rol app_superadmin. */
-  static retryPendingSeals(now: Date = new Date(), limit = 20): Promise<{ sealed: number; pending: number; failed: number }> {
-    return runAsSystem('trabajador de sellado pendiente', () => SignatureService.retryPendingSealsUnscoped(now, limit));
+  /** Trabajador de sellado pendiente: departamento a departamento (ADR-0011), con el contexto de cada uno; limit es por departamento. */
+  static async retryPendingSeals(now: Date = new Date(), limit = 20): Promise<{ sealed: number; pending: number; failed: number }> {
+    const results = await forEachTenant('trabajador de sellado pendiente', t => SignatureService.retryPendingSealsForTenant(t.id, now, limit));
+    return {
+      sealed: sum(results.map(r => r.sealed)),
+      pending: sum(results.map(r => r.pending)),
+      failed: sum(results.map(r => r.failed)),
+    };
   }
 
-  private static async retryPendingSealsUnscoped(now: Date, limit: number): Promise<{ sealed: number; pending: number; failed: number }> {
+  private static async retryPendingSealsForTenant(tenantId: string, now: Date, limit: number): Promise<{ sealed: number; pending: number; failed: number }> {
     const due = await prisma.pendingSeal.findMany({
-      where: { state: 'PENDING', nextAttemptAt: { lte: now } },
+      where: { tenantId, state: 'PENDING', nextAttemptAt: { lte: now } },
       orderBy: { nextAttemptAt: 'asc' },
       take: limit,
     });
