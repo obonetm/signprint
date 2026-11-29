@@ -56,4 +56,6 @@ En un Mac, abre Docker Desktop.
   comentarios, mensajes al usuario, commits, PR y documentación en castellano (decisión del 2026-11-28, como el código actual).
 - Configuración nueva: valídala en backend/src/config-schema.ts (zod) o python-pdf-engine/settings.py (pydantic) y añádela al Anexo C.
 - Cambios de estado de documento: solo mediante backend/src/domain/documentState.ts (ADR-0009).
+- Base de datos con RLS (ADR-0011): toda consulta necesita contexto. Fuera de una petición HTTP de un departamento, usa
+  `runAsTenant(tenantId, fn)` o, solo si cruza departamentos por diseño, `runAsSystem(motivo, fn)` (backend/src/lib/tenant-context.ts).
 - Migraciones: una por PR, reversible, con nombre descriptivo.
