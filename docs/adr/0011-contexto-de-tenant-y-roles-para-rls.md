@@ -18,7 +18,7 @@ Con el código actual, envolver la petición entera en una transacción interact
    interactivas de Prisma caducan a los 5 s por defecto, y una transacción abierta tanto tiempo bloquea filas
    (la cadena de auditoría, los documentos) y retiene una conexión del pool por petición.
 2. **Contexto fuera de HTTP.** Socket.io, el cron, los trabajadores (sellado pendiente, webhooks) y las tareas de
-   arranque no pasan por ese middleware (docs/pd-02-recon.md, §5).
+   arranque no pasan por ese middleware (docs/archivo/pd-02-recon.md, §5).
 3. **Rol de conexión.** Hoy el backend se conecta con el superusuario del contenedor (`clinicsign`), y un superusuario
    se salta la RLS aunque esté forzada (`FORCE ROW LEVEL SECURITY`).
 
