@@ -256,3 +256,31 @@ def test_el_custodio_acepta_alg_conocido_o_ausente_y_rechaza_otros(small_key):
         else:
             with pytest.raises(escrow.EscrowError, match="Algoritmo"):
                 escrow.parse_envelope(raw)
+
+# ── rotate (T-01.4) ────────────────────────────────────────────────────────
+
+def test_rotate_avala_la_clave_nueva_con_la_anterior(tmp_path, small_key, monkeypatch):
+    monkeypatch.setattr(escrow, "RSA_BITS", 2048)  # rapidez: la herramienta genera 4096
+    old = escrow.write_key_material(small_key, tmp_path / "anterior", "2026", 3, 2)
+    args = ["rotate", "--label", "2027", "--out", str(tmp_path / "nueva")]
+    for share in old["shares"][:2]:
+        args += ["--previous-share", str(share)]
+    assert escrow.main(args) == 0
+    [record_path] = (tmp_path / "nueva").glob("rotacion-*.json")
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    assert record["previousKeyId"] == old["key_id"]
+    assert (tmp_path / "nueva" / "public.pem").read_text(encoding="utf-8") == record["publicKeyPem"]
+    previous_pem = old["public"].read_text(encoding="utf-8")
+    assert escrow.verify_rotation_record(record, previous_pem) == []
+    assert escrow.main(["verify-rotation", "--record", str(record_path), "--previous-public", str(old["public"])]) == 0
+    # Un registro manipulado (otra etiqueta) o sin aval de la anterior no pasa
+    assert escrow.verify_rotation_record({**record, "label": "otra"}, previous_pem)
+    assert escrow.verify_rotation_record({k: v for k, v in record.items() if k != "previousKeySignature"}, previous_pem)
+
+
+def test_rotate_sin_clave_anterior_solo_lleva_prueba_de_posesion(tmp_path, monkeypatch):
+    monkeypatch.setattr(escrow, "RSA_BITS", 2048)
+    assert escrow.main(["rotate", "--label", "primera", "--out", str(tmp_path)]) == 0
+    record = json.loads(next(tmp_path.glob("rotacion-*.json")).read_text(encoding="utf-8"))
+    assert record["previousKeyId"] is None and "previousKeySignature" not in record
+    assert escrow.verify_rotation_record(record) == []
