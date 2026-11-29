@@ -734,6 +734,8 @@ Toda variable nueva se añade a esta tabla y al esquema de validación (T-00.7a 
 | `AUDIT_ANCHOR_SYSLOG` | backend | Recomendada | Vacío | Destino syslog TLS de las anclas (PD-08) |
 | `AUDIT_ANCHOR_S3_ENDPOINT`, `AUDIT_ANCHOR_S3_BUCKET`, `AUDIT_ANCHOR_S3_CREDENTIALS_FILE` | backend | Opcional | Vacío | Copia con Object Lock |
 | `SMTP_URL_FILE` | backend | Recomendada | Vacío | Alertas por correo a IT |
+| `NTP_SERVERS` | backend | Recomendada: los NTP del hospital (`host[:puerto]`, coma, máx. 5) | Vacío | Servidores con los que el backend mide la deriva de su reloj (T-03.6). Vacío = no configurada |
+| `NTP_MAX_DRIFT_MS` | backend | `1000` | `1000` | Deriva máxima tolerada antes de degradar `/api/health` (aviso, no caída) |
 | `LOG_LEVEL` | todos | `info` | `debug` | Nivel de log |
 | `METRICS_ENABLED` | backend, motor | `true` | `false` | Endpoint `/metrics` en red interna |
 | `APP_ENV` | todos | `production` | `development` | Activa las comprobaciones estrictas de producción |
@@ -753,6 +755,7 @@ El backend valida al arrancar con zod (`backend/src/config-schema.ts`; el arranq
 | `APP_ENV` | No existe: el backend usa `NODE_ENV`; el motor, `ENVIRONMENT`. |
 | `TSA_REQUIRED` | No existe: el backend usa `TSA_POLICY=strict\|fallback`. |
 | `PADES_LEVEL` | Solo la lee el motor; valores reales `B-B`/`B-T`/`B-LTA` (el Anexo dice `B-LT`). |
+| `NTP_SERVERS`, `NTP_MAX_DRIFT_MS` | Existen desde T-03.6 (2026-11-29) con el significado de la tabla; validadas en `config-schema.ts`, en `.env.example` y en `docker-compose.yml`. El motor no las lee: comparte el reloj del host. |
 | `BIOMETRIC_PUBLIC_KEYS_FILE`, `TSA_URLS`, `SIGNER_BACKEND`, `PKCS11_*`, `TLS_*_FILE`, `AGENT_CA_*_FILE`, `AGENT_KEY_LEGACY_UNTIL`, `REDIS_URL`, `AUDIT_ANCHOR_*`, `SMTP_URL_FILE`, `METRICS_ENABLED` | No existen todavía. |
 
 Variables que el backend ya lee y esta tabla no recoge (a añadir cuando se decida): `PORT`, `NODE_ENV`, `STANDALONE_MODE`, `IS_DOCKER`, `TRUST_PROXY`, `ALLOWED_ORIGINS`, `VERIFY_BASE_URL`, los límites `*_RATE_LIMIT_*`, `WEBHOOK_ALLOWED_HOSTS`, `WEBHOOK_ALLOW_HTTP`, `SIEM_*`, `CUPS_SERVER`, `RETENTION_YEARS`, `DISPLAY_TIMEZONE`, `LOCK_TIMEOUT_MINUTES`, `DEVICE_TOKEN_TTL`, `PDF_TEXT_*`, `PADES_RENEW_BEFORE_DAYS`, `ADMIN_2FA_REQUIRED`, `BIOMETRIC_SERVER_KEY`, `BIOMETRIC_KEY_GRACE_HOURS`, `BIOMETRIC_KEYS_DIR`, `LICENSE_*`, `AGENT_DOWNLOADS_DIR` y las credenciales iniciales. Todas están declaradas en el esquema.
