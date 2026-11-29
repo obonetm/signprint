@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:clinicsign:contract:biometric-envelope-v2",
   "title": "Sobre biométrico v2 (vigente)",
-  "description": "Sobre que la tablet envía con el vector biométrico cifrado de cada firma. Describe lo que EXISTE hoy: es el contenido JSON del sobre; en la red y en la base de datos viaja como base64(JSON) (btoa en la tablet, Buffer base64 en el servidor). Cifrado híbrido: AES-256-GCM para el vector y RSA-OAEP (SHA-256) para envolver la clave AES con la clave pública de custodia del departamento. El `binding` va en claro y es la AAD de AES-GCM; su forma canónica (CLINICSIGN-BIO-v2\\n...) no es JSON y está en backend/src/services/biometric-binding.ts (bindingAad) y su réplica en la tablet. Hay un sobre v1 anterior (sin `v` ni `binding`) que el servidor sigue aceptando solo para documentos reclamados antes de A2: queda fuera de este contrato. Restricciones que JSON Schema no puede expresar: `binding.evidence` y `binding.signatureSha256` tienen la misma longitud; `iv` decodifica a 12 bytes y `ciphertext` a más de 16 bytes (etiqueta GCM). El contrato futuro del Anexo B (ADR-0001, en propuesta) NO es este: ver futuro/biometric-envelope-anexo-b.schema.json.",
+  "description": "Sobre que la tablet envía con el vector biométrico cifrado de cada firma. Describe lo que EXISTE hoy: es el contenido JSON del sobre; en la red y en la base de datos viaja como base64(JSON) (btoa en la tablet, Buffer base64 en el servidor). Cifrado híbrido: AES-256-GCM para el vector y RSA-OAEP (SHA-256) para envolver la clave AES con la clave pública de custodia del departamento. El `binding` va en claro y es la AAD de AES-GCM; su forma canónica (CLINICSIGN-BIO-v2\\n...) no es JSON y está en backend/src/services/biometric-binding.ts (bindingAad) y su réplica en la tablet. Hay un sobre v1 anterior (sin `v` ni `binding`) que el servidor sigue aceptando solo para documentos reclamados antes de A2: queda fuera de este contrato. Restricciones que JSON Schema no puede expresar: `binding.evidence` y `binding.signatureSha256` tienen la misma longitud; `iv` decodifica a 12 bytes y `ciphertext` a más de 16 bytes (etiqueta GCM). El ADR-0001 (aceptado) mantiene este sobre y solo añade `alg`; el formato del Anexo B (futuro/biometric-envelope-anexo-b.schema.json) queda descartado.",
   "x-estado": "vigente",
   "x-origen": [
     "frontend-tablet/src/lib/crypto.ts (encryptBiometricData)",
@@ -16,8 +16,12 @@
   "additionalProperties": false,
   "properties": {
     "v": { "const": 2 },
+    "alg": {
+      "description": "Algoritmo del sobre (ADR-0001, T-01.2): RSA-OAEP con SHA-256 para envolver la clave y AES-256-GCM para el vector. Opcional para leer los sobres guardados antes de T-01.2 (sin `alg` = RSA-OAEP-256+A256GCM); la tablet siempre lo envía. No forma parte de la AAD.",
+      "const": "RSA-OAEP-256+A256GCM"
+    },
     "keyId": {
-      "description": "SHA-256 del SPKI DER de la clave pública de custodia, 16 primeros caracteres hex (keyIdOf). El servidor admite un v2 sin keyId (clave anterior a A5), pero la tablet siempre lo envía.",
+      "description": "SHA-256 del SPKI DER de la clave pública de custodia, 16 primeros caracteres hex (keyIdOf). Obligatorio en v2 desde T-01.2.",
       "type": "string",
       "pattern": "^[0-9a-f]{16}$"
     },

@@ -27,7 +27,7 @@ export async function encryptLikeTablet(data: unknown, binding?: BiometricBindin
   const ct = await subtle.encrypt(params, aes, Buffer.from(JSON.stringify(data)));
   const wrapped = await subtle.encrypt({ name: 'RSA-OAEP' }, pub, await subtle.exportKey('raw', aes));
   return Buffer.from(JSON.stringify({
-    ...(binding ? { v: 2 } : {}),
+    ...(binding ? { v: 2, alg: 'RSA-OAEP-256+A256GCM' } : {}),
     keyId,
     encryptedKey: Buffer.from(wrapped).toString('base64'),
     iv: Buffer.from(iv).toString('base64'),

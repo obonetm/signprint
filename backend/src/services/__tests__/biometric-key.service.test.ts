@@ -49,6 +49,20 @@ describe('BiometricKeyService (sin clave privada en el servidor)', () => {
     expect('hasServerPrivateKey' in service).toBe(false);
   });
 
+  it('sobre v2 (T-01.2): exige keyId y solo admite el algoritmo RSA-OAEP-256+A256GCM', () => {
+    const binding = {
+      documentId: 'd', documentSha256: 'a'.repeat(64), nonce: 'n'.repeat(43), signatureSha256: ['b'.repeat(64)],
+      evidence: [{ source: 'web-pointer', pointerTypes: ['pen'], sampleCount: 120, sampleRateHz: 240, pressureVaries: true, tiltAvailable: true }],
+    };
+    const base = { v: 2, keyId: '0123456789abcdef', encryptedKey: 'QUJD', iv: Buffer.alloc(12).toString('base64'), ciphertext: Buffer.alloc(20).toString('base64'), binding };
+    const enc = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64');
+    expect(service.validateEnvelope(enc(base)).v).toBe(2);                                   // sobres guardados sin alg
+    expect(service.validateEnvelope(enc({ ...base, alg: 'RSA-OAEP-256+A256GCM' })).v).toBe(2);
+    expect(() => service.validateEnvelope(enc({ ...base, alg: 'HPKE-X25519+A256GCM' }))).toThrow(/Algoritmo/);
+    const { keyId: _omit, ...withoutKeyId } = base;
+    expect(() => service.validateEnvelope(enc(withoutKeyId))).toThrow(/keyId/);
+  });
+
   it('rechaza sobres inválidos con 400', () => {
     for (const bad of ['', 'no-es-base64-json', Buffer.from('{"a":1}').toString('base64'), 123 as unknown as string]) {
       expect(() => service.validateEnvelope(bad)).toThrow();

@@ -233,3 +233,26 @@ def test_migrate_server_key_no_borra_nada_si_algo_no_cuadra(tmp_path, small_key)
 def test_migrate_server_key_sin_privada_avisa(tmp_path):
     (tmp_path / "keys").mkdir()
     assert escrow.main(["migrate-server-key", "--keys-dir", str(tmp_path / "keys"), "--out", str(tmp_path / "c")]) == 1
+
+# ── T-01.2: alg y AAD alterada ─────────────────────────────────────────────
+
+def test_el_custodio_no_descifra_un_sobre_con_la_vinculacion_alterada(small_key):
+    binding = {"documentId": "doc-1", "documentSha256": "a" * 64, "nonce": "N" * 43, "signatureSha256": [], "evidence": []}
+    env = escrow.parse_envelope(tablet_envelope(small_key.public_key(), {"x": 1}, binding))
+    assert escrow.decrypt_envelope(env, small_key) == {"x": 1}
+    tampered = {**env, "binding": {**binding, "documentId": "doc-2"}}  # el sobre trasplantado a otro documento
+    with pytest.raises(escrow.EscrowError, match="AAD"):
+        escrow.decrypt_envelope(tampered, small_key)
+
+
+def test_el_custodio_acepta_alg_conocido_o_ausente_y_rechaza_otros(small_key):
+    binding = {"documentId": "d", "documentSha256": "a" * 64, "nonce": "N" * 43, "signatureSha256": [], "evidence": []}
+    env = json.loads(base64.b64decode(tablet_envelope(small_key.public_key(), {"x": 1}, binding)))
+    for alg, ok in [(None, True), ("RSA-OAEP-256+A256GCM", True), ("HPKE-X25519+A256GCM", False)]:
+        variant = {k: v for k, v in env.items() if k != "alg"} if alg is None else {**env, "alg": alg}
+        raw = base64.b64encode(json.dumps(variant).encode()).decode()
+        if ok:
+            assert escrow.parse_envelope(raw)["ciphertext"] == env["ciphertext"]
+        else:
+            with pytest.raises(escrow.EscrowError, match="Algoritmo"):
+                escrow.parse_envelope(raw)

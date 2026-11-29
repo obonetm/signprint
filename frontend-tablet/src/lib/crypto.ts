@@ -5,7 +5,8 @@
 // que abandone la memoria del navegador:
 // 1. Se guarda cifrado en IndexedDB cuando el dispositivo está offline.
 // 2. Viaja cifrado por la red.
-// 3. Solo el servidor, con su clave privada, puede descifrarlo.
+// 3. Solo los custodios, reuniendo la clave privada fuera del servidor (tools/biometric-escrow), pueden
+//    descifrarlo: el servidor solo tiene claves públicas (T-01.1).
 //
 // La clave pública la sirve el backend (GET /api/crypto/public-key). Se cachea en
 // localStorage (es pública) para poder cifrar sin conexión.
@@ -15,6 +16,14 @@ import api from './api';
 import { bindingAad, type BiometricBinding } from '../features/signatures/biometrics/binding';
 
 const STORAGE_KEY = 'biometric_public_key';
+/** Algoritmo del sobre v2 (ADR-0001, contrato biometric-envelope-v2). */
+export const ENVELOPE_ALG = 'RSA-OAEP-256+A256GCM';
+/**
+ * Tamaño mínimo de la clave RSA con la que la tablet acepta cifrar. Las claves nuevas son de 4096 bits (ADR-0001,
+ * el backend no importa menos); 3072 es el mínimo absoluto para seguir aceptando las claves anteriores y evitar que
+ * una clave débil servida por error deje la biometría mal protegida.
+ */
+export const MIN_ACCEPTED_RSA_BITS = 3072;
 
 interface PublicKeyInfo {
   keyId: string;
@@ -86,19 +95,24 @@ async function importPublicKey(pem: string): Promise<CryptoKey> {
     binaryDer[i] = binaryDerString.charCodeAt(i);
   }
 
-  return window.crypto.subtle.importKey(
+  const key = await window.crypto.subtle.importKey(
     'spki',
     binaryDer.buffer,
     { name: 'RSA-OAEP', hash: 'SHA-256' },
     false,
     ['encrypt']
   );
+  const bits = (key.algorithm as RsaHashedKeyAlgorithm).modulusLength;
+  if (!(bits >= MIN_ACCEPTED_RSA_BITS)) {
+    throw new Error(`La clave de cifrado biométrico es demasiado débil (${bits} bits). Avise a IT.`);
+  }
+  return key;
 }
 
 /**
  * Cifrado híbrido: AES-GCM para el payload y RSA-OAEP para la clave AES.
  * Sin binding: base64(JSON{ keyId, encryptedKey, iv, ciphertext }) (sobre v1).
- * Con binding (A2): base64(JSON{ v: 2, keyId, encryptedKey, iv, ciphertext, binding }); el binding
+ * Con binding (A2): base64(JSON{ v: 2, alg, keyId, encryptedKey, iv, ciphertext, binding }); el binding
  * va en claro para que el servidor lo compruebe sin descifrar, y es la AAD de AES-GCM, así que
  * el texto cifrado no se puede reutilizar con otro binding.
  */
@@ -123,7 +137,8 @@ export async function encryptBiometricData(data: unknown, binding?: BiometricBin
   const encryptedAesKey = await window.crypto.subtle.encrypt({ name: 'RSA-OAEP' }, publicKey, rawAesKey);
 
   const payload = {
-    ...(binding ? { v: 2 } : {}),
+    // `alg` no entra en la AAD (ADR-0001): un valor falso solo haría fallar el descifrado
+    ...(binding ? { v: 2, alg: ENVELOPE_ALG } : {}),
     keyId,
     encryptedKey: arrayBufferToBase64(encryptedAesKey),
     iv: arrayBufferToBase64(iv.buffer),

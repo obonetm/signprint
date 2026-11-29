@@ -20,7 +20,7 @@ const fromB64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
 async function makeKeyPair() {
   const pair = await subtle.generateKey(
-    { name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    { name: 'RSA-OAEP', modulusLength: 4096, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
     true,
     ['encrypt', 'decrypt']
   );
@@ -86,6 +86,7 @@ describe('vinculación del vector biométrico (A2)', () => {
     const token = await encryptBiometricData({ firma: 1 }, binding);
     const env = JSON.parse(atob(token));
     expect(env.v).toBe(2);
+    expect(env.alg).toBe('RSA-OAEP-256+A256GCM'); // T-01.2, ADR-0001
     expect(env.binding).toEqual(binding);
     await expect(decrypt(token, privateKey, bindingAad(binding))).resolves.toEqual({ firma: 1 });
     // Sin la AAD correcta (otro documento, o sin AAD) no descifra

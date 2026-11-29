@@ -287,6 +287,9 @@ def binding_aad(b: Dict[str, Any]) -> str:
     ])
 
 
+ENVELOPE_ALG = "RSA-OAEP-256+A256GCM"
+
+
 def parse_envelope(envelope_b64: str) -> Dict[str, Any]:
     try:
         env = json.loads(base64.b64decode(envelope_b64))
@@ -295,6 +298,9 @@ def parse_envelope(envelope_b64: str) -> Dict[str, Any]:
     for field in ("encryptedKey", "iv", "ciphertext"):
         if not isinstance(env.get(field), str):
             raise EscrowError(f"El sobre biométrico no tiene {field}.")
+    # ADR-0001 / T-01.2: sin `alg` (sobres anteriores) es RSA-OAEP-256+A256GCM, el único que se sabe descifrar
+    if env.get("alg", ENVELOPE_ALG) != ENVELOPE_ALG:
+        raise EscrowError(f"Algoritmo de sobre no soportado: {env.get('alg')!r}.")
     return env
 
 

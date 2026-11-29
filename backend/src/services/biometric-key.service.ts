@@ -36,6 +36,8 @@ const GCM_TAG_BYTES = 16;
 const GCM_IV_BYTES = 12;
 /** ADR-0001: RSA-OAEP-SHA256 de 4096 bits como mínimo para las claves que se importan. */
 export const MIN_RSA_BITS = 4096;
+/** Algoritmo del sobre v2 (ADR-0001). Sin `alg` (sobres anteriores a T-01.2) se entiende este. */
+export const ENVELOPE_ALG = 'RSA-OAEP-256+A256GCM';
 const MAX_LABEL = 100;
 
 export type KeyCustody = 'escrow' | 'server';
@@ -241,6 +243,11 @@ class BiometricKeyServiceClass {
     if (envelope.v !== undefined) {
       if (envelope.v !== 2) throw badRequest('Versión de sobre biométrico no soportada.');
       v = 2;
+      // T-01.2 (contrato biometric-envelope-v2): keyId obligatorio y `alg`, si llega, el único admitido
+      if (envelope.keyId === undefined) throw badRequest('El sobre v2 no indica con qué clave se cifró (keyId).');
+      if (envelope.alg !== undefined && envelope.alg !== ENVELOPE_ALG) {
+        throw badRequest('Algoritmo de sobre biométrico no soportado.');
+      }
       binding = parseBinding(envelope.binding);
     }
     const { encryptedKey, iv, ciphertext, keyId } = envelope;
