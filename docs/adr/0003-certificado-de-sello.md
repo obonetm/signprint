@@ -1,6 +1,6 @@
 # ADR-0003: Certificado de sello (.p12 cifrado o HSM/token PKCS#11)
 
-- **Estado:** aceptada
+- **Estado:** aceptada (modificada el 2026-11-29: solo `.p12`; ver «Modificación»)
 - **Fecha de la propuesta:** 2026-11-28
 - **Fecha de la decisión:** 2026-11-28
 - **Quién decide:** IT (operación y custodia) y Dirección (coste del HSM y del certificado). **Requiere validación humana**; la obtención del certificado es la tarea H-02.
@@ -63,6 +63,18 @@ Siguen pendientes, y no bloquean el inicio de T-03.5:
 
 - Al aceptar «ambos» (como recomienda el plan): T-03.5 se ejecuta con `pyhanko.sign.pkcs11` y se conserva el `.p12`; las pruebas deberán usar un token simulado (p. ej. SoftHSM), no hardware real. Ojo: T-00.3 (PKI de prueba) hoy no lo incluye; habría que añadirlo a su orden.
 - Si solo A: T-03.5 se descarta o se aplaza; se documenta el riesgo en la guía de configuración segura (T-10.4).
+
+## Modificación (2026-11-29)
+
+**Decidida el 2026-11-29 por obonetm.** Sustituye los puntos 1 y 3 de la decisión:
+
+- El motor solo admite el **`.p12` cifrado en reposo** (opción A). No se implementa PKCS#11/HSM ni `SIGNER_BACKEND`.
+- **T-03.5 queda descartada.** Motivo: el `.p12` cifrado es suficiente para el proyecto, y el soporte PKCS#11 exigiría
+  montar SoftHSM en los tests con un coste alto para una opción que no se va a usar.
+- El punto 2 (contraseña siempre como Docker secret) sigue vigente.
+- El riesgo residual (clave privada extraíble por quien acceda al servidor y a la contraseña) se documenta en la guía
+  de configuración segura (T-10.4).
+- Si un hospital llegara a exigir la clave en un dispositivo cualificado, habrá que reabrir esta decisión con un ADR nuevo.
 
 ## Referencias
 

@@ -239,7 +239,7 @@ T-02.1 y T-02.3 son demasiado grandes para una sesión y cruzan ámbitos. Se eje
 5. **T-03.4 Autovalidación.** Orden: «Tras cada sellado o ampliación, valida el PDF con pyHanko y guarda el informe JSON junto al documento. Si la validación falla, el documento queda en `ERROR_SELLADO`, no se entrega y se alerta.»
    - **Estado (2026-11-29): Pendiente.** Tras sellar solo se comprueba `/ByteRange`; un certificado revocado acaba hoy en B-T con 200.
 6. **T-03.5 Firma con HSM o PKCS#11.** Orden: «Añade soporte opcional `SIGNER_BACKEND=pkcs11` con `PKCS11_MODULE`, `PKCS11_SLOT` y el PIN como Docker secret, usando `pyhanko.sign.pkcs11`. Mantén .p12 como alternativa, cifrado en reposo.»
-   - **Estado (2026-11-29): Pendiente.** La contraseña del `.p12` ya va como Docker secret y cifrada en BD; el firmante está atado a `SimpleSigner`.
+   - **Estado (2026-11-29): Descartada.** Para este proyecto basta con el `.p12` cifrado (ADR-0003, modificación del 2026-11-29). La contraseña del `.p12` ya va como Docker secret y cifrada en BD. El riesgo residual (clave extraíble) se documenta en la guía de configuración segura (T-10.4).
 7. **T-03.6 Control de reloj.** Orden: «Añade a verify-containers.sh y al endpoint de salud una comprobación de deriva NTP; documenta en la guía de IT que el host debe sincronizar con los NTP del hospital.»
    - **Estado (2026-11-29): Hecha.** `backend/src/services/clock.service.ts` (SNTP), reloj en `/api/health`, bloque `[reloj]` en `scripts/verify-containers.sh` y guía de IT. La deriva degrada la salud (aviso, no alarma activa); el motor comparte el reloj del host.
 
@@ -759,8 +759,6 @@ Toda variable nueva se añade a esta tabla y al esquema de validación (T-00.7a 
 | `PADES_LEVEL` | motor | `B-LT` | `B-T` | Nivel de firma al sellar (PD-03) |
 | `TSA_REQUIRED` | backend, motor | `true` | `false` | Bloquea la entrega sin sello de tiempo |
 | `TSA_URLS` | motor | Obligatoria, ≥ 2 | TSA de test | TSA principal y de respaldo, en orden |
-| `SIGNER_BACKEND` | motor | `pkcs11` o `p12` | `p12` | Origen de la clave de sello |
-| `PKCS11_MODULE`, `PKCS11_SLOT`, `PKCS11_PIN_FILE` | motor | Si `pkcs11` | — | Acceso al HSM o token |
 | `ENGINE_DEV_CERT` | motor | Debe ser `false`; el motor no arranca con `true` si `NODE_ENV`/`APP_ENV` es producción | `true` | Certificado autofirmado de pruebas |
 | `TLS_CERT_FILE`, `TLS_KEY_FILE`, `TLS_CHAIN_FILE` | proxy | Obligatorias | Certificado de la PKI de test | TLS del servidor (PD-06) |
 | `AGENT_CA_KEY_FILE`, `AGENT_CA_CERT_FILE` | backend | Obligatorias | PKI de test | CA que firma certificados de agentes (PD-05) |
@@ -805,7 +803,7 @@ Las decisiones las toma el responsable del producto. Todas las que estaban abier
 | --- | --- | --- | --- |
 | 0001 | Sobre biométrico: RSA-OAEP-SHA256 de 4096 bits con campo `alg` para migrar a HPKE; se mantiene el sobre v2 actual | aceptada | T-01.2 |
 | 0002 | TSA cualificada: dos prestadores (principal y respaldo, `TSA_URLS`); sin TSA no se entrega; DigiCert solo para pruebas | aceptada | T-03.2 |
-| 0003 | Certificado de sello: `.p12` cifrado como mínimo; PKCS#11/HSM opcional con `SIGNER_BACKEND` | aceptada | T-03.5 |
+| 0003 | Certificado de sello: `.p12` cifrado; sin PKCS#11/HSM (modificada el 2026-11-29) | aceptada | T-03.5 (descartada) |
 | 0004 | CA del TLS: AD CS del hospital si existe; si no, step-ca propia con ACME | aceptada | T-06.2 |
 | 0005 | Agente Windows: se sigue con Node (ejecutable único, servicio con WinSW y MSI); sin reescritura | aceptada | T-05.4 |
 | 0006 | Conector HIS: de momento no se ofrece integración con el HIS; cuando haga falta, outbox y carpeta primero | aceptada | T-04.5 (aplazada) |
@@ -873,7 +871,7 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | T-03.3a | Endpoint de ampliación LTA | T-03.1 | M | No | SR | 0 | Parcial |
 | T-03.3b | Trabajo diario de ampliación LTA | T-03.3a | M | Sí | SR | 0 | Parcial |
 | T-03.4 | Autovalidación tras sellar | T-03.1 | S | No | SR | 0 | Pendiente |
-| T-03.5 | Firma con HSM o PKCS#11 | T-03.1, ADR-0003 | M | No | SR + H | 0 | Pendiente |
+| T-03.5 | Firma con HSM o PKCS#11 | T-03.1, ADR-0003 | M | No | SR + H | 0 | Descartada |
 | T-03.6 | Control de reloj NTP | T-00.4 | S | No | CI | 0 | Hecha |
 | T-10.5 | Borrador de EIPD | T-01.0 | M | No | H | 0 | Hecha |
 | T-02.0 | Reconocimiento del esquema | — | S | No | CI | 1 | Pendiente |
