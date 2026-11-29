@@ -134,8 +134,12 @@ def _import_main(env_overrides: dict) -> subprocess.CompletedProcess:
     env = {k: v for k, v in os.environ.items() if not k.startswith(("ENGINE_", "TSA_", "PADES_", "ENABLE_TSA"))}
     env.pop("ENVIRONMENT", None)
     env.update(env_overrides)
+    # UTF-8 en los dos extremos: en Windows el hijo escribiría y el padre leería con la página de códigos local y
+    # los mensajes con tildes («CRÍTICO») romperían la lectura (stderr quedaría en None)
+    env["PYTHONIOENCODING"] = "utf-8"
     return subprocess.run(
-        [sys.executable, "-c", "import main"], cwd=ENGINE_DIR, env=env, capture_output=True, text=True, timeout=120, check=False,
+        [sys.executable, "-c", "import main"], cwd=ENGINE_DIR, env=env, capture_output=True, text=True,
+        encoding="utf-8", timeout=120, check=False,
     )
 
 

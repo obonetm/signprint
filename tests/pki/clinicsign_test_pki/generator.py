@@ -207,8 +207,9 @@ def generate(output: Path = DEFAULT_OUTPUT, *, new_keys: bool = False, keys_dir:
             chain = [n for n in spec.chain_names(entity.name) if spec.BY_NAME[n].issuer is not None]
             (output / "chains" / f"{entity.name}.pem").write_bytes(b"".join(_pem(certs[n]) for n in chain))
     (output / "trust-roots.pem").write_bytes(_pem(certs["root-ca"]))
+    # newline="\n": en Windows write_text convertiría los saltos en CRLF y el archivo no coincidiría con el versionado
     (output / "manifest.json").write_text(
-        json.dumps(_manifest(certs), indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8"
+        json.dumps(_manifest(certs), indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
     )
 
 
