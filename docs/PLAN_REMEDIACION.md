@@ -44,8 +44,8 @@ Lo más importante según el estado real:
 2. **PyMuPDF (AGPL-3.0) sustituido** (ADR-0008, 2026-11-29) por reportlab y pypdf, sin dependencias comerciales: el motor queda con licencias permisivas y T-01.3 desbloqueada. De paso, los campos de las páginas giradas caen donde los ve la tablet y la raya «—» de la hoja de evidencias se dibuja bien.
 3. **PD-02 (PostgreSQL) está casi cerrado**: PostgreSQL 16 con RLS, copias y recuperación a un instante. Falta jsonb (T-02.1d), el escalado horizontal (T-02.6) y el enum de estado en la BD (T-00.6). Ya no bloquea PD-07, PD-08 ni parte de PD-04 y PD-05. El modo standalone con SQLite está retirado.
 4. **Mucho de las fases 1 a 3 ya existe con otro diseño** (API v1 para el HIS, cola de webhooks, inventario de tablets, derecho de acceso, EIPD): las órdenes se ajustan a lo que hay en lugar de rehacerlo (ver «Desfases» de cada PD).
-5. **Sin integración con el HIS por ahora** (ADR-0006): PD-04 se reduce a identificar al paciente, con la confirmación en la tablet activable desde el panel de IT.
-6. **Todas las decisiones abiertas están tomadas** (2026-11-29): ADR-0004 a 0008 aceptados, ADR-0010 nuevo y las decisiones de la sección «Decisiones y riesgos».
+5. **Sin integración con el HIS por ahora** (decisión sobre el HIS): PD-04 se reduce a identificar al paciente, con la confirmación en la tablet activable desde el panel de IT.
+6. **Todas las decisiones abiertas están tomadas** (2026-11-29): ADR-0004, 0005, 0007 y 0008 aceptados, ADR-0010 nuevo, la decisión sobre el HIS («Alcance del piloto») y las decisiones de la sección «Decisiones y riesgos».
 7. **La CI de GitHub corre en cada PR** (plan de pago de Actions decidido el 2026-11-29, T-00.4); los checks obligatorios del ruleset «Proteger main» deben estar en verde antes de fusionar.
 
 ## Alcance del piloto (decisión del 2026-11-29)
@@ -54,11 +54,22 @@ Lo más importante según el estado real:
 | --- | --- | --- |
 | PD-01, PD-03 | Cerrados | Sin trabajo pendiente (T-03.5, HSM, descartada). |
 | PD-02 | **Piloto** | Tareas pendientes de PostgreSQL y multi-tenant. |
-| PD-04 | **Fuera del piloto, pendiente** | Sin integración con el HIS (ADR-0006); sigue como está. |
+| PD-04 | **Fuera del piloto, pendiente** | Sin integración con el HIS (decisión sobre el HIS); sigue como está. |
 | PD-05, PD-06, PD-07, PD-08, PD-09, PD-10 | **Piloto** | Todas las tareas pendientes y parciales de cada bloque. |
 
 Dentro de los bloques del piloto todavía no se ha recortado por tarea. Si hay que reducir más, se decide aquí antes de
 empezar (candidatas a revisar: T-02.6, T-05.5, T-05.6, T-06.2, T-06.4, T-08.2 y T-09.5).
+
+### Decisión sobre el HIS (2026-11-29)
+
+Decidida por el responsable del producto el 2026-11-29. Estaba en el ADR-0006, retirado el mismo día: queda aquí
+como parte del alcance.
+
+1. **De momento no se ofrece integración con el HIS a ningún cliente**, así que no se construye ningún conector.
+2. **Cuando un cliente lo necesite:** primero la bandeja de salida (outbox) genérica, que generaliza la cola de webhooks
+   actual, y el conector de carpeta; después FHIR o HL7 v2 según el HIS de ese cliente.
+3. La entrada para integraciones sigue siendo la API v1 actual (`POST /api/v1/documents` con clave Bearer por
+   departamento, OpenAPI y SDK).
 
 ## Hoja de ruta por fases
 
@@ -71,7 +82,7 @@ Una fase empieza cuando se cumple el hito de la anterior; PD-10 avanza en parale
 | 1 Plataforma segura | PD-02, PD-05, PD-06, PD-09 | Listo para piloto con pacientes reales | En curso: PD-02 casi cerrado; el resto con bases parciales |
 | 2 Producto clínico | PD-04 (solo identificación del paciente), PD-07, PD-08 | Auditoría externa de seguridad superada | Por empezar (bases parciales) |
 | 3 Escala y cierre | Alta disponibilidad, ENS y EIPD validadas | Producción general | Por empezar |
-| Futuro | Integración con el HIS: outbox, conectores, QR/DataMatrix y conciliación (PD-04) | Cuando un cliente lo necesite | Aplazado (ADR-0006) |
+| Futuro | Integración con el HIS: outbox, conectores, QR/DataMatrix y conciliación (PD-04) | Cuando un cliente lo necesite | Aplazado (decisión sobre el HIS) |
 
 Dependencias que obligan a este orden:
 
@@ -87,7 +98,7 @@ Creó la infraestructura compartida. Todas sus PR están fusionadas; el detalle 
 
 | ID | Tarea | Estado | Resultado y flecos |
 | --- | --- | --- | --- |
-| T-00.2 | Registro de decisiones | Hecha | `docs/adr/` con plantilla MADR; hoy ADR-0001 a 0012, todos aceptados (índice en `docs/adr/README.md`). |
+| T-00.2 | Registro de decisiones | Hecha | `docs/adr/` con plantilla MADR; hoy ADR-0001 a 0012 aceptados, salvo el 0006, retirado (su decisión está en «Alcance del piloto») (índice en `docs/adr/README.md`). |
 | T-00.3 | PKI de prueba compartida | Hecha | `tests/pki/`: generador reproducible, TSA y OCSP de prueba dentro del proceso, fixtures de pytest y helper de jest (`backend/src/__tests__/test-pki.ts`). Solo para tests. |
 | T-00.4 | CI base | Parcial | Jobs por paquete con caché y filtro por archivos cambiados (`scripts/ci-changes.sh`). Optimizada para consumir pocos minutos de Actions (2026-11-29): `push` solo en `main`, sin CI en PR en borrador, comprobaciones de segundos (scripts, agente, SDK) dentro del job del filtro, imágenes Docker solo si cambian Dockerfile, dependencias o configuración copiada, `node_modules` en caché, `timeout-minutes` en todos los jobs y ejecución completa semanal (lunes). El job `e2e-smoke` vacío se ha quitado hasta que lo use T-09.3; el servicio postgres:16 vuelve con T-02.2 (jobs backend y e2e). Minutos: plan de pago decidido el 2026-11-29. `main` sí está protegida (ruleset «Proteger main», comprobado el 2026-11-29, en contra de lo anotado ese mismo día): checks obligatorios corregidos a los jobs actuales (se esperaban tres que ya no existían y bloqueaban las fusiones). Las PR lanzan siempre la CI, también las de solo documentación, para que los checks obligatorios informen; el filtro salta el resto de jobs. Jest con 2 procesos y transpilación sin tipos (`backend/tsconfig.jest.json`). |
 | T-00.5 | Auditoría de licencias | Hecha | `docs/LICENCIAS.md`, `scripts/check-licenses.sh` y job `licenses`. ADR-0008 aplicado el 2026-11-29: PyMuPDF retirado, sin copyleft fuerte en producción. |
@@ -266,7 +277,7 @@ T-02.1 y T-02.3 son demasiado grandes para una sesión y cruzan ámbitos. Se eje
 
 ## PD-04 Integración con HIS e identificación del paciente
 
-> **Alcance decidido (2026-11-29).** De momento no se ofrece integración con el HIS a ningún cliente (ADR-0006). PD-04 se reduce a la identificación del paciente. La confirmación del paciente en la tablet debe poder activarse o desactivarse desde el panel de IT, nunca fijada en el código. La outbox, los conectores (carpeta, FHIR, HL7), la lectura QR/DataMatrix y la conciliación quedan aplazados hasta que un cliente con HIS lo necesite.
+> **Alcance decidido (2026-11-29).** De momento no se ofrece integración con el HIS a ningún cliente (decisión sobre el HIS). PD-04 se reduce a la identificación del paciente. La confirmación del paciente en la tablet debe poder activarse o desactivarse desde el panel de IT, nunca fijada en el código. La outbox, los conectores (carpeta, FHIR, HL7), la lectura QR/DataMatrix y la conciliación quedan aplazados hasta que un cliente con HIS lo necesite.
 
 **Prioridad: alta · Fase 2.** Cada documento debe llegar con paciente y episodio identificados de forma inequívoca, confirmarse en la tablet antes de firmar y volver firmado al repositorio documental del HIS por un conector estándar.
 
@@ -300,7 +311,7 @@ El README no explica cómo se asocia el PDF al paciente ni adónde vuelve el fir
 ### Tareas
 
 1. **T-04.0 Descubrimiento con el cliente (humano).** Antes de programar, IT del hospital debe indicar qué HIS usa, qué interfaces expone (FHIR, HL7 v2, carpeta, API propia) y el identificador de paciente de referencia. Plantilla de preguntas en docs/pd-04-preguntas-his.md.
-   - **Estado (2026-11-29): Aplazada** (ADR-0006: sin cliente con HIS).
+   - **Estado (2026-11-29): Aplazada** (decisión sobre el HIS: sin cliente con HIS).
 2. **T-04.1 Modelo de datos.** Orden: «Añade a Document los campos `patientMrn`, `encounterId`, `patientDisplayName`, `documentType`, `sourceSystem`, `externalId` y `identificationMethod` (API | FILENAME | QR | TEXT | MANUAL). Migración Prisma nueva. Los documentos sin paciente identificado quedan en estado `PENDIENTE_IDENTIFICACION` y no aparecen en la bandeja de firma.»
    - **Estado (2026-11-29): Parcial.** `Document.externalId` ya existe (único por departamento); NHC, DNI y nombre solo viven en el JSON `extractedMetadata`. Ojo: `identificationMethod` ya existe en `SignatureSlot` con otro significado.
 3. **T-04.2 Extractores de identificación.** Orden: «Implementa en el backend una interfaz `PatientIdentifier` con las estrategias nombre de archivo (plantilla configurable por tenant y regex validada), QR/DataMatrix (endpoint nuevo del motor con zxing-cpp o pyzbar sobre la primera página) y API. La configuración por tenant elige el orden. Cada estrategia devuelve el resultado y su confianza.»
@@ -311,10 +322,10 @@ El README no explica cómo se asocia el PDF al paciente ni adónde vuelve el fir
 5. **T-04.4 Confirmación en la tablet.** Orden: «En frontend-tablet/, añade antes del lienzo de firma una pantalla de confirmación con nombre, NHC parcial y tipo de documento. El profesional confirma; opcionalmente (configurable por plantilla) el paciente introduce su fecha de nacimiento y se compara con la del HIS. La confirmación se registra en la auditoría.»
    - **Estado (2026-11-29): Parcial.** `SignerIdentityDialog` ya propone nombre y DNI del PDF y el profesional confirma. Falta la pantalla previa con NHC parcial y tipo, la fecha de nacimiento y el evento de auditoría propio. **Decidido:** la confirmación del paciente (y la de la fecha de nacimiento) se activa o desactiva desde el panel de IT; nunca fija en el código.
 6. **T-04.5 Outbox y conectores de salida.** Orden: «Crea la tabla `outbox` y un trabajador con reintentos exponenciales, cola de mensajes muertos y panel en IT. Implementa los adaptadores `FolderConnector`, `FhirConnector` (DocumentReference + Binary, autenticación configurable) y `Hl7MdmConnector` (MLLP, ACK obligatorio). Cada tenant configura uno o varios.»
-   - **Estado (2026-11-29): Aplazada** (ADR-0006). Base existente: una cola persistente de webhooks firmados con HMAC (`WebhookDelivery`, 7 reintentos con retroceso, estado FAILED) y su lista en el panel. Falta generalizarla a outbox en la misma transacción del sellado, entregar el PDF y los conectores de carpeta, FHIR y HL7.
+   - **Estado (2026-11-29): Aplazada** (decisión sobre el HIS). Base existente: una cola persistente de webhooks firmados con HMAC (`WebhookDelivery`, 7 reintentos con retroceso, estado FAILED) y su lista en el panel. Falta generalizarla a outbox en la misma transacción del sellado, entregar el PDF y los conectores de carpeta, FHIR y HL7.
    - Aceptación: tests con un servidor FHIR de prueba (HAPI FHIR en contenedor) y un receptor MLLP simulado; test de reintento tras caída.
 7. **T-04.6 Conciliación.** Orden: «Añade un informe diario para IT: documentos recibidos, firmados, entregados al HIS y pendientes por cada estado, con alerta si algo lleva más de 24 h sin entregar.»
-   - **Estado (2026-11-29): Aplazada** (ADR-0006).
+   - **Estado (2026-11-29): Aplazada** (decisión sobre el HIS).
 
 ### Subdivisión
 
@@ -325,7 +336,7 @@ El README no explica cómo se asocia el PDF al paciente ni adónde vuelve el fir
 - **T-04.5c**: `FhirConnector`, con test contra HAPI FHIR en contenedor.
 - **T-04.5d**: `Hl7MdmConnector` con receptor MLLP simulado.
 - **T-04.5e**: panel de IT de la bandeja de salida (pendientes, errores, reintentar).
-- Aplazadas hasta que un cliente con HIS lo necesite (ADR-0006): T-04.0, T-04.2b, T-04.5a a T-04.5e y T-04.6.
+- Aplazadas hasta que un cliente con HIS lo necesite (decisión sobre el HIS): T-04.0, T-04.2b, T-04.5a a T-04.5e y T-04.6.
 
 ### Pruebas en CI
 
@@ -831,7 +842,6 @@ Las decisiones las toma el responsable del producto. Todas las que estaban abier
 | 0003 | Certificado de sello: `.p12` cifrado; sin PKCS#11/HSM (modificada el 2026-11-29) | aceptada | T-03.5 (descartada) |
 | 0004 | CA del TLS: AD CS del hospital si existe; si no, step-ca propia con ACME | aceptada | T-06.2 |
 | 0005 | Agente Windows: se sigue con Node (ejecutable único, servicio con WinSW y MSI); sin reescritura | aceptada | T-05.4 |
-| 0006 | Conector HIS: de momento no se ofrece integración con el HIS; cuando haga falta, outbox y carpeta primero | aceptada | T-04.5 (aplazada) |
 | 0007 | Alta disponibilidad: un servidor con RTO de 4 h en el piloto; HA después | aceptada | T-02.6 |
 | 0008 | PyMuPDF (AGPL-3.0): sustituido por reportlab y pypdf (pypdfium2 solo en tests), sin dependencias comerciales | aceptada y aplicada (2026-11-29) | — |
 | 0009 | Máquina de estados: modela el comportamiento real (decisiones del issue #11) | aceptada | T-00.6 |
@@ -869,7 +879,7 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 - **Tamaño:** S pequeña, M mediana, L grande.
 - **Esquema:** Sí = crea una migración de base de datos. Las migraciones van de una en una.
 - **Revisión:** CI = basta con la CI; SR = además revisión de seguridad; H = además revisión humana antes de fusionar.
-- **Estado:** comprobado en el código el 2026-11-29. *Aplazada* = fuera de las fases actuales por decisión (ADR-0006).
+- **Estado:** comprobado en el código el 2026-11-29. *Aplazada* = fuera de las fases actuales por decisión («Decisión sobre el HIS», en «Alcance del piloto»).
 
 | ID | Tarea | Depende de | Tamaño | Esquema | Revisión | Fase | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -943,8 +953,8 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | T-04.4 | Confirmación de paciente en la tablet | T-04.1 | M | No | CI | 2 | Parcial |
 | T-04.5a | Outbox y trabajador de entrega | T-04.1 | M | Sí | SR | 2 | Aplazada |
 | T-04.5b | Conector de carpeta | T-04.5a | S | No | CI | 2 | Aplazada |
-| T-04.5c | Conector FHIR | T-04.5a, ADR-0006 | M | No | SR | 2 | Aplazada |
-| T-04.5d | Conector HL7 v2 MDM | T-04.5a, ADR-0006 | M | No | SR | 2 | Aplazada |
+| T-04.5c | Conector FHIR | T-04.5a, decisión sobre el HIS | M | No | SR | 2 | Aplazada |
+| T-04.5d | Conector HL7 v2 MDM | T-04.5a, decisión sobre el HIS | M | No | SR | 2 | Aplazada |
 | T-04.5e | Panel de bandeja de salida | T-04.5a | S | No | CI | 2 | Aplazada |
 | T-04.6 | Informe de conciliación | T-04.5b | S | No | CI | 2 | Aplazada |
 | T-07.0 | Reconocimiento del modo offline | — | S | No | CI | 2 | Pendiente |
