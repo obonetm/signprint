@@ -1,6 +1,6 @@
 import { runAsTenant } from '../lib/tenant-context';
 import { jsonText, toJson } from '../lib/json-column';
-import { forEachTenant, sum } from '../lib/tenant-jobs';
+import { forEachTenant } from '../lib/tenant-jobs';
 import fs from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma';
@@ -395,12 +395,17 @@ export class SignatureService {
    */
   /** Trabajador de sellado pendiente: departamento a departamento (ADR-0011), con el contexto de cada uno; limit es por departamento. */
   static async retryPendingSeals(now: Date = new Date(), limit = 20): Promise<{ sealed: number; pending: number; failed: number }> {
-    const results = await forEachTenant('trabajador de sellado pendiente', t => SignatureService.retryPendingSealsForTenant(t.id, now, limit));
-    return {
-      sealed: sum(results.map(r => r.sealed)),
-      pending: sum(results.map(r => r.pending)),
-      failed: sum(results.map(r => r.failed)),
-    };
+    // `limit` es de toda la pasada (como antes de T-02.3), no de cada departamento: cada uno gasta del mismo presupuesto
+    const total = { sealed: 0, pending: 0, failed: 0 };
+    await forEachTenant('trabajador de sellado pendiente', async (t) => {
+      const remaining = limit - (total.sealed + total.pending + total.failed);
+      if (remaining <= 0) return;
+      const counts = await SignatureService.retryPendingSealsForTenant(t.id, now, remaining);
+      total.sealed += counts.sealed;
+      total.pending += counts.pending;
+      total.failed += counts.failed;
+    });
+    return total;
   }
 
   private static async retryPendingSealsForTenant(tenantId: string, now: Date, limit: number): Promise<{ sealed: number; pending: number; failed: number }> {

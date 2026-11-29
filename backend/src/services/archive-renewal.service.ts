@@ -1,6 +1,6 @@
 import { runAsSystem } from '../lib/tenant-context';
 import { decodeJson, reuseJson } from '../lib/json-column';
-import { forEachTenant, sum } from '../lib/tenant-jobs';
+import { forEachTenant } from '../lib/tenant-jobs';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -153,26 +153,26 @@ async function renewArchiveTimestampUnscoped(documentId: string): Promise<RenewO
   return 'renewed';
 }
 
+/** Estado de UNA pasada del cron: los topes y el corte por fallos del motor valen para todos los departamentos juntos. */
+interface RenewPass { renewed: number; failed: number; scanned: number; engineFailuresInARow: number; stop: boolean }
+
 /**
- * Renueva los sellos de archivo que caducan pronto, los más urgentes primero, hasta `limit` renovaciones.
- * Un documento que falla no detiene ni bloquea a los demás: se pasa al siguiente (antes, el primero que fallaba
- * cortaba la tanda y, al volver a salir el primero cada noche, ninguno se renovaba). Se para si la TSA está
- * desactivada, si el motor falla varias veces seguidas o al revisar `limit` × 10 documentos. Procesa un departamento a la vez
- * (T-02.3, ADR-0011) y `limit` es por departamento.
+ * Renueva los sellos de archivo que caducan pronto de UN departamento (T-02.3, ADR-0011), los más urgentes primero. Un
+ * documento que falla no detiene ni bloquea a los demás: se pasa al siguiente (antes, el primero que fallaba cortaba
+ * la tanda y, al volver a salir el primero cada noche, ninguno se renovaba). `pass` se comparte entre departamentos: la
+ * pasada se para (para todos) si la TSA está desactivada, si el motor falla varias veces seguidas o al llegar a `limit`
+ * renovaciones o a `limit` × 10 documentos revisados.
  */
-async function renewDueArchiveTimestampsForTenant(tenantId: string, now: Date, limit: number): Promise<{ renewed: number; failed: number }> {
+async function renewDueArchiveTimestampsForTenant(tenantId: string, now: Date, limit: number, pass: RenewPass): Promise<void> {
   const before = new Date(now.getTime() + renewBeforeDays() * 86_400_000);
   // T-03.3: también los B-LT (nivel por defecto): su caducidad es la del certificado de la TSA del sello de firma
   const where = { tenantId, status: DOCUMENT_STATUS.COMPLETED, padesLevel: { in: ['B-LT', 'B-LTA'] }, archiveExpiresAt: { lte: before }, NOT: { filename: PURGED_FILENAME } };
   const maxScanned = limit * 10;
-  let renewed = 0;
-  let failed = 0;
-  let scanned = 0;
-  let engineFailuresInARow = 0;
+  const before0 = { renewed: pass.renewed, failed: pass.failed };
   // Ya revisados en esta pasada (sin cursor: los renovados cambian de fecha y salen del filtro)
   const seen: string[] = [];
 
-  scan: while (renewed < limit && scanned < maxScanned) {
+  scan: while (!pass.stop && pass.renewed < limit && pass.scanned < maxScanned) {
     const page = await prisma.document.findMany({
       where: { ...where, ...(seen.length ? { id: { notIn: seen } } : {}) },
       select: { id: true },
@@ -183,8 +183,8 @@ async function renewDueArchiveTimestampsForTenant(tenantId: string, now: Date, l
 
     for (const { id } of page) {
       seen.push(id);
-      if (renewed >= limit || scanned >= maxScanned) break scan;
-      scanned++;
+      if (pass.renewed >= limit || pass.scanned >= maxScanned) break scan;
+      pass.scanned++;
       let outcome: RenewOutcome;
       try {
         outcome = await renewArchiveTimestampUnscoped(id); // ya con el contexto del departamento
@@ -194,30 +194,37 @@ async function renewDueArchiveTimestampsForTenant(tenantId: string, now: Date, l
       }
       if (outcome === 'tsa-disabled') {
         logger.warn('[E5] Hay sellos de archivo por renovar pero la TSA del motor está desactivada.');
+        pass.stop = true;
         break scan;
       }
       if (outcome === 'renewed') {
-        renewed++;
-        engineFailuresInARow = 0;
+        pass.renewed++;
+        pass.engineFailuresInARow = 0;
         continue;
       }
-      failed++;
-      if (outcome === 'engine-unavailable' && ++engineFailuresInARow >= MAX_CONSECUTIVE_ENGINE_FAILURES) {
-        logger.warn(`[E5] El motor ha fallado ${engineFailuresInARow} veces seguidas: se aplaza el resto de renovaciones.`);
+      pass.failed++;
+      if (outcome === 'engine-unavailable' && ++pass.engineFailuresInARow >= MAX_CONSECUTIVE_ENGINE_FAILURES) {
+        logger.warn(`[E5] El motor ha fallado ${pass.engineFailuresInARow} veces seguidas: se aplaza el resto de renovaciones.`);
+        pass.stop = true;
         break scan;
       }
-      if (outcome !== 'engine-unavailable') engineFailuresInARow = 0;
+      if (outcome !== 'engine-unavailable') pass.engineFailuresInARow = 0;
     }
     if (page.length < limit) break;
   }
-  if (scanned) logger.info({ renewed, failed, tenantId }, '[E5] Renovación de sellos de archivo');
-  return { renewed, failed };
+  if (seen.length) logger.info({ renewed: pass.renewed - before0.renewed, failed: pass.failed - before0.failed, tenantId }, '[E5] Renovación de sellos de archivo');
 }
 
-/** Renueva los sellos de archivo que caducan pronto de cada departamento (departamento a departamento: ADR-0011). */
+/**
+ * Renueva los sellos de archivo que caducan pronto, departamento a departamento (ADR-0011). `limit` y el corte por fallos
+ * del motor son de toda la pasada, no de cada departamento: con el motor caído se insiste 3 veces en total, no 3 por departamento.
+ */
 export const renewDueArchiveTimestamps = async (now: Date = new Date(), limit = 50): Promise<{ renewed: number; failed: number }> => {
-  const results = await forEachTenant('cron: renovación de sellos de archivo', t => renewDueArchiveTimestampsForTenant(t.id, now, limit));
-  return { renewed: sum(results.map(r => r.renewed)), failed: sum(results.map(r => r.failed)) };
+  const pass: RenewPass = { renewed: 0, failed: 0, scanned: 0, engineFailuresInARow: 0, stop: false };
+  await forEachTenant('cron: renovación de sellos de archivo', async (t) => {
+    if (!pass.stop) await renewDueArchiveTimestampsForTenant(t.id, now, limit, pass);
+  });
+  return { renewed: pass.renewed, failed: pass.failed };
 };
 /** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
 export const renewArchiveTimestamp: typeof renewArchiveTimestampUnscoped = (...args) => runAsSystem('renovación del sello de archivo de un documento', () => renewArchiveTimestampUnscoped(...args));
