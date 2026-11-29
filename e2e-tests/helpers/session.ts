@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { API_BASE, IT_OPERATOR, IT_PIN, TENANT_PASSWORD, TENANT_SLUG } from './env';
 
@@ -135,4 +136,25 @@ export async function openAsDoctor(page: Page, request: APIRequestContext, docum
     const accept = page.getByRole('button', { name: 'Aceptar' });
     if (await accept.isEnabled().catch(() => false)) await accept.click();
   }
+}
+
+/**
+ * Clave PÚBLICA de custodia biométrica del departamento de demostración (PD-01). Desde T-01.1 el servidor no genera
+ * ninguna: sin una clave importada la tablet no puede cifrar el vector biométrico y la firma falla («No hay clave de
+ * cifrado biométrico»). Como haría IT, se importa una RSA de 4096 bits (ADR-0001) si no hay ninguna activa. La
+ * privada se descarta al momento: el E2E nunca descifra el vector, y así ninguna clave privada llega al repositorio.
+ */
+export async function ensureE2ECustodyKey(request: APIRequestContext): Promise<void> {
+  const session = await loginAsIT(request);
+  const headers = { 'X-Tenant-Id': session.tenantId, Authorization: `Bearer ${session.itToken}` };
+  const status = await request.get(`${API_BASE}/api/settings/biometric-key`, { headers });
+  if (!status.ok()) throw new Error(`No se pudo consultar la clave de custodia (${status.status()}): ${await status.text()}`);
+  if ((await status.json()).custody === 'escrow') return;
+
+  const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 4096 });
+  const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  const imported = await request.post(`${API_BASE}/api/settings/biometric-key`, {
+    headers, data: { publicKeyPem, label: 'Clave de custodia E2E (solo pruebas, sin clave privada)' },
+  });
+  if (imported.status() !== 201) throw new Error(`No se pudo importar la clave de custodia (${imported.status()}): ${await imported.text()}`);
 }

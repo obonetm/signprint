@@ -176,7 +176,7 @@ Requisitos de los E2E:
 - **Seed de demostración** (`SEED_DEMO=true`, como en el nivel 2) y las migraciones aplicadas (`npx prisma migrate deploy`) en PostgreSQL.
 - **Agente compilado** en `backend/downloads/windows-agent.exe` (`cd windows-agent; npm ci; npm run build:exe`, y copiar `bin/windows-agent.exe`). Sin él, el instalador da 404.
 - Si el backend tiene `PUBLIC_BASE_URL`, pase la misma URL a las pruebas: `$env:E2E_PUBLIC_BASE_URL='http://localhost:3000'`.
-- Las pruebas crean lo que necesitan: la plantilla «Plantilla E2E (e2esign v3)» y el profesional `DOC-E2E-FIRMA`: IT no reclama ni firma (D3), así que las pruebas de firma abren el documento como médico (`openAsDoctor`). Se ejecutan en serie porque comparten la sesión y la tablet de demostración.
+- Las pruebas crean lo que necesitan: si el departamento de demostración no tiene clave de custodia biométrica, importan una clave **pública** RSA de 4096 bits generada al momento (la privada se descarta; sin clave la tablet no puede cifrar el vector y la firma falla); la plantilla «Plantilla E2E (e2esign v3)» y el profesional `DOC-E2E-FIRMA`: IT no reclama ni firma (D3), así que las pruebas de firma abren el documento como médico (`openAsDoctor`). Se ejecutan en serie porque comparten la sesión y la tablet de demostración.
 
 ---
 

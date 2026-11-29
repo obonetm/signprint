@@ -1,6 +1,6 @@
 import { test as setup, expect } from '@playwright/test';
 import path from 'path';
-import { ensureE2ETemplate } from '../helpers/session';
+import { ensureE2ECustodyKey, ensureE2ETemplate } from '../helpers/session';
 import { API_BASE, FRONTEND_URL, IT_OPERATOR, IT_PIN, TENANT_PASSWORD, TENANT_SLUG } from '../helpers/env';
 
 const authFile = path.join(__dirname, '../playwright/.auth/it.json');
@@ -43,8 +43,9 @@ setup('Autenticación Global del Administrador IT', async ({ page, request }) =>
     localStorage.setItem('auth_token', token);
   }, { tenantData, userData, token });
 
-  // Plantilla de las pruebas de firma (se crea una vez)
+  // Plantilla de las pruebas de firma (se crea una vez) y clave pública de custodia biométrica (PD-01)
   await ensureE2ETemplate(request);
+  await ensureE2ECustodyKey(request);
 
   // 3. Guardamos el estado de la sesión (Cookies y LocalStorage) en un archivo JSON
   await page.context().storageState({ path: authFile });
