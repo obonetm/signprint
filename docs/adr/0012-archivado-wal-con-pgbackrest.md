@@ -1,8 +1,8 @@
 # ADR-0012: Archivado continuo de WAL con pgBackRest para recuperar a un instante
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha de la propuesta:** 2026-11-29
-- **Fecha de la decisión:** —
+- **Fecha de la decisión:** 2026-11-29
 - **Quién decide:** IT (responsable técnico del producto)
 - **Tareas que bloquea:** T-02.5b
 
@@ -62,13 +62,17 @@ adelante solo exige una copia completa nueva con la otra herramienta (no hay mig
 
 ## Información que falta para decidir
 
-- [ ] Confirmar que el riesgo de mantenimiento de pgBackRest es aceptable (revisar el estado del proyecto en
-      pgbackrest.org al decidir y, después, una vez al año).
-- [ ] Dónde va el repositorio en cada hospital (`PGBACKREST_REPO_PATH`): otro disco o la NAS.
+- [x] Confirmar que el riesgo de mantenimiento de pgBackRest es aceptable (aceptado el 2026-11-29; revisar el estado del
+      proyecto en pgbackrest.org una vez al año).
+- [ ] Dónde va el repositorio en cada hospital (`PGBACKREST_REPO_PATH`): otro disco o la NAS. Se decide en cada
+      instalación; no bloquea esta decisión.
 
 ## Decisión
 
-<Vacío mientras el estado sea `propuesta`.>
+Opción A, pgBackRest, la recomendada: archivado continuo de WAL con el paquete `pgbackrest` de Alpine, repositorio
+cifrado en volumen propio y prueba semanal de PITR, tal como se implementa en T-02.5b (PR #38). Decisión del usuario,
+en nombre de IT (responsable técnico del producto), en la sesión del 2026-11-29. Se acepta el riesgo de mantenimiento
+del proyecto con revisión anual; el volcado diario con `pg_dump` se mantiene como copia independiente.
 
 ## Consecuencias
 
