@@ -1,4 +1,7 @@
-import { webcrypto } from 'crypto';
+import crypto, { webcrypto } from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { config } from '../config-schema';
 import { BiometricKeyService } from '../services/biometric-key.service';
 import { bindingAad, type BiometricBinding } from '../services/biometric-binding';
 import type { EvidenceSummary } from '../services/evidence-level';
@@ -9,12 +12,12 @@ export const FINGER_EVIDENCE: EvidenceSummary = { source: 'web-pointer', pointer
 
 /**
  * Réplica del cifrado de la tablet (frontend-tablet/src/lib/crypto.ts). Por defecto usa la clave del servidor
- * (BiometricKeyService.init() antes); se puede pasar otra (p. ej. una de custodia). Con binding genera el
+ * (initTestServerKey() antes); se puede pasar otra (p. ej. una de custodia). Con binding genera el
  * sobre v2 (binding en claro y como AAD).
  */
 export async function encryptLikeTablet(data: unknown, binding?: BiometricBinding, key?: { pem: string; keyId: string }): Promise<string> {
   const serverKey = BiometricKeyService.getServerKey();
-  const { pem, keyId } = key ?? serverKey ?? (() => { throw new Error('sin clave: llame a BiometricKeyService.init()'); })();
+  const { pem, keyId } = key ?? serverKey ?? (() => { throw new Error('sin clave: llame a initTestServerKey()'); })();
   const subtle = webcrypto.subtle;
   const der = Buffer.from(pem.replace(/-----[^-]+-----/g, '').replace(/\s/g, ''), 'base64');
   const pub = await subtle.importKey('spki', der, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
@@ -31,4 +34,34 @@ export async function encryptLikeTablet(data: unknown, binding?: BiometricBindin
     ciphertext: Buffer.from(ct).toString('base64'),
     ...(binding ? { binding } : {}),
   })).toString('base64');
+}
+
+/**
+ * T-01.1: el servidor ya no genera ni guarda la clave privada. Para los tests, un par de claves «en custodia»: la
+ * pública se deja como `biometric_legacy_public.pem` en BIOMETRIC_KEYS_DIR (lo que queda en el servidor tras pasar
+ * su clave a custodia) y la privada solo la tiene el test, como el custodio. 2048 bits: solo para que los tests
+ * sean rápidos (la importación de claves de custodia exige 4096).
+ */
+const custody = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+
+export function initTestServerKey(): void {
+  const dir = config.biometricKeysDir;
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'biometric_legacy_public.pem');
+  if (!fs.existsSync(file)) fs.writeFileSync(file, custody.publicKey.export({ type: 'spki', format: 'pem' }));
+  BiometricKeyService.init();
+}
+
+/** Lo que haría el custodio con tools/biometric-escrow: descifrar un sobre de la clave de initTestServerKey(). */
+export function decryptLikeCustodian(encoded: string): unknown {
+  const env = BiometricKeyService.validateEnvelope(encoded);
+  const aesKey = crypto.privateDecrypt(
+    { key: custody.privateKey, padding: crypto.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' },
+    Buffer.from(env.encryptedKey, 'base64'),
+  );
+  const data = Buffer.from(env.ciphertext, 'base64');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', aesKey, Buffer.from(env.iv, 'base64'));
+  decipher.setAuthTag(data.subarray(data.length - 16));
+  if (env.binding) decipher.setAAD(Buffer.from(bindingAad(env.binding), 'utf8'));
+  return JSON.parse(Buffer.concat([decipher.update(data.subarray(0, data.length - 16)), decipher.final()]).toString('utf8'));
 }

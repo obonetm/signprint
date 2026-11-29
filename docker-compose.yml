@@ -56,8 +56,6 @@ services:
       - TRUST_PROXY=1
       # Clave del servidor del cifrado biométrico (anterior a la custodia A5; volumen propio, fuera del repo y de la BD)
       - BIOMETRIC_KEYS_DIR=/app/secrets
-      # A5: con la clave en custodia (tools/biometric-escrow) fije false para que el servidor no genere otra
-      - BIOMETRIC_SERVER_KEY=${BIOMETRIC_SERVER_KEY:-true}
       # Horas durante las que se aceptan firmas offline cifradas con una clave biométrica sustituida
       - BIOMETRIC_KEY_GRACE_HOURS=${BIOMETRIC_KEY_GRACE_HOURS:-72}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}
@@ -102,8 +100,8 @@ services:
       - ${UPLOADS_VOLUME_PATH:-./volumes/uploads}:/app/uploads
       # Persistencia de la Base de Datos SQLite On-Premise (fuera de /app/prisma para no ocultar las migraciones)
       - ${DB_VOLUME_PATH:-./volumes/db}:/app/data
-      # Clave privada biométrica. Sin ella no se pueden descifrar los vectores ya guardados:
-      # inclúyela en las copias de seguridad, preferiblemente separada de la BD.
+      # Claves biométricas: solo la parte PÚBLICA de la clave anterior (biometric_legacy_public.pem). La privada
+      # nunca está en el servidor (T-01.1): si aparece biometric_private.pem, el backend no arranca.
       - ${KEYS_VOLUME_PATH:-./volumes/keys}:/app/secrets
       # Licencia del software (el backend la busca en /app/license.key)
       - ./license.key:/app/license.key:ro

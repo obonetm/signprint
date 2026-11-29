@@ -7,7 +7,7 @@ biométrico de las firmas no existe entera en ningún sitio: se reparte en N par
 y hacen falta al menos K (por defecto 2 de 3: DPO, IT y notario/custodio) para reconstruirla en memoria.
 
 Comandos
-  generate         Genera un par RSA-3072. Escribe la clave PÚBLICA (para importarla en el panel de IT)
+  generate         Genera un par RSA-4096 (ADR-0001). Escribe la clave PÚBLICA (para importarla en el panel de IT)
                    y las N partes. La privada no se escribe nunca.
   split-existing   Reparte una privada existente (la del servidor anterior a A5) y escribe su pública.
   inspect          Sin partes: muestra el registro de evidencias de un PDF firmado y comprueba su integridad.
@@ -42,7 +42,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 SHARE_HEADER = "CLINICSIGN-BIOMETRIC-ESCROW-SHARE 1"
 BINDING_PREFIX = "CLINICSIGN-BIO-v2"
-RSA_BITS = 3072
+RSA_BITS = 4096  # ADR-0001; el backend no importa claves de menos de 4096 bits
 SAMPLE_CHANNELS = ["t", "x", "y", "p", "tiltX", "tiltY", "altitude", "azimuth", "twist"]
 
 
@@ -605,8 +605,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             result = write_key_material(key, args.out, args.label, args.shares, args.threshold)
             del key
             _print_key_result(result, args)
-            print("Después: en el servidor deje solo la pública como biometric_legacy_public.pem, borre la privada, "
-                  "fije BIOMETRIC_SERVER_KEY=false e importe public.pem en el panel de IT (Integraciones).")
+            print("Después: en el servidor deje solo la pública como biometric_legacy_public.pem y borre la privada "
+                  "(con ella el backend no arranca). Importe en el panel de IT una clave nueva hecha con `generate` "
+                  "(4096 bits).")
             return 0
         if args.command == "inspect":
             print(json.dumps(run_inspect(args.pdf), ensure_ascii=False, indent=2, default=str))

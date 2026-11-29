@@ -105,7 +105,6 @@ export const DEFAULTS = {
   LOG_LEVEL: 'info',
   ADMIN_2FA_REQUIRED: false,
   WEBHOOK_ALLOW_HTTP: false,
-  BIOMETRIC_SERVER_KEY: true,
 } as const;
 
 /** Valores de ejemplo del `.env.example` para variables que no tienen valor por defecto. */
@@ -163,7 +162,6 @@ export const envSchema = z.object({
   ADMIN_2FA_REQUIRED: bool,
   WEBHOOK_ALLOW_HTTP: bool,
   SIEM_INCLUDE_DESCRIPTION: bool,
-  BIOMETRIC_SERVER_KEY: bool,
   SEED_DEMO: text,                    // solo lo lee la siembra de datos iniciales
   // Valores enumerados
   TSA_POLICY: optional(z.enum(TSA_POLICIES, { message: 'use strict o fallback' })),
@@ -307,8 +305,6 @@ export function createConfig(getEnv: () => NodeJS.ProcessEnv) {
 
     // Clave biométrica del servidor
     get biometricKeysDir(): string { return raw('BIOMETRIC_KEYS_DIR') || path.join(os.homedir(), '.clinicsign', 'keys'); },
-    /** ¿Puede el servidor generar su propio par de claves? Solo `false` lo impide (custodia A5). */
-    get biometricServerKeyGeneration(): boolean { return (raw('BIOMETRIC_SERVER_KEY') ?? '').trim().toLowerCase() !== 'false'; },
     get biometricKeyGraceHours(): number {
       const hours = Number(raw('BIOMETRIC_KEY_GRACE_HOURS'));
       return Number.isFinite(hours) && hours >= 0 ? hours : DEFAULTS.BIOMETRIC_KEY_GRACE_HOURS;

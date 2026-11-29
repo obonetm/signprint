@@ -80,12 +80,12 @@ El vector biométrico de cada firma (presión, inclinación, tiempos) se cifra e
 **Instalación nueva (recomendado):**
 1. Con la herramienta, en un equipo sin red: `python escrow.py generate --label "Cirugía 2026" --out ./custodia`. Entregue cada `parte-*.txt` a un custodio distinto y bórrelas de ese equipo.
 2. Panel IT → Integraciones → *Custodia de la clave biométrica*: pegue `public.pem` y active la clave. Desde ese momento las tablets del departamento cifran con ella (al iniciar sesión). Cada departamento tiene su propia clave.
-3. Fije `BIOMETRIC_SERVER_KEY=false` en el backend para que el servidor no genere su propia clave.
+3. El servidor no genera ni guarda ninguna clave privada (T-01.1): sin clave de custodia importada, el departamento no puede firmar con biometría (error `BIOMETRIC_KEY_MISSING`).
 
-**Instalaciones anteriores (el servidor generó `biometric_private.pem` en `KEYS_VOLUME_PATH`, por defecto `./volumes/keys`):** el log y el panel avisan de que la privada sigue en el servidor. Para pasarla a custodia sin perder los vectores ya guardados:
+**Instalaciones anteriores (el servidor generó `biometric_private.pem` en `KEYS_VOLUME_PATH`, por defecto `./volumes/keys`):** **el backend no arranca** mientras ese archivo siga en el servidor (T-01.1, el error lo indica). Para pasarla a custodia sin perder los vectores ya guardados:
 1. Copie `biometric_private.pem` al equipo sin red y ejecute `python escrow.py split-existing --private-key biometric_private.pem --label "Servidor (anterior)" --out ./custodia`.
-2. En el servidor: guarde `public.pem` como `biometric_legacy_public.pem` en el mismo volumen, **borre `biometric_private.pem`** (y la copia del equipo sin red, y de las copias de seguridad) y fije `BIOMETRIC_SERVER_KEY=false`. Reinicie el backend.
-3. En el panel IT importe ese mismo `public.pem` como clave de custodia (o genere una nueva con `generate`). Los vectores antiguos quedan descifrables con las partes.
+2. En el servidor: guarde `public.pem` como `biometric_legacy_public.pem` en el mismo volumen, **borre `biometric_private.pem`** (y la copia del equipo sin red, y de las copias de seguridad). Reinicie el backend. La variable `BIOMETRIC_SERVER_KEY` ya no existe: se puede quitar del `.env`.
+3. En el panel IT importe una clave de custodia nueva generada con `generate` (RSA de 4096 bits, ADR-0001: la clave anterior de 3072 ya no se puede importar, pero se sigue aceptando como clave del servidor durante el periodo de gracia). Los vectores antiguos quedan descifrables con las partes.
 
 **Rotación:** importar otra clave retira la anterior. Las firmas que esperaban en la cola sin conexión cifradas con la anterior se aceptan durante `BIOMETRIC_KEY_GRACE_HOURS` (72 h por defecto); después la tablet debe volver a abrir el documento. Cada cambio queda en la auditoría (`BIOMETRIC_KEY_ROTATED`).
 

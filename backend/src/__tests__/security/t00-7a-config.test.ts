@@ -83,7 +83,6 @@ describe('T-00.7a · lectura tipada (config)', () => {
     expect([c.loginRateLimitMax, c.superadminLoginRateLimitMax, c.telemetryRateLimitMax, c.verifyRateLimitMax, c.apiV1RateLimitPerMinute]).toEqual([30, 10, 60, 30, 120]);
     expect(c.licenseCheckIntervalMs).toBe(6 * 60 * 60 * 1000);
     expect(c.biometricKeyGraceHours).toBe(72);
-    expect(c.biometricServerKeyGeneration).toBe(true);
     expect([c.siemSyslogPort, c.siemSyslogProtocol, c.siemAppName, c.siemIncludeDescription]).toEqual([514, 'udp', 'clinicsign', false]);
     expect([c.admin2faRequired, c.webhookAllowHttp, c.isProduction, c.isStandalone, c.isDocker]).toEqual([false, false, false, false, false]);
     expect(c.cupsServer).toBe('');
@@ -136,11 +135,6 @@ describe('T-00.7a · lectura tipada (config)', () => {
     expect(configFrom(env)[prop]).toBe(expected);
   });
 
-  it('BIOMETRIC_SERVER_KEY: solo "false" (sin importar mayúsculas ni espacios) impide generar la clave del servidor', () => {
-    expect(configFrom({ BIOMETRIC_SERVER_KEY: ' FALSE ' }).biometricServerKeyGeneration).toBe(false);
-    expect(configFrom({ BIOMETRIC_SERVER_KEY: 'true' }).biometricServerKeyGeneration).toBe(true);
-    expect(configFrom({ BIOMETRIC_SERVER_KEY: 'quizá' }).biometricServerKeyGeneration).toBe(true);
-  });
 
   it('`config` lee process.env en cada acceso (los tests y el arranque cambian variables en caliente)', () => {
     const saved = process.env.RETENTION_YEARS;

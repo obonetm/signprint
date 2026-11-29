@@ -62,7 +62,7 @@ docker compose up -d --build
 - Defina `PUBLIC_BASE_URL` en `.env` (lo usa el instalador del agente Windows).
 - Cargue un certificado de sellado (por departamento desde el panel de IT, o el de la clínica en `volumes/engine-cert`). **Sin certificado el sistema no sella**: nunca devuelve un PDF sin firma.
 - Anote las credenciales iniciales que el backend escribe en el log en el primer arranque y cámbielas.
-- Haga copia de `volumes/` (BD y PDF) y, por separado, de `secrets/` y `volumes/keys` (clave privada biométrica).
+- Haga copia de `volumes/` (BD y PDF) y, por separado, de `secrets/`. `volumes/keys` solo guarda claves públicas: la privada biométrica la tienen los custodios (guía de IT, «Custodia de la clave biométrica»).
 
 Todo lo de operación (red, egress, copias, agentes, certificados, auditoría, actualizaciones) está en la [guía de despliegue para IT](docs/IT_DEPLOYMENT_GUIDE.md).
 

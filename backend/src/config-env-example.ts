@@ -173,8 +173,6 @@ const LAYOUT: LayoutItem[] = [
   v('LOG_LEVEL'),
   "# Nombre de la aplicación en los mensajes syslog al SIEM",
   v('SIEM_APP_NAME'),
-  "# A5: con la clave biométrica en custodia (tools/biometric-escrow), false para que el servidor no genere otra",
-  v('BIOMETRIC_SERVER_KEY'),
   "# Horas durante las que se aceptan firmas offline cifradas con una clave biométrica sustituida",
   v('BIOMETRIC_KEY_GRACE_HOURS'),
   "",

@@ -21,7 +21,7 @@ FINGER = {"source": "web-pointer", "pointerTypes": ["touch"], "sampleCount": 120
 
 @pytest.fixture(scope="module")
 def small_key():
-    # 2048 bits para que los tests vayan rápidos; la herramienta genera 3072
+    # 2048 bits para que los tests vayan rápidos; la herramienta genera 4096
     return rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
 

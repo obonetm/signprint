@@ -3,9 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma';
 import { AppError } from '../errors';
-import { ensurePrivateDirSync, PRIVATE_FILE_MODE } from '../utils/secure-fs';
+import { ensurePrivateDirSync } from '../utils/secure-fs';
 import { logger } from '../lib/logger';
-import { bindingAad, parseBinding, type BiometricBinding } from './biometric-binding';
+import { parseBinding, type BiometricBinding } from './biometric-binding';
 import { appendAuditEntry, withAuditTransaction } from './audit.service';
 import { config, configFrom } from '../config-schema';
 
@@ -16,10 +16,11 @@ import { config, configFrom } from '../config-schema';
  * (tabla BiometricKey), importada por IT. Su privada se genera y se reparte (Shamir 2 de 3) fuera del
  * servidor con tools/biometric-escrow; el servidor no puede descifrar esos vectores.
  *
- * Clave del servidor (anterior a A5): si el departamento no tiene clave de custodia se usa el par que el
- * servidor genera en BIOMETRIC_KEYS_DIR, como antes. Para pasarla a custodia (guía de IT): repartir la
- * privada con la herramienta, importar su pública como clave de custodia, dejar solo
- * `biometric_legacy_public.pem` y fijar BIOMETRIC_SERVER_KEY=false para que no se vuelva a generar.
+ * T-01.1 · la clave PRIVADA nunca está en el servidor: no se genera, no se carga y no hay ruta de descifrado.
+ * Si en BIOMETRIC_KEYS_DIR aparece `biometric_private.pem` (instalaciones anteriores), el backend NO arranca hasta
+ * que IT la pase a custodia (guía de IT, «Custodia de la clave biométrica»). De la clave del servidor anterior a
+ * A5 solo puede quedar su parte pública (`biometric_legacy_public.pem`), que se sigue usando si el departamento
+ * aún no tiene clave de custodia y para aceptar las firmas que esperaban en la cola offline.
  *
  * Sobre: base64(JSON{ v?, keyId?, encryptedKey, iv, ciphertext, binding? }) donde
  *   encryptedKey = RSA-OAEP(SHA-256) de la clave AES-256 (32 bytes)
@@ -33,7 +34,8 @@ const LEGACY_PUBLIC_FILE = 'biometric_legacy_public.pem';
 const MAX_ENVELOPE_CHARS = 2 * 1024 * 1024;
 const GCM_TAG_BYTES = 16;
 const GCM_IV_BYTES = 12;
-export const MIN_RSA_BITS = 3072;
+/** ADR-0001: RSA-OAEP-SHA256 de 4096 bits como mínimo para las claves que se importan. */
+export const MIN_RSA_BITS = 4096;
 const MAX_LABEL = 100;
 
 export type KeyCustody = 'escrow' | 'server';
@@ -74,53 +76,37 @@ export function keyGraceMs(env?: NodeJS.ProcessEnv): number {
 }
 
 class BiometricKeyServiceClass {
-  /** Solo si la clave del servidor (anterior a A5) sigue aquí con su privada. */
-  private privateKey: crypto.KeyObject | null = null;
   private legacy: { keyId: string; pem: string } | null = null;
 
   /**
-   * Carga la clave del servidor (privada, o solo su pública si ya se pasó a custodia) o la genera si no hay
-   * ninguna y BIOMETRIC_SERVER_KEY no es 'false'. Debe llamarse antes de aceptar tráfico.
+   * Carga la parte pública de la clave del servidor anterior a A5, si existe. Lanza un error (y el backend no
+   * arranca) si encuentra una clave PRIVADA biométrica en el servidor. Debe llamarse antes de aceptar tráfico.
    */
   init(): void {
     const dir = resolveKeysDir();
-    // B5: 0700/0600 también si el directorio o la clave ya existían con permisos más abiertos
+    // B5: 0700 también si el directorio ya existía con permisos más abiertos
     ensurePrivateDirSync(dir);
     const privatePath = path.join(dir, PRIVATE_KEY_FILE);
     const legacyPublicPath = path.join(dir, LEGACY_PUBLIC_FILE);
-    this.privateKey = null;
     this.legacy = null;
 
-    const generationAllowed = config.biometricServerKeyGeneration;
-    if (!fs.existsSync(privatePath) && !fs.existsSync(legacyPublicPath) && generationAllowed) {
-      const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: MIN_RSA_BITS });
-      const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
-      // 'wx': nunca sobrescribir una clave existente (se perderían los vectores ya cifrados)
-      fs.writeFileSync(privatePath, pem, { mode: PRIVATE_FILE_MODE, flag: 'wx' });
-      logger.info(`[BiometricKeys] Par de claves del servidor generado en ${dir}. Páselo a custodia (guía de IT, «Custodia de la clave biométrica»).`);
-    }
-
     if (fs.existsSync(privatePath)) {
-      try { fs.chmodSync(privatePath, PRIVATE_FILE_MODE); } catch { /* propietario distinto: se avisa en la guía */ }
-      this.privateKey = crypto.createPrivateKey(fs.readFileSync(privatePath, 'utf8'));
-      const publicKey = crypto.createPublicKey(this.privateKey);
-      this.legacy = { keyId: keyIdOf(publicKey), pem: publicKey.export({ type: 'spki', format: 'pem' }).toString() };
-      logger.warn('[BiometricKeys] La clave PRIVADA biométrica está en este servidor: quien lo administre puede descifrar la biometría. Pásela a custodia y fije BIOMETRIC_SERVER_KEY=false.');
-    } else if (fs.existsSync(legacyPublicPath)) {
+      throw new Error(
+        `[BiometricKeys] Hay una clave PRIVADA biométrica en el servidor (${privatePath}). Por seguridad el backend no `
+        + 'arranca: pásela a custodia con tools/biometric-escrow y deje solo su parte pública '
+        + `(${LEGACY_PUBLIC_FILE}). Pasos en docs/IT_DEPLOYMENT_GUIDE.md, «Custodia de la clave biométrica».`
+      );
+    }
+    if (fs.existsSync(legacyPublicPath)) {
       const publicKey = crypto.createPublicKey(fs.readFileSync(legacyPublicPath, 'utf8'));
       this.legacy = { keyId: keyIdOf(publicKey), pem: publicKey.export({ type: 'spki', format: 'pem' }).toString() };
-      logger.info('[BiometricKeys] Clave del servidor en custodia: solo queda su parte pública.');
+      logger.info('[BiometricKeys] Clave del servidor anterior a A5 en custodia: solo queda su parte pública.');
     }
   }
 
   /** Clave del servidor anterior a A5 (null si no hay). */
   getServerKey(): { keyId: string; pem: string } | null {
     return this.legacy;
-  }
-
-  /** true si la privada de la clave del servidor sigue en este equipo (pendiente de pasar a custodia). */
-  hasServerPrivateKey(): boolean {
-    return this.privateKey !== null;
   }
 
   private activeEscrowKey(tenantId: string) {
@@ -220,7 +206,7 @@ class BiometricKeyServiceClass {
       custody: active ? 'escrow' : this.legacy ? 'server' : 'none',
       active: active ?? (this.legacy ? { keyId: this.legacy.keyId, label: 'Clave del servidor', status: 'ACTIVE', createdAt: null, retiredAt: null } : null),
       history: keys,
-      serverKey: this.legacy ? { keyId: this.legacy.keyId, privateKeyOnServer: this.privateKey !== null } : null,
+      serverKey: this.legacy ? { keyId: this.legacy.keyId, privateKeyOnServer: false } : null,
       graceHours: keyGraceMs() / 3_600_000,
     };
   }
@@ -258,29 +244,6 @@ class BiometricKeyServiceClass {
     }
     const { encryptedKey, iv, ciphertext, keyId } = envelope;
     return { v, encryptedKey, iv, ciphertext, keyId: typeof keyId === 'string' ? keyId : undefined, binding };
-  }
-
-  /**
-   * Descifra un sobre con la clave PRIVADA del servidor (solo vectores de la clave anterior a A5 mientras su
-   * privada siga aquí). Los vectores de claves de custodia solo los descifra el custodio con tools/biometric-escrow.
-   */
-  decrypt(encoded: string): unknown {
-    const env = this.validateEnvelope(encoded);
-    if (!this.privateKey || !this.legacy || (env.keyId !== undefined && env.keyId !== this.legacy.keyId)) {
-      throw new AppError('Este vector está cifrado con una clave de custodia: solo puede descifrarlo el custodio (tools/biometric-escrow).', 409, 'ESCROW_ONLY');
-    }
-
-    const aesKey = crypto.privateDecrypt(
-      { key: this.privateKey, padding: crypto.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' },
-      Buffer.from(env.encryptedKey, 'base64')
-    );
-    const data = Buffer.from(env.ciphertext, 'base64');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', aesKey, Buffer.from(env.iv, 'base64'));
-    decipher.setAuthTag(data.subarray(data.length - GCM_TAG_BYTES));
-    // v2: un binding alterado (u otro documento) hace fallar la etiqueta GCM
-    if (env.binding) decipher.setAAD(Buffer.from(bindingAad(env.binding), 'utf8'));
-    const plain = Buffer.concat([decipher.update(data.subarray(0, data.length - GCM_TAG_BYTES)), decipher.final()]);
-    return JSON.parse(plain.toString('utf8'));
   }
 }
 
