@@ -11,6 +11,19 @@ describe('F3 · derecho de acceso', () => {
     expect(crc32(Buffer.from('123456789')).toString(16)).toBe('cbf43926');
   });
 
+  it('el DNI se busca sin distinguir mayúsculas aunque se guardara en minúsculas (PostgreSQL, PD-02)', async () => {
+    const t = await makeTenant();
+    const itUser = await makeUser(t.tenant.id, 'IT');
+    const itToken = await sessionFor(t.tenant, t.password, itUser.user.operatorId, itUser.pin);
+    const byMeta = await prisma.document.create({ data: { tenantId: t.tenant.id, originPc: 'PC', filename: 'm.pdf', extractedMetadata: JSON.stringify({ DNI: '11223344b', NHC: '1' }) } });
+    const bySlot = await prisma.document.create({ data: { tenantId: t.tenant.id, originPc: 'PC', filename: 's.pdf', status: 'COMPLETED', signedAt: new Date() } });
+    await prisma.signatureSlot.create({ data: { tenantId: t.tenant.id, documentId: bySlot.id, order: 1, role: 'PATIENT', status: 'SIGNED', fieldNumbers: '1', signerIdType: 'DNI', signerIdNumber: '11223344b' } });
+
+    const res = await api().post('/api/data-subject/search').set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${itToken}`).send({ dni: '11223344B' });
+    expect(res.status).toBe(200);
+    expect(res.body.documents.map((d: { id: string }) => d.id).sort()).toEqual([byMeta.id, bySlot.id].sort());
+  });
+
   it('IT encuentra y exporta los documentos del paciente; otros roles no; la auditoría no guarda el NHC', async () => {
     const t = await makeTenant();
     const itUser = await makeUser(t.tenant.id, 'IT');

@@ -160,8 +160,21 @@ jobs:
     defaults:
       run:
         working-directory: backend
-    # El servicio postgres:16 de T-00.4 se ha quitado mientras ningún test lo use (arrancarlo costaba tiempo en cada
-    # ejecución). T-02.2 lo vuelve a añadir cuando los tests pasen a PostgreSQL.
+    # PostgreSQL de los tests (T-02.2): cada archivo de jest trabaja en su propia BD copiada de una plantilla migrada
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -356,11 +369,23 @@ jobs:
       STANDALONE_MODE: 'true'
       SEED_DEMO: 'true'
       PORT: '3000'
-      # En standalone el backend usa siempre prisma/dev.db (lib/prisma.ts): migración y datos deben ir ahí (CI-1)
-      DATABASE_URL: file:./dev.db
+      # PostgreSQL efímero del job (PD-02)
+      DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/clinicsign
       PYTHON_ENGINE_URL: http://127.0.0.1:8000
       ENGINE_DEV_CERT: 'true'
       ENABLE_TSA: 'false'
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

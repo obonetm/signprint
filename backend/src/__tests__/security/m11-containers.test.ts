@@ -7,6 +7,8 @@ import { loadFileSecrets } from '../../secrets';
 const ROOT = path.resolve(__dirname, '../../../..');
 const read = (f: string) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const SECRET_NAMES = ['JWT_SECRET', 'SUPERADMIN_JWT_SECRET', 'CRYPTO_SECRET', 'ENGINE_API_KEY', 'ENGINE_CERT_PASSWORD'];
+/** PD-02: la contraseña de PostgreSQL tampoco puede ir en variables (ni suelta ni dentro de DATABASE_URL). */
+const DB_SECRET_VARS = ['POSTGRES_PASSWORD', 'DB_PASSWORD', 'DATABASE_URL'];
 
 const hasDocker = (() => {
   try { execFileSync('docker', ['compose', 'version'], { stdio: 'ignore' }); return true; } catch { return false; }
@@ -142,9 +144,12 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
     environment: Record<string, string>;
     secrets: Array<{ source: string }>;
     ports?: Array<{ target: number }>;
+    user?: string;
+    networks?: Record<string, unknown>;
+    depends_on?: Record<string, { condition?: string }>;
   }
   let services: Record<string, Service>;
-  let top: { services: Record<string, Service>; secrets: Record<string, unknown> };
+  let top: { services: Record<string, Service>; secrets: Record<string, unknown>; networks: Record<string, { internal?: boolean }> };
 
   beforeAll(() => {
     const secretsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'm11-compose-'));
@@ -156,11 +161,11 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
     services = top.services;
   });
 
-  it('define los cuatro servicios', () => {
-    expect(Object.keys(services).sort()).toEqual(['backend', 'frontend', 'proxy', 'python-engine']);
+  it('define los cinco servicios', () => {
+    expect(Object.keys(services).sort()).toEqual(['backend', 'db', 'frontend', 'proxy', 'python-engine']);
   });
 
-  it.each(['backend', 'python-engine', 'frontend', 'proxy'])('%s: solo lectura, sin capacidades, sin escalada de privilegios, healthcheck y límite de procesos', (name) => {
+  it.each(['backend', 'python-engine', 'frontend', 'proxy', 'db'])('%s: solo lectura, sin capacidades, sin escalada de privilegios, healthcheck y límite de procesos', (name) => {
     const s = services[name];
     expect(s.read_only).toBe(true);
     expect(s.cap_drop).toEqual(['ALL']);
@@ -171,19 +176,30 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
   });
 
   it('solo el proxy recupera capacidades, y únicamente las cuatro que nginx necesita', () => {
-    for (const name of ['backend', 'python-engine', 'frontend']) expect(services[name].cap_add ?? []).toEqual([]);
+    for (const name of ['backend', 'python-engine', 'frontend', 'db']) expect(services[name].cap_add ?? []).toEqual([]);
     expect([...(services.proxy.cap_add ?? [])].sort()).toEqual(['CHOWN', 'NET_BIND_SERVICE', 'SETGID', 'SETUID']);
   });
 
   it('los directorios escribibles son volúmenes de datos o tmpfs, nunca el código', () => {
     expect(services.backend.tmpfs).toContain('/tmp');
     const writable = services.backend.volumes.filter(v => !v.read_only).map(v => v.target).sort();
-    expect(writable).toEqual(['/app/data', '/app/secrets', '/app/uploads']);
+    expect(writable).toEqual(['/app/secrets', '/app/uploads']);
+  });
+
+  it('PostgreSQL: sin root, solo en una red interna con el backend y con datos en su volumen (PD-02)', () => {
+    const db = services.db;
+    expect(db.user).toBe('70:70');
+    expect(Object.keys(db.networks ?? {})).toEqual(['clinicsign-db']);
+    expect(top.networks['clinicsign-db'].internal).toBe(true);
+    for (const name of ['python-engine', 'frontend', 'proxy']) expect(Object.keys(services[name].networks ?? {})).not.toContain('clinicsign-db');
+    expect(db.volumes.filter(v => !v.read_only).map(v => v.target)).toEqual(['/var/lib/postgresql/data']);
+    expect(db.tmpfs).toEqual(expect.arrayContaining(['/tmp', '/var/run/postgresql']));
+    expect(services.backend.depends_on?.db?.condition).toBe('service_healthy');
   });
 
   it('ningún servicio lleva secretos en variables de entorno (se verían con docker inspect)', () => {
     for (const [name, s] of Object.entries(services)) {
-      for (const secret of SECRET_NAMES) {
+      for (const secret of [...SECRET_NAMES, ...DB_SECRET_VARS]) {
         expect({ servicio: name, variables: Object.keys(s.environment ?? {}) }).not.toEqual(
           expect.objectContaining({ variables: expect.arrayContaining([secret]) }));
       }
@@ -191,9 +207,12 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
   });
 
   it('los secretos se montan como archivos y backend/motor los leen de /run/secrets', () => {
-    expect(Object.keys(top.secrets).sort()).toEqual(['crypto_secret', 'engine_api_key', 'engine_cert_password', 'jwt_secret', 'superadmin_jwt_secret']);
+    expect(Object.keys(top.secrets).sort()).toEqual(['crypto_secret', 'db_password', 'engine_api_key', 'engine_cert_password', 'jwt_secret', 'superadmin_jwt_secret']);
     const b = services.backend;
-    expect(b.secrets.map(s => s.source).sort()).toEqual(['crypto_secret', 'engine_api_key', 'jwt_secret', 'superadmin_jwt_secret']);
+    expect(b.secrets.map(s => s.source).sort()).toEqual(['crypto_secret', 'db_password', 'engine_api_key', 'jwt_secret', 'superadmin_jwt_secret']);
+    expect(b.environment.DB_PASSWORD_FILE).toBe('/run/secrets/db_password');
+    expect(services.db.secrets.map(s => s.source)).toEqual(['db_password']);
+    expect(services.db.environment.POSTGRES_PASSWORD_FILE).toBe('/run/secrets/db_password');
     expect(b.environment.JWT_SECRET_FILE).toBe('/run/secrets/jwt_secret');
     expect(b.environment.CRYPTO_SECRET_FILE).toBe('/run/secrets/crypto_secret');
     expect(b.environment.ENGINE_API_KEY_FILE).toBe('/run/secrets/engine_api_key');
@@ -206,7 +225,7 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
   });
 
   it('solo el proxy publica puertos', () => {
-    for (const name of ['backend', 'python-engine', 'frontend']) expect(services[name].ports).toBeUndefined();
+    for (const name of ['backend', 'python-engine', 'frontend', 'db']) expect(services[name].ports).toBeUndefined();
     expect((services.proxy.ports ?? []).map(p => p.target).sort()).toEqual([443, 80]);
   });
 });

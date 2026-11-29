@@ -12,7 +12,7 @@ bad()  { echo "  ✗ $1"; FAIL=1; }
 warn() { echo "  ! $1"; WARN=$((WARN + 1)); }
 info() { echo "  - $1"; }
 
-for c in clinicsign-backend clinicsign-python-engine clinicsign-frontend clinicsign-proxy; do
+for c in clinicsign-backend clinicsign-python-engine clinicsign-frontend clinicsign-proxy clinicsign-db; do
     echo "[$c]"
     if ! docker inspect "$c" >/dev/null 2>&1; then bad "no está en ejecución"; continue; fi
 
@@ -32,10 +32,21 @@ for c in clinicsign-backend clinicsign-python-engine clinicsign-frontend clinics
     fi
 
     # Ningún secreto en las variables de entorno del contenedor (visibles con docker inspect)
-    if docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$c" | grep -qE '^(JWT_SECRET|SUPERADMIN_JWT_SECRET|CRYPTO_SECRET|ENGINE_API_KEY|ENGINE_CERT_PASSWORD)='; then
+    if docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$c" | grep -qE '^(JWT_SECRET|SUPERADMIN_JWT_SECRET|CRYPTO_SECRET|ENGINE_API_KEY|ENGINE_CERT_PASSWORD|POSTGRES_PASSWORD|DB_PASSWORD|DATABASE_URL)='; then
         bad "hay secretos en las variables de entorno"
     else
         ok "sin secretos en las variables de entorno"
+    fi
+
+    # PostgreSQL (PD-02): sin puertos publicados y solo en la red interna con el backend
+    if [ "$c" = "clinicsign-db" ]; then
+        if [ -z "$(docker port "$c" 2>/dev/null)" ]; then ok "sin puertos publicados"; else bad "publica puertos"; fi
+        NETS="$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$c")"
+        if [ "$NETS" = "clinicsign-db " ] && [ "$(docker network inspect -f '{{.Internal}}' clinicsign-db 2>/dev/null)" = "true" ]; then
+            ok "solo en la red interna clinicsign-db"
+        else
+            bad "redes inesperadas: $NETS"
+        fi
     fi
 done
 

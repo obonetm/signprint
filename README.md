@@ -20,8 +20,8 @@ Firma de documentos clínicos en tablet, **on-premise**. Los PC de la clínica �
  Tablet (navegador / PWA)                     │  (nginx sin root,          (Node 22 + Express    │
  ┌──────────────────────┐   HTTPS + WebSocket │   SPA React)                + Prisma + Socket.io)│
  │ frontend-tablet      │ ◀─────────────────▶ │                              │        │          │
- │ React + Vite         │                     │                    SQLite ◀──┘        │ X-Engine-Key
- │ IndexedDB + SW       │                     │                    volumes/db         ▼          │
+ │ React + Vite         │                     │                PostgreSQL ◀──┘        │ X-Engine-Key
+ │ IndexedDB + SW       │                     │                    volumes/pg         ▼          │
  │ (cola offline)       │                     │                    volumes/uploads  python-engine│
  └──────────────────────┘                     │                    volumes/keys     (FastAPI,    │
                                               │                                      reportlab,  │
@@ -31,7 +31,7 @@ Firma de documentos clínicos en tablet, **on-premise**. Los PC de la clínica �
 
 | Carpeta | Qué es | Tecnología | Tests |
 |---|---|---|---|
-| [`backend/`](backend) | API, colas de documentos, usuarios, auditoría, tiempo real | Node 22, Express, TypeScript, Prisma (SQLite), Socket.io | jest |
+| [`backend/`](backend) | API, colas de documentos, usuarios, auditoría, tiempo real | Node 22, Express, TypeScript, Prisma (PostgreSQL 16), Socket.io | jest |
 | [`frontend-tablet/`](frontend-tablet) | Bandeja, firma, panel de IT y de SuperAdmin; PWA con cola offline | React 19, Vite, Tailwind, Dexie | Vitest |
 | [`python-pdf-engine/`](python-pdf-engine) | Aplanado de firmas, sellado PAdES, TSA, validación de certificados | Python 3.11+, FastAPI, reportlab, pypdf, pyHanko | pytest |
 | [`windows-agent/`](windows-agent) | Agente de los PC clínicos: vigila la carpeta de impresión y sube los PDF | Node, chokidar | — |
@@ -82,7 +82,7 @@ ENGINE_API_KEY=dev-engine-key-local-0123456789abcdef0123 ENGINE_DEV_CERT=true uv
 
 `ENGINE_DEV_CERT=true` genera un certificado autofirmado en memoria: **los PDF no tienen validez legal**. `ENGINE_API_KEY` debe tener al menos 32 caracteres (el motor no arranca con una más corta) y ser la misma en el backend.
 
-**Backend** (puerto 3000). Cree `backend/.env` (no se versiona) con al menos `DATABASE_URL="file:./dev.db"`, `JWT_SECRET`, `SUPERADMIN_JWT_SECRET`, `CRYPTO_SECRET` (valores largos aleatorios, p. ej. `openssl rand -hex 32`), `ENGINE_API_KEY=dev-engine-key-local-0123456789abcdef0123` (la misma que el motor) y `PYTHON_ENGINE_URL=http://localhost:8000`:
+**Backend** (puerto 3000). Necesita PostgreSQL: `cd backend && npm run db:test:up` arranca uno de desarrollo en `127.0.0.1:55432` (usuario `postgres`, contraseña `test`, solo para desarrollo). Cree `backend/.env` (no se versiona) con al menos `DATABASE_URL="postgresql://postgres:test@127.0.0.1:55432/clinicsign"`, `JWT_SECRET`, `SUPERADMIN_JWT_SECRET`, `CRYPTO_SECRET` (valores largos aleatorios, p. ej. `openssl rand -hex 32`), `ENGINE_API_KEY=dev-engine-key-local-0123456789abcdef0123` (la misma que el motor) y `PYTHON_ENGINE_URL=http://localhost:8000`:
 
 ```bash
 cd backend && npm install && npx prisma migrate deploy && npm run dev
@@ -98,7 +98,7 @@ cd frontend-tablet && npm install --legacy-peer-deps && npm run dev
 
 **Agente Windows** (opcional en desarrollo): `cd windows-agent && npm install && node agent.js` con su `.env` (`AGENT_KEY`, `TENANT_ID`, `API_BASE_URL`).
 
-[`start_poc_mac.sh`](start_poc_mac.sh) levanta motor, backend (sirviendo el frontend compilado) y agente en modo *standalone* para demos; no es el camino de producción.
+El modo *standalone* (`start_poc_*`, ejecutable `pkg` con SQLite) se retira con PD-02: el backend necesita PostgreSQL.
 
 ## Tests y calidad
 
@@ -106,7 +106,7 @@ cd frontend-tablet && npm install --legacy-peer-deps && npm run dev
 |---|---|---|
 | Tipos | `backend/`, `frontend-tablet/` | `npx tsc --noEmit` |
 | Lint (ESLint, flat config) | `backend/`, `frontend-tablet/` | `npm run lint` |
-| API y seguridad (jest, BD SQLite temporal por archivo) | `backend/` | `npx jest` |
+| API y seguridad (jest, una BD PostgreSQL por archivo; antes `npm run db:test:up` o `TEST_DATABASE_URL`) | `backend/` | `npx jest` |
 | Frontend (Vitest + Testing Library: PIN, avisos, cifrado, sesión de `api.ts`, filtrado por quiosco) | `frontend-tablet/` | `npm test` |
 | Motor PDF (pytest) | `python-pdf-engine/` | `pytest --ignore=tests/integration` |
 | Integración del motor con TSA simulada (Docker + toxiproxy) | `python-pdf-engine/` | `docker compose -f docker-compose.test.yml up -d` y `pytest tests/integration` |

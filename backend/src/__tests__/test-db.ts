@@ -1,16 +1,17 @@
-// IMPORTAR EL PRIMERO en cada test: deja DATABASE_URL apuntando a una copia propia de la BD migrada.
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
+// IMPORTAR EL PRIMERO en cada test: deja DATABASE_URL apuntando a una BD PostgreSQL propia, copiada de la
+// plantilla migrada que crea global-setup.ts (T-02.2).
 import crypto from 'crypto';
+import { assertSafeName, databaseUrl, runAdminSql } from './pg-test-utils';
 
 const template = process.env.TEST_TEMPLATE_DB;
-if (!template) throw new Error('TEST_TEMPLATE_DB no definido: ¿falta globalSetup en jest.config.js?');
+const runId = process.env.TEST_RUN_ID;
+if (!template || !runId) throw new Error('TEST_TEMPLATE_DB no definido: ¿falta globalSetup en jest.config.js?');
 
-export const testDbPath = path.join(os.tmpdir(), `clinicsign-test-${process.pid}-${crypto.randomBytes(4).toString('hex')}.db`);
-fs.copyFileSync(template, testDbPath);
-process.env.DATABASE_URL = `file:${testDbPath}`;
+export const testDbName = assertSafeName(`clinicsign_t_${runId}_${process.pid}_${crypto.randomBytes(3).toString('hex')}`);
+runAdminSql(`CREATE DATABASE ${testDbName} TEMPLATE ${assertSafeName(template)};`);
+process.env.DATABASE_URL = databaseUrl(testDbName);
 
-export function removeTestDb() {
-  for (const suffix of ['', '-journal']) fs.rmSync(testDbPath + suffix, { force: true });
+/** La BD de cada archivo la borra global-teardown.ts al terminar la ejecución (se mantiene por compatibilidad). */
+export function removeTestDb(): void {
+  // Sin efecto: borrar aquí obligaría a esperar a que Prisma cierre sus conexiones en cada archivo.
 }
