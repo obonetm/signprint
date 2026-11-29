@@ -58,14 +58,29 @@ export function sharedRateLimitStore(name: string): Store | undefined {
   });
 }
 
-/** Conecta el adaptador de Socket.io (pub/sub) si hay `REDIS_URL`. Llamar antes de aceptar conexiones. */
-export async function attachSocketAdapter(io: Server): Promise<boolean> {
+/**
+ * Conecta el adaptador de Socket.io (pub/sub) si hay `REDIS_URL`. Llamar antes de aceptar conexiones. Si Redis no responde en
+ * `timeoutMs` lanza (node-redis reintenta para siempre y `connect()` no rechaza): mejor un arranque que falla con un mensaje
+ * claro, y que Docker reintenta, que un servidor que nunca llega a escuchar sin decir por qué.
+ */
+export async function attachSocketAdapter(io: Server, timeoutMs = 15_000): Promise<boolean> {
   const url = config.redisUrl;
   if (!url) return false;
   const pub = createClient({ url });
   const sub = pub.duplicate();
   for (const c of [pub, sub]) c.on('error', err => logger.error({ err }, '[Redis] Error en el adaptador de Socket.io'));
-  await Promise.all([pub.connect(), sub.connect()]);
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      Promise.all([pub.connect(), sub.connect()]),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`No se pudo conectar con Redis en ${timeoutMs} ms (REDIS_URL): compruebe que el servicio redis está en marcha`)), timeoutMs); }),
+    ]);
+  } catch (err) {
+    for (const c of [pub, sub]) void c.disconnect().catch(() => undefined); // detiene los reintentos
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
   io.adapter(createAdapter(pub, sub));
   logger.info('[Redis] Socket.io usa el adaptador de Redis (varias réplicas)');
   return true;

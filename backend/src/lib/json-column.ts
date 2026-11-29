@@ -12,9 +12,15 @@ import { Prisma } from '@prisma/client';
  *  - La purga RGPD guarda la cadena `[GDPR_PURGED]` (una cadena JSON, no un objeto); `jsonText` la devuelve tal cual.
  */
 
+/**
+ * jsonb no admite el carácter NUL (ni su escape \u0000, que JSON.stringify sí genera): la consulta fallaría con 500 donde el
+ * texto lo aceptaba. Se quita de los valores de texto (nunca es un carácter legítimo de un dato clínico).
+ */
+const withoutNul = (_key: string, value: unknown): unknown => (typeof value === 'string' ? value.replaceAll('\u0000', '') : value);
+
 /** Texto JSON → valor para una columna jsonb obligatoria. Lanza SyntaxError si no es JSON. */
 export function toJson(text: string): Prisma.InputJsonValue {
-  return JSON.parse(text) as Prisma.InputJsonValue;
+  return JSON.parse(text, withoutNul) as Prisma.InputJsonValue;
 }
 
 /** Texto JSON (o null) → valor para una columna jsonb opcional; null/undefined → NULL de la base de datos. */

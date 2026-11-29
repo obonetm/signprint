@@ -143,13 +143,16 @@ const transactionTenant = new AsyncLocalStorage<string>();
 
 export function withAuditTransaction<T>(tenantId: string, fn: (tx: DbTx) => Promise<T>): Promise<T> {
   const written: AuditLog[] = [];
+  // Anidada (mismo departamento, mismo flujo): el cerrojo de PostgreSQL ya lo tiene la transacción externa. Pedirlo desde
+  // otra conexión esperaría a la externa, que espera a esta: bloqueo para siempre.
+  const nested = held.getStore()?.has(tenantId) === true;
   // La transacción es siempre de UN departamento: se ejecuta con su contexto (rol app_user, RLS, ADR-0011), aunque
   // la llame un trabajo global o SuperAdmin
   return withAuditLock(tenantId, () => committedForSiem.run(written, () => transactionTenant.run(tenantId, () =>
     runAsTenant(tenantId, () => prisma.$transaction(async (tx) => {
       // T-02.6: cerrojo entre réplicas del backend. La cola de arriba solo serializa dentro de UN proceso; este cerrojo de
       // PostgreSQL (hasta el commit) hace que dos réplicas no lean el mismo «último hash» a la vez. Es la barrera de verdad.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${tenantId}, 0))`;
+      if (!nested) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${tenantId}, 0))`;
       return fn(tx);
     })))))
     .then(result => { forwardAuditToSiem(written); return result; });
