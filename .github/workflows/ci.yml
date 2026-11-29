@@ -5,10 +5,17 @@
 # T-00.4: todos los jobs son paralelos entre sí y usan la caché de gestor de paquetes que admiten (npm, pip).
 # Los nombres de los jobs (`name:`) son los nombres de los checks de GitHub: no los renombre sin actualizar la
 # lista de checks obligatorios de docs/PROTECCION_MAIN.md.
+#
+# Ahorro de minutos de Actions:
+# - `push` solo en main. Antes cada commit de una PR se ejecutaba dos veces (push y pull_request).
+# - En una PR, el job `changes` (scripts/ci-changes.sh) decide qué jobs hacen falta según los archivos que cambia;
+#   los demás quedan omitidos («skipped»), que para un check obligatorio cuenta como superado.
+# - El push a main y la ejecución manual lo ejecutan todo: si un filtro se queda corto, se ve ahí.
 name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -29,8 +36,39 @@ env:
   PYTHON_VERSION: '3.11'
 
 jobs:
+  changes:
+    name: Cambios (qué jobs hacen falta)
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.areas.outputs.backend }}
+      frontend: ${{ steps.areas.outputs.frontend }}
+      engine: ${{ steps.areas.outputs.engine }}
+      escrow: ${{ steps.areas.outputs.escrow }}
+      agent: ${{ steps.areas.outputs.agent }}
+      sdk: ${{ steps.areas.outputs.sdk }}
+      licenses: ${{ steps.areas.outputs.licenses }}
+      shell: ${{ steps.areas.outputs.shell }}
+      docker: ${{ steps.areas.outputs.docker }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # En una PR se comprueba el commit de fusión: HEAD^1 es la punta de la rama base
+          fetch-depth: 2
+      - name: Áreas afectadas
+        id: areas
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ] && files=$(git diff --name-only HEAD^1 HEAD); then
+            printf '%s\n' "$files" | scripts/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
+          else
+            scripts/ci-changes.sh --all | tee -a "$GITHUB_OUTPUT"
+          fi
+
   backend:
     name: Backend (tsc, lint, jest, audit)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -79,6 +117,8 @@ jobs:
 
   frontend:
     name: Frontend (tsc, lint, vitest, build, audit)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -104,6 +144,8 @@ jobs:
 
   python-engine:
     name: Motor PDF (pytest, pip-audit)
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -124,6 +166,8 @@ jobs:
 
   escrow-tool:
     name: Herramienta del custodio (pytest)
+    needs: changes
+    if: needs.changes.outputs.escrow == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -145,6 +189,8 @@ jobs:
 
   windows-agent:
     name: Agente Windows (sintaxis, audit)
+    needs: changes
+    if: needs.changes.outputs.agent == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -164,6 +210,8 @@ jobs:
 
   sdk:
     name: SDK de la API v1 (TypeScript y .NET)
+    needs: changes
+    if: needs.changes.outputs.sdk == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -184,6 +232,8 @@ jobs:
   # solo falla el copyleft fuerte; el resto se avisa.
   licenses:
     name: Licencias (producción y desarrollo)
+    needs: changes
+    if: needs.changes.outputs.licenses == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -236,16 +286,22 @@ jobs:
 
   shell-scripts:
     name: Scripts de instalación (shellcheck)
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       # Solo errores por ahora: los avisos de estilo de los scripts existentes se corregirán aparte
       - run: shellcheck --severity=error setup-install.sh start_poc_mac.sh scripts/*.sh
-      # Los scripts nuevos (T-00.5) sí se exigen sin avisos
-      - run: shellcheck scripts/check-licenses.sh
+      # Los scripts nuevos (T-00.5 y el filtro de la CI) sí se exigen sin avisos
+      - run: shellcheck scripts/check-licenses.sh scripts/ci-changes.sh scripts/ci-changes.test.sh
+      - name: Tests del filtro de la CI
+        run: scripts/ci-changes.test.sh
 
   docker-images:
     name: Imágenes Docker (build)
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Tests de scripts/ci-changes.sh (los ejecuta el job «Scripts de instalación (shellcheck)» de la CI).
+set -euo pipefail
+
+SCRIPT="$(dirname "$0")/ci-changes.sh"
+fails=0
+
+# Uso: expect "<archivos separados por espacios>" "<áreas a true separadas por espacios>"
+expect() {
+  local files="$1" want="$2" got
+  got=$(tr ' ' '\n' <<<"$files" | "$SCRIPT" | awk -F= '$2=="true"{print $1}' | sort | xargs)
+  want=$(tr ' ' '\n' <<<"$want" | sort | xargs)
+  if [[ "$got" != "$want" ]]; then
+    echo "FALLO: [$files] → esperado [$want], obtenido [$got]" >&2
+    fails=$((fails + 1))
+  fi
+}
+
+ALL="backend frontend engine escrow agent sdk licenses shell docker"
+
+# Solo documentación: ningún job
+expect "docs/PLAN_REMEDIACION.md README.md AGENTS.md" ""
+# Los contratos sí: los leen los tests del backend y los SDK
+expect "docs/contracts/openapi.yaml" "backend sdk"
+# Código de un componente
+expect "backend/src/app.ts" "backend docker"
+expect "frontend-tablet/src/App.tsx" "frontend docker"
+expect "python-pdf-engine/main.py" "engine docker"
+expect "tools/biometric-escrow/escrow.py" "escrow"
+expect "windows-agent/agent.js" "agent"
+expect "sdk/typescript/src/index.ts" "sdk licenses"
+# Archivos de fuera que leen los tests del backend
+expect "frontend-tablet/nginx.conf" "backend frontend docker"
+expect "frontend-tablet/src/types/index.ts" "backend frontend docker"
+expect "python-pdf-engine/Dockerfile" "backend engine docker"
+expect "docker-compose.yml" "backend docker"
+expect ".env.example" "backend"
+# Vectores compartidos y PKI de prueba
+expect "shared/contract-vectors.json" "backend frontend engine escrow"
+expect "tests/pki/generate.py" "backend engine escrow"
+# Dependencias: licencias
+expect "backend/package-lock.json" "backend licenses docker"
+expect "tools/biometric-escrow/requirements.txt" "escrow licenses"
+# Scripts
+expect "scripts/backup.sh" "backend shell"
+expect "start_poc_mac.sh" "shell"
+# La propia CI, o sin archivos: todo
+expect ".github/workflows/ci.yml" "$ALL"
+expect "scripts/ci-changes.sh" "$ALL"
+expect "" "$ALL"
+# Varios archivos suman áreas
+expect "windows-agent/agent.js docs/README.md sdk/dotnet/ClinicSign.Client/Client.cs" "agent sdk licenses"
+
+# --all: todo
+got=$("$SCRIPT" --all | awk -F= '$2=="true"{print $1}' | sort | xargs)
+want=$(tr ' ' '\n' <<<"$ALL" | sort | xargs)
+[[ "$got" == "$want" ]] || { echo "FALLO: --all → [$got]" >&2; fails=$((fails + 1)); }
+
+if [[ "$fails" -gt 0 ]]; then
+  echo "$fails fallo(s)" >&2
+  exit 1
+fi
+echo "ci-changes: todos los casos en verde"
