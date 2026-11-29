@@ -38,11 +38,13 @@ EXPOSE 3000
 # La base de datos es PostgreSQL (servicio db de docker-compose): docker-entrypoint.sh compone DATABASE_URL
 # con la contraseña del Docker secret db_password.
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+# Migraciones, rol de la aplicación y datos iniciales: los ejecuta el servicio db-migrate (ADR-0011)
+COPY --chmod=755 db-migrate.sh /app/db-migrate.sh
 
 RUN mkdir -p uploads && chown -R node:node /app
 
 USER node
 
-# Arrancamos aplicando migraciones pendientes, sembrando datos por defecto, y levantando el servidor
+# El servidor. Las migraciones y los datos iniciales los aplica antes el servicio db-migrate (/app/db-migrate.sh)
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist-seed/prisma/seed.js && node dist/server.js"]
+CMD ["node", "dist/server.js"]

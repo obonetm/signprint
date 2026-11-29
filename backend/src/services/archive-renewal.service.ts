@@ -1,3 +1,4 @@
+import { runAsSystem } from '../lib/tenant-context';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -50,7 +51,7 @@ export function parsePathList(raw: string | null): string[] {
   }
 }
 
-export async function renewArchiveTimestamp(documentId: string): Promise<RenewOutcome> {
+async function renewArchiveTimestampUnscoped(documentId: string): Promise<RenewOutcome> {
   const doc = await prisma.document.findUnique({
     where: { id: documentId },
     select: { id: true, tenantId: true, signedPdfPath: true, signedPdfSha256: true, previousPdfSha256s: true, previousPdfPaths: true, filename: true, status: true },
@@ -157,7 +158,7 @@ export async function renewArchiveTimestamp(documentId: string): Promise<RenewOu
  * cortaba la tanda y, al volver a salir el primero cada noche, ninguno se renovaba). Se para si la TSA está
  * desactivada, si el motor falla varias veces seguidas o al revisar `limit` × 10 documentos.
  */
-export async function renewDueArchiveTimestamps(now = new Date(), limit = 50): Promise<{ renewed: number; failed: number }> {
+async function renewDueArchiveTimestampsUnscoped(now = new Date(), limit = 50): Promise<{ renewed: number; failed: number }> {
   const before = new Date(now.getTime() + renewBeforeDays() * 86_400_000);
   // T-03.3: también los B-LT (nivel por defecto): su caducidad es la del certificado de la TSA del sello de firma
   const where = { status: DOCUMENT_STATUS.COMPLETED, padesLevel: { in: ['B-LT', 'B-LTA'] }, archiveExpiresAt: { lte: before }, NOT: { filename: PURGED_FILENAME } };
@@ -210,3 +211,9 @@ export async function renewDueArchiveTimestamps(now = new Date(), limit = 50): P
   if (scanned) logger.info({ renewed, failed }, '[E5] Renovación de sellos de archivo');
   return { renewed, failed };
 }
+
+/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
+export const renewDueArchiveTimestamps: typeof renewDueArchiveTimestampsUnscoped = (...args) => runAsSystem('cron: renovación de sellos de archivo', () => renewDueArchiveTimestampsUnscoped(...args));
+
+/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
+export const renewArchiveTimestamp: typeof renewArchiveTimestampUnscoped = (...args) => runAsSystem('renovación del sello de archivo de un documento', () => renewArchiveTimestampUnscoped(...args));

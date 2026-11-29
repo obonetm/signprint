@@ -1,3 +1,4 @@
+import { runAsSystem } from './tenant-context';
 import jwt from 'jsonwebtoken';
 import type { Response } from 'express';
 import prisma from './prisma';
@@ -89,10 +90,11 @@ export function sessionStillOpen(claims: UserTokenClaims, user: { tokenVersion: 
  * Un fallo de la BD se trata como no autorizado (Express 4 no captura rechazos de middlewares async).
  */
 export async function checkSuperAdminAccount(claims: SuperAdminTokenClaims, opts: GateOptions = {}): Promise<GateFailure | null> {
-  const admin = await prisma.superAdmin.findUnique({
+  // La tabla SuperAdmin es global: se consulta como app_superadmin aunque la petición sea de un departamento
+  const admin = await runAsSystem('cuenta de SuperAdmin', () => prisma.superAdmin.findUnique({
     where: { id: claims.userId },
     select: { mustChangeSecret: true, totpEnabledAt: true },
-  }).catch(() => null);
+  })).catch(() => null);
   if (!admin) return { status: 401, error: 'SuperAdministrador no encontrado.' };
   return accountGates(admin, true, 'Active la verificación en dos pasos para continuar.', opts);
 }

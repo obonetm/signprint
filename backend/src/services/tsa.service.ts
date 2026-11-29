@@ -1,3 +1,4 @@
+import { runAsTenant } from '../lib/tenant-context';
 import { promises as fsAsync } from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma';
@@ -142,7 +143,12 @@ export class TsaService {
     throw new AppError(message, statusCode);
   }
 
-  static async flattenAndSignPdf(
+  /** Con el contexto del departamento que recibe (RLS, ADR-0011), se llame desde donde se llame. */
+  static flattenAndSignPdf(...args: Parameters<typeof TsaService.flattenAndSignPdfUnscoped>): ReturnType<typeof TsaService.flattenAndSignPdfUnscoped> {
+    return runAsTenant(args[4], () => TsaService.flattenAndSignPdfUnscoped(...args));
+  }
+
+  private static async flattenAndSignPdfUnscoped(
     pdfPath: string,
     pdfFileName: string,
     documentId: string,

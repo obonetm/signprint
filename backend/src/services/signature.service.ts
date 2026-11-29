@@ -1,3 +1,4 @@
+import { runAsSystem, runAsTenant } from '../lib/tenant-context';
 import fs from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma';
@@ -234,7 +235,12 @@ export class SignatureService {
    * biometría y evidencias), guardado del PDF firmado y confirmación en BD con su auditoría.
    * AUDITORIA fase 10b: cada paso es una función con nombre de este archivo.
    */
-  static async processSignature(
+  /** Con el contexto del departamento que recibe (RLS, ADR-0011), se llame desde donde se llame. */
+  static processSignature(...args: Parameters<typeof SignatureService.processSignatureUnscoped>): ReturnType<typeof SignatureService.processSignatureUnscoped> {
+    return runAsTenant(args[1], () => SignatureService.processSignatureUnscoped(...args));
+  }
+
+  private static async processSignatureUnscoped(
     documentId: string,
     tenantId: string,
     elements: SignatureElement[],
@@ -385,7 +391,12 @@ export class SignatureService {
    * T-03.2b (ADR-0010): reintenta los sellados pendientes que tocan. Retroceso exponencial de 1 min a 1 h; aviso a IT
    * (auditoría TSA_PENDING_ALERT, que va al SIEM) cuando uno lleva más de 30 min esperando a la TSA.
    */
-  static async retryPendingSeals(now: Date = new Date(), limit = 20): Promise<{ sealed: number; pending: number; failed: number }> {
+  /** Trabajador de sellado pendiente: trabajo global (ADR-0011), con el rol app_superadmin. */
+  static retryPendingSeals(now: Date = new Date(), limit = 20): Promise<{ sealed: number; pending: number; failed: number }> {
+    return runAsSystem('trabajador de sellado pendiente', () => SignatureService.retryPendingSealsUnscoped(now, limit));
+  }
+
+  private static async retryPendingSealsUnscoped(now: Date, limit: number): Promise<{ sealed: number; pending: number; failed: number }> {
     const due = await prisma.pendingSeal.findMany({
       where: { state: 'PENDING', nextAttemptAt: { lte: now } },
       orderBy: { nextAttemptAt: 'asc' },
@@ -439,7 +450,12 @@ export class SignatureService {
   }
 
   /** ADR-0010: IT autoriza reintentar el sellado de un documento con error de sellado. */
-  static async retrySealError(documentId: string, tenantId: string, operatorId: string) {
+  /** Con el contexto del departamento que recibe (RLS, ADR-0011), se llame desde donde se llame. */
+  static retrySealError(...args: Parameters<typeof SignatureService.retrySealErrorUnscoped>): ReturnType<typeof SignatureService.retrySealErrorUnscoped> {
+    return runAsTenant(args[1], () => SignatureService.retrySealErrorUnscoped(...args));
+  }
+
+  private static async retrySealErrorUnscoped(documentId: string, tenantId: string, operatorId: string) {
     const doc = await prisma.document.findFirst({ where: { id: documentId, tenantId } });
     if (!doc) throw new AppError('Documento no encontrado o no pertenece a su departamento.', 404);
     return withAuditTransaction(tenantId, async (tx) => {

@@ -1,3 +1,4 @@
+import { runAsSystem, runAsTenant } from '../lib/tenant-context';
 import { promises as fsAsync } from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma';
@@ -30,7 +31,7 @@ export interface CertificateStatus {
 }
 
 /** Guarda la caducidad validada por el motor (ISO 8601). Una fecha que no se entiende no se guarda. */
-export async function recordCertificateExpiry(tenantId: string, notAfter: string): Promise<void> {
+async function recordCertificateExpiryUnscoped(tenantId: string, notAfter: string): Promise<void> {
   const date = new Date(notAfter);
   if (Number.isNaN(date.getTime())) {
     logger.warn(`[Certificado] El motor devolvió una caducidad no válida para el departamento ${tenantId}: ${notAfter}`);
@@ -54,7 +55,7 @@ export function describeExpiry(notAfter: string | null, now: Date = new Date()):
   return { notAfter: date.toISOString(), daysRemaining, expired, expiringSoon: !expired && daysRemaining < CERT_EXPIRY_WARNING_DAYS };
 }
 
-export async function getCertificateStatus(tenantId: string, now: Date = new Date()): Promise<CertificateStatus> {
+async function getCertificateStatusUnscoped(tenantId: string, now: Date = new Date()): Promise<CertificateStatus> {
   const configured = await fsAsync.access(certificatePath(tenantId)).then(() => true).catch(() => false);
   if (!configured) return { configured, notAfter: null, daysRemaining: null, expiringSoon: false, expired: false };
   const setting = await prisma.setting.findUnique({ where: { tenantId_key: { tenantId, key: CERT_NOT_AFTER_SETTING } } });
@@ -84,7 +85,7 @@ async function backfillExpiry(tenantId: string): Promise<string | null> {
  * Revisa los certificados de todos los departamentos activos y avisa en el log de los que caducan en menos
  * de CERT_EXPIRY_WARNING_DAYS días o ya han caducado. Devuelve los avisos emitidos (para tests y métricas).
  */
-export async function checkCertificateExpiry(now: Date = new Date()): Promise<{ tenantId: string; daysRemaining: number; expired: boolean }[]> {
+async function checkCertificateExpiryUnscoped(now: Date = new Date()): Promise<{ tenantId: string; daysRemaining: number; expired: boolean }[]> {
   const tenants = await prisma.tenant.findMany({ where: { isActive: true }, select: { id: true, name: true } });
   const warnings: { tenantId: string; daysRemaining: number; expired: boolean }[] = [];
 
@@ -110,3 +111,12 @@ export async function checkCertificateExpiry(now: Date = new Date()): Promise<{ 
   }
   return warnings;
 }
+
+/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
+export const checkCertificateExpiry: typeof checkCertificateExpiryUnscoped = (...args) => runAsSystem('cron: caducidad de certificados', () => checkCertificateExpiryUnscoped(...args));
+
+/** Con el contexto del departamento que recibe (RLS, ADR-0011), se llame desde donde se llame. */
+export const recordCertificateExpiry: typeof recordCertificateExpiryUnscoped = (tenantId, ...rest) => runAsTenant(tenantId, () => recordCertificateExpiryUnscoped(tenantId, ...rest));
+
+/** Con el contexto del departamento que recibe (RLS, ADR-0011), se llame desde donde se llame. */
+export const getCertificateStatus: typeof getCertificateStatusUnscoped = (tenantId, ...rest) => runAsTenant(tenantId, () => getCertificateStatusUnscoped(tenantId, ...rest));

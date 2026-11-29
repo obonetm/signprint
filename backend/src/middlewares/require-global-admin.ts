@@ -1,3 +1,4 @@
+import { runAsSystem } from '../lib/tenant-context';
 import { Request, Response, NextFunction } from 'express';
 import { DEFAULT_TENANT_SLUG, ROLES } from '../constants';
 import prisma from '../lib/prisma';
@@ -31,7 +32,8 @@ export const requireGlobalAdmin = async (req: Request, res: Response, next: Next
       }
       req.currentUser = { id: sa.userId, role: ROLES.SUPERADMIN, name: sa.name };
       req.operatorId = `SUPERADMIN:${sa.name}`;
-      next();
+      // La administración global cruza departamentos por diseño: rol app_superadmin (ADR-0011)
+      runAsSystem('administración global (SuperAdmin)', next);
       return;
     }
 
@@ -48,10 +50,10 @@ export const requireGlobalAdmin = async (req: Request, res: Response, next: Next
     }
 
     // Se re-valida contra la BD (rol y departamento actuales, no los del token)
-    const user = await prisma.user.findFirst({
+    const user = await runAsSystem('validar IT global', () => prisma.user.findFirst({
       where: { id: decoded.userId },
       include: { tenant: { select: { slug: true, isActive: true } } },
-    });
+    }));
 
     if (!user || user.role !== ROLES.IT || !user.tenant.isActive || user.tenant.slug !== DEFAULT_TENANT_SLUG) {
       res.status(403).json({ error: 'Acceso denegado: solo el departamento de IT por defecto o un SuperAdmin pueden administrar la plataforma.' });
@@ -71,7 +73,7 @@ export const requireGlobalAdmin = async (req: Request, res: Response, next: Next
     req.currentUser = user;
     req.tenantId = user.tenantId;
     req.operatorId = user.operatorId;
-    next();
+    runAsSystem('administración global (IT del departamento por defecto)', next);
   } catch {
     res.status(401).json({ error: 'Token inválido o expirado' });
   }

@@ -6,6 +6,7 @@ import { Server } from 'socket.io';
 import { io as connectClient, Socket as ClientSocket } from 'socket.io-client';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenFor, makeTenant, makeUser, prisma, sessionFor } from '../helpers';
+import appPrisma from '../../lib/prisma';
 import { seedInitialData } from '../../bootstrap/initial-data';
 import { registerSocketHandlers } from '../../socket/socket-auth';
 import { DEFAULT_TENANT_SLUG, MUST_CHANGE_SECRET_CODE } from '../../constants';
@@ -21,7 +22,7 @@ const pendingChange = (res: { status: number; body: { code?: string } }) => {
 
 describe('H-1 · credenciales iniciales del seed', () => {
   it('fuera de demo, departamento, IT y SuperAdmin nacen con mustChangeSecret', async () => {
-    await seedInitialData(prisma, { env: {} });
+    await seedInitialData(appPrisma, { env: {} });
     const tenant = await prisma.tenant.findUniqueOrThrow({ where: { slug: DEFAULT_TENANT_SLUG } });
     expect(tenant.mustChangeSecret).toBe(true);
     expect((await prisma.user.findFirstOrThrow({ where: { tenantId: tenant.id, role: 'IT' } })).mustChangeSecret).toBe(true);

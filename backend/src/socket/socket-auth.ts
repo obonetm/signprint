@@ -1,3 +1,4 @@
+import { runAsSystem } from '../lib/tenant-context';
 import type { Server, Socket } from 'socket.io';
 import { MUST_CHANGE_SECRET_CODE, tenantRoom } from '../constants';
 import prisma from '../lib/prisma';
@@ -23,7 +24,7 @@ function socketGateError(failure: GateFailure, mustChangeMessage: string): Error
  * del TOKEN, nunca de lo que diga el cliente: no se puede entrar en la sala de otro departamento.
  * Un SuperAdmin entra en la sala del departamento que impersona (auth.impersonateTenantId).
  */
-export async function authenticateSocket(socket: Socket, next: (err?: Error) => void): Promise<void> {
+async function authenticateSocketUnscoped(socket: Socket, next: (err?: Error) => void): Promise<void> {
   const auth = (socket.handshake.auth ?? {}) as { token?: unknown; tenantId?: unknown; impersonateTenantId?: unknown };
 
   if (typeof auth.token !== 'string' || auth.token.length === 0) {
@@ -102,3 +103,6 @@ export function registerSocketHandlers(io: Server): void {
     });
   });
 }
+
+/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
+export const authenticateSocket: typeof authenticateSocketUnscoped = (...args) => runAsSystem('autenticar conexión de Socket.io', () => authenticateSocketUnscoped(...args));

@@ -1,3 +1,4 @@
+import { runAsSystem } from '../lib/tenant-context';
 import prisma from '../lib/prisma';
 import { PRODUCT_NAME } from '../constants';
 import { AppError } from '../errors';
@@ -38,14 +39,14 @@ const SELECT = { id: true, totpSecretEnc: true, totpPendingEnc: true, totpEnable
 async function load(kind: TwoFactorKind, id: string): Promise<TotpFields> {
   const row = kind === 'user'
     ? await prisma.user.findUnique({ where: { id }, select: SELECT })
-    : await prisma.superAdmin.findUnique({ where: { id }, select: SELECT });
+    : await runAsSystem('cuenta de SuperAdmin', () => prisma.superAdmin.findUnique({ where: { id }, select: SELECT }));
   if (!row) throw new AppError('Cuenta no encontrada.', 404);
   return row;
 }
 
 async function save(kind: TwoFactorKind, id: string, data: TotpUpdate): Promise<void> {
   if (kind === 'user') await prisma.user.update({ where: { id }, data });
-  else await prisma.superAdmin.update({ where: { id }, data });
+  else await runAsSystem('cuenta de SuperAdmin', () => prisma.superAdmin.update({ where: { id }, data }));
 }
 
 export async function twoFactorStatus(kind: TwoFactorKind, id: string) {

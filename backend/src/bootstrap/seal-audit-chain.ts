@@ -1,3 +1,4 @@
+import { runAsSystem } from '../lib/tenant-context';
 import type { DbClient } from '../lib/prisma';
 import { GENESIS_HASH, appendAuditEntry, computeAuditHash, withAuditLock } from '../services/audit.service';
 
@@ -12,7 +13,7 @@ import { GENESIS_HASH, appendAuditEntry, computeAuditHash, withAuditLock } from 
  * Si un departamento ya tiene cadena y aparecen registros sin hash, NO se sellan (sería blanquear registros
  * insertados fuera del servicio): `verifyAuditChain` los informa como UNCHAINED_RECORD. Idempotente.
  */
-export async function sealLegacyAuditLogs(
+async function sealLegacyAuditLogsUnscoped(
   prisma: DbClient,
   log: Pick<Console, 'log' | 'warn'> = console
 ): Promise<{ sealedTenants: number; sealedRecords: number }> {
@@ -57,3 +58,6 @@ export async function sealLegacyAuditLogs(
   if (sealedRecords > 0) log.log(`[Audit] Cadena de auditoría sellada: ${sealedRecords} registros antiguos en ${sealedTenants} departamento(s).`);
   return { sealedTenants, sealedRecords };
 }
+
+/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
+export const sealLegacyAuditLogs: typeof sealLegacyAuditLogsUnscoped = (...args) => runAsSystem('arranque: sellar cadena de auditoría antigua', () => sealLegacyAuditLogsUnscoped(...args));

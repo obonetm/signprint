@@ -1,3 +1,4 @@
+import { runAsSystem } from '../lib/tenant-context';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import type { DbClient } from '../lib/prisma';
@@ -35,7 +36,7 @@ const randomPin = () => String(crypto.randomInt(0, 10000)).padStart(4, '0');
 const randomPassword = (bytes: number) => crypto.randomBytes(bytes).toString('base64url');
 const clean = (v: string | undefined) => (v && v.trim() !== '' ? v : undefined);
 
-export async function seedInitialData(prisma: DbClient, options: SeedOptions = {}): Promise<GeneratedCredential[]> {
+async function seedInitialDataUnscoped(prisma: DbClient, options: SeedOptions = {}): Promise<GeneratedCredential[]> {
   const cfg = options.env ? configFrom(options.env) : config;
   const log = options.log ?? (() => {});
   const demo = cfg.seedDemo;
@@ -132,7 +133,7 @@ export async function seedInitialData(prisma: DbClient, options: SeedOptions = {
  * Detecta instalaciones antiguas que siguen con las credenciales por defecto conocidas
  * (admin1234 / PIN 1234). No las cambia: avisa para que IT las rote.
  */
-export async function detectDefaultCredentials(prisma: DbClient): Promise<string[]> {
+async function detectDefaultCredentialsUnscoped(prisma: DbClient): Promise<string[]> {
   const warnings: string[] = [];
 
   for (const admin of await prisma.superAdmin.findMany({ select: { username: true, password: true } })) {
@@ -152,3 +153,9 @@ export async function detectDefaultCredentials(prisma: DbClient): Promise<string
   }
   return warnings;
 }
+
+/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
+export const seedInitialData: typeof seedInitialDataUnscoped = (...args) => runAsSystem('arranque: datos iniciales', () => seedInitialDataUnscoped(...args));
+
+/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
+export const detectDefaultCredentials: typeof detectDefaultCredentialsUnscoped = (...args) => runAsSystem('arranque: detectar credenciales por defecto', () => detectDefaultCredentialsUnscoped(...args));

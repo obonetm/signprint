@@ -1,3 +1,4 @@
+import { runAsSystem, runAsTenant } from '../lib/tenant-context';
 import crypto from 'crypto';
 import prisma from '../lib/prisma';
 import { AppError } from '../errors';
@@ -129,7 +130,7 @@ export function signPayload(secret: string, timestamp: number, body: string): st
 }
 
 /** Encola el evento para los webhooks activos del departamento suscritos a él. */
-export async function enqueueEvent(tenantId: string, event: WebhookEvent, documentId: string): Promise<number> {
+async function enqueueEventUnscoped(tenantId: string, event: WebhookEvent, documentId: string): Promise<number> {
   const hooks = await prisma.webhook.findMany({ where: { tenantId, active: true }, select: { id: true, events: true } });
   const targets = hooks.filter(h => { const ev = h.events.split(','); return ev.includes('*') || ev.includes(event); });
   if (targets.length === 0) return 0;
@@ -224,7 +225,7 @@ async function deliver(delivery: { id: string; event: string; payload: string; a
 }
 
 /** Envía las entregas pendientes que ya toca intentar. Una sola ejecución a la vez. */
-export async function processQueue(): Promise<number> {
+async function processQueueUnscoped(): Promise<number> {
   if (running) return 0;
   running = true;
   let sent = 0;
@@ -262,3 +263,9 @@ export function startWebhookWorker(): void {
   interval.unref?.();
   void processQueue();
 }
+
+/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
+export const processQueue: typeof processQueueUnscoped = (...args) => runAsSystem('trabajador de webhooks', () => processQueueUnscoped(...args));
+
+/** Con el contexto del departamento que recibe (RLS, ADR-0011), se llame desde donde se llame. */
+export const enqueueEvent: typeof enqueueEventUnscoped = (tenantId, ...rest) => runAsTenant(tenantId, () => enqueueEventUnscoped(tenantId, ...rest));

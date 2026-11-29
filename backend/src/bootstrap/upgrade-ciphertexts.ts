@@ -1,3 +1,4 @@
+import { runAsSystem } from '../lib/tenant-context';
 import type { DbClient } from '../lib/prisma';
 import { CryptoError, decryptString, encryptString, isLegacyCiphertext, isV2Ciphertext } from '../utils/crypto';
 import { settingContext } from '../services/settings-security';
@@ -9,7 +10,7 @@ import { settingContext } from '../services/settings-security';
  * Es idempotente: lo que ya está en v2 no se toca. Lo que no se pueda descifrar se deja como está y se avisa
  * (suele indicar un CRYPTO_SECRET distinto); no se borra ni se sobrescribe.
  */
-export async function upgradeLegacyCiphertexts(
+async function upgradeLegacyCiphertextsUnscoped(
   prisma: DbClient,
   log: Pick<Console, 'log' | 'warn'> = console
 ): Promise<{ upgraded: number; failed: number }> {
@@ -45,3 +46,6 @@ export async function upgradeLegacyCiphertexts(
   if (upgraded > 0) log.log(`[Cifrado] ${upgraded} secreto(s) migrados al formato AES-GCM.`);
   return { upgraded, failed };
 }
+
+/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
+export const upgradeLegacyCiphertexts: typeof upgradeLegacyCiphertextsUnscoped = (...args) => runAsSystem('arranque: migrar cifrados antiguos', () => upgradeLegacyCiphertextsUnscoped(...args));

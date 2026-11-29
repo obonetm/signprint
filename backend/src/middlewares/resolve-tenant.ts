@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { tenantStore } from '../lib/tenant-context';
+import { runAsTenant, tenantStore } from '../lib/tenant-context';
 
 import prisma from '../lib/prisma';
 import { sendError } from '../errors';
@@ -12,6 +12,8 @@ import { sendError } from '../errors';
  * 
  * Rutas excluidas: /api/tenants/login, /api/health (exacta)
  */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function resolveTenant() {
   const PUBLIC_PATHS = [
     '/api/tenants/login', 
@@ -40,10 +42,15 @@ export function resolveTenant() {
       return;
     }
 
+    // Un id que no es un UUID no puede existir (y PostgreSQL lo rechazaría al fijar app.tenant_id)
+    if (!UUID_RE.test(tenantId)) {
+      res.status(401).json({ error: 'Departamento no encontrado.' });
+      return;
+    }
+
     try {
-      const tenant = await prisma.tenant.findUnique({ 
-        where: { id: tenantId } 
-      });
+      // Con el contexto del propio departamento: la RLS solo le deja ver su fila (ADR-0011)
+      const tenant = await runAsTenant(tenantId, () => prisma.tenant.findUnique({ where: { id: tenantId } }));
 
       if (!tenant) {
         res.status(401).json({ error: 'Departamento no encontrado.' });

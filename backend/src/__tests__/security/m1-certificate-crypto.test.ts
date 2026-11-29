@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import { removeTestDb } from '../test-db';
 import { api, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
+import appPrisma from '../../lib/prisma';
 import { CryptoError, decryptString, encryptString, isLegacyCiphertext, isV2Ciphertext } from '../../utils/crypto';
 import { settingContext } from '../../services/settings-security';
 import { upgradeLegacyCiphertexts } from '../../bootstrap/upgrade-ciphertexts';
@@ -105,7 +106,7 @@ describe('M1 · migración de secretos antiguos', () => {
     await put(t4.tenant.id, 'smtp_pass', alreadyV2);
 
     const quiet = { log: jest.fn(), warn: jest.fn() };
-    const first = await upgradeLegacyCiphertexts(prisma, quiet);
+    const first = await upgradeLegacyCiphertexts(appPrisma, quiet);
     expect(first).toEqual({ upgraded: 3, failed: 1 });
     expect(quiet.warn).toHaveBeenCalledWith(expect.stringContaining(t3.tenant.id));
 
@@ -117,7 +118,7 @@ describe('M1 · migración de secretos antiguos', () => {
     expect(await get(t3.tenant.id, 'p12_password')).toBe(unreadable);          // no se destruye lo que no se puede leer
     expect(await get(t4.tenant.id, 'smtp_pass')).toBe(alreadyV2);
 
-    const second = await upgradeLegacyCiphertexts(prisma, quiet);
+    const second = await upgradeLegacyCiphertexts(appPrisma, quiet);
     expect(second.upgraded).toBe(0);
   });
 });

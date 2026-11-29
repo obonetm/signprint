@@ -33,6 +33,7 @@ propuesta ──► aceptada ──► sustituida (por un ADR posterior)
 | [0008](0008-licencia-pymupdf.md) | Licencia de PyMuPDF (AGPL-3.0) | aceptada (2026-11-29): sustituir | Dirección (con asesoría jurídica) | Todo el motor PDF |
 | [0009](0009-maquina-de-estados-estado-real.md) | Máquina de estados del documento: estado real y decisiones del issue #11 | aceptada (2026-11-28) | El usuario (responsable del producto), issue #11 | T-00.6 |
 | [0010](0010-estados-de-sellado.md) | Estados de sellado pendiente y error de sellado | aceptada (2026-11-29) | Responsable del producto | T-03.2, T-03.4 |
+| [0011](0011-contexto-de-tenant-y-roles-para-rls.md) | Contexto de tenant por consulta y roles de PostgreSQL para la RLS | aceptada (2026-11-29): opción B | IT | T-02.3a, T-02.3b, T-02.3c |
 
 Fuente de la lista: sección «Decisiones y riesgos» de [../PLAN_REMEDIACION.md](../PLAN_REMEDIACION.md).
 

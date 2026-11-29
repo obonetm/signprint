@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { runAsSystem, runAsTenant } from '../lib/tenant-context';
 import prisma from '../lib/prisma';
 import { AppError } from '../errors';
 import { audit } from './audit.service';
@@ -84,7 +85,9 @@ export async function authenticateApiKey(presented: unknown): Promise<Authentica
   if (typeof presented !== 'string') return null;
   const match = KEY_RE.exec(presented);
   if (!match) return null;
-  const row = await prisma.apiKey.findUnique({ where: { prefix: match[1] }, include: { tenant: { select: { isActive: true } } } });
+  // Antes de autenticar no hay departamento: la búsqueda por prefijo es global (ADR-0011)
+  const row = await runAsSystem('autenticar clave de API por prefijo', () =>
+    prisma.apiKey.findUnique({ where: { prefix: match[1] }, include: { tenant: { select: { isActive: true } } } }));
   // Se calcula el hash aunque no exista la clave: el tiempo de respuesta no revela qué prefijos existen
   const actual = sha256(presented);
   if (!row) return null;
@@ -93,7 +96,7 @@ export async function authenticateApiKey(presented: unknown): Promise<Authentica
   if (row.revokedAt || !row.tenant.isActive) return null;
 
   if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > LAST_USED_RESOLUTION_MS) {
-    await prisma.apiKey.update({ where: { id: row.id }, data: { lastUsedAt: new Date() } }).catch(() => {});
+    await runAsTenant(row.tenantId, () => prisma.apiKey.update({ where: { id: row.id }, data: { lastUsedAt: new Date() } })).catch(() => {});
   }
   return { id: row.id, tenantId: row.tenantId, name: row.name, scopes: parseScopes(row.scopes) };
 }

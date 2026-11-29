@@ -1,3 +1,4 @@
+import { runAsSystem } from '../lib/tenant-context';
 import bcrypt from 'bcryptjs';
 import { Response } from 'express';
 import prisma from '../lib/prisma';
@@ -21,7 +22,7 @@ function updateAccount(kind: Kind, id: string, data: { failedAttempts?: number |
   const select = { id: true, failedAttempts: true, lockedUntil: true } as const;
   return kind === 'user'
     ? prisma.user.update({ where: { id }, data, select })
-    : prisma.superAdmin.update({ where: { id }, data, select });
+    : runAsSystem('cuenta de SuperAdmin', () => prisma.superAdmin.update({ where: { id }, data, select }));
 }
 
 // Hash bcrypt de una cadena aleatoria: se compara cuando el usuario no existe para que el

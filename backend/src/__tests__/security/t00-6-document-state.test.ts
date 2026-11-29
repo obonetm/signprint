@@ -1,9 +1,11 @@
+import { runAsTenant } from '../../lib/tenant-context';
 import '../test-db';
 import fs from 'fs';
 import path from 'path';
 import ts from 'typescript';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
+import appPrisma from '../../lib/prisma';
 import {
   actorForRole, canTransition, createDocument, CREATION_EVENTS, DOCUMENT_ACTOR_KINDS, DOCUMENT_EVENTS, DOCUMENT_STATES,
   DOCUMENT_TRANSITIONS, DocumentTransitionError, FINAL_DOCUMENT_STATES, resolveTransition, transition,
@@ -265,10 +267,10 @@ describe('T-00.6 · transition() y createDocument() sobre la base de datos', () 
 
   it('B2: fuera de withAuditTransaction no hay transición (no quedaría auditada)', async () => {
     const doc = await newDoc('PENDING');
-    await expect(prisma.$transaction(tx => transition(tx, doc, 'CANCEL', { kind: 'IT', operatorId: 'IT' }, { description: 'x' })))
+    await expect(runAsTenant(t.tenant.id, () => appPrisma.$transaction(tx => transition(tx, doc, 'CANCEL', { kind: 'IT', operatorId: 'IT' }, { description: 'x' }))))
       .rejects.toThrow(/withAuditTransaction/);
-    await expect(prisma.$transaction(tx => createDocument(tx, 'UPLOAD', { kind: 'AGENT', operatorId: 'SYSTEM' },
-      { tenantId: t.tenant.id, originPc: 'PC', filename: 'sin-auditoria.pdf' }, 'x'))).rejects.toThrow(/withAuditTransaction/);
+    await expect(runAsTenant(t.tenant.id, () => appPrisma.$transaction(tx => createDocument(tx, 'UPLOAD', { kind: 'AGENT', operatorId: 'SYSTEM' },
+      { tenantId: t.tenant.id, originPc: 'PC', filename: 'sin-auditoria.pdf' }, 'x')))).rejects.toThrow(/withAuditTransaction/);
     expect((await prisma.document.findUniqueOrThrow({ where: { id: doc.id } })).status).toBe('PENDING');
     expect(await prisma.document.count({ where: { filename: 'sin-auditoria.pdf' } })).toBe(0);
   });
@@ -652,21 +654,21 @@ describe('T-00.6 · flujos existentes a través de la máquina de estados', () =
 
   it('M1/B4: la cancelación toma el actor del rol y distingue 403 (actor que nunca cancela) de 409 (estado)', async () => {
     const pending = await pdfDoc();
-    await expect(DocumentService.deleteDocument(pending.id, t.tenant.id, actorForRole('doctor', 'T6-ENF')))
+    await expect(runAsTenant(t.tenant.id, () => DocumentService.deleteDocument(pending.id, t.tenant.id, actorForRole('doctor', 'T6-ENF'))))
       .rejects.toMatchObject({ statusCode: 403, code: TRANSITION_FORBIDDEN });
-    await expect(DocumentService.deleteDocument(pending.id, t.tenant.id, actorForRole('administrative', 'T6-ADM')))
+    await expect(runAsTenant(t.tenant.id, () => DocumentService.deleteDocument(pending.id, t.tenant.id, actorForRole('administrative', 'T6-ADM'))))
       .rejects.toMatchObject({ statusCode: 403, code: TRANSITION_FORBIDDEN });
     expect(await statusOf(pending.id)).toBe('PENDING');
 
     // Carrera de la API v1 (ADR-0009): la ruta vio PENDING y una tablet lo reclamó antes de cancelar → 409, no 403
     const processing = await pdfDoc({ status: 'PROCESSING' });
-    await expect(DocumentService.deleteDocument(processing.id, t.tenant.id, { kind: 'INTEGRATION', operatorId: 'API:HIS' }))
+    await expect(runAsTenant(t.tenant.id, () => DocumentService.deleteDocument(processing.id, t.tenant.id, { kind: 'INTEGRATION', operatorId: 'API:HIS' })))
       .rejects.toMatchObject({ statusCode: 409, message: 'Conflicto de concurrencia: el documento no existe o ya no se puede cancelar.' });
     expect(await statusOf(processing.id)).toBe('PROCESSING');
 
     // Un firmado no se cancela: el 409 de siempre
     const completed = await pdfDoc({ status: 'COMPLETED' });
-    await expect(DocumentService.deleteDocument(completed.id, t.tenant.id, actorForRole('IT', 'T6-IT')))
+    await expect(runAsTenant(t.tenant.id, () => DocumentService.deleteDocument(completed.id, t.tenant.id, actorForRole('IT', 'T6-IT'))))
       .rejects.toMatchObject({ statusCode: 409, message: 'Conflicto de concurrencia: el documento no existe o ya no se puede cancelar.' });
     for (const d of [pending, processing, completed]) expect(await events(d.id)).toEqual([]);
   });

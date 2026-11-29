@@ -161,8 +161,19 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
     services = top.services;
   });
 
-  it('define los cinco servicios', () => {
-    expect(Object.keys(services).sort()).toEqual(['backend', 'db', 'frontend', 'proxy', 'python-engine']);
+  it('define los seis servicios', () => {
+    expect(Object.keys(services).sort()).toEqual(['backend', 'db', 'db-migrate', 'frontend', 'proxy', 'python-engine']);
+  });
+
+  it('db-migrate (de un solo uso) tiene el mismo endurecimiento y solo la red de la BD', () => {
+    const m = services['db-migrate'];
+    expect(m.read_only).toBe(true);
+    expect(m.cap_drop).toEqual(['ALL']);
+    expect(m.security_opt).toContain('no-new-privileges:true');
+    expect(m.cap_add ?? []).toEqual([]);
+    expect(m.ports).toBeUndefined();
+    expect(Object.keys(m.networks ?? {})).toEqual(['clinicsign-db']);
+    expect(m.deploy?.resources?.limits?.pids).toBeGreaterThan(0);
   });
 
   it.each(['backend', 'python-engine', 'frontend', 'proxy', 'db'])('%s: solo lectura, sin capacidades, sin escalada de privilegios, healthcheck y límite de procesos', (name) => {
@@ -192,9 +203,10 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
     expect(Object.keys(db.networks ?? {})).toEqual(['clinicsign-db']);
     expect(top.networks['clinicsign-db'].internal).toBe(true);
     for (const name of ['python-engine', 'frontend', 'proxy']) expect(Object.keys(services[name].networks ?? {})).not.toContain('clinicsign-db');
+    expect(services.backend.depends_on?.['db-migrate']?.condition).toBe('service_completed_successfully');
+    expect(services['db-migrate'].depends_on?.db?.condition).toBe('service_healthy');
     expect(db.volumes.filter(v => !v.read_only).map(v => v.target)).toEqual(['/var/lib/postgresql/data']);
     expect(db.tmpfs).toEqual(expect.arrayContaining(['/tmp', '/var/run/postgresql']));
-    expect(services.backend.depends_on?.db?.condition).toBe('service_healthy');
   });
 
   it('ningún servicio lleva secretos en variables de entorno (se verían con docker inspect)', () => {
@@ -207,10 +219,13 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
   });
 
   it('los secretos se montan como archivos y backend/motor los leen de /run/secrets', () => {
-    expect(Object.keys(top.secrets).sort()).toEqual(['crypto_secret', 'db_password', 'engine_api_key', 'engine_cert_password', 'jwt_secret', 'superadmin_jwt_secret']);
+    expect(Object.keys(top.secrets).sort()).toEqual(['crypto_secret', 'db_app_password', 'db_password', 'engine_api_key', 'engine_cert_password', 'jwt_secret', 'superadmin_jwt_secret']);
     const b = services.backend;
-    expect(b.secrets.map(s => s.source).sort()).toEqual(['crypto_secret', 'db_password', 'engine_api_key', 'jwt_secret', 'superadmin_jwt_secret']);
-    expect(b.environment.DB_PASSWORD_FILE).toBe('/run/secrets/db_password');
+    // ADR-0011: el backend se conecta como clinicsign_app y NO tiene la contraseña del superusuario (db_password)
+    expect(b.secrets.map(s => s.source).sort()).toEqual(['crypto_secret', 'db_app_password', 'engine_api_key', 'jwt_secret', 'superadmin_jwt_secret']);
+    expect(b.environment.DB_USER).toBe('clinicsign_app');
+    expect(b.environment.DB_PASSWORD_FILE).toBe('/run/secrets/db_app_password');
+    expect(services['db-migrate'].environment.DB_PASSWORD_FILE).toBe('/run/secrets/db_password');
     expect(services.db.secrets.map(s => s.source)).toEqual(['db_password']);
     expect(services.db.environment.POSTGRES_PASSWORD_FILE).toBe('/run/secrets/db_password');
     expect(b.environment.JWT_SECRET_FILE).toBe('/run/secrets/jwt_secret');
