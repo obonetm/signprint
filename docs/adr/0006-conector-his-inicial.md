@@ -65,5 +65,5 @@ Según el HIS del primer cliente (resultado de T-04.0/H-04). El plan no fija una
 ## Referencias
 
 - `backend/src/services/openapi.ts`, `backend/src/services/webhook.service.ts`, `sdk/`
-- `docs/IT_DEPLOYMENT_GUIDE.md` (webhooks), `docs/PLAN_EVOLUCION_FIRMA.md`
+- `docs/IT_DEPLOYMENT_GUIDE.md` (webhooks)
 - `docs/PLAN_REMEDIACION.md` (PD-04, T-04.0, T-04.5a a T-04.5e, H-04)
