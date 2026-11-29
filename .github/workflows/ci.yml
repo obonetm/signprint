@@ -6,17 +6,28 @@
 # Los nombres de los jobs (`name:`) son los nombres de los checks de GitHub: no los renombre sin actualizar la
 # lista de checks obligatorios de docs/PROTECCION_MAIN.md.
 #
-# Ahorro de minutos de Actions:
+# Ahorro de minutos de Actions (GitHub cobra cada job redondeado al minuto hacia arriba):
 # - `push` solo en main. Antes cada commit de una PR se ejecutaba dos veces (push y pull_request).
-# - En una PR, el job `changes` (scripts/ci-changes.sh) decide qué jobs hacen falta según los archivos que cambia;
-#   los demás quedan omitidos («skipped»), que para un check obligatorio cuenta como superado.
-# - El push a main y la ejecución manual lo ejecutan todo: si un filtro se queda corto, se ve ahí.
+# - Las PR en borrador no ejecutan nada: la CI corre al marcarlas «Ready for review» y en cada commit posterior.
+# - El job `changes` (scripts/ci-changes.sh) decide qué jobs hacen falta según los archivos que cambian, en la PR
+#   y en el push a main; los demás quedan omitidos («skipped»), que para un check obligatorio cuenta como superado.
+# - Las comprobaciones de pocos segundos (shellcheck, agente Windows, SDK) van dentro del job `changes` en lugar de
+#   gastar un minuto cada una.
+# - Imágenes Docker solo cuando cambian los Dockerfile, las dependencias o la configuración que copian: el código lo
+#   compilan ya los jobs del backend y la tablet.
+# - node_modules en caché por package-lock.json: con la caché no se ejecuta `npm ci`.
+# - Todos los jobs tienen `timeout-minutes`: un job colgado no consume hasta 6 horas.
+# - Red de seguridad: los lunes (y en la ejecución manual) se ejecuta todo, también las auditorías de dependencias.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    # Lunes 04:17 UTC: ejecución completa semanal (filtros que se hayan quedado cortos y CVE nuevas)
+    - cron: '17 4 * * 1'
   workflow_dispatch:
     inputs:
       e2e:
@@ -37,8 +48,9 @@ env:
 
 jobs:
   changes:
-    name: Cambios (qué jobs hacen falta)
+    name: Filtro y comprobaciones rápidas (scripts, agente, SDK)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       backend: ${{ steps.areas.outputs.backend }}
       frontend: ${{ steps.areas.outputs.frontend }}
@@ -58,51 +70,96 @@ jobs:
         id: areas
         env:
           EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          if [ "$EVENT" = pull_request ] && files=$(git diff --name-only HEAD^1 HEAD); then
-            printf '%s\n' "$files" | scripts/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
-          else
-            scripts/ci-changes.sh --all | tee -a "$GITHUB_OUTPUT"
-          fi
+          # Ante cualquier duda (commit anterior desconocido, push forzado, error de git) se ejecuta todo
+          case "$EVENT" in
+            pull_request)
+              if [ "$DRAFT" = true ]; then
+                scripts/ci-changes.sh --none
+              elif files=$(git diff --name-only HEAD^1 HEAD); then
+                printf '%s\n' "$files" | scripts/ci-changes.sh
+              else
+                scripts/ci-changes.sh --all
+              fi ;;
+            push)
+              if [[ ! "$BEFORE" =~ ^0*$ ]] && git fetch -q --depth=1 origin "$BEFORE" \
+                 && files=$(git diff --name-only "$BEFORE" HEAD); then
+                printf '%s\n' "$files" | scripts/ci-changes.sh
+              else
+                scripts/ci-changes.sh --all
+              fi ;;
+            *)
+              scripts/ci-changes.sh --all ;;
+          esac | tee -a "$GITHUB_OUTPUT"
+
+      # ── Comprobaciones de pocos segundos: aquí en lugar de un job (y un minuto) cada una ──
+      # Scripts de instalación. Solo errores en los antiguos: sus avisos de estilo se corregirán aparte
+      - name: Scripts (shellcheck)
+        if: steps.areas.outputs.shell == 'true'
+        run: |
+          shellcheck --severity=error setup-install.sh start_poc_mac.sh scripts/*.sh
+          # Los scripts nuevos (T-00.5 y el filtro de la CI) sí se exigen sin avisos
+          shellcheck scripts/check-licenses.sh scripts/ci-changes.sh scripts/ci-changes.test.sh
+      - name: Scripts (tests del filtro de la CI)
+        if: steps.areas.outputs.shell == 'true'
+        run: scripts/ci-changes.test.sh
+
+      - uses: actions/setup-node@v5
+        if: steps.areas.outputs.agent == 'true' || steps.areas.outputs.sdk == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # CI-2 (AUDITORIA): agente Windows
+      - name: Agente Windows (dependencias)
+        if: steps.areas.outputs.agent == 'true'
+        working-directory: windows-agent
+        run: npm ci
+      - name: Agente Windows (sintaxis y tests)
+        if: steps.areas.outputs.agent == 'true'
+        working-directory: windows-agent
+        run: npm test
+      - name: Agente Windows (auditoría de dependencias de producción)
+        if: steps.areas.outputs.agent == 'true'
+        working-directory: windows-agent
+        run: npm audit --omit=dev
+
+      # CI-2 (AUDITORIA): SDK de la API v1
+      - name: SDK TypeScript (tipos)
+        if: steps.areas.outputs.sdk == 'true'
+        run: npx --yes -p typescript@5.9.3 tsc -p sdk/typescript --noEmit
+      - uses: actions/setup-dotnet@v5
+        if: steps.areas.outputs.sdk == 'true'
+        with:
+          dotnet-version: '8.0.x'
+      - name: SDK .NET (compilación)
+        if: steps.areas.outputs.sdk == 'true'
+        run: dotnet build sdk/dotnet/ClinicSign.Client -c Release
 
   backend:
     name: Backend (tsc, lint, jest, audit)
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
-    # T-00.4: PostgreSQL 16 disponible para los tests, todavía sin usar. Los tests actuales siguen usando SQLite
-    # (DATABASE_URL no cambia). Lo consumirá PD-02 (T-02.2) leyendo TEST_POSTGRES_URL. Datos y contraseña son de
-    # usar y tirar: el contenedor vive solo en este runner efímero y no es accesible desde fuera.
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: clinicsign_test
-          POSTGRES_PASSWORD: clinicsign_test_ci
-          POSTGRES_DB: clinicsign_test
-        ports:
-          - 5432:5432
-        # GitHub espera a que el servicio esté sano antes de ejecutar los pasos
-        options: >-
-          --health-cmd "pg_isready -U clinicsign_test -d clinicsign_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      TEST_POSTGRES_URL: postgresql://clinicsign_test:clinicsign_test_ci@127.0.0.1:5432/clinicsign_test
+    # El servicio postgres:16 de T-00.4 se ha quitado mientras ningún test lo use (arrancarlo costaba tiempo en cada
+    # ejecución). T-02.2 lo vuelve a añadir cuando los tests pasen a PostgreSQL.
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
-      - run: npm ci
-      - name: PostgreSQL de pruebas disponible (aún no lo usan los tests)
-        run: timeout 10 bash -c 'exec 3<>/dev/tcp/127.0.0.1/5432'
+      # node_modules completo en caché: si package-lock.json no cambia, no se ejecuta `npm ci`
+      - uses: actions/cache@v4
+        id: node-modules
+        with:
+          path: backend/node_modules
+          key: node-modules-backend-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('backend/package-lock.json') }}
+      - if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci
       - run: npx prisma generate
       - name: Tipos
         run: npx tsc --noEmit
@@ -120,6 +177,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend-tablet
@@ -128,9 +186,13 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: frontend-tablet/package-lock.json
-      - run: npm ci --legacy-peer-deps
+      - uses: actions/cache@v4
+        id: node-modules
+        with:
+          path: frontend-tablet/node_modules
+          key: node-modules-frontend-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('frontend-tablet/package-lock.json') }}
+      - if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci --legacy-peer-deps
       - name: Tipos
         run: npx tsc --noEmit
       - name: Lint
@@ -147,6 +209,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.engine == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: python-pdf-engine
@@ -169,6 +232,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.escrow == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: tools/biometric-escrow
@@ -185,47 +249,6 @@ jobs:
       - name: Auditoría de dependencias
         run: pip-audit -r requirements.txt
 
-  # ── CI-2 (AUDITORIA): componentes que antes no se comprobaban ──────────────
-
-  windows-agent:
-    name: Agente Windows (sintaxis, audit)
-    needs: changes
-    if: needs.changes.outputs.agent == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: windows-agent
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: windows-agent/package-lock.json
-      - run: npm ci
-      - name: Sintaxis (no hay tests del agente todavía)
-        run: npm test
-      - name: Auditoría de dependencias de producción
-        run: npm audit --omit=dev
-
-  sdk:
-    name: SDK de la API v1 (TypeScript y .NET)
-    needs: changes
-    if: needs.changes.outputs.sdk == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - name: TypeScript (tipos)
-        run: npx --yes -p typescript@5.9.3 tsc -p sdk/typescript --noEmit
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '8.0.x'
-      - name: .NET (compilación)
-        run: dotnet build sdk/dotnet/ClinicSign.Client -c Release
-
   # ── T-00.5: licencias de las dependencias que se distribuyen (docs/LICENCIAS.md) ──
   # Falla si entra en producción una licencia que no esté en scripts/licenses/policy.json (lista de permitidas
   # explícita), y siempre ante copyleft fuerte (GPL, AGPL...): PyMuPDF se retiró con el ADR-0008. En desarrollo
@@ -235,6 +258,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.licenses == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -284,25 +308,12 @@ jobs:
             echo "El SDK de TypeScript ya tiene dependencias: añada su comprobación de licencias." >&2; exit 1
           fi
 
-  shell-scripts:
-    name: Scripts de instalación (shellcheck)
-    needs: changes
-    if: needs.changes.outputs.shell == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      # Solo errores por ahora: los avisos de estilo de los scripts existentes se corregirán aparte
-      - run: shellcheck --severity=error setup-install.sh start_poc_mac.sh scripts/*.sh
-      # Los scripts nuevos (T-00.5 y el filtro de la CI) sí se exigen sin avisos
-      - run: shellcheck scripts/check-licenses.sh scripts/ci-changes.sh scripts/ci-changes.test.sh
-      - name: Tests del filtro de la CI
-        run: scripts/ci-changes.test.sh
-
   docker-images:
     name: Imágenes Docker (build)
     needs: changes
     if: needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - name: Secretos de prueba (compose los exige aunque solo se construya)
@@ -312,17 +323,8 @@ jobs:
           echo "SECRETS_DIR=$RUNNER_TEMP/secrets" >> "$GITHUB_ENV"
       - run: docker compose build
 
-  # T-00.4: hueco reservado para el E2E de humo en cada PR. Está vacío a propósito hasta T-09.3 (que lo rellena
-  # y añade la suite nocturna); hoy solo deja constancia y pasa. No duplica el E2E completo manual (job `e2e`).
-  e2e-smoke:
-    name: E2E smoke (vacío hasta T-09.3)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Constancia
-        run: |
-          echo "e2e-smoke vacío hasta T-09.3 (E2E en cada PR y suite nocturna)."
-          echo "El E2E completo es el job manual «E2E (Playwright)»."
-
+  # El E2E de humo en cada PR llega con T-09.3. Hasta entonces no hay job reservado: uno vacío gastaba un minuto por
+  # ejecución sin comprobar nada. El E2E completo es manual (Actions → CI → Run workflow).
   e2e:
     name: E2E (Playwright)
     if: github.event_name == 'workflow_dispatch' && inputs.e2e
