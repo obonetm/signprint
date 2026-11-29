@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from pdf_canvas import A4, Box, PageCanvas, PdfDocument, text_width
 
-# ── Hoja de evidencias (plan de evolución, A4) ─────────────────────────────
+# ── Hoja de evidencias (funcionalidad A4) ─────────────────────────────
 # El backend envía un registro `clinicsign-evidence` (evidence-sheet.ts). El motor lo muestra como páginas finales
 # y lo incrusta tal cual como adjunto `evidence.json`, ANTES del sellado PAdES: el sello cubre ambos.
 

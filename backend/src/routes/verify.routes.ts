@@ -6,7 +6,7 @@ import { findPublicVerification, normalizeVerificationCode } from '../services/v
 import { config } from '../config-schema';
 
 /**
- * Verificación pública de documentos firmados por su CSV (plan de evolución, A6).
+ * Verificación pública de documentos firmados por su CSV (funcionalidad A6).
  *
  * Sin sesión ni departamento: la usa la página /verificar, que puede publicarse sola por el proxy
  * (ver nginx-verify-public.conf.example). Devuelve solo datos no personales; el PDF nunca se envía:

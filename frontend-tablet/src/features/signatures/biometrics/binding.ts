@@ -1,5 +1,5 @@
 // ============================================================================
-// Vinculación del vector biométrico con el documento (plan de evolución, A2/A3)
+// Vinculación del vector biométrico con el documento (funcionalidad A2/A3)
 // ============================================================================
 // Réplica exacta de backend/src/services/biometric-binding.ts: la forma canónica
 // (bindingAad) es la AAD de AES-GCM y el servidor la reconstruye para comprobarla.

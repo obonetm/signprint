@@ -1,23 +1,26 @@
-# Guía de pruebas — plan de evolución (A1–A6, F7, B1–B5)
+# Guía de pruebas
 
-Fecha: 2026-11-26 · Complementa el [plan de remediación](PLAN_REMEDIACION.md). Los planes anteriores (trabajo y evolución) se retiraron; siguen en el historial de git.
+Fecha: 2026-11-29 · Complementa el [plan de remediación](PLAN_REMEDIACION.md). Los identificadores A1–F7 son
+funcionalidades (anexo de [FUNCIONALIDADES.md](FUNCIONALIDADES.md)).
 
-Todo lo de las tareas A1–A5, F7, B1 y B2 está escrito **sin ejecutar**: 7 migraciones y unos 160 tests nuevos. Esta guía va de menos a más esfuerzo; cada nivel encuentra fallos distintos. No pase al siguiente hasta que el anterior esté en verde. Si algo falla, guarde la salida completa del comando.
+Esta guía va de menos a más esfuerzo; cada nivel encuentra fallos distintos. No pase al siguiente hasta que el anterior
+esté en verde. Si algo falla, guarde la salida completa del comando. La CI ejecuta el nivel 1 en cada PR y el 4 a mano.
 
 | Nivel | Qué prueba | Necesita | Tiempo |
 |---|---|---|---|
-| 1 | Compilación, lint, migraciones y tests automáticos | Node, Python | ~15 min |
+| 1 | Compilación, lint, migraciones y tests automáticos | Node, Python, Docker (PostgreSQL de tests) | ~15 min |
 | 2 | La aplicación en un PC con navegador | Nivel 1 | ~1 h |
 | 3 | Tablet real, lápiz y modo sin conexión (HTTPS) | Docker, una tablet | ~2 h |
 | 4 | Pruebas de punta a punta (Playwright) | Nivel 2 arrancado | ~15 min |
 
-Todos los comandos son de PowerShell y se ejecutan **desde la raíz del proyecto**.
+Los comandos son de PowerShell y se ejecutan **desde la raíz del proyecto**; en Linux o macOS son los mismos con la
+sintaxis de bash (README, «Desarrollo local»).
 
 ---
 
 ## 0. Preparación (una vez)
 
-Requisitos: Node 22 LTS (≥ 22.12), Python ≥ 3.11, Git y, para el nivel 3, Docker Desktop.
+Requisitos: Node 22 LTS (≥ 22.12), Python ≥ 3.11, Git y Docker Desktop (el backend necesita PostgreSQL 16).
 
 ```powershell
 winget install OpenJS.NodeJS.LTS
@@ -31,21 +34,7 @@ winget install Git.Git
 winget install Docker.DockerDesktop
 ```
 
-Cierre y vuelva a abrir la terminal después de instalar.
-
-**Guarde el estado actual antes de probar.** Si la carpeta no tiene repositorio git:
-
-```powershell
-git init; git add -A; git status
-```
-
-Compruebe en `git status` que no aparecen `.env`, `license.key`, bases de datos ni PDF (los excluye el `.gitignore`), y después:
-
-```powershell
-git commit -m "Plan de evolución: A1-A5, F7, B1, B2 (sin probar)"
-```
-
-Si el repositorio original con su historial está en otro equipo, lleve allí los cambios en una rama.
+Cierre y vuelva a abrir la terminal después de instalar. Trabaje en una rama propia creada desde `main` (AGENTS.md).
 
 > Si `python` no está en el PATH, sustitúyalo en los comandos por la ruta completa, por ejemplo `& "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe"`.
 
@@ -53,10 +42,10 @@ Si el repositorio original con su historial está en otro equipo, lleve allí lo
 
 ## Nivel 1 · Tests automáticos
 
-**Backend** (jest aplica él mismo las migraciones a una base de datos temporal, así que también las prueba):
+**Backend.** jest crea una BD PostgreSQL por archivo de test y le aplica las migraciones, así que también las prueba. Necesita el PostgreSQL de desarrollo (`127.0.0.1:55432`) o `TEST_DATABASE_URL`:
 
 ```powershell
-cd backend; npm ci; npx prisma generate; npx tsc --noEmit; npm run typecheck:tests; npm run lint; npx jest
+cd backend; npm ci; npm run db:test:up; npx prisma generate; npx tsc --noEmit; npm run typecheck:tests; npm run lint; npx jest
 ```
 
 **Tablet:**
@@ -79,9 +68,9 @@ cd tools\biometric-escrow; python -m venv .venv; .\.venv\Scripts\pip install -r 
 
 **En Windows** (no en Linux, CI ni Docker) es normal que fallen 13 tests de jest de 6 suites antiguas (`m1-certificate-crypto`, `l8-l9-print-profile-upload`, `f5-b3-b5-cors-permissions`, `biometric-key.service`, `m2-service-errors`, `m11-containers`): comprueban permisos POSIX 0600/0700, ejecutan scripts `bash` o simulan `lp`. Si existe `backend\.env` (el del nivel 2), fallan además 6 tests de `l7-tsa-certificate` y `h5-h7-engine-client`, porque leen ese archivo: renómbrelo mientras pasa jest. Si Vitest no consigue arrancar sus procesos a tiempo (antivirus en la primera ejecución), use `npx vitest run --maxWorkers=1`.
 
-Tests nuevos de este plan, por si hay que localizar un fallo:
+Tests de cada funcionalidad, por si hay que localizar un fallo:
 
-| Tarea | Backend (jest) | Tablet (Vitest) | Python |
+| Funcionalidad | Backend (jest) | Tablet (Vitest) | Python |
 |---|---|---|---|
 | A1 | — | `biometric-capture.test.ts` | — |
 | A2 | `a2-biometric-binding.test.ts` | `biometric-binding.test.ts` | — |
@@ -106,10 +95,10 @@ cd python-pdf-engine; $env:ENGINE_API_KEY='dev-engine-key-local-0123456789abcdef
 
 > El motor exige una `ENGINE_API_KEY` de **32 caracteres o más** (con una más corta no arranca) y debe ser la misma en el `.env` del backend.
 
-**2. Backend.** Cree `backend\.env` (no se versiona) con valores largos y aleatorios en los tres secretos:
+**2. Backend.** Arranque el PostgreSQL de desarrollo (`cd backend; npm run db:test:up`; usuario `postgres`, contraseña `test`, solo para desarrollo) y cree `backend\.env` (no se versiona) con valores largos y aleatorios en los tres secretos (`openssl rand -hex 32`):
 
 ```
-DATABASE_URL="file:./dev.db"
+DATABASE_URL="postgresql://postgres:test@127.0.0.1:55432/clinicsign"
 JWT_SECRET="cambie-esto-por-64-caracteres-aleatorios-1"
 SUPERADMIN_JWT_SECRET="cambie-esto-por-64-caracteres-aleatorios-2"
 CRYPTO_SECRET="cambie-esto-por-64-caracteres-aleatorios-3"
@@ -121,7 +110,7 @@ BIOMETRIC_KEYS_DIR="./keys-dev"
 Base de datos y datos de demostración (una vez). El seed no lee el `.env`: hay que pasarle `DATABASE_URL`:
 
 ```powershell
-cd backend; npx prisma migrate deploy; $env:SEED_DEMO='true'; $env:DATABASE_URL='file:./dev.db'; npx ts-node prisma/seed.ts
+cd backend; $env:DATABASE_URL='postgresql://postgres:test@127.0.0.1:55432/clinicsign'; npx prisma migrate deploy; $env:SEED_DEMO='true'; npx ts-node prisma/seed.ts
 ```
 
 Arranque:
@@ -160,10 +149,10 @@ docker compose up -d --build
 ```
 
 ```powershell
-docker compose logs backend
+docker compose logs db-migrate
 ```
 
-Las credenciales iniciales aparecen en el log, una sola vez. En la tablet abra `https://<IP-del-PC>` y acepte el aviso del certificado autofirmado. Procedimiento completo en la [guía de IT](IT_DEPLOYMENT_GUIDE.md).
+Las credenciales iniciales aparecen en el log del servicio `db-migrate` (carga los datos iniciales), una sola vez. En la tablet abra `https://<IP-del-PC>` y acepte el aviso del certificado autofirmado. Procedimiento completo en la [guía de IT](IT_DEPLOYMENT_GUIDE.md).
 
 ---
 
@@ -181,8 +170,10 @@ Después, en otra consola:
 cd e2e-tests; npm ci; npx playwright install chromium; npx playwright test
 ```
 
+Para probar contra la tablet de `npm run dev` (nivel 2), sin compilarla: `$env:E2E_BASE_URL='http://localhost:5173'` (Vite reenvía `/api` al backend). Las URL y las credenciales de demostración se pueden cambiar con las variables de `e2e-tests/helpers/env.ts`.
+
 Requisitos de los E2E:
-- **Seed de demostración** (`SEED_DEMO=true`) y las migraciones aplicadas (`npx prisma migrate deploy`).
+- **Seed de demostración** (`SEED_DEMO=true`, como en el nivel 2) y las migraciones aplicadas (`npx prisma migrate deploy`) en PostgreSQL.
 - **Agente compilado** en `backend/downloads/windows-agent.exe` (`cd windows-agent; npm ci; npm run build:exe`, y copiar `bin/windows-agent.exe`). Sin él, el instalador da 404.
 - Si el backend tiene `PUBLIC_BASE_URL`, pase la misma URL a las pruebas: `$env:E2E_PUBLIC_BASE_URL='http://localhost:3000'`.
 - Las pruebas crean lo que necesitan: la plantilla «Plantilla E2E (e2esign v3)» y el profesional `DOC-E2E-FIRMA` (IT no puede firmar). Se ejecutan en serie porque comparten la sesión y la tablet de demostración.
@@ -210,27 +201,13 @@ Requisitos de los E2E:
 
 ---
 
-## Resultados de la primera ejecución (2026-11-26, Windows 11, Node 22.23.5, Python 3.11.9)
+## Primera ejecución
 
-| Nivel | Resultado |
-|---|---|
-| 1 · Backend | `tsc` y lint OK; jest 464 correctos, 13 fallos propios de Windows (ver nivel 1), 11 omitidos. Todas las suites nuevas (A2–B2, F7) en verde |
-| 1 · Tablet | `tsc`, lint y build OK; Vitest 71/71 |
-| 1 · Motor PDF | pytest 101/101 |
-| 1 · Herramienta del custodio | pytest 20/20 |
-| 2 · Aplicación | Dos firmas completas en el navegador: plantilla con los 9 tipos de campo, identificación del paciente (DNI con letra errónea rechazado), testigo opcional sin firmar, PDF con hoja de evidencias y adjuntos, firma PAdES sobre el archivo entero, SHA-256 igual al de la auditoría; aviso informativo confirmado en la hoja; vector cifrado con clave de custodia y descifrado con 2 de 3 partes (acta «CORRECTO», 9 comprobaciones OK); con 1 parte, rechazado |
-| 4 · E2E | 15 correctos (tarea 0.3). La suite se actualizó al flujo actual: traspaso B3, plantilla propia, firma con un profesional sanitario y agente compilado. Al ponerla al día apareció un error real: con token de dispositivo y sesión a la vez, `GET /api/users` devolvía la lista sin roles y Configuración ocultaba las pestañas de IT (corregido en `requireDeviceOrUser`) |
-
-**Fallos encontrados y corregidos en la prueba:**
-1. **Subir un PDF tumbaba el backend** (cierre nativo 0xC0000005 en Windows): se terminaba el hilo de `pdf-parse` mientras liberaba su módulo nativo. El análisis del PDF pasa a un **proceso hijo** con memoria limitada, sin secretos en su entorno y que se mata si se pasa de tiempo (M7: 8/8).
-2. **Confirmar no se activaba tras el último trazo**: el lienzo informaba de «vacío» con un estado de React aún sin actualizar. Ahora se lee de una referencia (verificado en el navegador). Afectaba también a la firma libre.
-3. **Herramienta del custodio en Windows**: escribía el acta en cp1252 y fallaba con «≠»; ahora todo en UTF-8. Además silencia la traza de pyHanko con certificados autofirmados.
-4. **Test de A3** sin el `fieldId` que añadió B1 (solo tipos).
-
-**Pendiente de probar** (no se puede en un PC sin tablet): lápiz con presión (N2), modo sin conexión y despliegue Docker con HTTPS (nivel 3).
+La primera ejecución completa (2026-11-26, Windows 11, aún con SQLite) y los fallos que encontró están en el historial
+de git de este archivo. Hoy la referencia es la CI: backend, tablet, motor, herramienta del custodio y E2E.
 
 ## Qué hacer con los resultados
 
-- **Nivel 1 en rojo:** es lo esperable en código escrito sin ejecutar. Corregir antes de seguir; la mayoría serán tipos, imports o detalles de los tests.
+- **Nivel 1 en rojo:** corregir antes de seguir (la CI tampoco lo dejará pasar).
 - **Fallos en el nivel 2 o 3:** anotar el paso de la lista, lo que se esperaba y lo que pasó, y guardar captura y log (`docker compose logs backend python-engine`).
-- **Todo en verde:** commit, y marcar en el plan de evolución las tareas como probadas (hoy figuran como «hecho en código, sin ejecutar»).
+- **Todo en verde:** commit en la rama de la tarea y PR (AGENTS.md).

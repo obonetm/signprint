@@ -2,7 +2,7 @@ import { AppError } from '../errors';
 import type { EvidenceLevel } from './evidence-level';
 
 /**
- * Firmantes de un documento (plan de evolución, tarea B1).
+ * Firmantes de un documento (funcionalidad B1).
  *
  * Cada campo `firma` de la plantilla pertenece a un ROL (`signerRole`) y puede ser opcional (`signerOptional`).
  * Los campos del mismo rol forman un firmante («slot»), en el orden en que aparece el rol en la plantilla.

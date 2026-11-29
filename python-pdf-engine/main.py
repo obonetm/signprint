@@ -841,7 +841,7 @@ def validate_cert(
     }
 
 
-# ── Documento de revocación (plan de evolución, B5) ───────────────────────
+# ── Documento de revocación (funcionalidad B5) ───────────────────────
 # El backend pide un PDF de una página que identifica el consentimiento revocado (tipo, fecha, CSV y huella)
 # con las cajas de los campos dibujadas donde la plantilla de revocación las coloca. Se firma después como
 # cualquier otro documento: este endpoint solo genera el PDF sin firmar.

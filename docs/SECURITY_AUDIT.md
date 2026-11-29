@@ -1,4 +1,9 @@
-# Auditoría de seguridad — Clinical Print Sign
+# Auditoría de seguridad — ClinicSign
+
+> **Documento de referencia, no de estado.** Es la auditoría del 2026-10-27 (el producto se llamaba entonces «Clinical
+> Print Sign» y usaba SQLite y un modo standalone, ya retirados). Se conserva porque sus identificadores (C1–C4, H1–H8,
+> M1–M11, L…) los citan el código, los tests y la EIPD. El estado vigente de la seguridad está en
+> [PLAN_REMEDIACION.md](PLAN_REMEDIACION.md).
 
 Fecha: 2026-10-27 · Alcance: `backend/`, `python-pdf-engine/`, `windows-agent/`, `frontend-tablet/`, `docker-compose.yml`, `nginx-proxy.conf`, scripts de instalación.
 Método: lectura completa del código y **pruebas de concepto (PoC) ejecutadas** contra una copia aislada del backend (modo `NODE_ENV=production`, BD temporal con dos departamentos, motor Python real). Marca de verificación: **[PoC]** reproducido en ejecución · **[Código]** confirmado leyendo el código, no ejecutado.

@@ -4,7 +4,7 @@ import { isDocSignerRole, type DocSignerRole, type ResolvedSlot } from './signer
 import { config } from '../config-schema';
 
 /**
- * Campos de las plantillas (plan de evolución, tarea B2).
+ * Campos de las plantillas (funcionalidad B2).
  *
  *  firma, iniciales      → trazo manuscrito del firmante de su rol (al motor como 'firma')
  *  texto, numero         → los escribe el profesional (al motor como 'texto')

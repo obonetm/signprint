@@ -1,5 +1,5 @@
 // ============================================================================
-// Firmantes de un documento (plan de evolución, B1)
+// Firmantes de un documento (funcionalidad B1)
 // ============================================================================
 // Réplica de backend/src/services/signer-slots.ts: roles, agrupación de los campos
 // de firma por rol y validación de la identificación. El servidor vuelve a validar.

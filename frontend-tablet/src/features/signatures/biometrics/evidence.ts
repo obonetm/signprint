@@ -1,5 +1,5 @@
 // ============================================================================
-// Niveles de evidencia (plan de evolución, A3)
+// Niveles de evidencia (funcionalidad A3)
 // ============================================================================
 // Réplica de backend/src/services/evidence-level.ts. El nivel que cuenta lo calcula
 // el servidor; la tablet usa esta copia para avisar ANTES de enviar (pedir lápiz o

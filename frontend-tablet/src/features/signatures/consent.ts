@@ -1,5 +1,5 @@
 // ============================================================================
-// Denegación del consentimiento (plan de evolución, B4)
+// Denegación del consentimiento (funcionalidad B4)
 // ============================================================================
 // Espejo de backend/src/services/consent-decision.ts. El paciente (o su representante)
 // puede no dar su consentimiento: firma su negativa o no firma nada (negativa verbal, que

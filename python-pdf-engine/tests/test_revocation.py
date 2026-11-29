@@ -1,4 +1,4 @@
-"""Documento de revocación del consentimiento (plan de evolución, B5)."""
+"""Documento de revocación del consentimiento (funcionalidad B5)."""
 from main import evidence_lines
 from pdf_helpers import page_count, page_text
 

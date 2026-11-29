@@ -1,5 +1,5 @@
 // ============================================================================
-// Traspaso de la tablet a cada firmante (plan de evolución, B3)
+// Traspaso de la tablet a cada firmante (funcionalidad B3)
 // ============================================================================
 // El profesional prepara el documento y entrega la tablet a cada firmante distinto de él
 // (paciente, representante, testigo, intérprete). Ese firmante trabaja en un modo bloqueado

@@ -18,7 +18,7 @@ const OTHER_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAA
 const ELEMENTS = [{ tipo: 'firma', valor: PNG, x: 10, y: 10, width: 100, height: 40, pagina: 1 }];
 const RECORD = { format: 'clinicsign-biometric-capture', version: 1, fields: [{ fieldId: 'f1', strokes: [] }] };
 
-/** Regresión de A2 (plan de evolución): el vector biométrico queda ligado a documento, PDF, reclamo y firmas. */
+/** Regresión de la funcionalidad A2: el vector biométrico queda ligado a documento, PDF, reclamo y firmas. */
 describe('A2 · vector biométrico vinculado al documento', () => {
   let t: Awaited<ReturnType<typeof makeTenant>>;
   let nurse: string;

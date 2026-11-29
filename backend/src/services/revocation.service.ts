@@ -13,7 +13,7 @@ import { ENGINE_KEY_REJECTED_MESSAGE, engineFetch, looksLikePdf } from '../lib/e
 import { config } from '../config-schema';
 
 /**
- * Revocación del consentimiento (plan de evolución, tarea B5; Ley 41/2002, art. 8.5: «El paciente puede
+ * Revocación del consentimiento (funcionalidad B5; Ley 41/2002, art. 8.5: «El paciente puede
  * revocar libremente por escrito su consentimiento en cualquier momento»).
  *
  * La revocación es a su vez un documento que el paciente firma: el servidor genera un PDF de una página

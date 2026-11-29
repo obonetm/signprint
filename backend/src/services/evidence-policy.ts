@@ -2,7 +2,7 @@ import { AppError } from '../errors';
 import { classifyEvidence, isEvidenceLevel, levelRank, LEVEL_LABEL, type EvidenceLevel, type EvidenceSummary } from './evidence-level';
 
 /**
- * Política de evidencia por plantilla (plan de evolución, tarea A3).
+ * Política de evidencia por plantilla (funcionalidad A3).
  *
  * Cada elemento `firma` del `schemaJson` de la plantilla puede llevar:
  *   minEvidenceLevel?: 'N1' | 'N2' | 'N3'   nivel mínimo exigido a esa firma

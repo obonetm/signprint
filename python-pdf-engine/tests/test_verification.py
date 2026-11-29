@@ -1,4 +1,4 @@
-"""Código Seguro de Verificación y QR en el pie de cada página (plan de evolución, A6)."""
+"""Código Seguro de Verificación y QR en el pie de cada página (funcionalidad A6)."""
 import base64
 import json
 import re

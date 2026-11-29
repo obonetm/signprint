@@ -97,22 +97,23 @@ fuentes e incluir su aviso OFL. **[VALIDAR]** con el DPD y con IT.
 
 ### 3.4 `python-pdf-engine/` (55 paquetes de producción, con las transitivas)
 
+Recuento de `docs/licencias/inventario.csv` tras retirar PyMuPDF (ADR-0008).
+
 | Licencia (como la declara el paquete) | Paquetes |
 | --- | --- |
 | MIT / MIT License / MIT-0 | 23 |
-| BSD-3-Clause / 3-Clause BSD / BSD License | 12 |
+| BSD-3-Clause / 3-Clause BSD / BSD License | 14 |
 | Apache-2.0 / Apache Software License | 9 |
-| Combinaciones permisivas (`Apache-2.0 OR BSD-3-Clause`, `Apache-2.0 OR BSD-2-Clause`, `Apache-2.0 AND MIT`, `Apache ...; MIT ...`, numpy) | 5 |
+| Combinaciones permisivas (`Apache-2.0 OR BSD-3-Clause`, `Apache-2.0 OR BSD-2-Clause`, `Apache-2.0 AND MIT`, `Apache ...; MIT ...`, `BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0`) | 5 |
 | PSF-2.0 / Python Software Foundation License | 2 |
+| MIT-CMU (`pillow`) | 1 |
 | **MPL-2.0** (`certifi`) | 1 |
-| **AGPL-3.0 o comercial** (`pymupdf`) | 1 |
-| **Sin licencia declarada** (`pymupdf4llm`, `pymupdf_layout`) | 2 |
 
-### 3.5 `tools/biometric-escrow/` (32 paquetes de producción)
+### 3.5 `tools/biometric-escrow/` (30 paquetes de producción)
 
-Es un subconjunto del motor (mismas versiones: `cryptography`, `PyMuPDF`, `pyhanko`, `pyhanko-certvalidator` y sus
-transitivas). Los mismos cuatro hallazgos: PyMuPDF, `pymupdf4llm`, `pymupdf_layout` y `certifi`. Ver
-`tools/biometric-escrow/requirements.txt:1-8`.
+Es un subconjunto del motor (mismas versiones: `cryptography`, `pypdf`, `pyhanko`, `pyhanko-certvalidator` y sus
+transitivas; ver `tools/biometric-escrow/requirements.txt`). MIT 11, BSD 7, Apache 6, combinaciones permisivas 4, PSF 1
+y `certifi` (MPL-2.0) 1: el único hallazgo es `certifi`.
 
 ### 3.5 bis SDK
 

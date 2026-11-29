@@ -1,5 +1,5 @@
 /**
- * Lectura en voz alta con la Web Speech API del navegador (plan de evolución, B3).
+ * Lectura en voz alta con la Web Speech API del navegador (funcionalidad B3).
  * Sin servicios externos: la síntesis la hace el propio dispositivo. Chrome corta los textos largos,
  * así que se lee por fragmentos de frases.
  */

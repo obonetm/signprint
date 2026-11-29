@@ -1,6 +1,9 @@
 # Firma biométrica de documentos clínicos — base técnica para la EIPD y el informe jurídico
 
-Fecha: 2026-11-26 · Tarea F7 del plan de evolución (retirado; en el historial de git) · Estado: **borrador técnico para revisión**
+Fecha: 2026-11-26 · Funcionalidad F7 · Estado: **borrador técnico para revisión**
+
+Los identificadores entre paréntesis (A1 a F7) son funcionalidades: su nombre está en el anexo de
+[FUNCIONALIDADES.md](FUNCIONALIDADES.md). Los M y L son hallazgos de la [auditoría de seguridad](SECURITY_AUDIT.md).
 
 > **Qué es y qué no es este documento.** Lo ha preparado el equipo de desarrollo a partir del código. Describe con exactitud qué datos trata el sistema, dónde, cómo los protege y qué límites tiene. **No es asesoramiento jurídico** ni sustituye a la Evaluación de Impacto (EIPD) que debe firmar el responsable del tratamiento con el Delegado de Protección de Datos (DPO), ni al informe de la asesoría jurídica. Las partes que les corresponden están marcadas **[DPO]**, **[Asesoría]** o **[IT]**. Las referencias al código permiten comprobar cada afirmación.
 >
@@ -17,7 +20,7 @@ Recoger la firma manuscrita, en tablet, de documentos clínicos generados por lo
 - Encargados: **[DPO]** proveedor del software si presta soporte con acceso a datos; prestador del sello de tiempo (TSA), que solo recibe un hash; custodio externo de una parte de la clave biométrica, si lo hay.
 
 ### 1.2 Interesados
-Pacientes (y, en su caso, representantes legales, testigos e intérpretes cuando llegue la tarea B1), y profesionales sanitarios que firman o validan.
+Pacientes (y, en su caso, representantes legales, testigos e intérpretes: varios firmantes, B1), y profesionales sanitarios que firman o validan.
 
 ### 1.3 Datos tratados
 

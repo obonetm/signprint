@@ -16,7 +16,7 @@ export interface RevocationTarget {
 }
 
 /**
- * Registro de evidencias de una firma (plan de evolución, tarea A4).
+ * Registro de evidencias de una firma (funcionalidad A4).
  *
  * El backend lo construye ANTES de sellar y el motor PDF:
  *  - lo muestra como página final («Hoja de evidencias de firma»),
