@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'async_hooks';
 import { createHash, randomUUID } from 'crypto';
-import type { AuditLog } from '@prisma/client';
+import type { AuditLog, Prisma } from '@prisma/client';
 import { runAsSystem, runAsTenant } from '../lib/tenant-context';
 import prisma, { type DbTx } from '../lib/prisma';
 import { DEFAULT_TENANT_SLUG } from '../constants';
@@ -228,14 +228,27 @@ export interface AuditChainResult {
 const VERIFY_BATCH = 500;
 
 /** Recorre la cadena del departamento y devuelve el primer registro roto. No lanza por una cadena rota. */
+/** Lo mínimo que necesita la verificación de la cadena: también vale una transacción de otro cliente (T-02.4). */
+export interface AuditChainReader {
+  auditLog: {
+    findMany(args: { where: Prisma.AuditLogWhereInput; orderBy: Prisma.AuditLogOrderByWithRelationInput; take: number }): PromiseLike<AuditLog[]>;
+    findFirst(args: { where: Prisma.AuditLogWhereInput; orderBy: Prisma.AuditLogOrderByWithRelationInput }): PromiseLike<AuditLog | null>;
+  };
+}
+
 async function verifyAuditChainUnscoped(tenantId: string): Promise<AuditChainResult> {
+  return verifyAuditChainWith(prisma, tenantId);
+}
+
+/** Verifica la cadena de un departamento leyendo con `db` (la migración desde SQLite la usa dentro de su transacción). */
+export async function verifyAuditChainWith(db: AuditChainReader, tenantId: string): Promise<AuditChainResult> {
   let checked = 0;
   let expectedSeq = 1;
   let prevHash = GENESIS_HASH;
   let head: AuditChainResult['head'] = null;
 
   for (;;) {
-    const batch = await prisma.auditLog.findMany({
+    const batch = await db.auditLog.findMany({
       where: { tenantId, chainSeq: { gte: expectedSeq } },
       orderBy: { chainSeq: 'asc' },
       take: VERIFY_BATCH,
@@ -261,7 +274,7 @@ async function verifyAuditChainUnscoped(tenantId: string): Promise<AuditChainRes
   }
 
   // Tras el sellado inicial (bootstrap/seal-audit-chain.ts) no debe quedar ningún registro fuera de la cadena
-  const unchained = await prisma.auditLog.findFirst({
+  const unchained = await db.auditLog.findFirst({
     where: { tenantId, OR: [{ chainSeq: null }, { hash: null }, { prevHash: null }] },
     orderBy: { timestamp: 'asc' },
   });

@@ -46,9 +46,7 @@ La base de datos es PostgreSQL 16, en su propio contenedor (`clinicsign-db`), si
 
 **Aislamiento entre departamentos en la base de datos (ADR-0011).** PostgreSQL aplica Row-Level Security en todas las tablas: el backend se conecta como `clinicsign_app`, un rol sin privilegios propios que en cada consulta adopta `app_user` (solo las filas de su departamento) o `app_superadmin` (operaciones globales). Antes del backend se ejecuta una vez el servicio `clinicsign-db-migrate`, que aplica las migraciones, fija la contraseña de `clinicsign_app` y carga los datos iniciales, y termina (`docker compose ps -a` lo muestra como `Exited (0)`; si termina con otro código, el backend no arranca: revise `docker logs clinicsign-db-migrate`). La contraseña del superusuario (`db_password`) solo la tienen el contenedor de la BD y `db-migrate`, nunca el backend.
 
-> **Transición a PostgreSQL (PD-02).** Hasta que lleguen la migración de datos desde SQLite (T-02.4) y las copias con `pg_dump` (T-02.5), los scripts de copia y restauración siguen siendo los de SQLite y **no copian PostgreSQL**: no despliegue esta versión en un hospital con datos reales hasta completar ambas tareas.
-
-No copie `./volumes` con `rsync` con el servicio en marcha: la BD SQLite puede quedar a medio escribir. Use los scripts de la instalación (tarea F1), que la copian en caliente de forma coherente (`VACUUM INTO`), cifran cada copia con AES-256 y guardan la huella de cada archivo.
+No copie `./volumes/pg` con `rsync` con el servicio en marcha: los archivos de PostgreSQL copiados en caliente no forman una BD coherente. Use los scripts de la instalación, que vuelcan la BD en caliente con `pg_dump` (más los roles y el recuento de filas por tabla), cifran cada copia con AES-256 y guardan la huella de cada archivo. El archivado continuo de WAL (recuperación a un instante) aún no está: la pérdida máxima es lo que pase desde la última copia diaria.
 
 **Dos copias separadas, con destinos y contraseñas distintos:**
 
@@ -70,13 +68,35 @@ openssl rand -base64 32 > /root/clinicsign-backup.pass; openssl rand -base64 32 
 BACKUP_DEST=/media/usb/clinicsign-claves BACKUP_PASSPHRASE_FILE=/root/clinicsign-claves.pass BACKUP_RETENTION_DAYS=0 ./scripts/backup.sh --keys
 ```
 
-**Ensayo trimestral (obligatorio):** compruebe que la copia más reciente se puede restaurar, sin tocar el servicio. Descifra, comprueba las huellas y la integridad de la BD y cuenta documentos y PDF. Guarde la salida como evidencia.
+**Prueba de restauración semanal (recomendada) y ensayo trimestral (obligatorio):** `scripts/restore-test.sh` restaura la copia en un PostgreSQL **temporal y sin red**, sin tocar el servicio, y comprueba las huellas, que el volcado se restaura sin errores, que el recuento de cada tabla coincide con el de la copia, la cadena de auditoría de cada departamento y que un PDF firmado al azar coincide con su huella en la BD. Termina con error si algo falla. `restore.sh --drill` hace lo mismo. Guarde la salida como evidencia.
 
 ```bash
+# Semanal (cron de root, lunes 05:00), sobre la copia más reciente
+0 5 * * 1 cd /opt/clinicsign && BACKUP_PASSPHRASE_FILE=/root/clinicsign-backup.pass ./scripts/restore-test.sh "$(ls -t /mnt/nas/clinicsign/clinicsign-datos-*.tar.gz.enc | head -1)" >> /var/log/clinicsign-restore-test.log 2>&1
+
+# Ensayo a mano
 BACKUP_PASSPHRASE_FILE=/root/clinicsign-backup.pass ./scripts/restore.sh /mnt/nas/clinicsign/clinicsign-datos-AAAAMMDD-HHMMSS.tar.gz.enc --drill
 ```
 
-**Restauración real:** igual, con `--yes` en lugar de `--drill`. Para el backend, aparta la BD y los PDF actuales (`*.pre-restore-FECHA`, no se borra nada), pone los de la copia y lo vuelve a arrancar; las migraciones pendientes se aplican solas. Para restaurar las claves en un servidor nuevo, restaure primero la copia de claves (`--yes`) y después la de datos.
+**Restauración real:** igual, con `--yes` en lugar de `--drill`. Primero verifica la copia como el ensayo y, si no pasa, no toca nada. Después para el backend, aparta los PDF (`*.pre-restore-FECHA`) y la BD actual (la renombra a `clinicsign_pre_restore_FECHA`: no se borra), restaura el volcado, ejecuta `db-migrate` (migraciones pendientes y contraseña de `clinicsign_app`) y vuelve a arrancar el backend. Cuando compruebe que todo está bien, puede borrar la BD apartada (`docker exec clinicsign-db dropdb -U app_migrator clinicsign_pre_restore_FECHA`). Para restaurar las claves en un servidor nuevo, restaure primero la copia de claves (`--yes`) y después la de datos. Las copias anteriores a PD-02 (con SQLite) no se restauran así: restáurelas con su versión y migre los datos.
+
+### Migración de una instalación con SQLite (PD-02, T-02.4)
+
+Una instalación anterior guarda sus datos en `volumes/db/dev.db` (SQLite). Los datos se copian a PostgreSQL con `migrate-sqlite-to-pg`, en una sola transacción: compara recuentos y huellas SHA-256 de cada tabla y verifica la cadena de auditoría de cada departamento **antes** de confirmar. Si algo no cuadra, no se confirma nada. El archivo SQLite nunca se modifica.
+
+1. Con la versión ANTERIOR todavía instalada: haga una copia (`backup.sh`) y arranque una vez la última versión con SQLite para que la BD esté en su última migración. Pare el servicio (`docker compose down`).
+2. Instale esta versión, ejecute `sudo ./scripts/migrate-secrets.sh` (genera `db_password` y `db_app_password`) y arranque solo la BD y sus migraciones: `docker compose up -d db-migrate` y espere a que termine (`docker wait clinicsign-db-migrate` debe devolver `0`).
+3. Prueba obligatoria (no confirma nada; imprime una ficha):
+   ```bash
+   docker compose run --rm --no-deps -v "$PWD/volumes/db:/legacy" db-migrate node dist/tools/migrate-sqlite-to-pg.js --sqlite /legacy/dev.db --dry-run
+   ```
+4. Si todo cuadra, la migración real con la ficha que imprimió la prueba:
+   ```bash
+   docker compose run --rm --no-deps -v "$PWD/volumes/db:/legacy" db-migrate node dist/tools/migrate-sqlite-to-pg.js --sqlite /legacy/dev.db --apply <ficha>
+   ```
+5. `docker compose up -d`, compruebe `/api/health`, la integridad de la auditoría desde el panel de IT y algún PDF firmado. Haga una copia nueva (`backup.sh`) y su prueba (`restore-test.sh`). Conserve `volumes/db` hasta estar seguro.
+
+La herramienta solo migra sobre una BD nueva (como mucho con los datos iniciales de `db-migrate`, que sustituye), exige que el origen esté en la última versión SQLite y rechaza identificadores que no sean UUID con un mensaje claro. El informe solo muestra nombres de tabla, recuentos y huellas.
 
 ### Custodia de la clave biométrica
 El vector biométrico de cada firma (presión, inclinación, tiempos) se cifra en la tablet con una clave pública. Quien tenga la clave **privada** puede leer esos datos, que son de categoría especial (RGPD art. 9). Por eso la privada **no debe estar en el servidor**: se genera y se reparte entre custodios con la herramienta [`tools/biometric-escrow`](../tools/biometric-escrow/README.md), en un equipo sin red. Hacen falta 2 de las 3 partes para descifrar un vector, y siempre con acta. La custodia es **interna** (decisión del 2026-11-26): las partes las guardan tres personas distintas del centro, por ejemplo DPO, IT y dirección.
