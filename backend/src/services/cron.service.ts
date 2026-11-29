@@ -14,6 +14,7 @@ export { MIN_EXPIRATION_HOURS, MAX_EXPIRATION_HOURS, PENDING_EXPIRATION_HOURS, r
 import { SocketService } from './socket.service';
 import { checkCertificateExpiry } from './certificate-expiry.service';
 import { logger } from '../lib/logger';
+import { runExclusive } from '../lib/redis';
 import { parsePathList, renewDueArchiveTimestamps } from './archive-renewal.service';
 
 /** B6: horas de caducidad de un documento según su plantilla. */
@@ -137,7 +138,7 @@ export const startCronJobs = () => {
   cron.schedule('0 * * * *', async () => {
     logger.info('[Cron] Iniciando limpieza de PDFs PENDING antiguos...');
     try {
-      await expirePendingDocuments();
+      await runExclusive('cron:expire-pending', 30 * 60000, expirePendingDocuments);
     } catch (error: unknown) {
       logger.error({ err: error }, '[Cron] [CRÍTICO] Fallo en la limpieza de documentos antiguos (Riesgo de llenado de disco local / DoS pasivo)');
     }
@@ -146,7 +147,7 @@ export const startCronJobs = () => {
   // Cada 5 minutos: liberar bloqueos PROCESSING abandonados
   cron.schedule('*/5 * * * *', async () => {
     try {
-      await releaseStaleLocks();
+      await runExclusive('cron:release-stale-locks', 4 * 60000, releaseStaleLocks);
     } catch (error: unknown) {
       logger.error({ err: error }, '[Cron] Fallo al liberar bloqueos de firma abandonados');
     }
@@ -159,8 +160,8 @@ export const startCronJobs = () => {
     sealing = true;
     try {
       const { SignatureService } = await import('./signature.service');
-      const counts = await SignatureService.retryPendingSeals();
-      if (counts.sealed || counts.failed) logger.info(counts, '[Cron] Sellados pendientes reintentados');
+      const counts = await runExclusive('cron:retry-pending-seals', 10 * 60000, () => SignatureService.retryPendingSeals());
+      if (counts && (counts.sealed || counts.failed)) logger.info(counts, '[Cron] Sellados pendientes reintentados');
     } catch (error: unknown) {
       logger.error({ err: error }, '[Cron] Fallo al reintentar los sellados pendientes');
     } finally {
@@ -171,7 +172,7 @@ export const startCronJobs = () => {
   // Cada día a las 7:00: aviso en el log si el certificado de sellado de algún departamento caduca en < 30 días (L7)
   cron.schedule('0 7 * * *', async () => {
     try {
-      await checkCertificateExpiry();
+      await runExclusive('cron:certificate-expiry', 10 * 60000, checkCertificateExpiry);
     } catch (error: unknown) {
       logger.error({ err: error }, '[Cron] Fallo al revisar la caducidad de los certificados');
     }
@@ -180,7 +181,8 @@ export const startCronJobs = () => {
   // 2. Purga RGPD (M9-b) - a las 3 AM diariamente
   cron.schedule('0 3 * * *', async () => {
     try {
-      const { purged, failed } = await purgeExpiredDocuments();
+      const result = await runExclusive('cron:gdpr-purge', 120 * 60000, purgeExpiredDocuments);
+      const { purged, failed } = result ?? { purged: 0, failed: 0 };
       if (purged > 0 || failed > 0) logger.info(`[Cron] Purga RGPD: ${purged} documentos purgados, ${failed} con error.`);
     } catch (error) {
       logger.error({ err: error }, '[Cron] [CRÍTICO] Fallo en la purga RGPD');
@@ -190,7 +192,7 @@ export const startCronJobs = () => {
   // E5: renovar los sellos de tiempo de archivo (PAdES B-LTA) que caducan pronto - a las 4:30 diariamente
   cron.schedule('30 4 * * *', async () => {
     try {
-      await renewDueArchiveTimestamps();
+      await runExclusive('cron:renew-archive-timestamps', 120 * 60000, () => renewDueArchiveTimestamps());
     } catch (error) {
       logger.error({ err: error }, '[Cron] Fallo al renovar los sellos de tiempo de archivo');
     }

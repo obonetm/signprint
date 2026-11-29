@@ -111,8 +111,9 @@ export function computeAuditHash(row: ChainFields): string {
 // ── Serialización por departamento ──────────────────────────────────────────
 // Cola de promesas por tenant: la siguiente escritura empieza cuando la anterior ha hecho commit, así nunca
 // dos transacciones leen el mismo "último hash". Es en proceso: el backend corre en un único proceso
-// (un contenedor). Si algún día hay varias réplicas, el índice único (tenantId, chainSeq) hace fallar la
-// segunda escritura en lugar de bifurcar la cadena.
+// (un contenedor). Con varias réplicas (T-02.6) la exclusión entre procesos la da `pg_advisory_xact_lock` dentro de
+// `withAuditTransaction`; el índice único (tenantId, chainSeq) sigue siendo la última red: la escritura que
+// llegara tarde fallaría en lugar de bifurcar la cadena.
 const tails = new Map<string, Promise<unknown>>();
 const held = new AsyncLocalStorage<ReadonlySet<string>>();
 
@@ -145,7 +146,12 @@ export function withAuditTransaction<T>(tenantId: string, fn: (tx: DbTx) => Prom
   // La transacción es siempre de UN departamento: se ejecuta con su contexto (rol app_user, RLS, ADR-0011), aunque
   // la llame un trabajo global o SuperAdmin
   return withAuditLock(tenantId, () => committedForSiem.run(written, () => transactionTenant.run(tenantId, () =>
-    runAsTenant(tenantId, () => prisma.$transaction(fn)))))
+    runAsTenant(tenantId, () => prisma.$transaction(async (tx) => {
+      // T-02.6: cerrojo entre réplicas del backend. La cola de arriba solo serializa dentro de UN proceso; este cerrojo de
+      // PostgreSQL (hasta el commit) hace que dos réplicas no lean el mismo «último hash» a la vez. Es la barrera de verdad.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${tenantId}, 0))`;
+      return fn(tx);
+    })))))
     .then(result => { forwardAuditToSiem(written); return result; });
 }
 

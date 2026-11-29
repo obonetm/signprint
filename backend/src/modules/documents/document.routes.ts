@@ -16,9 +16,11 @@ import {
 import { checkRole, allowLocalhostOrAuth } from '../../middlewares/check-role';
 import { requireTabletDevice } from '../../middlewares/device-auth';
 import rateLimit from 'express-rate-limit';
+import { sharedRateLimitStore } from '../../lib/redis';
 import { ROLES, SIGNER_ROLES, USER_ROLES } from '../../constants';
 
 const uploadLimiter = rateLimit({
+  store: sharedRateLimitStore('upload'), passOnStoreError: true,
   windowMs: 15 * 60 * 1000, // 15 minutos
   max: 100, // Máximo 100 peticiones por IP en 15 minutos
   message: { error: 'Demasiadas peticiones desde esta IP, intente de nuevo en 15 minutos.' }

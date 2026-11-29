@@ -25,7 +25,7 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | Preparación | −1 | 7 | 2 | 0 | 0 | Cerrada; quedan flecos (prueba de 1 h). |
 | PD-01 | 0 | 7 | 0 | 0 | 0 | Cerrado: sin privada en el servidor, sobre v2 con `alg`, adjunto bajo el sello y ceremonia de claves. Pendiente aparte: Shamir con librería auditada. |
 | PD-03 | 0 | 9 | 0 | 0 | 0 | Cerrado: B-LT por defecto, TSA de respaldo, sellado pendiente con reintentos, autovalidación y ampliación LTA con versiones. T-03.5 (HSM) descartada. |
-| PD-02 | 1 | 6 | 0 | 4 | 0 | PostgreSQL 16 con RLS forzada y contexto por consulta (ADR-0011), copias con pg_dump y prueba de restauración, archivado WAL con pgBackRest y prueba de PITR (T-02.0 a T-02.5b; ADR-0012). T-02.4 (migración de datos) se retiró: no había ninguna instalación con datos que migrar. jsonb hecho (T-02.1d, migración 0004). Falta el escalado horizontal (T-02.6). |
+| PD-02 | 1 | 7 | 0 | 3 | 0 | PostgreSQL 16 con RLS forzada y contexto por consulta (ADR-0011), copias con pg_dump y prueba de restauración, archivado WAL con pgBackRest y prueba de PITR (T-02.0 a T-02.5b; ADR-0012). T-02.4 (migración de datos) se retiró: no había ninguna instalación con datos que migrar. jsonb hecho (T-02.1d, migración 0004) y escalado horizontal preparado (T-02.6). |
 | PD-05 | 1 | 0 | 2 | 11 | 0 | Agente con clave por departamento y subida robusta; sin mTLS ni servicio. |
 | PD-06 | 1 | 0 | 3 | 2 | 0 | TLS 1.2/1.3 y HSTS; sin PKI ni guía MDM. |
 | PD-09 | 1 | 0 | 3 | 5 | 0 | TOTP y logs JSON; credenciales en el log, sin E2E automático. |
@@ -33,7 +33,7 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | PD-07 | 2 | 0 | 3 | 6 | 0 | Inventario y bloqueo de tablets; la cola offline va en claro. |
 | PD-08 | 2 | 0 | 2 | 4 | 0 | Cadena de hash por departamento; sin anclaje externo. |
 | PD-10 | 0 a 3 | 3 | 3 | 1 | 0 | Derecho de acceso y EIPD hechos; falta retención por tipo y ENS. |
-| **Total** | | **32** | **22** | **33** | **8** | |
+| **Total** | | **33** | **22** | **32** | **8** | |
 
 Las filas cuentan tareas y subtareas (T-xx.ya) según cómo esté dividido cada bloque, así que los números de bloques
 distintos no son comparables entre sí. Las tareas descartadas o retiradas no se cuentan.
@@ -42,7 +42,7 @@ Lo más importante según el estado real:
 
 1. **La fase 0 está cerrada** (T-03.5, HSM, descartada: ADR-0003 modificado). Sin clave privada biométrica en el servidor, sellado B-LT con TSA de respaldo, sellado pendiente cuando la TSA cae y autovalidación. Queda contratar las dos TSA cualificadas y el certificado de sello (H-02) y configurar `TSA_URLS` y `PADES_TRUST_ROOTS_FILE`.
 2. **PyMuPDF (AGPL-3.0) sustituido** (ADR-0008, 2026-11-29) por reportlab y pypdf, sin dependencias comerciales: el motor queda con licencias permisivas y T-01.3 desbloqueada. De paso, los campos de las páginas giradas caen donde los ve la tablet y la raya «—» de la hoja de evidencias se dibuja bien.
-3. **PD-02 (PostgreSQL) está casi cerrado**: PostgreSQL 16 con RLS, copias y recuperación a un instante. Falta el escalado horizontal (T-02.6); jsonb (T-02.1d) y el enum de estado en la BD (T-00.6) ya están hechos. Ya no bloquea PD-07, PD-08 ni parte de PD-04 y PD-05.
+3. **PD-02 (PostgreSQL) está casi cerrado**: PostgreSQL 16 con RLS, copias y recuperación a un instante. El escalado horizontal (T-02.6), jsonb (T-02.1d) y el enum de estado en la BD (T-00.6) ya están hechos; faltan las tareas de cron por departamento. Ya no bloquea PD-07, PD-08 ni parte de PD-04 y PD-05.
 4. **Mucho de las fases 1 a 3 ya existe con otro diseño** (API v1 para el HIS, cola de webhooks, inventario de tablets, derecho de acceso, EIPD): las órdenes se ajustan a lo que hay en lugar de rehacerlo (ver «Desfases» de cada PD).
 5. **Sin integración con el HIS por ahora** (decisión sobre el HIS): PD-04 se reduce a identificar al paciente, con la confirmación en la tablet activable desde el panel de IT.
 6. **Todas las decisiones abiertas están tomadas** (2026-11-29): ADR-0004, 0005, 0007 y 0008 aceptados, ADR-0010 nuevo, la decisión sobre el HIS («Alcance del piloto») y las decisiones de la sección «Decisiones y riesgos».
@@ -200,7 +200,7 @@ Alternativa descartada: un HSM en el servidor. Protege la clave de robo, pero el
 6. **T-02.5 Copias y restauración.** Orden: «Haz en scripts/ las copias con pg\_dump cifrado con age o gpg y archivado WAL con pgBackRest. Añade scripts/restore-test.sh que restaura en un contenedor temporal y ejecuta comprobaciones de integridad (recuentos, cadena de auditoría, un PDF al azar valida).»
    - **Estado (2026-11-29): Hecha.** `backup.sh` vuelca con `pg_dump` (formato custom), los roles (`pg_dumpall --roles-only`, sin contraseñas) y el recuento por tabla, cifrado con el mismo esquema AES-256/PBKDF2 de antes en lugar de age o gpg (mismas contraseñas y procedimientos de IT; sin herramientas nuevas en el servidor). `scripts/restore-test.sh` restaura en un postgres:16-alpine temporal sin red y comprueba recuentos, cadena de auditoría (con el código del backend) y un PDF firmado al azar; `restore.sh --drill` lo usa y `--yes` aparta la BD actual renombrándola. Job semanal `restore-test` en la CI (lunes y a mano) y cron semanal en la guía de IT. **T-02.5b (2026-11-29): Hecha.** Herramienta: pgBackRest (ADR-0012, aceptada el 2026-11-29 frente a WAL-G). Imagen `db/` (postgres:16-alpine con el paquete `pgbackrest` de Alpine) con `archive_mode=on` y `archive_timeout=60` (pérdida máxima ~1 min); repositorio cifrado AES-256 en su propio volumen (`PGBACKREST_REPO_PATH`, UID 70) con la contraseña en el secreto `pgbackrest_cipher_pass`; retención `PGBACKREST_RETENTION_FULL` copias completas. El contenedor conserva solo lectura, UID 70, sin capacidades y la red interna; el healthcheck crea la stanza y no da el contenedor por sano sin ella, y `verify-containers.sh` comprueba el archivado. `backup.sh` hace además la copia física (completa el domingo, diferencial el resto) y `restore-test.sh --pitr` restaura hasta un punto con nombre en un contenedor temporal sin red y comprueba que se detiene exactamente en él; va en el job semanal `restore-test` de la CI. Procedimiento de recuperación real a un instante en la guía de IT §3. Fusionada (PR #38).
 7. **T-02.6 Escalado horizontal.** Orden: «Añade el adaptador @socket.io/redis-adapter detrás de una variable `REDIS_URL` opcional y un servicio redis en compose (perfil `ha`). Verifica que no queda estado en memoria del proceso (colas, sesiones, bloqueos) y documenta los que haya.»
-   - **Estado (2026-11-29): Pendiente.** Estado en memoria a resolver antes de tener varias instancias: cerrojo de la cadena de auditoría (`audit.service.ts`; con dos réplicas se perderían eventos), límites de peticiones en memoria, caché de 30 s del estado de las tablets y `node-cron` duplicado.
+   - **Estado (2026-11-29): Hecha (el backend queda listo; desplegar varias réplicas es otra tarea).** `REDIS_URL` opcional (`config-schema.ts`, `.env.example`, Anexo C) y servicio `redis` (7.2, última con licencia BSD; sin persistencia; red interna) en el perfil `ha` de compose. Con `REDIS_URL`: adaptador de Socket.io, límites de peticiones compartidos (`rate-limit-redis`; si Redis cae no bloquean) y un cerrojo por trabajo para el cron y la cola de webhooks (`runExclusive`; si Redis falla el trabajo se salta ese turno). La cadena de auditoría la serializa PostgreSQL (`pg_advisory_xact_lock` en `withAuditTransaction`), con o sin Redis. La caché de 30 s de tablets queda por proceso: un bloqueo tarda ≤ 30 s en verse en cada réplica, igual que hoy en una. Inventario del resto del estado en memoria y requisitos para desplegar réplicas (sin `container_name`, afinidad de sesión de Socket.io y `uploads` compartido): docs/IT_DEPLOYMENT_GUIDE.md §5. Dependencias nuevas, todas MIT y de los equipos de Socket.io, express-rate-limit y Redis: `@socket.io/redis-adapter`, `redis` (cliente oficial) y `rate-limit-redis`; alternativa descartada: `ioredis` (igual de válida, pero el adaptador y el limitador ya documentan `redis`).
 
 ### Subdivisión
 
@@ -795,7 +795,7 @@ Toda variable nueva se añade a esta tabla y al esquema de validación (T-00.7a 
 | `TLS_CERT_FILE`, `TLS_KEY_FILE`, `TLS_CHAIN_FILE` | proxy | Obligatorias | Certificado de la PKI de test | TLS del servidor (PD-06) |
 | `AGENT_CA_KEY_FILE`, `AGENT_CA_CERT_FILE` | backend | Obligatorias | PKI de test | CA que firma certificados de agentes (PD-05) |
 | `AGENT_KEY_LEGACY_UNTIL` | backend | Fecha o vacío | Vacío | Fin del periodo de transición desde AGENT\_KEY |
-| `REDIS_URL` | backend | Solo con HA | Vacío | Adaptador de Socket.io para varias instancias |
+| `REDIS_URL` | backend | Solo con HA (`redis://redis:6379`; perfil `ha` de compose) | Vacío | Varias instancias: adaptador de Socket.io, límites de peticiones compartidos y cerrojo por trabajo (T-02.6); puede llevar contraseña, no se muestra en los errores |
 | `AUDIT_ANCHOR_SYSLOG` | backend | Recomendada | Vacío | Destino syslog TLS de las anclas (PD-08) |
 | `AUDIT_ANCHOR_S3_ENDPOINT`, `AUDIT_ANCHOR_S3_BUCKET`, `AUDIT_ANCHOR_S3_CREDENTIALS_FILE` | backend | Opcional | Vacío | Copia con Object Lock |
 | `SMTP_URL_FILE` | backend | Recomendada | Vacío | Alertas por correo a IT |
@@ -969,7 +969,7 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | T-08.4 | Verificador independiente de auditoría | T-08.2 | M | No | SR | 2 | Pendiente |
 | T-08.5 | Exportación de auditoría firmada | T-08.3b | S | No | SR | 2 | Parcial |
 | T-09.6 | Pruebas de carga continuas | T-00.9, T-09.3 | M | No | CI | 2 | Pendiente |
-| T-02.6 | Escalado horizontal con Redis | T-02.3b | M | No | SR | 3 | Pendiente |
+| T-02.6 | Escalado horizontal con Redis | T-02.3b | M | No | SR | 3 | Hecha |
 | T-10.1 | Retención configurable | T-02.3b | M | Sí | SR + H | 3 | Parcial |
 | T-10.2a | Texto informativo y firma sin biometría (backend) | — | S | Sí | CI | 3 | Parcial |
 | T-10.2b | Texto informativo y firma sin biometría (tablet) | T-10.2a | S | No | CI | 3 | Parcial |

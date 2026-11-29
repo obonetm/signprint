@@ -1,5 +1,9 @@
 import rateLimit from 'express-rate-limit';
 import { config } from '../config-schema';
+import { sharedRateLimitStore } from '../lib/redis';
+
+/** Cada limitador creado lleva su propio prefijo en Redis (T-02.6); el orden de creación es el mismo en todas las réplicas. */
+let instances = 0;
 
 /**
  * Limitador por IP para los endpoints de login. Solo cuenta las peticiones fallidas
@@ -9,6 +13,8 @@ import { config } from '../config-schema';
 export function createLoginLimiter(options: { max?: number; windowMs?: number } = {}) {
   const max = options.max ?? config.loginRateLimitMax;
   return rateLimit({
+    store: sharedRateLimitStore(`login-${instances++}`),
+    passOnStoreError: true, // Redis caído no debe impedir el login (se registra el error)
     windowMs: options.windowMs ?? 15 * 60 * 1000,
     max,
     standardHeaders: true,

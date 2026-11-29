@@ -1,6 +1,7 @@
 import { runAsSystem, runAsTenant } from '../lib/tenant-context';
 import type { Prisma } from '@prisma/client';
 import { toJson } from '../lib/json-column';
+import { runExclusive } from '../lib/redis';
 import crypto from 'crypto';
 import prisma from '../lib/prisma';
 import { AppError } from '../errors';
@@ -269,7 +270,9 @@ export function startWebhookWorker(): void {
 }
 
 /** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
-export const processQueue: typeof processQueueUnscoped = (...args) => runAsSystem('trabajador de webhooks', () => processQueueUnscoped(...args));
+// T-02.6: con varias réplicas, solo una procesa la cola a la vez (cerrojo en Redis); si no, una entrega se enviaría dos veces
+export const processQueue: typeof processQueueUnscoped = async (...args) =>
+  (await runExclusive('webhook-queue', 10 * 60_000, () => runAsSystem('trabajador de webhooks', () => processQueueUnscoped(...args)))) ?? 0;
 
 /** Con el contexto del departamento que recibe (RLS, ADR-0011), se llame desde donde se llame. */
 export const enqueueEvent: typeof enqueueEventUnscoped = (tenantId, ...rest) => runAsTenant(tenantId, () => enqueueEventUnscoped(tenantId, ...rest));

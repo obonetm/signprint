@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
+import { sharedRateLimitStore } from '../lib/redis';
 import { runAsTenant } from '../lib/tenant-context';
 import prisma from '../lib/prisma';
 import { authenticateApiKey, type ApiScope } from '../services/api-key.service';
@@ -57,6 +58,7 @@ export function requireScope(scope: ApiScope) {
 
 /** Límite por clave (no por IP: un HIS detrás de un proxy concentra todo su tráfico en una IP). */
 export const apiKeyRateLimit = rateLimit({
+  store: sharedRateLimitStore('api-v1'), passOnStoreError: true,
   windowMs: 60 * 1000,
   max: () => config.apiV1RateLimitPerMinute,
   keyGenerator: (req) => `api-key:${req.apiKey?.id ?? 'anon'}`,
