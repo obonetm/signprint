@@ -24,7 +24,7 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | --- | --- | --- | --- | --- | --- | --- |
 | Preparación | −1 | 6 | 3 | 0 | 0 | Cerrada; quedan flecos (protección de rama, D3, prueba de 1 h). |
 | PD-01 | 0 | 7 | 0 | 0 | 0 | Cerrado: sin privada en el servidor, sobre v2 con `alg`, adjunto bajo el sello y ceremonia de claves. Pendiente aparte: Shamir con librería auditada. |
-| PD-03 | 0 | 9 | 0 | 1 | 0 | B-LT por defecto, TSA de respaldo, sellado pendiente con reintentos, autovalidación y ampliación LTA con versiones. Falta T-03.5 (HSM). |
+| PD-03 | 0 | 9 | 0 | 0 | 0 | Cerrado: B-LT por defecto, TSA de respaldo, sellado pendiente con reintentos, autovalidación y ampliación LTA con versiones. T-03.5 (HSM) descartada. |
 | PD-02 | 1 | 0 | 3 | 8 | 0 | Sin empezar; hay filtro por tenant en la aplicación, sin RLS. |
 | PD-05 | 1 | 0 | 2 | 11 | 0 | Agente con clave por departamento y subida robusta; sin mTLS ni servicio. |
 | PD-06 | 1 | 0 | 3 | 2 | 0 | TLS 1.2/1.3 y HSTS; sin PKI ni guía MDM. |
@@ -33,11 +33,11 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | PD-07 | 2 | 0 | 3 | 6 | 0 | Inventario y bloqueo de tablets; la cola offline va en claro. |
 | PD-08 | 2 | 0 | 2 | 4 | 0 | Cadena de hash por departamento; sin anclaje externo. |
 | PD-10 | 0 a 3 | 3 | 3 | 1 | 0 | Derecho de acceso y EIPD hechos; falta retención por tipo y ENS. |
-| **Total** | | **25** | **26** | **38** | **8** | |
+| **Total** | | **25** | **26** | **37** | **8** | |
 
 Lo más importante según el estado real:
 
-1. **La fase 0 está cerrada salvo T-03.5 (HSM, opcional según el ADR-0003).** Sin clave privada biométrica en el servidor, sellado B-LT con TSA de respaldo, sellado pendiente cuando la TSA cae y autovalidación. Queda contratar las dos TSA cualificadas y el certificado de sello (H-02) y configurar `TSA_URLS` y `PADES_TRUST_ROOTS_FILE`.
+1. **La fase 0 está cerrada** (T-03.5, HSM, descartada: ADR-0003 modificado). Sin clave privada biométrica en el servidor, sellado B-LT con TSA de respaldo, sellado pendiente cuando la TSA cae y autovalidación. Queda contratar las dos TSA cualificadas y el certificado de sello (H-02) y configurar `TSA_URLS` y `PADES_TRUST_ROOTS_FILE`.
 2. **PyMuPDF (AGPL-3.0) sustituido** (ADR-0008, 2026-11-29) por reportlab y pypdf, sin dependencias comerciales: el motor queda con licencias permisivas y T-01.3 desbloqueada. De paso, los campos de las páginas giradas caen donde los ve la tablet y la raya «—» de la hoja de evidencias se dibuja bien.
 3. **PD-02 (PostgreSQL) no ha empezado** y bloquea PD-07, PD-08 y parte de PD-04 y PD-05. El modo standalone con SQLite se retira al migrar.
 4. **Mucho de las fases 1 a 3 ya existe con otro diseño** (API v1 para el HIS, cola de webhooks, inventario de tablets, derecho de acceso, EIPD): las órdenes se ajustan a lo que hay en lugar de rehacerlo (ver «Desfases» de cada PD).
@@ -52,7 +52,7 @@ Una fase empieza cuando se cumple el hito de la anterior; PD-10 avanza en parale
 | Fase | Contenido | Hito de salida | Estado |
 | --- | --- | --- | --- |
 | −1 Preparación | T-00.x | PKI de prueba, CI, contratos, configuración validada y ADR en `main` | Cerrada, con flecos |
-| 0 Legal y custodia | PD-01, PD-03 | Firmas con valor legal, biometría custodiada | Cerrada salvo T-03.5 (HSM) |
+| 0 Legal y custodia | PD-01, PD-03 | Firmas con valor legal, biometría custodiada | Cerrada |
 | 1 Plataforma segura | PD-02, PD-05, PD-06, PD-09 | Listo para piloto con pacientes reales | Por empezar (bases parciales) |
 | 2 Producto clínico | PD-04 (solo identificación del paciente), PD-07, PD-08 | Auditoría externa de seguridad superada | Por empezar (bases parciales) |
 | 3 Escala y cierre | Alta disponibilidad, ENS y EIPD validadas | Producción general | Por empezar |
@@ -952,7 +952,7 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | ID | Tarea | Cuándo | Desbloquea |
 | --- | --- | --- | --- |
 | H-01 | Ceremonia de claves biométricas con dos custodios y un testigo | Tras T-01.4 | Cierre de fase 0 |
-| H-02 | Contratar dos TSA cualificadas y obtener el certificado de sello (o HSM) | Ahora | Preproducción de fase 0 |
+| H-02 | Contratar dos TSA cualificadas y obtener el certificado de sello (.p12) | Ahora | Preproducción de fase 0 |
 | H-03 | Decidir los ADR-0004 a 0008 y las decisiones nuevas de la sección «Decisiones y riesgos» | Hecha el 2026-11-29 | Tareas que dependen de cada decisión |
 | H-04 | Descubrimiento del HIS con IT del hospital (respuestas a T-04.0) | Aplazada: sin cliente con HIS | Integración con el HIS |
 | H-05 | Configurar el MDM, distribuir la CA a las tablets y probar la guía T-06.4 | Tras T-06.4 | Cierre de fase 1 |
