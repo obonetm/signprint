@@ -38,6 +38,8 @@ const authoredStatus = (status: number) => (status >= 400 && status < 500) || [5
 const prismaMessages: Record<string, [number, string]> = {
   P2002: [409, 'Ya existe un registro con esos datos.'],
   P2025: [404, 'El registro no existe.'],
+  // PostgreSQL (PD-02): un identificador que no es un UUID válido no puede existir
+  P2023: [404, 'El registro no existe.'],
   P2003: [409, 'No se puede completar la operación: hay datos relacionados.'],
   P2014: [409, 'No se puede completar la operación: hay datos relacionados.'],
   P2000: [400, 'Datos no válidos.'],

@@ -43,10 +43,12 @@ export function retainUntil(signedAt: Date | null, createdAt: Date): Date {
 export async function findSubjectDocuments(tenantId: string, q: SubjectQuery) {
   const or: object[] = [];
   // extractedMetadata es el JSON de Document Intelligence o de la API v1: {"DNI":"…","NHC":"…",…}
-  if (q.nhc) or.push({ extractedMetadata: { contains: `"NHC":"${q.nhc}"` } });
+  // Sin distinguir mayúsculas: NHC y DNI se guardan tal como venían en el PDF o en la API v1, y en PostgreSQL
+  // `contains` sí distingue (en SQLite, LIKE no lo hacía) (PD-02)
+  if (q.nhc) or.push({ extractedMetadata: { contains: `"NHC":"${q.nhc}"`, mode: 'insensitive' } });
   if (q.dni) {
-    or.push({ extractedMetadata: { contains: `"DNI":"${q.dni}"` } });
-    or.push({ signatureSlots: { some: { signerIdNumber: q.dni } } });
+    or.push({ extractedMetadata: { contains: `"DNI":"${q.dni}"`, mode: 'insensitive' } });
+    or.push({ signatureSlots: { some: { signerIdNumber: { equals: q.dni, mode: 'insensitive' } } } });
   }
   return prisma.document.findMany({
     where: { tenantId, OR: or },

@@ -17,7 +17,10 @@ services:
     container_name: clinicsign-backend
     restart: unless-stopped
     depends_on:
-      - python-engine
+      db:
+        condition: service_healthy
+      python-engine:
+        condition: service_started
     environment:
       - NODE_ENV=production
       - PORT=3000
@@ -31,7 +34,11 @@ services:
       # Clave compartida con el motor PDF (cabecera X-Engine-Key)
       - ENGINE_API_KEY_FILE=/run/secrets/engine_api_key
       - PYTHON_ENGINE_URL=http://python-engine:8000
-      - DATABASE_URL=file:/app/data/dev.db
+      # PostgreSQL (PD-02): docker-entrypoint.sh compone DATABASE_URL con la contraseña del secreto db_password
+      - DB_HOST=db
+      - DB_NAME=clinicsign
+      - DB_USER=clinicsign
+      - DB_PASSWORD_FILE=/run/secrets/db_password
       # La licencia se valida contra license.key; en Docker no hay hardware binding
       - IS_DOCKER=true
       # URL pública usada por el instalador del agente Windows (obligatoria en producción)
@@ -94,13 +101,12 @@ services:
       - superadmin_jwt_secret
       - crypto_secret
       - engine_api_key
+      - db_password
     tmpfs:
       - /tmp
     volumes:
       # Volumen crítico para almacenar los PDFs y plantillas (persistencia On-Premise)
       - ${UPLOADS_VOLUME_PATH:-./volumes/uploads}:/app/uploads
-      # Persistencia de la Base de Datos SQLite On-Premise (fuera de /app/prisma para no ocultar las migraciones)
-      - ${DB_VOLUME_PATH:-./volumes/db}:/app/data
       # Claves biométricas: solo la parte PÚBLICA de la clave anterior (biometric_legacy_public.pem). La privada
       # nunca está en el servidor (T-01.1): si aparece biometric_private.pem, el backend no arranca.
       - ${KEYS_VOLUME_PATH:-./volumes/keys}:/app/secrets
@@ -117,6 +123,44 @@ services:
       start_period: 90s
     networks:
       - clinicsign-network
+      - clinicsign-db
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+          pids: 256
+
+  # ── Base de datos PostgreSQL 16 (PD-02) ──
+  # Solo en la red interna clinicsign-db (sin salida y sin puertos publicados): únicamente la alcanza el backend.
+  # Se ejecuta directamente como el usuario postgres de la imagen (UID 70), sin pasar por root.
+  db:
+    <<: *hardening
+    image: postgres:16-alpine
+    container_name: clinicsign-db
+    restart: unless-stopped
+    user: "70:70"
+    environment:
+      - POSTGRES_DB=clinicsign
+      - POSTGRES_USER=clinicsign
+      - POSTGRES_PASSWORD_FILE=/run/secrets/db_password
+      - POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --data-checksums
+    secrets:
+      - db_password
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql
+    volumes:
+      # Datos de PostgreSQL (el directorio debe pertenecer al UID 70; lo prepara setup-install.sh)
+      - ${PG_VOLUME_PATH:-./volumes/pg}:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "clinicsign", "-d", "clinicsign"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - clinicsign-db
     deploy:
       resources:
         limits:
@@ -258,8 +302,15 @@ secrets:
     file: ${SECRETS_DIR:-./secrets}/engine_api_key
   engine_cert_password:
     file: ${SECRETS_DIR:-./secrets}/engine_cert_password
+  db_password:
+    file: ${SECRETS_DIR:-./secrets}/db_password
 
 networks:
   clinicsign-network:
     name: clinicsign-network
     driver: bridge
+  # Red solo entre el backend y PostgreSQL: interna (sin salida a otras redes ni a Internet)
+  clinicsign-db:
+    name: clinicsign-db
+    driver: bridge
+    internal: true

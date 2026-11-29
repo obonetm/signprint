@@ -129,6 +129,8 @@ describe('M1 · subida de certificado', () => {
   let fetchSpy: jest.SpyInstance;
   const certsDir = path.join(process.cwd(), 'uploads', 'certs');
   const certFile = (t: { id: string }) => path.join(certsDir, `${t.id}.p12`);
+  // uploads/certs lo comparten los archivos de test que corren en paralelo: solo se miran y borran los de A y B
+  const ownCerts = () => (fs.existsSync(certsDir) ? fs.readdirSync(certsDir) : []).filter(f => f.startsWith(a.tenant.id) || f.startsWith(b.tenant.id));
   const tmpDir = path.join(process.cwd(), 'uploads', 'tmp');
   const tmpBefore = fs.existsSync(tmpDir) ? fs.readdirSync(tmpDir) : [];
 
@@ -157,7 +159,7 @@ describe('M1 · subida de certificado', () => {
   afterEach(async () => {
     fetchSpy.mockRestore();
     await prisma.setting.deleteMany({ where: { key: 'p12_password' } });
-    fs.rmSync(certsDir, { recursive: true, force: true });
+    for (const f of ownCerts()) fs.rmSync(path.join(certsDir, f), { force: true });
   });
   afterAll(() => { delete process.env.ENGINE_API_KEY; });
 
@@ -171,7 +173,7 @@ describe('M1 · subida de certificado', () => {
 
     expect(fs.readFileSync(certFile(a.tenant)).equals(P12)).toBe(true);
     expect(fs.statSync(certFile(a.tenant)).mode & 0o777).toBe(0o600);
-    expect(fs.readdirSync(certsDir)).toEqual([`${a.tenant.id}.p12`]);          // sin temporales
+    expect(ownCerts()).toEqual([`${a.tenant.id}.p12`]);          // sin temporales
     expect(fs.existsSync(tmpDir) ? fs.readdirSync(tmpDir) : []).toEqual(tmpBefore);      // multer ya no deja temporales
 
     const stored = (await storedPassword(a.tenant.id))!;
@@ -249,7 +251,7 @@ describe('M1 · subida de certificado', () => {
       const res = await upload(itA, { file: big });
       expect(res.status).toBe(413);
       expect(engineCalls()).toHaveLength(0);
-      expect(fs.existsSync(certsDir) ? fs.readdirSync(certsDir) : []).toEqual([]);
+      expect(ownCerts()).toEqual([]);
     });
 
     it('extensión no permitida → 400', async () => {
@@ -301,7 +303,7 @@ describe('M1 · uso del certificado al firmar', () => {
   afterEach(async () => {
     fetchSpy.mockRestore();
     await prisma.setting.deleteMany({ where: { key: 'p12_password' } });
-    fs.rmSync(certsDir, { recursive: true, force: true });
+    fs.rmSync(path.join(certsDir, `${t.tenant.id}.p12`), { force: true });   // solo el suyo: el directorio es compartido
   });
   afterAll(() => fs.rmSync(pdf, { force: true }));
 

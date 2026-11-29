@@ -60,19 +60,12 @@ const parseExpirationHours = (value: unknown): { value?: number | null; error?: 
   return { value: n };
 };
 
-const validateTemplatePayload = (res: Response, name: unknown, schemaJson: unknown) => {
-  if (!name || !schemaJson) {
-    res.status(400).json({ error: 'El nombre y el schemaJson son obligatorios' });
-    return false;
-  }
+/** Motivo por el que la plantilla no es válida, o null. No responde: así se puede limpiar antes de contestar. */
+const templatePayloadError = (name: unknown, schemaJson: unknown): string | null => {
+  if (!name || !schemaJson) return 'El nombre y el schemaJson son obligatorios';
   // A3: nivel mínimo de evidencia por firma
   // B1: rol de firmante y opcionalidad por firma
-  const policyError = validateTemplatePolicies(schemaJson) ?? validateTemplateSigners(schemaJson) ?? validateTemplateFields(schemaJson);
-  if (policyError) {
-    res.status(400).json({ error: policyError });
-    return false;
-  }
-  return true;
+  return validateTemplatePolicies(schemaJson) ?? validateTemplateSigners(schemaJson) ?? validateTemplateFields(schemaJson) ?? null;
 };
 
 // GET /api/templates
@@ -96,8 +89,12 @@ export const createTemplate = async (req: Request, res: Response) => {
   try {
     const { name, schemaJson, keywords, filenamePattern, requireFullRead } = req.body;
 
-    // ROB-19: multer ya guardó el PDF; si la plantilla no se crea, se borra para no dejarlo huérfano
-    if (!validateTemplatePayload(res, name, schemaJson)) return void discardUpload(req);
+    // ROB-19: multer ya guardó el PDF; si la plantilla no se crea, se borra (antes de responder) para no dejarlo huérfano
+    const payloadError = templatePayloadError(name, schemaJson);
+    if (payloadError) {
+      await discardUpload(req);
+      return res.status(400).json({ error: payloadError });
+    }
     const expiration = parseExpirationHours(req.body.expirationHours);
     if (expiration.error) {
       await discardUpload(req);
@@ -141,7 +138,8 @@ export const updateTemplate = async (req: Request, res: Response) => {
     const { name, schemaJson, keywords, filenamePattern, version, requireFullRead } = req.body;
     const fullRead = parseRequireFullRead(requireFullRead);
 
-    if (!validateTemplatePayload(res, name, schemaJson)) return;
+    const payloadError = templatePayloadError(name, schemaJson);
+    if (payloadError) return res.status(400).json({ error: payloadError });
     const expiration = parseExpirationHours(req.body.expirationHours);
     if (expiration.error) return res.status(400).json({ error: expiration.error });
 

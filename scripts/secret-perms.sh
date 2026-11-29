@@ -6,17 +6,20 @@
 #   - backend (usuario node, UID 1000):            jwt_secret, superadmin_jwt_secret, crypto_secret → 0600
 #   - motor PDF (usuario engine, UID 10001):       engine_cert_password                               → 0600
 #   - ambos:                                       engine_api_key (dueño 1000, grupo 10001)           → 0640
+#   - PostgreSQL (UID 70) y backend:               db_password (dueño 70, grupo 1000)                 → 0640
 # El directorio queda en 0700. Si chown falla (instalación sin sudo) se deja 0644 para que los
 # contenedores puedan arrancar, con un aviso para repetir la instalación con sudo.
 
 BACKEND_UID=1000
 ENGINE_UID=10001
+POSTGRES_UID=70
 
 secure_secret() {
     local file="$1" owner group mode
     case "$(basename "$file")" in
         engine_cert_password) owner=$ENGINE_UID;  group=$ENGINE_UID; mode=600 ;;
         engine_api_key)       owner=$BACKEND_UID; group=$ENGINE_UID; mode=640 ;;
+        db_password)          owner=$POSTGRES_UID; group=$BACKEND_UID; mode=640 ;;
         *)                    owner=$BACKEND_UID; group=$BACKEND_UID; mode=600 ;;
     esac
     if chown "$owner:$group" "$file" 2>/dev/null; then

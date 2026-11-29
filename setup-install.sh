@@ -56,7 +56,8 @@ if [[ "$use_nas" =~ ^[Ee]$ ]]; then
 fi
 UPLOADS_VOLUME_PATH="$BASE_VOLUME_PATH/uploads"
 SSL_CERTS_PATH="$BASE_VOLUME_PATH/certs"
-DB_VOLUME_PATH="$BASE_VOLUME_PATH/db"
+# Datos de PostgreSQL (PD-02). En instalaciones anteriores, volumes/db conserva la BD SQLite para migrarla (T-02.4)
+PG_VOLUME_PATH="$BASE_VOLUME_PATH/pg"
 KEYS_VOLUME_PATH="$BASE_VOLUME_PATH/keys"
 echo ""
 
@@ -119,6 +120,8 @@ write_secret_once jwt_secret
 write_secret_once superadmin_jwt_secret
 write_secret_once crypto_secret
 write_secret_once engine_api_key
+# Contraseña de PostgreSQL (PD-02): la leen el contenedor db y el backend (que compone DATABASE_URL)
+write_secret_once db_password
 # Contraseña del certificado de la clínica (ENGINE_CERT_FILE): vacío salvo que se configure; no se pisa si ya existe
 if [ ! -f "$SECRETS_DIR/engine_cert_password" ]; then write_secret engine_cert_password ""; fi
 
@@ -138,7 +141,7 @@ HTTPS_PORT=$HTTPS_PORT
 
 UPLOADS_VOLUME_PATH=$UPLOADS_VOLUME_PATH
 SSL_CERTS_PATH=$SSL_CERTS_PATH
-DB_VOLUME_PATH=$DB_VOLUME_PATH
+PG_VOLUME_PATH=$PG_VOLUME_PATH
 KEYS_VOLUME_PATH=$KEYS_VOLUME_PATH
 # Certificado de sellado de la clínica (se monta en /app/cert del motor); en la NAS si se eligió
 ENGINE_CERT_DIR=$BASE_VOLUME_PATH/engine-cert
@@ -172,16 +175,18 @@ fi
 echo -e "${GREEN}📁 Creando estructura de directorios persistentes...${NC}"
 mkdir -p "$UPLOADS_VOLUME_PATH"
 mkdir -p "$SSL_CERTS_PATH"
-mkdir -p "$DB_VOLUME_PATH"
+mkdir -p "$PG_VOLUME_PATH"
 mkdir -p "$KEYS_VOLUME_PATH"
 mkdir -p "$BASE_VOLUME_PATH/engine-cert"
 
 # 6. Ajustar permisos para los contenedores (El usuario 'node' suele tener UID 1000)
 echo -e "${GREEN}🔐 Ajustando permisos (chown UID 1000) para el acceso seguro de Docker...${NC}"
-chown -R 1000:1000 "$UPLOADS_VOLUME_PATH" "$SSL_CERTS_PATH" "$DB_VOLUME_PATH" "$KEYS_VOLUME_PATH" 2>/dev/null || echo -e "${YELLOW}⚠️ chown falló (requiere sudo). Ejecuta: sudo chown -R 1000:1000 $BASE_VOLUME_PATH${NC}"
+chown -R 1000:1000 "$UPLOADS_VOLUME_PATH" "$SSL_CERTS_PATH" "$KEYS_VOLUME_PATH" 2>/dev/null || echo -e "${YELLOW}⚠️ chown falló (requiere sudo). Ejecuta: sudo chown -R 1000:1000 $BASE_VOLUME_PATH${NC}"
+# PostgreSQL se ejecuta como UID 70 (usuario postgres de la imagen alpine) y exige su directorio en 0700
+chown -R 70:70 "$PG_VOLUME_PATH" 2>/dev/null && chmod 700 "$PG_VOLUME_PATH" || echo -e "${YELLOW}⚠️ chown falló (requiere sudo). Ejecuta: sudo chown -R 70:70 $PG_VOLUME_PATH && sudo chmod 700 $PG_VOLUME_PATH${NC}"
 # Solo las carpetas (755, para que el contenedor las recorra). Los archivos no se tocan: los PDF de pacientes,
 # la BD y key.pem deben seguir sin permiso de lectura para otros si el script se vuelve a ejecutar (B5).
-find "$UPLOADS_VOLUME_PATH" "$SSL_CERTS_PATH" "$DB_VOLUME_PATH" -type d -exec chmod 755 {} +
+find "$UPLOADS_VOLUME_PATH" "$SSL_CERTS_PATH" -type d -exec chmod 755 {} +
 chmod 700 "$KEYS_VOLUME_PATH"  # claves biométricas públicas (la privada la tienen los custodios, T-01.1)
 
 # 7. Generar certificado SSL auto-firmado
