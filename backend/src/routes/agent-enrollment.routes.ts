@@ -1,5 +1,8 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
+import { documentPdfUpload } from '../lib/uploads';
+import { uploadDocument } from '../modules/documents/document.controller';
+import { requireAgentCertificate } from '../middlewares/agent-cert-auth';
 import { checkRole } from '../middlewares/check-role';
 import { resolveTenant } from '../middlewares/resolve-tenant';
 import { ROLES } from '../constants';
@@ -9,6 +12,7 @@ import { sendError } from '../errors';
 /**
  * Agentes Windows (PD-05, T-05.1), montado en /api/v1/agents ANTES de la API v1 (que exige clave de API):
  *  - POST /enroll: sin sesión; lo autoriza el código de un solo uso (el departamento sale del código);
+ *  - POST /upload: certificado de cliente del agente (mTLS), sin X-Tenant-Id;
  *  - POST /enrollment-codes: IT del departamento (X-Tenant-Id + JWT). La lista y la revocación (API interna del panel,
  *    fuera del contrato público) están en /api/settings/agents.
  */
@@ -30,6 +34,16 @@ router.post('/enroll', enrollLimiter, async (req, res) => {
     sendError(res, error, 'No se pudo registrar el agente.');
   }
 });
+
+// T-05.2b: subida del agente con su certificado de cliente (mTLS). Departamento y agente salen del certificado;
+// nginx solo pasa el certificado en esta ruta. Límite por agente (no por IP: muchos PC comparten NAT).
+const uploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  keyGenerator: req => req.agentId ?? 'sin-agente',
+  message: { error: 'Demasiadas peticiones de este agente, intente de nuevo en 15 minutos.' },
+});
+router.post('/upload', requireAgentCertificate, uploadLimiter, documentPdfUpload.single('pdf'), uploadDocument);
 
 router.use(resolveTenant());
 const it = checkRole([ROLES.IT]);

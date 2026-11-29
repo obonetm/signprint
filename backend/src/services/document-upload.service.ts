@@ -27,6 +27,8 @@ interface UploadParams {
   actor: DocumentActor;
   /** T-05.3b: Idempotency-Key del agente ("sha256-<hex>"): activa la comprobación del hash y el rechazo de duplicados */
   idempotencyKey?: string;
+  /** T-05.2b: agente de origen para detectar duplicados: el agentId del certificado (por defecto, originPc) */
+  sourceAgent?: string;
 }
 
 export class DocumentUploadService {
@@ -140,7 +142,7 @@ export class DocumentUploadService {
       contentSha256 = await this.verifyIdempotencyKey(params.idempotencyKey, filePath);
       const since = new Date(Date.now() - config.uploadDuplicateWindowMinutes * 60_000);
       const duplicate = await prisma.document.findFirst({
-        where: { tenantId, sourceAgent: originPc, contentSha256, createdAt: { gte: since } },
+        where: { tenantId, sourceAgent: params.sourceAgent ?? originPc, contentSha256, createdAt: { gte: since } },
         select: { id: true },
       });
       if (duplicate) {
@@ -221,7 +223,7 @@ export class DocumentUploadService {
         deviceGroup,
         externalId: externalId ?? null,
         contentSha256,
-        sourceAgent: contentSha256 ? originPc : null,
+        sourceAgent: contentSha256 ? (params.sourceAgent ?? originPc) : null,
       }, receivedDescription);
       for (const event of followUpEvents) {
         await appendAuditEntry(tx, { ...event, documentId: created.id });

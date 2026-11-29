@@ -334,6 +334,10 @@ services:
       - ./nginx-proxy.conf:/etc/nginx/templates/default.conf.template:ro
       # Certificados generados por el script setup-install.sh
       - ${SSL_CERTS_PATH:-./volumes/certs}:/etc/nginx/certs:ro
+    # Certificado de la CA de agentes para validar el certificado de cliente (mTLS, T-05.2a). Es público: 644,
+    # porque el proxy no tiene CAP_DAC_OVERRIDE (ver scripts/secret-perms.sh)
+    secrets:
+      - agent_ca_cert
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "--no-check-certificate", "https://127.0.0.1:443/"]
       interval: 30s
