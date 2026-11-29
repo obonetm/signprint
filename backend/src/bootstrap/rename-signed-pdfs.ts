@@ -1,3 +1,4 @@
+import { runAsSystem } from '../lib/tenant-context';
 import fs from 'fs';
 import path from 'path';
 import type { DbClient } from '../lib/prisma';
@@ -18,7 +19,7 @@ const exists = (p: string) => fs.promises.access(p).then(() => true, () => false
  *  - si la transacción de BD falla, el archivo vuelve a su nombre anterior;
  *  - si falta el archivo o el destino ya existe, no se toca nada y se avisa.
  */
-export async function renameSignedPdfs(
+async function renameSignedPdfsUnscoped(
   prisma: DbClient,
   opts: { uploadsDir?: string; dryRun?: boolean; log?: Pick<Console, 'log' | 'warn'> } = {}
 ): Promise<RenameResult> {
@@ -99,6 +100,9 @@ export async function renameSignedPdfs(
   }
   return result;
 }
+
+/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
+export const renameSignedPdfs: typeof renameSignedPdfsUnscoped = (...args) => runAsSystem('arranque: renombrar PDF firmados', () => renameSignedPdfsUnscoped(...args));
 
 // Ejecución manual: `node dist/bootstrap/rename-signed-pdfs.js [--dry-run]` desde la carpeta del backend
 if (require.main === module) {

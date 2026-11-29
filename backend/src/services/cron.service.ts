@@ -1,3 +1,4 @@
+import { runAsSystem } from '../lib/tenant-context';
 import cron from 'node-cron';
 import fs from 'fs';
 import path from 'path';
@@ -24,7 +25,7 @@ export const expirationHoursOf = (template?: { expirationHours: number | null } 
  * antes solo se miraban si en esta pasada se marcaba alguno nuevo, y se quedaban atascados para siempre.
  * Devuelve cuántos documentos han pasado a EXPIRED.
  */
-export async function expirePendingDocuments(now: Date = new Date()): Promise<number> {
+async function expirePendingDocumentsUnscoped(now: Date = new Date()): Promise<number> {
   const hourMs = 60 * 60 * 1000;
 
   // 1. B6: cada documento caduca a las horas de su plantilla (12 por defecto). Candidatos: los que superan el mínimo
@@ -92,7 +93,7 @@ export async function expirePendingDocuments(now: Date = new Date()): Promise<nu
  * el umbral (LOCK_TIMEOUT_MINUTES) vuelve a PENDING. Los PROCESSING sin `lockedAt` (anteriores a la
  * migración) también se consideran abandonados. Devuelve cuántos se han liberado.
  */
-export async function releaseStaleLocks(now: Date = new Date(), timeoutMs: number = lockTimeoutMs()): Promise<number> {
+async function releaseStaleLocksUnscoped(now: Date = new Date(), timeoutMs: number = lockTimeoutMs()): Promise<number> {
   const threshold = new Date(now.getTime() - timeoutMs);
   const stale = await prisma.document.findMany({
     where: { status: DOCUMENT_STATUS.PROCESSING, OR: [{ lockedAt: null }, { lockedAt: { lt: threshold } }] }
@@ -202,7 +203,7 @@ export const startCronJobs = () => {
  * conservación ha vencido y anonimiza sus datos personales en la BD. El registro y su auditoría se
  * conservan (sin datos personales) para no romper la cadena de hash. Idempotente: lo ya purgado no se toca.
  */
-export async function purgeExpiredDocuments(now: Date = new Date()): Promise<{ purged: number; failed: number }> {
+async function purgeExpiredDocumentsUnscoped(now: Date = new Date()): Promise<{ purged: number; failed: number }> {
   const cutoff = new Date(now);
   cutoff.setFullYear(cutoff.getFullYear() - retentionYears());
 
@@ -261,3 +262,12 @@ export async function purgeExpiredDocuments(now: Date = new Date()): Promise<{ p
   }
   return { purged, failed };
 }
+
+/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
+export const expirePendingDocuments: typeof expirePendingDocumentsUnscoped = (...args) => runAsSystem('cron: caducar documentos pendientes', () => expirePendingDocumentsUnscoped(...args));
+
+/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
+export const releaseStaleLocks: typeof releaseStaleLocksUnscoped = (...args) => runAsSystem('cron: liberar bloqueos caducados', () => releaseStaleLocksUnscoped(...args));
+
+/** Trabajo global (ADR-0011): se ejecuta con el rol app_superadmin. */
+export const purgeExpiredDocuments: typeof purgeExpiredDocumentsUnscoped = (...args) => runAsSystem('cron: purga por retención', () => purgeExpiredDocumentsUnscoped(...args));

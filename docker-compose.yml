@@ -17,8 +17,9 @@ services:
     container_name: clinicsign-backend
     restart: unless-stopped
     depends_on:
-      db:
-        condition: service_healthy
+      # Migraciones y rol de la aplicación aplicados antes de arrancar (ADR-0011)
+      db-migrate:
+        condition: service_completed_successfully
       python-engine:
         condition: service_started
     environment:
@@ -34,11 +35,12 @@ services:
       # Clave compartida con el motor PDF (cabecera X-Engine-Key)
       - ENGINE_API_KEY_FILE=/run/secrets/engine_api_key
       - PYTHON_ENGINE_URL=http://python-engine:8000
-      # PostgreSQL (PD-02): docker-entrypoint.sh compone DATABASE_URL con la contraseña del secreto db_password
+      # PostgreSQL (PD-02, ADR-0011): rol clinicsign_app, sin privilegios propios y sujeto a RLS.
+      # docker-entrypoint.sh compone DATABASE_URL con el secreto db_app_password
       - DB_HOST=db
       - DB_NAME=clinicsign
-      - DB_USER=clinicsign
-      - DB_PASSWORD_FILE=/run/secrets/db_password
+      - DB_USER=clinicsign_app
+      - DB_PASSWORD_FILE=/run/secrets/db_app_password
       # La licencia se valida contra license.key; en Docker no hay hardware binding
       - IS_DOCKER=true
       # URL pública usada por el instalador del agente Windows (obligatoria en producción)
@@ -101,7 +103,7 @@ services:
       - superadmin_jwt_secret
       - crypto_secret
       - engine_api_key
-      - db_password
+      - db_app_password
     tmpfs:
       - /tmp
     volumes:
@@ -131,6 +133,51 @@ services:
           memory: 1G
           pids: 256
 
+  # ── Migraciones de la BD (PD-02, ADR-0011) ──
+  # Se ejecuta una vez y termina: migraciones, contraseña del rol clinicsign_app y datos iniciales, como app_migrator.
+  db-migrate:
+    <<: *hardening
+    build:
+      context: ./backend
+    container_name: clinicsign-db-migrate
+    restart: "no"
+    command: ["/app/db-migrate.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - NODE_ENV=production
+      - HOME=/tmp
+      - npm_config_cache=/tmp/.npm
+      - DB_HOST=db
+      - DB_NAME=clinicsign
+      - DB_USER=app_migrator
+      - DB_PASSWORD_FILE=/run/secrets/db_password
+      - DB_APP_PASSWORD_FILE=/run/secrets/db_app_password
+      # Los datos iniciales cargan la configuración del backend, que exige estos secretos
+      - JWT_SECRET_FILE=/run/secrets/jwt_secret
+      - SUPERADMIN_JWT_SECRET_FILE=/run/secrets/superadmin_jwt_secret
+      - CRYPTO_SECRET_FILE=/run/secrets/crypto_secret
+      - SUPERADMIN_INITIAL_PASSWORD=${SUPERADMIN_INITIAL_PASSWORD:-}
+      - DEFAULT_TENANT_PASSWORD=${DEFAULT_TENANT_PASSWORD:-}
+      - INITIAL_IT_PIN=${INITIAL_IT_PIN:-}
+    secrets:
+      - db_password
+      - db_app_password
+      - jwt_secret
+      - superadmin_jwt_secret
+      - crypto_secret
+    tmpfs:
+      - /tmp
+    networks:
+      - clinicsign-db
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+          pids: 128
+
   # ── Base de datos PostgreSQL 16 (PD-02) ──
   # Solo en la red interna clinicsign-db (sin salida y sin puertos publicados): únicamente la alcanza el backend.
   # Se ejecuta directamente como el usuario postgres de la imagen (UID 70), sin pasar por root.
@@ -142,7 +189,8 @@ services:
     user: "70:70"
     environment:
       - POSTGRES_DB=clinicsign
-      - POSTGRES_USER=clinicsign
+      # app_migrator: superusuario del contenedor; solo lo usa db-migrate (el backend no tiene su contraseña)
+      - POSTGRES_USER=app_migrator
       - POSTGRES_PASSWORD_FILE=/run/secrets/db_password
       - POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --data-checksums
     secrets:
@@ -304,6 +352,8 @@ secrets:
     file: ${SECRETS_DIR:-./secrets}/engine_cert_password
   db_password:
     file: ${SECRETS_DIR:-./secrets}/db_password
+  db_app_password:
+    file: ${SECRETS_DIR:-./secrets}/db_app_password
 
 networks:
   clinicsign-network:

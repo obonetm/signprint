@@ -3,7 +3,8 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { removeTestDb } from '../test-db';
 import { api, makeTenant, makeUser, prisma, sessionFor } from '../helpers';
-import { tenantStore } from '../../lib/tenant-context';
+import { runAsSystem, runAsTenant } from '../../lib/tenant-context';
+import appPrisma, { MissingDbContextError } from '../../lib/prisma';
 import { DEFAULT_TENANT_SLUG } from '../../constants';
 import type { Test } from 'supertest';
 
@@ -118,26 +119,41 @@ describe('C4 · aislamiento entre departamentos', () => {
     });
   });
 
-  describe('red de seguridad de Prisma (tenant-filter)', () => {
+  describe('red de seguridad de Prisma (tenant-filter) y RLS de PostgreSQL (ADR-0011)', () => {
     it('dentro del contexto de A, un id de B se comporta como inexistente en findUnique/update/delete', async () => {
-      await tenantStore.run({ tenantId: a.tenant.id }, async () => {
-        expect(await prisma.user.findUnique({ where: { id: itB.user.id } })).toBeNull();
-        await expect(prisma.user.update({ where: { id: itB.user.id }, data: { name: 'hack' } })).rejects.toThrow();
-        await expect(prisma.user.delete({ where: { id: itB.user.id } })).rejects.toThrow();
+      await runAsTenant(a.tenant.id, async () => {
+        expect(await appPrisma.user.findUnique({ where: { id: itB.user.id } })).toBeNull();
+        await expect(appPrisma.user.update({ where: { id: itB.user.id }, data: { name: 'hack' } })).rejects.toThrow();
+        await expect(appPrisma.user.delete({ where: { id: itB.user.id } })).rejects.toThrow();
       });
       const row = await prisma.user.findUniqueOrThrow({ where: { id: itB.user.id } });
       expect(row.name).not.toBe('hack');
     });
 
+    it('RLS: aunque la consulta pida el tenantId de B (tenant-filter lo respeta), PostgreSQL no devuelve ni escribe nada', async () => {
+      await runAsTenant(a.tenant.id, async () => {
+        expect(await appPrisma.user.findMany({ where: { tenantId: b.tenant.id } })).toEqual([]);
+        expect(await appPrisma.user.count({ where: { tenantId: b.tenant.id } })).toBe(0);
+        expect((await appPrisma.user.updateMany({ where: { tenantId: b.tenant.id }, data: { name: 'hack' } })).count).toBe(0);
+        await expect(appPrisma.setting.create({ data: { tenantId: b.tenant.id, key: 'intruso', value: 'x' } })).rejects.toThrow(/row-level security/);
+      });
+      expect(await prisma.setting.findUnique({ where: { tenantId_key: { tenantId: b.tenant.id, key: 'intruso' } } })).toBeNull();
+    });
+
     it('con el contexto de su propio departamento las operaciones funcionan', async () => {
-      await tenantStore.run({ tenantId: b.tenant.id }, async () => {
-        const updated = await prisma.user.update({ where: { id: itB.user.id }, data: { name: 'B IT renombrado' } });
+      await runAsTenant(b.tenant.id, async () => {
+        const updated = await appPrisma.user.update({ where: { id: itB.user.id }, data: { name: 'B IT renombrado' } });
         expect(updated.name).toBe('B IT renombrado');
       });
     });
 
-    it('sin contexto (cron, seeds, administración global) no se restringe', async () => {
-      expect(await prisma.user.findUnique({ where: { id: itB.user.id } })).not.toBeNull();
+    it('sin contexto la consulta se rechaza (antes no se restringía)', async () => {
+      await expect(appPrisma.user.findUnique({ where: { id: itB.user.id } })).rejects.toBeInstanceOf(MissingDbContextError);
+    });
+
+    it('en una operación global (app_superadmin) se ven todos los departamentos', async () => {
+      const ids = await runAsSystem('test', () => appPrisma.tenant.findMany({ select: { id: true } }));
+      expect(ids.map(t => t.id)).toEqual(expect.arrayContaining([a.tenant.id, b.tenant.id]));
     });
   });
 });

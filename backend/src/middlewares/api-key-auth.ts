@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
+import { runAsTenant } from '../lib/tenant-context';
 import prisma from '../lib/prisma';
 import { authenticateApiKey, type ApiScope } from '../services/api-key.service';
 import { config } from '../config-schema';
@@ -28,14 +29,17 @@ export async function requireApiKey(req: Request, res: Response, next: NextFunct
       apiError(res, 401, 'UNAUTHORIZED', 'Clave de API ausente, no válida o revocada.');
       return;
     }
-    const tenant = await prisma.tenant.findUnique({ where: { id: key.tenantId } });
-    req.tenantId = key.tenantId;
-    req.tenant = tenant;
-    req.tenantName = tenant?.name;
-    req.apiKey = { id: key.id, name: key.name, scopes: key.scopes };
-    // En la auditoría la acción se atribuye a la clave, nunca a una persona
-    req.operatorId = `API:${key.name}`.slice(0, 100);
-    next();
+    // La clave fija el departamento: el resto de la petición se ejecuta en su contexto (RLS, ADR-0011)
+    await runAsTenant(key.tenantId, async () => {
+      const tenant = await prisma.tenant.findUnique({ where: { id: key.tenantId } });
+      req.tenantId = key.tenantId;
+      req.tenant = tenant;
+      req.tenantName = tenant?.name;
+      req.apiKey = { id: key.id, name: key.name, scopes: key.scopes };
+      // En la auditoría la acción se atribuye a la clave, nunca a una persona
+      req.operatorId = `API:${key.name}`.slice(0, 100);
+      next();
+    });
   } catch (error) {
     next(error);
   }

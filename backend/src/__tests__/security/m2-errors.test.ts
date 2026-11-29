@@ -7,6 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import { removeTestDb } from '../test-db';
 import { api, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor, logged } from '../helpers';
+import appPrisma from '../../lib/prisma';
 import { AppError, GENERIC_ERROR, errorHandler, mapError, requestIdMiddleware } from '../../errors';
 import { logger } from '../../lib/logger';
 
@@ -175,7 +176,7 @@ describe('M2 · aplicación real', () => {
   });
 
   it('un fallo inesperado de base de datos es 500 genérico con referencia (sin SQL ni rutas)', async () => {
-    jest.spyOn(prisma.user, 'findMany').mockRejectedValue(new Error('SQLITE_ERROR: no such table: main.User /srv/app/prisma/dev.db'));
+    jest.spyOn(appPrisma.user, 'findMany').mockRejectedValue(new Error('SQLITE_ERROR: no such table: main.User /srv/app/prisma/dev.db'));
     const res = await auth(api().get('/api/users'));
     expect(res.status).toBe(500);
     expect(res.text).not.toMatch(LEAKS);
@@ -183,7 +184,7 @@ describe('M2 · aplicación real', () => {
   });
 
   it('el health público no devuelve el texto del error', async () => {
-    jest.spyOn(prisma, '$queryRaw').mockRejectedValue(new Error('SQLITE_CANTOPEN: /srv/app/data/dev.db'));
+    jest.spyOn(appPrisma, '$queryRaw').mockRejectedValue(new Error('SQLITE_CANTOPEN: /srv/app/data/dev.db'));
     const res = await api().get('/api/health');
     expect(res.status).toBe(503);                                 // B1: sin BD → 503 (el healthcheck lo detecta)
     expect(res.body).toEqual({ status: 'degraded' });

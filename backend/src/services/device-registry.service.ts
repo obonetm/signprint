@@ -1,3 +1,4 @@
+import { runAsTenant } from '../lib/tenant-context';
 import crypto from 'crypto';
 import prisma from '../lib/prisma';
 import { AppError } from '../errors';
@@ -62,7 +63,7 @@ export async function isTabletUsable(tenantId: string, tid: string | undefined):
 }
 
 /** Texto de la tablet para la hoja de evidencias: «Nombre (Fabricante Modelo, nº serie X) · TABLET-…». */
-export async function describeTablet(tenantId: string, tid: string): Promise<string> {
+async function describeTabletUnscoped(tenantId: string, tid: string): Promise<string> {
   const d = await prisma.device.findFirst({ where: { id: tid, tenantId } }).catch(() => null);
   if (!d) return tid;
   const hw = [d.manufacturer, d.model].filter(Boolean).join(' ');
@@ -134,3 +135,6 @@ export async function updateDevice(tenantId: string, operatorId: string, id: str
   }
   return updated;
 }
+
+/** Con el contexto del departamento que recibe (RLS, ADR-0011), se llame desde donde se llame. */
+export const describeTablet: typeof describeTabletUnscoped = (tenantId, ...rest) => runAsTenant(tenantId, () => describeTabletUnscoped(tenantId, ...rest));

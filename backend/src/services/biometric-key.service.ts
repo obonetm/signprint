@@ -1,3 +1,4 @@
+import { runAsTenant } from '../lib/tenant-context';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -117,7 +118,12 @@ class BiometricKeyServiceClass {
   }
 
   /** Clave con la que deben cifrar las tablets del departamento. 503 si no hay ninguna. */
-  async getPublicKey(tenantId: string): Promise<PublicKeyInfo> {
+  /** Con el contexto del departamento que recibe (RLS, ADR-0011), se llame desde donde se llame. */
+  getPublicKey(tenantId: string): Promise<PublicKeyInfo> {
+    return runAsTenant(tenantId, () => this.getPublicKeyUnscoped(tenantId));
+  }
+
+  private async getPublicKeyUnscoped(tenantId: string): Promise<PublicKeyInfo> {
     const active = await this.activeEscrowKey(tenantId);
     if (active) return { keyId: active.keyId, pem: active.publicPem, custody: 'escrow' };
     if (this.legacy) return { ...this.legacy, custody: 'server' };

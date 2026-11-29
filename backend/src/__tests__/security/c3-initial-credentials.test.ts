@@ -2,6 +2,7 @@ import '../test-db';
 import bcrypt from 'bcryptjs';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenFor, prisma } from '../helpers';
+import appPrisma from '../../lib/prisma';
 import { detectDefaultCredentials, seedInitialData } from '../../bootstrap/initial-data';
 
 const KNOWN_DEFAULTS = ['admin1234', '1234'];
@@ -12,7 +13,7 @@ afterAll(async () => { await prisma.$disconnect(); removeTestDb(); });
 describe('C3 · credenciales iniciales', () => {
 
   it('genera credenciales aleatorias (distintas de las conocidas) y no usa datos de demostración', async () => {
-    const generated = await seedInitialData(prisma, { env: {} });
+    const generated = await seedInitialData(appPrisma, { env: {} });
 
     expect(generated.map(g => g.label).join('|')).toMatch(/departamento.*PIN.*SuperAdmin/);
     for (const g of generated) {
@@ -46,7 +47,7 @@ describe('C3 · credenciales iniciales', () => {
     const before = await prisma.user.findFirstOrThrow({ where: { operatorId: 'IT-ADMIN' } });
     const sa = await prisma.superAdmin.findFirstOrThrow();
 
-    const second = await seedInitialData(prisma, { env: {} });
+    const second = await seedInitialData(appPrisma, { env: {} });
     expect(second).toEqual([]);
 
     expect((await prisma.user.findFirstOrThrow({ where: { operatorId: 'IT-ADMIN' } })).pin).toBe(before.pin);
@@ -58,24 +59,24 @@ describe('C3 · credenciales iniciales', () => {
     await prisma.user.create({ data: { tenantId: tenant.id, operatorId: 'MI-IT', name: 'Otro IT', role: 'IT', pin: await bcrypt.hash('5555', 4) } });
     await prisma.user.deleteMany({ where: { tenantId: tenant.id, operatorId: 'IT-ADMIN' } });
 
-    await seedInitialData(prisma, { env: {} });
+    await seedInitialData(appPrisma, { env: {} });
     expect(await prisma.user.count({ where: { tenantId: tenant.id, operatorId: 'IT-ADMIN' } })).toBe(0);
   });
 
   it('detectDefaultCredentials avisa de instalaciones antiguas con admin1234 / PIN 1234', async () => {
-    expect(await detectDefaultCredentials(prisma)).toEqual([]);
+    expect(await detectDefaultCredentials(appPrisma)).toEqual([]);
 
     await prisma.superAdmin.create({ data: { username: 'viejo', name: 'Viejo', password: await bcrypt.hash('admin1234', 4) } });
-    const warnings = await detectDefaultCredentials(prisma);
+    const warnings = await detectDefaultCredentials(appPrisma);
     expect(warnings.some(w => w.includes("SuperAdmin 'viejo'"))).toBe(true);
   });
 
   it('las variables de entorno fijan los valores y se valida INITIAL_IT_PIN', async () => {
-    await expect(seedInitialData(prisma, { env: { INITIAL_IT_PIN: '12' } as NodeJS.ProcessEnv })).resolves.toBeDefined(); // ya existe IT: no se evalúa
+    await expect(seedInitialData(appPrisma, { env: { INITIAL_IT_PIN: '12' } as NodeJS.ProcessEnv })).resolves.toBeDefined(); // ya existe IT: no se evalúa
     await prisma.user.deleteMany({});
-    await expect(seedInitialData(prisma, { env: { INITIAL_IT_PIN: '12' } as NodeJS.ProcessEnv })).rejects.toThrow(/entre 4 y 8 dígitos/);
+    await expect(seedInitialData(appPrisma, { env: { INITIAL_IT_PIN: '12' } as NodeJS.ProcessEnv })).rejects.toThrow(/entre 4 y 8 dígitos/);
 
-    const fixed = await seedInitialData(prisma, { env: { INITIAL_IT_PIN: '8642' } as NodeJS.ProcessEnv });
+    const fixed = await seedInitialData(appPrisma, { env: { INITIAL_IT_PIN: '8642' } as NodeJS.ProcessEnv });
     expect(fixed.find(g => g.label.includes('PIN'))).toBeUndefined(); // lo fijó el operador: no se imprime
     const it = await prisma.user.findFirstOrThrow({ where: { operatorId: 'IT-ADMIN' } });
     expect(await bcrypt.compare('8642', it.pin)).toBe(true);
@@ -88,7 +89,7 @@ describe('C3 · modo demostración explícito', () => {
       () => prisma.auditLog.deleteMany(), () => prisma.templateRule.deleteMany(), () => prisma.template.deleteMany(), () => prisma.setting.deleteMany(),
       () => prisma.user.deleteMany(), () => prisma.superAdmin.deleteMany(), () => prisma.device.deleteMany(), () => prisma.tenant.deleteMany(),
     ]) await clear();
-    const generated = await seedInitialData(prisma, { env: { SEED_DEMO: 'true' } as NodeJS.ProcessEnv });
+    const generated = await seedInitialData(appPrisma, { env: { SEED_DEMO: 'true' } as NodeJS.ProcessEnv });
     expect(generated).toEqual([]);
 
     const sa = await prisma.superAdmin.findFirstOrThrow();

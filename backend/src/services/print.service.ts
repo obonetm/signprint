@@ -1,3 +1,4 @@
+import { runAsTenant } from '../lib/tenant-context';
 import { execFile } from 'child_process';
 import util from 'util';
 import prisma from '../lib/prisma';
@@ -53,7 +54,12 @@ export function resolvePrintTarget(env?: NodeJS.ProcessEnv, platform: NodeJS.Pla
 }
 
 export class PrintService {
-  static async printDocument(tenantId: string, documentPath: string, originPc?: string): Promise<void> {
+  /** Con el contexto del departamento que recibe (RLS, ADR-0011), se llame desde donde se llame. */
+  static printDocument(...args: Parameters<typeof PrintService.printDocumentUnscoped>): ReturnType<typeof PrintService.printDocumentUnscoped> {
+    return runAsTenant(args[0], () => PrintService.printDocumentUnscoped(...args));
+  }
+
+  private static async printDocumentUnscoped(tenantId: string, documentPath: string, originPc?: string): Promise<void> {
     let printerName: string | undefined;
 
     // 1. Si tenemos originPc, intentamos buscar la impresora específica de ese mapeo

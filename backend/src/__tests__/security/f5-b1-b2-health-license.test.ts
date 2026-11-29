@@ -5,6 +5,7 @@ import os from 'os';
 import path from 'path';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenFor, makeTenant, makeUser, prisma, sessionFor, logged } from '../helpers';
+import appPrisma from '../../lib/prisma';
 import { checkLicenseNow, evaluateLicense, getLicenseStatus, isLicenseReadOnly, setLicenseStatusForTests, startLicenseMonitor } from '../../services/license.service';
 import { logger } from '../../lib/logger';
 import type { Test } from 'supertest';
@@ -145,7 +146,7 @@ describe('B1 · /api/health', () => {
   });
 
   it('sin base de datos → 503 (el healthcheck de Docker lo detecta) y sin texto del error', async () => {
-    const spy = jest.spyOn(prisma, '$queryRaw').mockRejectedValue(new Error('SQLITE_CANTOPEN: /srv/app/data/dev.db'));
+    const spy = jest.spyOn(appPrisma, '$queryRaw').mockRejectedValue(new Error('SQLITE_CANTOPEN: /srv/app/data/dev.db'));
     const errSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
     try {
       const res = await api().get('/api/health');

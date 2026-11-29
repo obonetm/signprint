@@ -148,15 +148,17 @@ app.use('/api', (req, res, next) => {
 
 
 import superadminRoutes from './routes/superadmin.routes';
+import { systemContext } from './middlewares/db-context';
 import { logger } from './lib/logger';
 import { ROLES } from './constants';
 
 // ── Rutas API ──
-app.use('/api/tenants', tenantRoutes);
-app.use('/api/global-users', globalUserRoutes);
-app.use('/api/superadmin', superadminRoutes);
+// Routers globales por diseño (ADR-0011): sus consultas usan el rol app_superadmin
+app.use('/api/tenants', systemContext('login y gestión de departamentos'), tenantRoutes);
+app.use('/api/global-users', systemContext('usuarios de IT global'), globalUserRoutes);
+app.use('/api/superadmin', systemContext('SuperAdmin'), superadminRoutes);
 // A6: verificación pública por CSV (sin sesión ni departamento)
-app.use('/api/verify', verifyRoutes);
+app.use('/api/verify', systemContext('verificación pública por CSV'), verifyRoutes);
 // D1: API v1 para el HIS: la clave de API fija el departamento (no usa X-Tenant-Id ni sesiones)
 app.use('/api/v1', apiV1Routes);
 

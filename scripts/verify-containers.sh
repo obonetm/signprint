@@ -32,7 +32,7 @@ for c in clinicsign-backend clinicsign-python-engine clinicsign-frontend clinics
     fi
 
     # Ningún secreto en las variables de entorno del contenedor (visibles con docker inspect)
-    if docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$c" | grep -qE '^(JWT_SECRET|SUPERADMIN_JWT_SECRET|CRYPTO_SECRET|ENGINE_API_KEY|ENGINE_CERT_PASSWORD|POSTGRES_PASSWORD|DB_PASSWORD|DATABASE_URL)='; then
+    if docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$c" | grep -qE '^(JWT_SECRET|SUPERADMIN_JWT_SECRET|CRYPTO_SECRET|ENGINE_API_KEY|ENGINE_CERT_PASSWORD|POSTGRES_PASSWORD|DB_PASSWORD|DB_APP_PASSWORD|DATABASE_URL)='; then
         bad "hay secretos en las variables de entorno"
     else
         ok "sin secretos en las variables de entorno"

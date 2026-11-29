@@ -19,6 +19,19 @@ export function adminUrl(): string {
 export function databaseUrl(name: string): string {
   const url = new URL(adminUrl());
   url.pathname = `/${name}`;
+  // Pools pequeños: cada archivo de test abre dos clientes (aplicación y administrador) y corren varios en paralelo
+  url.searchParams.set('connection_limit', '4');
+  return url.toString();
+}
+
+/** Contraseña de prueba del rol de la aplicación `clinicsign_app` en el servidor de tests (solo tests). */
+export const TEST_APP_PASSWORD = 'clinicsign-app-test';
+
+/** URL de la BD `name` con el rol de la aplicación (sujeto a RLS), como el backend en producción (ADR-0011). */
+export function appDatabaseUrl(name: string): string {
+  const url = new URL(databaseUrl(name));
+  url.username = 'clinicsign_app';
+  url.password = TEST_APP_PASSWORD;
   return url.toString();
 }
 

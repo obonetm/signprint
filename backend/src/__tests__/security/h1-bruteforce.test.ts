@@ -84,7 +84,9 @@ describe('H1 · fuerza bruta', () => {
     expect((await login('BLOQUEADO', '1212')).status).toBe(429);
 
     const { UserService } = await import('../../services/user.service');
-    await UserService.updateUser(u.user.id, { pin: '3434' }, t.tenant.id);
+    // Como lo llamaría la ruta de IT: dentro del contexto del departamento (RLS, ADR-0011)
+    const { runAsTenant } = await import('../../lib/tenant-context');
+    await runAsTenant(t.tenant.id, () => UserService.updateUser(u.user.id, { pin: '3434' }, t.tenant.id));
     expect((await login('BLOQUEADO', '3434')).status).toBe(200);
   });
 

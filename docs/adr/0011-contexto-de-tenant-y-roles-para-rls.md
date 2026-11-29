@@ -1,8 +1,8 @@
 # ADR-0011: Contexto de tenant por consulta y roles de PostgreSQL para la RLS
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha de la propuesta:** 2026-11-29
-- **Fecha de la decisión:** —
+- **Fecha de la decisión:** 2026-11-29
 - **Quién decide:** IT (responsable técnico del producto)
 - **Tareas que bloquea:** T-02.3a, T-02.3b, T-02.3c
 
@@ -75,11 +75,17 @@ Opción B con la tabla de roles. Cambia la letra del plan (la transacción por p
 
 ## Información que falta para decidir
 
-- [ ] Confirmar que se acepta un servicio `db-migrate` de un solo uso en docker-compose y un secreto más
+- [x] Confirmar que se acepta un servicio `db-migrate` de un solo uso en docker-compose y un secreto más
       (`db_app_password`).
-- [ ] Confirmar que `app_superadmin` sigue sujeto a RLS con una política «todas las filas», en lugar de tener
+- [x] Confirmar que `app_superadmin` sigue sujeto a RLS con una política «todas las filas», en lugar de tener
       `BYPASSRLS`.
 
 ## Decisión
 
+Opción B, con la tabla de roles (decisión del usuario, responsable del producto, en la sesión del 2026-11-29). Se aceptan el servicio `db-migrate` de un solo uso, el secreto `db_app_password` y que `app_superadmin` siga sujeto a RLS con una política «todas las filas», sin `BYPASSRLS`.
+
 ## Consecuencias
+
+- Cada consulta de un modelo lleva su contexto; una consulta sin contexto la rechaza PostgreSQL («permission denied»).
+- El código global se marca con `runAsSystem(motivo, fn)` y el de un departamento concreto fuera de HTTP con `runAsTenant(id, fn)`.
+- Los tests preparan datos con un cliente administrador (sin RLS) y ejecutan la aplicación como `clinicsign_app`, igual que en producción.

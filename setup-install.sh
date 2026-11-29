@@ -122,6 +122,8 @@ write_secret_once crypto_secret
 write_secret_once engine_api_key
 # Contraseña de PostgreSQL (PD-02): la leen el contenedor db y el backend (que compone DATABASE_URL)
 write_secret_once db_password
+# Contraseña del rol de la aplicación clinicsign_app (ADR-0011): la usa el backend; db-migrate la fija en PostgreSQL
+write_secret_once db_app_password
 # Contraseña del certificado de la clínica (ENGINE_CERT_FILE): vacío salvo que se configure; no se pisa si ya existe
 if [ ! -f "$SECRETS_DIR/engine_cert_password" ]; then write_secret engine_cert_password ""; fi
 

@@ -1,3 +1,4 @@
+import { runAsSystem } from '../lib/tenant-context';
 import crypto from 'crypto';
 import prisma from '../lib/prisma';
 import { logger } from '../lib/logger';
@@ -153,7 +154,7 @@ function parseSealJson(raw: string | null): PublicVerification['seal'] {
  * Datos públicos de un documento por su CSV. null si no existe o no está firmado (la respuesta es la misma
  * en ambos casos: no se revela si un código existe en otro estado).
  */
-export async function findPublicVerification(code: string): Promise<PublicVerification | null> {
+async function findPublicVerificationUnscoped(code: string): Promise<PublicVerification | null> {
   const doc = await prisma.document.findUnique({
     where: { verificationCode: code },
     select: {
@@ -207,3 +208,6 @@ export async function findPublicVerification(code: string): Promise<PublicVerifi
     })),
   };
 }
+
+/** Verificación pública por CSV: busca en todos los departamentos (ADR-0011), con el rol app_superadmin. */
+export const findPublicVerification: typeof findPublicVerificationUnscoped = (...args) => runAsSystem('verificación pública por CSV', () => findPublicVerificationUnscoped(...args));

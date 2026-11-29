@@ -1,7 +1,9 @@
+import { runAsTenant } from '../../lib/tenant-context';
 import '../test-db';
 import { removeTestDb } from '../test-db';
 import type { Test } from 'supertest';
 import { api, makeTenant, makeUser, prisma, sessionFor } from '../helpers';
+import appPrisma from '../../lib/prisma';
 import {
   GENESIS_HASH, appendAuditEntry, audit, computeAuditHash, verifyAuditChain, withAuditTransaction,
 } from '../../services/audit.service';
@@ -229,8 +231,8 @@ describe('M10 · lectura e integridad de la auditoría', () => {
     });
 
     it('appendAuditEntry fuera de withAuditTransaction se rechaza', async () => {
-      await expect(prisma.$transaction(tx =>
-        appendAuditEntry(tx, { tenantId: a.tenant.id, eventType: 'LOGIN_OK', operatorId: 'X', description: 'x' })))
+      await expect(runAsTenant(a.tenant.id, () => appPrisma.$transaction(tx =>
+        appendAuditEntry(tx, { tenantId: a.tenant.id, eventType: 'LOGIN_OK', operatorId: 'X', description: 'x' }))))
         .rejects.toThrow(/withAuditTransaction/);
     });
   });
@@ -244,7 +246,7 @@ describe('M10 · lectura e integridad de la auditoría', () => {
       expect((await verifyAuditChain(tenant.id)).ok).toBe(false);
 
       const log = { log: jest.fn(), warn: jest.fn() };
-      const first = await sealLegacyAuditLogs(prisma, log);
+      const first = await sealLegacyAuditLogs(appPrisma, log);
       expect(first.sealedRecords).toBeGreaterThanOrEqual(3);
 
       const rows = await chainOf(tenant.id);
@@ -252,7 +254,7 @@ describe('M10 · lectura e integridad de la auditoría', () => {
       expect(rows[3]).toMatchObject({ eventType: 'AUDIT_CHAIN_SEALED', operatorId: 'SYSTEM', chainSeq: 4 });
       expect(await verifyAuditChain(tenant.id)).toMatchObject({ ok: true, checked: 4 });
 
-      const again = await sealLegacyAuditLogs(prisma, log);
+      const again = await sealLegacyAuditLogs(appPrisma, log);
       expect(again.sealedRecords).toBe(0);
       expect(await prisma.auditLog.count({ where: { tenantId: tenant.id } })).toBe(4);
     });
@@ -261,7 +263,7 @@ describe('M10 · lectura e integridad de la auditoría', () => {
       const tenantId = await freshTenantWithChain(2);
       await prisma.auditLog.create({ data: { tenantId, eventType: 'LOGIN_OK', operatorId: 'X', description: 'insertado a mano' } });
       const log = { log: jest.fn(), warn: jest.fn() };
-      await sealLegacyAuditLogs(prisma, log);
+      await sealLegacyAuditLogs(appPrisma, log);
       expect(log.warn).toHaveBeenCalledWith(expect.stringContaining(tenantId));
       expect((await verifyAuditChain(tenantId)).firstBroken?.reason).toBe('UNCHAINED_RECORD');
     });

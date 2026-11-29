@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'async_hooks';
 import { createHash, randomUUID } from 'crypto';
 import type { AuditLog } from '@prisma/client';
+import { runAsSystem, runAsTenant } from '../lib/tenant-context';
 import prisma, { type DbTx } from '../lib/prisma';
 import { DEFAULT_TENANT_SLUG } from '../constants';
 import { logger } from '../lib/logger';
@@ -141,7 +142,10 @@ const transactionTenant = new AsyncLocalStorage<string>();
 
 export function withAuditTransaction<T>(tenantId: string, fn: (tx: DbTx) => Promise<T>): Promise<T> {
   const written: AuditLog[] = [];
-  return withAuditLock(tenantId, () => committedForSiem.run(written, () => transactionTenant.run(tenantId, () => prisma.$transaction(fn))))
+  // La transacción es siempre de UN departamento: se ejecuta con su contexto (rol app_user, RLS, ADR-0011), aunque
+  // la llame un trabajo global o SuperAdmin
+  return withAuditLock(tenantId, () => committedForSiem.run(written, () => transactionTenant.run(tenantId, () =>
+    runAsTenant(tenantId, () => prisma.$transaction(fn)))))
     .then(result => { forwardAuditToSiem(written); return result; });
 }
 
@@ -192,7 +196,8 @@ export async function audit(entry: AuditEntry): Promise<void> {
  */
 export async function auditGlobal(entry: Omit<AuditEntry, 'tenantId'>): Promise<void> {
   try {
-    const tenant = await prisma.tenant.findUnique({ where: { slug: DEFAULT_TENANT_SLUG }, select: { id: true } });
+    const tenant = await runAsSystem('auditoría global: departamento por defecto', () =>
+      prisma.tenant.findUnique({ where: { slug: DEFAULT_TENANT_SLUG }, select: { id: true } }));
     if (!tenant) {
       logger.error(`[Audit] No se pudo registrar ${entry.eventType}: no existe el departamento '${DEFAULT_TENANT_SLUG}'.`);
       return;
@@ -223,7 +228,7 @@ export interface AuditChainResult {
 const VERIFY_BATCH = 500;
 
 /** Recorre la cadena del departamento y devuelve el primer registro roto. No lanza por una cadena rota. */
-export async function verifyAuditChain(tenantId: string): Promise<AuditChainResult> {
+async function verifyAuditChainUnscoped(tenantId: string): Promise<AuditChainResult> {
   let checked = 0;
   let expectedSeq = 1;
   let prevHash = GENESIS_HASH;
@@ -269,3 +274,6 @@ export async function verifyAuditChain(tenantId: string): Promise<AuditChainResu
 
   return { ok: true, checked, head };
 }
+
+/** Con el contexto del departamento que recibe (RLS, ADR-0011), se llame desde donde se llame. */
+export const verifyAuditChain: typeof verifyAuditChainUnscoped = (tenantId, ...rest) => runAsTenant(tenantId, () => verifyAuditChainUnscoped(tenantId, ...rest));

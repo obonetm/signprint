@@ -1,6 +1,13 @@
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
-import prisma from '../lib/prisma';
+import { PrismaClient } from '@prisma/client';
+
+/**
+ * Cliente ADMINISTRADOR de la BD de este archivo de test (superusuario, sin RLS): prepara datos y comprueba
+ * resultados sin depender del contexto de departamento. La aplicación usa su propio cliente (lib/prisma), conectado
+ * como clinicsign_app y sujeto a RLS, como en producción (ADR-0011).
+ */
+const prisma = new PrismaClient({ datasourceUrl: process.env.TEST_ADMIN_DATABASE_URL });
 import { app } from '../app';
 
 export const api = () => request(app);
