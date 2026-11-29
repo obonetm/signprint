@@ -7,7 +7,7 @@
 #       Hágalo cada trimestre y guarde la salida como evidencia del ensayo.
 #   BACKUP_PASSPHRASE_FILE=/root/clinicsign-backup.pass ./scripts/restore.sh <copia.tar.gz.enc> --yes
 #       Restauración real. Datos: para el backend, aparta la BD y los PDF actuales (*.pre-restore-FECHA),
-#       pone los de la copia y vuelve a arrancar. Claves: aparta y sustituye secretos, clave biométrica,
+#       pone los de la copia y vuelve a arrancar. Claves: aparta y sustituye secretos, claves biométricas públicas,
 #       certificado del motor, licencia y .env; después hay que reiniciar todo (docker compose up -d).
 #
 # Nada se borra: lo que había queda apartado junto al original hasta que IT compruebe la restauración.
