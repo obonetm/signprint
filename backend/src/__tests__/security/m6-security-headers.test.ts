@@ -50,6 +50,10 @@ function expectSpaCsp(conf: string) {
   expect(p['worker-src']).toContain("'self'");                 // worker de pdf.js (.mjs) y Service Worker
   expect(p['img-src']).toEqual(expect.arrayContaining(["'self'", 'data:', 'blob:']));
   expect(p['connect-src']).toEqual(expect.arrayContaining(["'self'", 'ws:', 'wss:']));   // Socket.io
+  // Sin nube: ninguna directiva admite un origen externo (antes, Google Fonts en style-src y font-src)
+  for (const [directive, sources] of Object.entries(p)) {
+    expect({ directive, external: sources.filter((s) => /^https?:|\./.test(s) && !s.startsWith("'")) }).toEqual({ directive, external: [] });
+  }
 }
 
 /** Regresión de M6: cabeceras de seguridad en el proxy y en el contenedor del frontend. */

@@ -82,10 +82,8 @@ Las licencias compuestas (`A OR B`) se pueden cumplir con cualquiera de las dos;
 | | 0BSD (`tslib`) | 1 |
 | Desarrollo (250) | MIT 193, Apache-2.0 19, ISC 14, BSD-2-Clause 8, **MPL-2.0 6** (`lightningcss` y sus binarios nativos; copyleft débil), BSD-3-Clause 3, MIT-0 2, BlueOak-1.0.0 2, Python-2.0 1, CC-BY-4.0 1, CC0-1.0 1 | |
 
-Nota: `frontend-tablet/src/index.css:2` importa las fuentes Inter y JetBrains Mono desde `fonts.googleapis.com`. No es un
-problema de licencia de dependencias (ambas son SIL OFL-1.1), pero **en un despliegue on-premise sin salida a Internet la
-fuente no carga, y con salida envía la IP de cada tablet a Google** (relevancia RGPD). Recomendación: autoalojar las
-fuentes e incluir su aviso OFL. **[VALIDAR]** con el DPD y con IT.
+Nota (2026-11-29): la tablet ya no carga Inter ni JetBrains Mono desde `fonts.googleapis.com`: usa las fuentes del
+sistema. No se distribuye ninguna fuente, así que no hay aviso OFL que incluir, y ninguna tablet contacta con Google.
 
 ### 3.3 `windows-agent/`
 
@@ -295,5 +293,5 @@ dos salidas resueltas. Si el precio o las condiciones no son aceptables, ejecuta
    incluir un fichero de avisos de terceros. Se puede generar con las mismas herramientas; pendiente como tarea.
 3. **MPL-2.0** (`certifi`, y `pikepdf` si se elige la salida B): obliga a ofrecer el código fuente de los archivos MPL
    que se modifiquen, no del resto del producto. Si no se modifican, la obligación es solo conservar el aviso.
-4. **Fuentes web** de `index.css` (sección 3.2).
+4. ~~**Fuentes web** de `index.css` (sección 3.2)~~: resuelto, la tablet usa las fuentes del sistema.
 5. **Imágenes Docker** (sección 2).
