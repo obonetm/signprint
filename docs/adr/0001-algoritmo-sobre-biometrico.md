@@ -1,8 +1,8 @@
 # ADR-0001: Algoritmo del sobre biométrico (RSA-OAEP o HPKE)
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha de la propuesta:** 2026-11-28
-- **Fecha de la decisión:** —
+- **Fecha de la decisión:** 2026-11-28
 - **Quién decide:** DPD (riesgo para los datos biométricos, art. 9 RGPD) e IT (operación de la ceremonia de claves), con la dirección técnica. **Requiere validación humana.**
 - **Tareas que bloquea:** T-01.2a (sobre v2 en la tablet; en el plan figura como T-01.2). Indirectamente T-01.2b, T-01.3, T-01.4 y T-07.1 (que depende de T-01.2a).
 
@@ -47,7 +47,15 @@ RSA-OAEP por su soporte nativo en WebCrypto; HPKE cuando haya una librería audi
 
 ## Decisión
 
-_(vacío: la rellena una persona al aceptar o rechazar)_
+**Aceptada el 2026-11-28 por obonetm** (en la sesión de orquestación, a propuesta del orquestador).
+
+1. **Algoritmo: opción A, RSA-OAEP (SHA-256) con clave de 4096 bits.** El mínimo del código (`MIN_RSA_BITS`, hoy 3072) sube a 4096 en `backend/src/services/biometric-key.service.ts`, en la tablet y en `tools/biometric-escrow`.
+2. **El sobre lleva un campo de algoritmo**, para poder migrar a HPKE (opción B) más adelante sin romper el contrato. HPKE se reconsiderará cuando haya una librería auditada y con licencia permisiva.
+3. **Formato y vinculación con el documento: manda el del código actual.** Es el sobre `v2` con `binding{documentId, documentSha256, nonce, signatureSha256[], evidence[]}` y la AAD `CLINICSIGN-BIO-v2` por líneas. Está descrito en `docs/contracts/biometric-envelope-v2.schema.json` y en los vectores de `shared/contract-vectors.json`. El Anexo B (`docs/contracts/futuro/`) y la orden de T-01.2 (`documentId|pdfSha256|keyId`) deben corregirse para describir este formato. Solo se añade lo que falte, como el campo de algoritmo.
+
+Siguen pendientes, y no bloquean el inicio de PD-01:
+- probar en una tablet real el rendimiento de RSA-OAEP 4096 con WebCrypto;
+- recoger el criterio del DPD sobre el horizonte de protección y la resistencia poscuántica.
 
 ## Consecuencias
 

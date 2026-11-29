@@ -1,8 +1,8 @@
 # ADR-0003: Certificado de sello (.p12 cifrado o HSM/token PKCS#11)
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha de la propuesta:** 2026-11-28
-- **Fecha de la decisión:** —
+- **Fecha de la decisión:** 2026-11-28
 - **Quién decide:** IT (operación y custodia) y Dirección (coste del HSM y del certificado). **Requiere validación humana**; la obtención del certificado es la tarea H-02.
 - **Tareas que bloquea:** T-03.5 (firma con HSM o PKCS#11). Su aceptación es además criterio de cierre de la fase −1.
 
@@ -47,7 +47,17 @@ HSM en hospitales grandes; `.p12` cifrado como mínimo (soportar ambos, `SIGNER_
 
 ## Decisión
 
-_(vacío: la rellena una persona al aceptar o rechazar)_
+**Aceptada el 2026-11-28 por obonetm** (en la sesión de orquestación, a propuesta del orquestador).
+
+1. **El motor admite los dos tipos de almacén de la clave, elegibles con `SIGNER_BACKEND`:**
+   - **`.p12` cifrado en reposo** (opción A, como hoy): es el mínimo obligatorio.
+   - **HSM o token PKCS#11** (opción B): opcional, para hospitales grandes o cuando el prestador entregue la clave solo en un dispositivo cualificado.
+2. **El PIN o la contraseña se pasan siempre como Docker secret.** Nunca en claro en producción.
+3. **Los tests de T-03.5 necesitan un token PKCS#11 simulado** (por ejemplo, SoftHSM), que T-00.3 no incluye. Lo añade la propia T-03.5.
+
+Siguen pendientes, y no bloquean el inicio de T-03.5:
+- el tipo de certificado de cada hospital;
+- la validación del consultor ENS sobre el riesgo residual del `.p12`.
 
 ## Consecuencias
 
