@@ -14,13 +14,18 @@
 //   LOAD_K6_LEVELS=10,25,50,75,100,125,150   escalones (conexiones totales)
 //   LOAD_K6_HOLD=50s                         tiempo en cada escalón (tras 10 s de subida)
 //   LOAD_K6_STORM=1                          0 omite la tormenta de conexiones
+//   LOAD_K6_BACKLOG=0                        documentos PENDING que ya hay en la bandeja al empezar. Cada recarga
+//                                            de bandeja devuelve (hasta 500) documentos: con una bandeja llena el efecto
+//                                            «manada» pesa mucho más. Se suben en setup() y no se borran: úselo en un
+//                                            stack propio (run.sh up / down), no antes de otros escenarios.
 import exec from 'k6/execution';
 import { observeUntil, listenUntil } from '../lib/tablet.js';
-import { flowErrors, openTablet, parseDuration, provision, sleepMs } from '../lib/common.js';
+import { flowErrors, openTablet, parseDuration, provision, sleepMs, uploadSync } from '../lib/common.js';
 
 const LEVELS = (__ENV.LOAD_K6_LEVELS || '10,25,50,75,100,125,150').split(',').map(Number);
 const HOLD = __ENV.LOAD_K6_HOLD || '50s';
 const STORM = (__ENV.LOAD_K6_STORM || '1') !== '0';
+const BACKLOG = Number(__ENV.LOAD_K6_BACKLOG || 0);
 const OBSERVERS = 5;
 const EVERY_MS = 10000;
 const RAMP_S = 10;
@@ -58,19 +63,26 @@ const thresholds = {
   socket_rechazados: ['count==0'],
   socket_caidas: ['count==0'],
   flujo_errores: ['count==0'],
+  pdf_medidos: ['count>0'], // sin muestras, los umbrales de pdf_visible_ms se cumplirían en vacío
 };
 // Referencia del plan (p95 ≤ 3 s para ver el PDF) en cada escalón
 for (const level of LEVELS) thresholds[`pdf_visible_ms{nivel:${level}}`] = ['p(95)<3000'];
-thresholds['socket_conexion_ms{scenario:tormenta}'] = ['p(95)<5000'];
+if (STORM) thresholds['socket_conexion_ms{scenario:tormenta}'] = ['p(95)<5000'];
 
 export const options = {
   scenarios,
   summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max', 'count'],
+  setupTimeout: '10m',
   thresholds,
 };
 
 export function setup() {
-  return provision();
+  const prov = provision();
+  for (let i = 0; i < BACKLOG; i++) { // una «estación» distinta cada 50 PDF: el limitador de subida es de 100 por IP
+    const res = uploadSync(prov, 3000 + Math.floor(i / 50));
+    if (res.status !== 201) throw new Error(`No se pudo crear la bandeja inicial (${res.status}): ${String(res.body).slice(0, 200)}`);
+  }
+  return prov;
 }
 
 export async function tablet(prov) {

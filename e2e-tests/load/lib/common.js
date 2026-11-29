@@ -215,6 +215,8 @@ export function openTablet(prov, onEvent, opts) {
   let closedByUs = false;
   let settle;
   const ready = new Promise((resolve, reject) => { settle = { resolve, reject }; });
+  // Una tablet que no llega a conectar en 10 s es un fallo, no una espera infinita
+  setTimeout(() => settle.reject(new Error('timeout: el servidor no confirmó la conexión en 10 s')), 10000);
 
   ws.addEventListener('message', (event) => {
     const data = String(event.data);

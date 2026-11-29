@@ -39,24 +39,45 @@ const scenarios = {
     preAllocatedVUs: 20, maxVUs: 100, exec: 'cicloDeFirma',
   },
 };
+const STEP_S = parseDuration(STEP) / 1000;
+const RAMP_S = Math.min(5, STEP_S / 2); // subida corta entre pasos: cada paso es (casi) una meseta a la tasa indicada
+const NORMAL_S = Math.ceil(parseDuration(DURATION) / 1000);
+const LADDER_START_S = NORMAL_S + 60; // tras «normal» y un respiro para que el motor se vacíe
 if (LADDER) {
-  const stepSeconds = parseDuration(STEP) / 1000;
   scenarios.escalera = {
-    executor: 'ramping-arrival-rate', startRate: 0, timeUnit: '1s',
-    startTime: `${Math.ceil(parseDuration(DURATION) / 1000) + 60}s`, // tras «normal» y un respiro para que el motor se vacíe
-    stages: LADDER_RATES.map((target) => ({ target, duration: `${stepSeconds}s` })),
+    executor: 'ramping-arrival-rate', startRate: 0, timeUnit: '1s', startTime: `${LADDER_START_S}s`,
+    stages: LADDER_RATES.flatMap((target) => [
+      { target, duration: `${RAMP_S}s` },
+      { target, duration: `${STEP_S - RAMP_S}s` },
+    ]),
     preAllocatedVUs: 50, maxVUs: 600, exec: 'cicloDeFirma',
   };
+}
+
+/** Paso (firmas/s) de la escalera en que cae el instante `t` (ms desde el inicio de la escalera). */
+function stepAt(elapsedMs) {
+  return LADDER_RATES[Math.min(LADDER_RATES.length - 1, Math.max(0, Math.floor(elapsedMs / (STEP_S * 1000))))];
+}
+
+const thresholds = {
+  // Referencia del plan (solo el escenario «normal»)
+  'sellado_ms{escenario:normal}': ['p(95)<5000', 'p(99)<10000'],
+  'firmas_fallidas{escenario:normal}': ['count==0'],
+  'firmas_ok{escenario:normal}': ['count>0'], // sin muestras, los umbrales de latencia se cumplirían en vacío
+};
+// La escalera es un estudio de capacidad, no un objetivo: estos umbrales (los mismos del plan, por paso) solo sirven
+// para que el resumen muestre la latencia y los fallos de cada paso; el primero en ✗ marca dónde se degrada.
+if (LADDER) {
+  for (const rate of LADDER_RATES) {
+    thresholds[`sellado_ms{escenario:escalera,paso:${rate}}`] = ['p(95)<5000', 'p(99)<10000'];
+    thresholds[`firmas_fallidas{escenario:escalera,paso:${rate}}`] = ['count==0'];
+  }
 }
 
 export const options = {
   scenarios,
   summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max', 'count'],
-  // Referencia del plan (solo el escenario «normal»); la escalera no tiene umbrales: es un estudio de capacidad
-  thresholds: {
-    'sellado_ms{escenario:normal}': ['p(95)<5000', 'p(99)<10000'],
-    'firmas_fallidas{escenario:normal}': ['count==0'],
-  },
+  thresholds,
 };
 
 export function setup() {
@@ -65,6 +86,7 @@ export function setup() {
 
 export function cicloDeFirma(prov) {
   const tags = { escenario: exec.scenario.name };
+  if (exec.scenario.name === 'escalera') tags.paso = String(stepAt(Date.now() - exec.scenario.startTime));
   const agentN = Math.floor(Math.random() * AGENT_STATIONS);
   const up = uploadSync(prov, agentN);
   if (up.status !== 201) {

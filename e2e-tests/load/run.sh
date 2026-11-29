@@ -205,6 +205,28 @@ cmd_down() {
   rm -rf "$RUN_DIR/biometric-keys"
 }
 
+# Un escenario de saturación deja peticiones en cola en el motor (sigue sellando aunque k6 ya haya terminado). Antes de
+# cada escenario se espera a que el motor y el backend queden ociosos (menos de un 10 % de un núcleo durante 5 s).
+cpu_ticks() { awk '{ i = index($0, ")"); split(substr($0, i + 2), f, " "); print f[12] + f[13] }' "/proc/$1/stat" 2>/dev/null || echo 0; }
+
+wait_idle() { # segundos máximos
+  local deadline=$((SECONDS + ${1:-300})) clk motor backend before after
+  clk=$(getconf CLK_TCK)
+  motor=$(pid_of motor)
+  backend=$(pid_of backend)
+  while true; do
+    before=$(($(cpu_ticks "$motor") + $(cpu_ticks "$backend")))
+    sleep 5
+    after=$(($(cpu_ticks "$motor") + $(cpu_ticks "$backend")))
+    [ $(((after - before) * 100)) -ge $((clk * 5 * 10)) ] || return 0
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      log "AVISO: el stack no quedó ocioso tras ${1:-300} s; el escenario empieza con carga residual."
+      return 0
+    fi
+    log "Esperando a que el stack quede ocioso..."
+  done
+}
+
 # ── k6 ──────────────────────────────────────────────────────────────────────
 # Usa el binario `k6` si está en el PATH; si no, la imagen oficial de Docker con la red del host. k6 es AGPL-3.0:
 # es una herramienta externa que no se instala ni se distribuye con el repositorio.
@@ -216,9 +238,12 @@ cmd_run() {
   [ -f "$script" ] || die "No existe el escenario '$name'."
   [ -e "$PID_FILE" ] || die "No hay stack arrancado: ejecute './run.sh up'."
   mkdir -p "$RESULTS_DIR"
+  wait_idle 300
+  # LOAD_RESULT_TAG distingue varias ejecuciones del mismo escenario con parámetros distintos (p. ej. «150-con-bandeja»)
+  local out=$name${LOAD_RESULT_TAG:+.$LOAD_RESULT_TAG}
 
   # Muestreo de CPU y memoria de los procesos mientras dura el escenario
-  "$PYTHON" "$LOAD_DIR/tools/muestreo.py" --out "$RESULTS_DIR/$name.recursos.json" --interval 2 \
+  "$PYTHON" "$LOAD_DIR/tools/muestreo.py" --out "$RESULTS_DIR/$out.recursos.json" --interval 2 \
     "backend=$(pid_of backend)" "motor=$(pid_of motor)" "tsa=$(pid_of tsa)" &
   local sampler=$!
 
@@ -233,17 +258,17 @@ cmd_run() {
   local -a k6_flags=(--no-color --quiet --summary-trend-stats "$trend_stats")
   if command -v k6 >/dev/null 2>&1; then
     (cd "$LOAD_DIR" && k6 run "${envs[@]}" -e "DATA_DIR=$DATA_DIR" "${k6_flags[@]}" \
-      --summary-export "$RESULTS_DIR/$name.json" "$@" "scenarios/$name.js") 2>&1 | tee "$RESULTS_DIR/$name.txt" || status=${PIPESTATUS[0]}
+      --summary-export "$RESULTS_DIR/$out.json" "$@" "scenarios/$name.js") 2>&1 | tee "$RESULTS_DIR/$out.txt" || status=${PIPESTATUS[0]}
   else
     need docker
     docker run --rm --network host --user "$(id -u):$(id -g)" -v "$LOAD_DIR:/load:ro" -v "$DATA_DIR:/datos:ro" -v "$RESULTS_DIR:/results" -w /load \
       "$K6_IMAGE" run "${envs[@]}" -e "DATA_DIR=/datos" "${k6_flags[@]}" \
-      --summary-export "/results/$name.json" "$@" "scenarios/$name.js" 2>&1 | tee "$RESULTS_DIR/$name.txt" || status=${PIPESTATUS[0]}
+      --summary-export "/results/$out.json" "$@" "scenarios/$name.js" 2>&1 | tee "$RESULTS_DIR/$out.txt" || status=${PIPESTATUS[0]}
   fi
 
   kill -TERM "$sampler" 2>/dev/null || true
   wait "$sampler" 2>/dev/null || true
-  snapshot_disk "$name"
+  snapshot_disk "$out"
   # Línea base: los umbrales de k6 son informativos y no hacen fallar la ejecución (código 99 = umbral cruzado).
   # Con LOAD_ENFORCE_THRESHOLDS=1 (CI nocturna, T-09.6) el código 99 se propaga.
   if [ "$status" -eq 99 ] && [ "${LOAD_ENFORCE_THRESHOLDS:-0}" != 1 ]; then

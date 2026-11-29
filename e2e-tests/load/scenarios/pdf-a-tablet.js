@@ -33,6 +33,7 @@ export const options = {
   // Referencia: el plan pide p95 ≤ 3 s. Hoy se informan y no hacen fallar la ejecución (run.sh ignora el código 99)
   thresholds: {
     pdf_visible_ms: ['p(95)<3000'],
+    pdf_medidos: ['count>0'], // sin muestras, el umbral de arriba se cumpliría en vacío
     flujo_errores: ['count==0'],
     http_req_failed: ['rate<0.01'],
   },

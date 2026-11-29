@@ -37,6 +37,7 @@ const docsFail = new Counter('documentos_fallidos');
 const thresholds = {
   // Referencia del plan: sin errores durante toda la prueba y sellado dentro de los objetivos de latencia
   documentos_fallidos: ['count==0'],
+  documentos_completados: ['count>0'], // sin muestras, los umbrales de latencia se cumplirían en vacío
   flujo_errores: ['count==0'],
   http_req_failed: ['rate<0.01'],
   sellado_ms: ['p(95)<5000', 'p(99)<10000'],
