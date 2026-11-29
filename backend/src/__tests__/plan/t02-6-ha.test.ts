@@ -21,6 +21,8 @@ function fakeRedis(opts: { failSet?: boolean } = {}) {
       if (store.get(o.keys[0]) === o.arguments[0]) { store.delete(o.keys[0]); return 1; }
       return 0;
     }),
+    // rate-limit-redis carga sus scripts Lua al crear el almacén (SCRIPT LOAD): responde con un SHA falso
+    sendCommand: jest.fn(async () => 'sha-falso'),
   };
   return { store, client, asRedis: client as unknown as RedisClient };
 }
@@ -94,9 +96,12 @@ describe('T-02.6 · runExclusive con Redis (cerrojo entre réplicas)', () => {
     expect(r.store.size).toBe(0);
   });
 
-  it('el almacén de límites existe con REDIS_URL', () => {
-    setRedisClientForTests(fakeRedis().asRedis);
+  it('el almacén de límites existe con REDIS_URL y carga sus scripts por el cliente compartido', async () => {
+    const r = fakeRedis();
+    setRedisClientForTests(r.asRedis);
     expect(sharedRateLimitStore('login')).toBeDefined();
+    await new Promise(resolve => setImmediate(resolve)); // deja que termine la carga de scripts (sin rechazos sueltos)
+    expect(r.client.sendCommand).toHaveBeenCalled();
   });
 });
 
