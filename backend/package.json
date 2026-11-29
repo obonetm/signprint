@@ -24,6 +24,7 @@
     "seed": "ts-node prisma/seed.ts"
   },
   "dependencies": {
+    "@peculiar/x509": "^1.14.3",
     "@prisma/client": "^5.12.1",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
