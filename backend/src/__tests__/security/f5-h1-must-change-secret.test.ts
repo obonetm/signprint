@@ -7,7 +7,7 @@ import { io as connectClient, Socket as ClientSocket } from 'socket.io-client';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenFor, makeTenant, makeUser, prisma, sessionFor } from '../helpers';
 import appPrisma from '../../lib/prisma';
-import { seedInitialData } from '../../bootstrap/initial-data';
+import { seedInitialData } from '../../seed/initial-data';
 import { registerSocketHandlers } from '../../socket/socket-auth';
 import { DEFAULT_TENANT_SLUG, MUST_CHANGE_SECRET_CODE } from '../../constants';
 import type { Test } from 'supertest';

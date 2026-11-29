@@ -273,7 +273,7 @@ export async function verifyAuditChainWith(db: AuditChainReader, tenantId: strin
     if (batch.length < VERIFY_BATCH) break;
   }
 
-  // Tras el sellado inicial (bootstrap/seal-audit-chain.ts) no debe quedar ningún registro fuera de la cadena
+  // Ningún registro puede quedar fuera de la cadena: uno sin chainSeq, hash o prevHash se insertó por fuera del servicio
   const unchained = await db.auditLog.findFirst({
     where: { tenantId, OR: [{ chainSeq: null }, { hash: null }, { prevHash: null }] },
     orderBy: { timestamp: 'asc' },

@@ -7,7 +7,6 @@ import appPrisma from '../../lib/prisma';
 import {
   GENESIS_HASH, appendAuditEntry, audit, computeAuditHash, verifyAuditChain, withAuditTransaction,
 } from '../../services/audit.service';
-import { sealLegacyAuditLogs } from '../../bootstrap/seal-audit-chain';
 
 type AuditRow = { id: string; documentId: string | null; operatorId: string; eventType: string; timestamp: string };
 
@@ -237,35 +236,4 @@ describe('M10 · lectura e integridad de la auditoría', () => {
     });
   });
 
-  describe('M10-integridad · sellado de registros anteriores (ancla génesis)', () => {
-    it('encadena los registros sin hash y añade AUDIT_CHAIN_SEALED; es idempotente', async () => {
-      const { tenant } = await makeTenant();
-      for (let i = 0; i < 3; i++) {
-        await prisma.auditLog.create({ data: { tenantId: tenant.id, eventType: 'DOCUMENT_SIGNED', operatorId: 'ENF', description: `antiguo ${i}`, timestamp: new Date(2026, 0, 1 + i) } });
-      }
-      expect((await verifyAuditChain(tenant.id)).ok).toBe(false);
-
-      const log = { log: jest.fn(), warn: jest.fn() };
-      const first = await sealLegacyAuditLogs(appPrisma, log);
-      expect(first.sealedRecords).toBeGreaterThanOrEqual(3);
-
-      const rows = await chainOf(tenant.id);
-      expect(rows.map(r => r.description.slice(0, 9))).toEqual(['antiguo 0', 'antiguo 1', 'antiguo 2', 'Sellado i']);
-      expect(rows[3]).toMatchObject({ eventType: 'AUDIT_CHAIN_SEALED', operatorId: 'SYSTEM', chainSeq: 4 });
-      expect(await verifyAuditChain(tenant.id)).toMatchObject({ ok: true, checked: 4 });
-
-      const again = await sealLegacyAuditLogs(appPrisma, log);
-      expect(again.sealedRecords).toBe(0);
-      expect(await prisma.auditLog.count({ where: { tenantId: tenant.id } })).toBe(4);
-    });
-
-    it('no blanquea registros sin hash añadidos a un departamento que ya tiene cadena', async () => {
-      const tenantId = await freshTenantWithChain(2);
-      await prisma.auditLog.create({ data: { tenantId, eventType: 'LOGIN_OK', operatorId: 'X', description: 'insertado a mano' } });
-      const log = { log: jest.fn(), warn: jest.fn() };
-      await sealLegacyAuditLogs(appPrisma, log);
-      expect(log.warn).toHaveBeenCalledWith(expect.stringContaining(tenantId));
-      expect((await verifyAuditChain(tenantId)).firstBroken?.reason).toBe('UNCHAINED_RECORD');
-    });
-  });
 });

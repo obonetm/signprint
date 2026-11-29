@@ -1,12 +1,9 @@
 import '../test-db';
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
-import appPrisma from '../../lib/prisma';
 import { FilenameUtils, SIGNED_FILENAME_RE } from '../../utils/filename.utils';
-import { renameSignedPdfs } from '../../bootstrap/rename-signed-pdfs';
 
 // El motor Python no forma parte del test: la firma devuelve un PDF cualquiera
 jest.mock('../../services/tsa.service', () => ({
@@ -17,7 +14,6 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 const ELEMENTS = [{ tipo: 'firma', valor: PNG, x: 10, y: 10, width: 100, height: 40, pagina: 1 }];
 const PATIENT = { DNI: '12345678Z', NOMBRE: 'Lucía', APELLIDO1: 'Pérez', APELLIDO2: 'Gómez', NHC: 'NHC998877' };
 const PII = Object.values(PATIENT);
-const silent = { log: () => {}, warn: () => {} };
 
 /** Regresión de M9-a: el PDF firmado no lleva datos personales en el nombre ni en la ruta. */
 describe('M9-a · nombres de PDF firmados sin datos personales', () => {
@@ -83,83 +79,4 @@ describe('M9-a · nombres de PDF firmados sin datos personales', () => {
     expect(FilenameUtils.contentDisposition(name)).not.toMatch(/[\r\n]/);
   });
 
-  describe('migración de PDF firmados antiguos', () => {
-    let uploadsDir: string;
-    const LEGACY = `${PATIENT.DNI}_${PATIENT.APELLIDO1}_${PATIENT.NHC}_1700000000000_firmado.pdf`;
-
-    beforeEach(() => { uploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clinicsign-m9a-')); });
-    afterEach(() => fs.rmSync(uploadsDir, { recursive: true, force: true }));
-
-    const legacyDoc = async (opts: { writeFile?: boolean } = {}) => {
-      const rel = path.join(t.tenant.id, 'completed', '2025', '11', LEGACY);
-      if (opts.writeFile !== false) {
-        fs.mkdirSync(path.join(uploadsDir, path.dirname(rel)), { recursive: true });
-        fs.writeFileSync(path.join(uploadsDir, rel), 'contenido-firmado');
-      }
-      const doc = await prisma.document.create({
-        data: {
-          tenantId: t.tenant.id, originPc: 'PC', filename: 'x.pdf', status: 'COMPLETED', signedPdfPath: rel,
-          auditLogs: { create: { tenantId: t.tenant.id, eventType: 'DOCUMENT_SIGNED', operatorId: 'ENF-M9', description: `Documento firmado. PDF firmado: ${rel}.` } },
-        },
-      });
-      return { doc, rel };
-    };
-    const cleanup = (id: string) => prisma.$transaction([prisma.auditLog.deleteMany({ where: { documentId: id } }), prisma.document.delete({ where: { id } })]);
-
-    it('renombra el archivo, actualiza la BD y la auditoría, y es idempotente', async () => {
-      const { doc, rel } = await legacyDoc();
-
-      const first = await renameSignedPdfs(appPrisma, { uploadsDir, log: silent });
-      expect(first).toMatchObject({ renamed: 1, failed: 0 });
-
-      const row = await prisma.document.findUniqueOrThrow({ where: { id: doc.id } });
-      expect(row.signedPdfPath).toBe(path.join(path.dirname(rel), `${doc.id}_firmado.pdf`));
-      for (const value of PII) expect(row.signedPdfPath).not.toContain(value);
-      expect(fs.readFileSync(path.join(uploadsDir, row.signedPdfPath!), 'utf8')).toBe('contenido-firmado');
-      expect(fs.existsSync(path.join(uploadsDir, rel))).toBe(false);
-      const [entry] = await prisma.auditLog.findMany({ where: { documentId: doc.id } });
-      expect(entry.description).toContain(row.signedPdfPath!);
-      expect(entry.description).not.toContain(PATIENT.DNI);
-
-      const second = await renameSignedPdfs(appPrisma, { uploadsDir, log: silent });
-      expect(second).toEqual({ renamed: 0, recovered: 0, missing: 0, failed: 0 });
-      expect((await prisma.document.findUniqueOrThrow({ where: { id: doc.id } })).signedPdfPath).toBe(row.signedPdfPath);
-      await cleanup(doc.id);
-    });
-
-    it('si el proceso murió tras el rename, la siguiente ejecución completa la BD sin perder la referencia', async () => {
-      const { doc, rel } = await legacyDoc();
-      const target = path.join(uploadsDir, path.dirname(rel), `${doc.id}_firmado.pdf`);
-      fs.renameSync(path.join(uploadsDir, rel), target);           // rename hecho, BD sin actualizar
-
-      expect(await renameSignedPdfs(appPrisma, { uploadsDir, log: silent })).toMatchObject({ recovered: 1, failed: 0 });
-      expect((await prisma.document.findUniqueOrThrow({ where: { id: doc.id } })).signedPdfPath).toBe(path.relative(uploadsDir, target));
-      await cleanup(doc.id);
-    });
-
-    it('si la BD falla, el archivo recupera su nombre y la referencia sigue siendo válida', async () => {
-      const { doc, rel } = await legacyDoc();
-      const failingDb = new Proxy(appPrisma, {
-        get: (target, prop) => (prop === '$transaction' ? () => Promise.reject(new Error('BD caída')) : Reflect.get(target, prop)),
-      });
-
-      expect(await renameSignedPdfs(failingDb, { uploadsDir, log: silent })).toMatchObject({ renamed: 0, failed: 1 });
-      expect((await prisma.document.findUniqueOrThrow({ where: { id: doc.id } })).signedPdfPath).toBe(rel);
-      expect(fs.existsSync(path.join(uploadsDir, rel))).toBe(true);
-      await cleanup(doc.id);
-    });
-
-    it('sin archivo en disco no toca la BD; la simulación no cambia nada', async () => {
-      const missing = await legacyDoc({ writeFile: false });
-      expect(await renameSignedPdfs(appPrisma, { uploadsDir, log: silent })).toMatchObject({ missing: 1, renamed: 0 });
-      expect((await prisma.document.findUniqueOrThrow({ where: { id: missing.doc.id } })).signedPdfPath).toBe(missing.rel);
-      await cleanup(missing.doc.id);
-
-      const { doc, rel } = await legacyDoc();
-      expect(await renameSignedPdfs(appPrisma, { uploadsDir, dryRun: true, log: silent })).toMatchObject({ renamed: 1 });
-      expect((await prisma.document.findUniqueOrThrow({ where: { id: doc.id } })).signedPdfPath).toBe(rel);
-      expect(fs.existsSync(path.join(uploadsDir, rel))).toBe(true);
-      await cleanup(doc.id);
-    });
-  });
 });

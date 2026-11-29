@@ -1,5 +1,4 @@
 /* Tailwind v4: CSS-first configuration */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 
 @layer utilities {
@@ -30,9 +29,11 @@
 
 /* Tokens de diseño de ClinicSign (docs/DISENO_TABLET.md) */
 @theme {
-  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --font-display: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Geist Mono', monospace;
+  /* Fuentes del sistema: el producto funciona sin Internet y no debe pedir nada a terceros (ni enviarles la IP de
+     las tablets o de quien abre /verificar). Android: Roboto; iPad: San Francisco; Windows: Segoe UI. */
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', monospace;
 
   /* Color de marca. CFG-9: 50–300 y 800 se usaban en clases sin estar definidos (no pintaban nada) */
   --color-brand-50: #eef3ff;

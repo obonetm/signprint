@@ -1,4 +1,4 @@
-import { detectDefaultCredentials, seedInitialData } from '../src/bootstrap/initial-data';
+import { detectDefaultCredentials, seedInitialData } from '../src/seed/initial-data';
 // El mismo cliente que la aplicación (sin departamento en el contexto, la red de seguridad no filtra)
 import prisma from '../src/lib/prisma';
 

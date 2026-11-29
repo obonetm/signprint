@@ -1,5 +1,5 @@
 {
-  "$comment": "FUTURO (Anexo B). Ejemplos del esquema futuro del mensaje outbox; no existe ninguna cola así todavía. El conector `his-hl7` es inventado para el ejemplo (ADR-0006 aún no elige conector).",
+  "$comment": "FUTURO (Anexo B). Ejemplos del esquema futuro del mensaje outbox; no existe ninguna cola así todavía. El conector `his-hl7` es inventado para el ejemplo (no se ha elegido conector: decisión sobre el HIS en docs/PLAN_REMEDIACION.md).",
   "valid": [
     {
       "nombre": "mensaje pendiente",

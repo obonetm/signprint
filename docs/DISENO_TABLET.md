@@ -60,8 +60,12 @@ no los uses en componentes nuevos.
 
 ## Tipografía
 
-- Familia: Inter para texto y títulos (`font-sans`, `font-display`) y JetBrains Mono para identificadores y hashes
-  (`font-mono`). Títulos con `letter-spacing: -0.03em`.
+- Familia: la del sistema (`font-sans` y `font-display`: `system-ui`, que es Roboto en Android, San Francisco en iPad y
+  Segoe UI en Windows) y la monoespaciada del sistema (`font-mono`: `ui-monospace`) para identificadores y hashes.
+  Títulos con `letter-spacing: -0.03em`.
+- **Sin fuentes web.** El producto funciona sin Internet: no se cargan fuentes (ni nada) de terceros, y la CSP no admite
+  orígenes externos (lo comprueba `m6-security-headers.test.ts`). Si algún día hace falta una fuente concreta, se sirve
+  desde el propio servidor con su licencia.
 - Escala: `text-sm` para el cuerpo, `text-xs` para metadatos, `text-lg`/`text-xl` para títulos de sección y
   `text-2xl`/`text-3xl` solo para el título de una pantalla o el PIN.
 - Pesos: 400 y 500 para texto, 600 para títulos y botones; 700 solo en cifras destacadas.

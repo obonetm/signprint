@@ -10,9 +10,6 @@ import { startLicenseMonitor, verifyLicense } from './services/license.service';
 import { findInsecureFiles } from './utils/secure-fs';
 import { startCronJobs } from './services/cron.service';
 import { startWebhookWorker } from './services/webhook.service';
-import { upgradeLegacyCiphertexts } from './bootstrap/upgrade-ciphertexts';
-import { renameSignedPdfs } from './bootstrap/rename-signed-pdfs';
-import { sealLegacyAuditLogs } from './bootstrap/seal-audit-chain';
 import { logger } from './lib/logger';
 import { config } from './config-schema';
 
@@ -46,10 +43,6 @@ verifyLicense().then(async () => {
     logger.warn(`⚠️  [Seguridad] ${warning}`);
   }
   BiometricKeyService.init();
-  await upgradeLegacyCiphertexts(prisma).catch(err => logger.error({ err }, '[Cifrado] Error migrando secretos antiguos'));
-  await renameSignedPdfs(prisma).catch(err => logger.error({ err }, '[M9-a] Error renombrando PDF firmados antiguos'));
-  // Antes del cron y de aceptar peticiones: así ninguna escritura nueva se adelanta al sellado (M10-integridad)
-  await sealLegacyAuditLogs(prisma).catch(err => logger.error({ err }, '[Audit] Error sellando la cadena de auditoría'));
   // Iniciar procesos en segundo plano
   startCronJobs();
   startWebhookWorker();
