@@ -22,6 +22,8 @@ Estas reglas valen para cualquier persona o sesión de Claude Code que trabaje e
 
 ## Cambios
 - Rama desde main actualizado y entrada por PR. Nunca hagas push a `main`, `git push --force` ni uses `--admin`.
+- Una PR no es una tarea: agrupa las tareas relacionadas de un mismo bloque en una sola rama y una sola PR (varios
+  commits, uno por tarea), y deja pasar más tiempo entre PR y PR. No abras una PR nueva por cada tarea pequeña.
 - `main` está protegida por el ruleset «Proteger main»: solo por PR, con hilos resueltos y checks obligatorios.
   Si cambias el nombre de un job de la CI, actualiza también el ruleset. La fusión la hace o la autoriza una persona.
 - Actualiza la rama con `git fetch origin main && git merge origin/main` (nunca rebase) y repite los tests.
@@ -53,4 +55,5 @@ Estas reglas valen para cualquier persona o sesión de Claude Code que trabaje e
 - Estado de documento: solo mediante backend/src/domain/documentState.ts (ADR-0009).
 - Base de datos con RLS (ADR-0011): toda consulta necesita contexto. Fuera de una petición HTTP de un departamento, usa
   `runAsTenant(tenantId, fn)` o, solo si cruza departamentos por diseño, `runAsSystem(motivo, fn)` (backend/src/lib/tenant-context.ts).
-- Migraciones reversibles y con nombre descriptivo, preferiblemente una por PR.
+- Migraciones reversibles y con nombre descriptivo. Una PR puede llevar varias migraciones si son del mismo bloque
+  de trabajo; no hace falta partirlas en una PR cada una.
