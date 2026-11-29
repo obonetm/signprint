@@ -178,7 +178,7 @@ jobs:
           key: node-modules-backend-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('backend/package-lock.json') }}
       - if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci
-      - run: npx prisma generate && npx prisma generate --schema prisma/legacy-sqlite/schema.prisma
+      - run: npx prisma generate
       - name: Tipos
         run: npx tsc --noEmit
       - name: Tipos de los tests
@@ -454,7 +454,6 @@ jobs:
         working-directory: backend
         run: |
           npm ci
-          # `npm run build` compila también la herramienta de migración desde SQLite (T-02.4), que usa el cliente heredado
           npm run prisma:generate
           # Licencia efímera para este runner (CI-1): par de claves de usar y tirar; el backend acepta la clave
           # pública de LICENSE_PUBLIC_KEY_PATH solo fuera de producción

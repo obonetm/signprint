@@ -56,7 +56,7 @@ if [[ "$use_nas" =~ ^[Ee]$ ]]; then
 fi
 UPLOADS_VOLUME_PATH="$BASE_VOLUME_PATH/uploads"
 SSL_CERTS_PATH="$BASE_VOLUME_PATH/certs"
-# Datos de PostgreSQL (PD-02). En instalaciones anteriores, volumes/db conserva la BD SQLite para migrarla (T-02.4)
+# Datos de PostgreSQL (PD-02)
 PG_VOLUME_PATH="$BASE_VOLUME_PATH/pg"
 # Repositorio de pgBackRest: copias físicas y WAL archivado para recuperar a un instante (T-02.5b)
 PGBACKREST_REPO_PATH="$BASE_VOLUME_PATH/pgbackrest"
@@ -218,8 +218,8 @@ echo -e "${CYAN}================================================================
 echo -e "${GREEN}✅ INSTALACIÓN PREPARADA CON ÉXITO${NC}"
 echo -e "${CYAN}======================================================================${NC}"
 echo ""
-echo -e "La base de datos SQLite se inicializará automáticamente con el"
-echo -e "usuario Administrador IT por defecto al ejecutar Docker."
+echo -e "Al arrancar, el servicio db-migrate prepara PostgreSQL y crea las credenciales iniciales:"
+echo -e "salen una sola vez en su log (docker compose logs db-migrate). Cámbielas en el primer acceso."
 echo ""
 echo -e "${YELLOW}Siguiente paso recomendado:${NC}"
 echo -e "   docker compose up -d --build"

@@ -228,7 +228,7 @@ export interface AuditChainResult {
 const VERIFY_BATCH = 500;
 
 /** Recorre la cadena del departamento y devuelve el primer registro roto. No lanza por una cadena rota. */
-/** Lo mínimo que necesita la verificación de la cadena: también vale una transacción de otro cliente (T-02.4). */
+/** Lo mínimo que necesita la verificación de la cadena: el cliente de Prisma o una transacción suya. */
 export interface AuditChainReader {
   auditLog: {
     findMany(args: { where: Prisma.AuditLogWhereInput; orderBy: Prisma.AuditLogOrderByWithRelationInput; take: number }): PromiseLike<AuditLog[]>;
@@ -240,7 +240,7 @@ async function verifyAuditChainUnscoped(tenantId: string): Promise<AuditChainRes
   return verifyAuditChainWith(prisma, tenantId);
 }
 
-/** Verifica la cadena de un departamento leyendo con `db` (la migración desde SQLite la usa dentro de su transacción). */
+/** Verifica la cadena de un departamento leyendo con `db` (el cliente o una transacción ya abierta). */
 export async function verifyAuditChainWith(db: AuditChainReader, tenantId: string): Promise<AuditChainResult> {
   let checked = 0;
   let expectedSeq = 1;
