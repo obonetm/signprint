@@ -109,11 +109,10 @@ describe('M11 · imágenes', () => {
 });
 
 describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
-  /** Variables que no deben ir en docker-compose.yml: internas, del sistema o solo de desarrollo/standalone. */
+  /** Variables que no deben ir en docker-compose.yml: internas, del sistema o solo de desarrollo. */
   const NOT_FOR_DOCKER = new Set([
     'PATH', 'SystemRoot',                         // entorno mínimo del proceso que analiza los PDF
     'CLINICSIGN_PDF_PARSE_PATH', 'CLINICSIGN_PDF_MAX_PAGES',    // se las pasa el backend a ese proceso
-    'STANDALONE_MODE',                            // modo sin Docker (demo)
     'AGENT_DOWNLOADS_DIR',                        // el valor por defecto es el de la imagen
     'LICENSE_CHECK_INTERVAL_MS',                  // ajuste de pruebas
     'LICENSE_PUBLIC_KEY_PATH',                    // solo CI/desarrollo: se ignora con NODE_ENV=production

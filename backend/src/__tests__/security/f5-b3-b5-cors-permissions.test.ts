@@ -6,7 +6,7 @@ import { spawnSync } from 'child_process';
 import request from 'supertest';
 import { removeTestDb } from '../test-db';
 import { prisma } from '../helpers';
-import { isPrivateNetworkOrigin, isSameHostOrigin } from '../../lib/origin-policy';
+import { isSameHostOrigin } from '../../lib/origin-policy';
 import { applyPrivateUmask, ensurePrivateDir, findInsecureFiles } from '../../utils/secure-fs';
 import { FilenameUtils } from '../../utils/filename.utils';
 import { BiometricKeyService } from '../../services/biometric-key.service';
@@ -17,15 +17,6 @@ const mode = (p: string) => fs.statSync(p).mode & 0o777;
 afterAll(async () => { await prisma.$disconnect(); removeTestDb(); });
 
 describe('B3 · orígenes', () => {
-  it.each([
-    ['http://192.168.1.20:3000', true], ['http://10.0.0.5', true], ['https://172.20.1.1:8443', true],
-    ['http://127.0.0.1:3000', true], ['http://localhost:5173', true], ['http://[::1]:3000', true], ['http://[fd12::1]', true],
-    ['https://evil.example', false], ['http://172.32.0.1', false], ['http://8.8.8.8', false], ['http://192.168.1.20.evil.example', false],
-    ['file:///etc/passwd', false], ['null', false],
-  ])('isPrivateNetworkOrigin(%s) = %s', (origin, expected) => {
-    expect(isPrivateNetworkOrigin(origin)).toBe(expected);
-  });
-
   it('mismo host: compara también el puerto cuando la cabecera Host lo trae', () => {
     expect(isSameHostOrigin('http://192.168.1.20:3000', '192.168.1.20:3000')).toBe(true);
     expect(isSameHostOrigin('http://192.168.1.20:8080', '192.168.1.20:3000')).toBe(false);
@@ -34,7 +25,8 @@ describe('B3 · orígenes', () => {
     expect(isSameHostOrigin('https://otro.local', 'firma.hospital.local')).toBe(false);
   });
 
-  describe('standalone', () => {
+  // El modo standalone se retiró con PD-02: STANDALONE_MODE ya no amplía la lista de orígenes
+  describe('lista de orígenes (sin excepciones por STANDALONE_MODE)', () => {
     let app: typeof import('../../app').app;
     const prev = { STANDALONE_MODE: process.env.STANDALONE_MODE, ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS };
     beforeAll(() => {
@@ -48,19 +40,24 @@ describe('B3 · orígenes', () => {
     });
     const preflight = (origin: string) => request(app).options('/api/tenants/public').set('Origin', origin).set('Access-Control-Request-Method', 'GET');
 
-    it('ya no refleja cualquier origen: una web externa recibe 403', async () => {
+    it('no refleja cualquier origen: una web externa recibe 403', async () => {
       const res = await preflight('https://evil.example');
       expect(res.status).toBe(403);
       expect(res.headers['access-control-allow-origin']).toBeUndefined();
     });
 
-    it('admite la red local privada y ALLOWED_ORIGINS', async () => {
-      for (const origin of ['http://192.168.1.50:3000', 'https://firma.example.org']) {
-        const res = await preflight(origin);
-        expect(res.status).toBe(204);
-        expect(res.headers['access-control-allow-origin']).toBe(origin);
-      }
+    it('admite ALLOWED_ORIGINS', async () => {
+      const res = await preflight('https://firma.example.org');
+      expect(res.status).toBe(204);
+      expect(res.headers['access-control-allow-origin']).toBe('https://firma.example.org');
     });
+
+    it.each(['http://192.168.1.50:3000', 'http://10.0.0.5', 'https://172.20.1.1:8443', 'http://[fd12::1]'])(
+      'un origen de la red local privada fuera de la lista recibe 403 (%s)', async (origin) => {
+        const res = await preflight(origin);
+        expect(res.status).toBe(403);
+        expect(res.headers['access-control-allow-origin']).toBeUndefined();
+      });
 
     it('el mismo nombre con otro puerto no cuenta como mismo host', async () => {
       const res = await request(app).options('/api/tenants/public').set('Host', 'tablet.example.org:3000')
@@ -68,9 +65,15 @@ describe('B3 · orígenes', () => {
       expect(res.status).toBe(403);
     });
 
+    it('el backend ya no sirve el frontend compilado: una ruta de la SPA responde 404', async () => {
+      const res = await request(app).get('/admin');
+      expect(res.status).toBe(404);
+      expect(res.text).not.toContain('id="root"');
+    });
+
     it('Socket.io usa la misma política (sin origin: true)', () => {
       const server = fs.readFileSync(path.join(ROOT, 'backend/src/server.ts'), 'utf8');
-      expect(server).not.toMatch(/origin:\s*isStandalone\s*\?\s*true/);
+      expect(server).not.toMatch(/origin:\s*true/);
       expect(server).toContain('isOriginAllowed(origin)');
     });
   });

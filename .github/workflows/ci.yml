@@ -110,7 +110,7 @@ jobs:
       - name: Scripts (shellcheck)
         if: steps.areas.outputs.shell == 'true'
         run: |
-          shellcheck --severity=error setup-install.sh start_poc_mac.sh scripts/*.sh
+          shellcheck --severity=error setup-install.sh scripts/*.sh
           # Los scripts nuevos (T-00.5 y el filtro de la CI) sí se exigen sin avisos
           shellcheck scripts/check-licenses.sh scripts/ci-changes.sh scripts/ci-changes.test.sh
       - name: Scripts (tests del filtro de la CI)
@@ -362,9 +362,14 @@ jobs:
     timeout-minutes: 30
     env:
       # Solo para este job efímero: secretos aleatorios, datos de demostración y certificado de pruebas
-      STANDALONE_MODE: 'true'
       SEED_DEMO: 'true'
-      PORT: '3000'
+      # Los tests abren la tablet y la API en localhost:3000: ahí está `vite preview`, que reenvía /api, /socket.io y
+      # /downloads al backend (3001), como el proxy nginx en Docker
+      PORT: '3001'
+      API_PROXY_TARGET: http://127.0.0.1:3001
+      # El proxy de Vite reescribe el Host: el instalador del agente usa la URL pública, como en producción
+      PUBLIC_BASE_URL: http://localhost:3000
+      E2E_PUBLIC_BASE_URL: http://localhost:3000
       # PostgreSQL efímero del job (PD-02)
       DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/clinicsign
       PYTHON_ENGINE_URL: http://127.0.0.1:8000
@@ -404,7 +409,7 @@ jobs:
             echo "::add-mask::$value"
             echo "$name=$value" >> "$GITHUB_ENV"
           done
-      - name: Compilar el frontend (lo sirve el backend en modo standalone)
+      - name: Compilar el frontend
         working-directory: frontend-tablet
         run: npm ci --legacy-peer-deps && npm run build
       - name: Arrancar el motor PDF
@@ -436,7 +441,12 @@ jobs:
           npm run build
           nohup npm start > ../backend.log 2>&1 &
           # http-get: wait-on usa HEAD por defecto y el /health del motor (FastAPI) solo admite GET (405)
-          npx --yes wait-on@8 -t 120000 http-get://127.0.0.1:3000/api/health http-get://127.0.0.1:8000/health
+          npx --yes wait-on@8 -t 120000 http-get://127.0.0.1:3001/api/health http-get://127.0.0.1:8000/health
+      - name: Servir la tablet compilada (vite preview, con proxy al backend)
+        working-directory: frontend-tablet
+        run: |
+          nohup npx vite preview --host --port 3000 --strictPort > ../frontend.log 2>&1 &
+          npx --yes wait-on@8 -t 60000 http-get://127.0.0.1:3000/ http-get://127.0.0.1:3000/api/health
       - name: Playwright
         working-directory: e2e-tests
         run: |
@@ -447,7 +457,7 @@ jobs:
           CI: 'true'
       - name: Logs de los servicios
         if: failure()
-        run: tail -n 200 engine.log backend.log
+        run: tail -n 200 engine.log backend.log frontend.log
       - uses: actions/upload-artifact@v5
         if: always()
         with:

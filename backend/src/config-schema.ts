@@ -126,7 +126,6 @@ export const envSchema = z.object({
   NODE_ENV: text,
   PORT: positiveInt(1, 65535),
   PYTHON_ENGINE_URL: httpUrl,
-  STANDALONE_MODE: bool,
   IS_DOCKER: bool,
   TRUST_PROXY: text,                  // true | false | nº de saltos | lista de IP/subredes: se interpreta en app.ts
   ALLOWED_ORIGINS: text,              // lista separada por comas
@@ -246,7 +245,6 @@ export function createConfig(getEnv: () => NodeJS.ProcessEnv) {
     // Entorno y servidor
     get nodeEnv(): string | undefined { return raw('NODE_ENV'); },
     get isProduction(): boolean { return raw('NODE_ENV') === 'production'; },
-    get isStandalone(): boolean { return raw('STANDALONE_MODE') === 'true'; },
     get isDocker(): boolean { return raw('IS_DOCKER') === 'true'; },
     get port(): number { return Number(raw('PORT')) || DEFAULTS.PORT; },
     /** URL base del motor PDF, sin barras finales. */

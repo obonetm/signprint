@@ -173,8 +173,8 @@ Con Docker las migraciones se aplican al arrancar. En desarrollo: `cd backend &&
 - **Subidas.** Cada subida tiene 120 s de margen (`UPLOAD_TIMEOUT_MS`). Si el servidor pide esperar (429) se respeta su `Retry-After` y el documento no va a `errores`. Un PDF que el servidor ya aceptó pero que no se pudo mover a `procesados` (antivirus, bloqueo) queda apuntado en `.subidos.json` y no se vuelve a subir. Sin `AGENT_KEY` el agente no arranca.
 
 ### Requisitos de versiones (dependencias actualizadas por seguridad)
-- **Motor PDF:** Python 3.11 o superior (la imagen Docker usa 3.11). Si tiene un entorno virtual antiguo en `python-pdf-engine/.venv`, bórrelo y deje que `start_poc_*` lo recree: las dependencias parcheadas no se instalan sobre Python 3.9.
-- **Node.js:** 22 LTS, 22.12 o superior (Node 20 dejó de tener soporte el 30-04-2026). El despliegue oficial es Docker. El empaquetado standalone (solo demos) usa `@yao-pkg/pkg` con Node 22: `npm run build:exe` en `windows-agent/` genera `bin/windows-agent.exe` y en `backend/` los ejecutables de Windows y macOS (x64). Se compila sin bytecode (`--no-bytecode`), así que se puede generar el `.exe` x64 desde un Mac con Apple Silicon; el código va legible dentro del ejecutable, como en cualquier instalación con Node. El `.exe` del backend no se ha probado en Windows.
+- **Motor PDF:** Python 3.11 o superior (la imagen Docker usa 3.11). Si tiene un entorno virtual antiguo en `python-pdf-engine/.venv`, bórrelo y vuelva a crearlo con Python 3.11 (`python3.11 -m venv .venv` y `pip install -r requirements.txt`): las dependencias parcheadas no se instalan sobre Python 3.9.
+- **Node.js:** 22 LTS, 22.12 o superior (Node 20 dejó de tener soporte el 30-04-2026). El despliegue es Docker: el backend ya no se empaqueta como ejecutable (el modo standalone con SQLite se retiró con PD-02). El agente de Windows sí se empaqueta con `@yao-pkg/pkg` y Node 22: `npm run build:exe` en `windows-agent/` genera `bin/windows-agent.exe`. Se compila sin bytecode (`--no-bytecode`), así que se puede generar el `.exe` x64 desde un Mac con Apple Silicon; el código va legible dentro del ejecutable, como en cualquier instalación con Node.
 - Revise las dependencias periódicamente: `npm audit --omit=dev` en cada carpeta y `pip-audit -r python-pdf-engine/requirements.txt`.
 
 ### Estado del servicio (`/api/health`)
@@ -199,7 +199,7 @@ Con Docker las migraciones se aplican al arrancar. En desarrollo: `cd backend &&
 La licencia es un control contractual, no una medida de seguridad. Se comprueba al arrancar (sin licencia válida el servidor no arranca) y después cada 6 h (`LICENSE_CHECK_INTERVAL_MS`). Si deja de ser válida (caducada, sustituida o borrada) el servidor **no se detiene**: pasa a **solo lectura**. Se pueden consultar y descargar documentos e iniciar o cerrar sesión, pero subidas, firmas, impresiones y cambios responden 503 `LICENSE_READ_ONLY` con un aviso en la tablet; las respuestas llevan la cabecera `X-License-Status: invalid` y el log lo indica. A menos de 30 días de la caducidad el log avisa en cada comprobación. Al renovar `license.key` el servicio se recupera solo en la siguiente comprobación (o al reiniciar).
 
 ### Orígenes permitidos (CORS)
-En Docker (detrás del proxy) se aceptan el propio host y los orígenes de `ALLOWED_ORIGINS` (lista separada por comas). En modo standalone ya no se acepta cualquier origen: solo `ALLOWED_ORIGINS` y direcciones de la red local privada (`localhost`, `127.x`, `10.x`, `172.16–31.x`, `192.168.x`, IPv6 local). Si las tablets acceden por un nombre DNS (p. ej. `http://firma.hospital.local:3000`), añádalo a `ALLOWED_ORIGINS`. Socket.io aplica la misma regla.
+En Docker (detrás del proxy) se aceptan el propio host y los orígenes de `ALLOWED_ORIGINS` (lista separada por comas); nunca uno cualquiera ni, por estar en la red local, una dirección privada que no esté en la lista. Si otra aplicación del hospital llama a la API desde el navegador con otro origen (p. ej. `https://intranet.hospital.local`), añádalo a `ALLOWED_ORIGINS`. Socket.io aplica la misma regla.
 
 ### Permisos de archivos
 - El backend crea todo con permisos privados (umask 077): PDF, plantillas, certificados y la clave biométrica quedan en `0600` y sus carpetas en `0700`; al arrancar corrige la carpeta y el archivo de la clave biométrica si tenían permisos más abiertos.
@@ -266,7 +266,7 @@ En Docker (detrás del proxy) se aceptan el propio host y los orígenes de `ALLO
 ### Impresión (CUPS)
 - El backend imprime con `lp`, que necesita un servidor CUPS. **En Docker es obligatorio** definir en `.env` `CUPS_SERVER=<host>[:puerto]` (p. ej. `cups.hospital.local:631`): el contenedor no tiene CUPS propio ni ve las impresoras del host. Sin él, el botón Imprimir responde «La impresión no está configurada: defina CUPS_SERVER…» y no se envía nada.
 - Las impresoras (`printer_name` global o la del mapeo de cada PC) deben existir con ese nombre en el servidor CUPS. Permita el tráfico del backend al puerto 631 de ese servidor. Comprobación rápida desde el host: `docker compose exec backend lp -h "$CUPS_SERVER" -d <impresora> /etc/hostname`.
-- Instalación standalone en Linux/macOS: sin `CUPS_SERVER` se usa el CUPS local. En Windows standalone no hay `lp`: defina `CUPS_SERVER` apuntando a un CUPS de la red o imprima desde el agente de Windows.
+- Fuera de Docker (solo desarrollo en Linux/macOS): sin `CUPS_SERVER` se usa el CUPS local.
 
 ### Perfil global de la plataforma
 - El nombre y logotipo globales (Configuración → Apariencia) solo los cambia el IT del departamento por defecto o un SuperAdmin; el IT de cualquier otro departamento recibe «Acceso denegado».

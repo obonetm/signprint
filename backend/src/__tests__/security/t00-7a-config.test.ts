@@ -84,7 +84,7 @@ describe('T-00.7a · lectura tipada (config)', () => {
     expect(c.licenseCheckIntervalMs).toBe(6 * 60 * 60 * 1000);
     expect(c.biometricKeyGraceHours).toBe(72);
     expect([c.siemSyslogPort, c.siemSyslogProtocol, c.siemAppName, c.siemIncludeDescription]).toEqual([514, 'udp', 'clinicsign', false]);
-    expect([c.admin2faRequired, c.webhookAllowHttp, c.isProduction, c.isStandalone, c.isDocker]).toEqual([false, false, false, false, false]);
+    expect([c.admin2faRequired, c.webhookAllowHttp, c.isProduction, c.isDocker]).toEqual([false, false, false, false]);
     expect(c.cupsServer).toBe('');
     expect(c.corsOrigins).toEqual([]);
     expect(c.webhookAllowedHosts).toEqual([]);
@@ -213,6 +213,12 @@ describe('T-00.7a · .env.example generado desde el esquema', () => {
     // y nada sobra: el ejemplo no puede nombrar variables que el esquema no conoce
     for (const name of inExample) expect(Object.keys(envSchema.shape)).toContain(name);
     for (const name of Object.keys(NOT_IN_ENV_EXAMPLE)) expect(Object.keys(envSchema.shape)).toContain(name);
+  });
+
+  it('STANDALONE_MODE (modo retirado en PD-02) ya no existe en el esquema ni en la configuración', () => {
+    expect(Object.keys(envSchema.shape)).not.toContain('STANDALONE_MODE');
+    expect(Object.keys(configFrom({ STANDALONE_MODE: 'true' }))).not.toContain('isStandalone');
+    expect(read('.env.example')).not.toContain('STANDALONE_MODE');
   });
 
   it('los secretos obligatorios nunca van en el ejemplo', () => {

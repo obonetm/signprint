@@ -2,7 +2,7 @@ import { io } from 'socket.io-client';
 import { ROLES } from '../types';
 import { sessionStore } from './session';
 
-// Usamos VITE_API_URL si existe (modo dev), de lo contrario usamos la IP relativa (modo Standalone / Producción)
+// Usamos VITE_API_URL si existe (modo dev), de lo contrario usamos la IP relativa (producción y `vite preview`, detrás de un proxy)
 const SOCKET_URL = import.meta.env.VITE_API_URL || '';
 
 /**
