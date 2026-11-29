@@ -68,7 +68,7 @@ cd tools\biometric-escrow; python -m venv .venv; .\.venv\Scripts\pip install -r 
 
 **En Windows** (no en Linux, CI ni Docker) es normal que fallen 13 tests de jest de 6 suites antiguas (`m1-certificate-crypto`, `l8-l9-print-profile-upload`, `f5-b3-b5-cors-permissions`, `biometric-key.service`, `m2-service-errors`, `m11-containers`): comprueban permisos POSIX 0600/0700, ejecutan scripts `bash` o simulan `lp`. Si existe `backend\.env` (el del nivel 2), fallan además 6 tests de `l7-tsa-certificate` y `h5-h7-engine-client`, porque leen ese archivo: renómbrelo mientras pasa jest. Si Vitest no consigue arrancar sus procesos a tiempo (antivirus en la primera ejecución), use `npx vitest run --maxWorkers=1`.
 
-Tests de cada funcionalidad, por si hay que localizar un fallo:
+Tests de cada funcionalidad, por si hay que localizar un fallo (los del backend están en `backend/src/__tests__/features/`):
 
 | Funcionalidad | Backend (jest) | Tablet (Vitest) | Python |
 |---|---|---|---|
@@ -76,7 +76,7 @@ Tests de cada funcionalidad, por si hay que localizar un fallo:
 | A2 | `a2-biometric-binding.test.ts` | `biometric-binding.test.ts` | — |
 | A3 | `a3-evidence-level.test.ts` | `evidence-level.test.ts` | — |
 | A4 | `a4-evidence-sheet.test.ts` | — | `test_evidence.py` |
-| A5 | `a5-biometric-custody.test.ts`, `services/__tests__/biometric-key.service.test.ts` | — | `tools/biometric-escrow/tests/test_escrow.py` |
+| A5 | `a5-biometric-custody.test.ts`, `a5-biometric-key-service.test.ts` | — | `tools/biometric-escrow/tests/test_escrow.py` |
 | F7 | `f7-privacy-notice.test.ts` | `privacy-notice.test.ts` | `test_evidence.py` |
 | B1 | `b1-signers.test.ts` | `signers.test.ts` | `test_evidence.py` |
 | B2 | `b2-template-fields.test.ts` | `fields.test.ts` | — |
