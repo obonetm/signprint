@@ -1,7 +1,7 @@
 import '../test-db';
 import bcrypt from 'bcryptjs';
 import { removeTestDb } from '../test-db';
-import { api, deviceTokenFor, makeTenant, makeUser, prisma, sessionFor } from '../helpers';
+import { api, deviceTokenFor, makeTenant, makeUser, prisma, sessionFor, jsonOf } from '../helpers';
 
 /** Regresión de C1 / PoC P1–P4: el id de departamento (público) no es una credencial. */
 describe('C1 · lectura sin autenticar', () => {
@@ -17,7 +17,7 @@ describe('C1 · lectura sin autenticar', () => {
     await prisma.document.create({
       data: {
         tenantId: b.tenant.id, originPc: 'PC-B-01', filename: 'consentimiento.pdf',
-        extractedMetadata: JSON.stringify({ DNI: '12345678Z', APELLIDO1: 'MARTINEZ', NOMBRE: 'LUCIA', NHC: '99887' }),
+        extractedMetadata: jsonOf({ DNI: '12345678Z', APELLIDO1: 'MARTINEZ', NOMBRE: 'LUCIA', NHC: '99887' }),
       },
     });
   });

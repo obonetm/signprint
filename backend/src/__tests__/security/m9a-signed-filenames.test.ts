@@ -2,7 +2,7 @@ import '../test-db';
 import fs from 'fs';
 import path from 'path';
 import { removeTestDb } from '../test-db';
-import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
+import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor, jsonOf } from '../helpers';
 import { FilenameUtils, SIGNED_FILENAME_RE } from '../../utils/filename.utils';
 
 // El motor Python no forma parte del test: la firma devuelve un PDF cualquiera
@@ -38,7 +38,7 @@ describe('M9-a · nombres de PDF firmados sin datos personales', () => {
 
   it('al firmar, la ruta guardada no contiene DNI, nombre, apellidos ni NHC; la descarga lleva el nombre legible solo en la cabecera', async () => {
     const template = await prisma.template.create({
-      data: { tenantId: t.tenant.id, name: 'Consentimiento', schemaJson: '[]', filenamePattern: '[DNI]_[APELLIDO1]_[APELLIDO2]_[NOMBRE]_[NHC]' },
+      data: { tenantId: t.tenant.id, name: 'Consentimiento', schemaJson: [], filenamePattern: '[DNI]_[APELLIDO1]_[APELLIDO2]_[NOMBRE]_[NHC]' },
     });
     const rel = `${t.tenant.id}/pending/m9-${Date.now()}.pdf`;
     const full = path.join(process.cwd(), 'uploads', rel);
@@ -48,7 +48,7 @@ describe('M9-a · nombres de PDF firmados sin datos personales', () => {
       data: {
         tenantId: t.tenant.id, originPc: 'PC', templateId: template.id, pdfFilePath: rel,
         filename: `${PATIENT.DNI}_${PATIENT.APELLIDO1}_consentimiento.pdf`,
-        extractedMetadata: JSON.stringify({ ...PATIENT, raw: `${PATIENT.DNI} ${PATIENT.NOMBRE}` }),
+        extractedMetadata: jsonOf({ ...PATIENT, raw: `${PATIENT.DNI} ${PATIENT.NOMBRE}` }),
       },
     });
 

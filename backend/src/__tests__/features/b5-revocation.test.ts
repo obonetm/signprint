@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { removeTestDb } from '../test-db';
-import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
+import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor, jsonOf } from '../helpers';
 import { encryptLikeTablet, PEN_EVIDENCE, initTestServerKey } from '../biometric-helpers';
 import { sha256Hex, type BiometricBinding } from '../../services/biometric-binding';
 import { TsaService } from '../../services/tsa.service';
@@ -60,12 +60,12 @@ describe('B5 · revocación del consentimiento', () => {
   });
 
   const signedOriginal = async (extra: Record<string, unknown> = {}) => {
-    const template = await prisma.template.create({ data: { tenantId: t.tenant.id, name: 'Anestesia', schemaJson: '[]' } });
+    const template = await prisma.template.create({ data: { tenantId: t.tenant.id, name: 'Anestesia', schemaJson: [] } });
     return prisma.document.create({
       data: {
         tenantId: t.tenant.id, originPc: 'PC-B5', filename: 'anestesia.pdf', status: 'COMPLETED', templateId: template.id,
         signedAt: new Date('2026-11-20T10:00:00Z'), verificationCode: generateVerificationCode(), signedPdfSha256: 'c'.repeat(64),
-        extractedMetadata: JSON.stringify({ DNI: '12345678Z' }), ...extra,
+        extractedMetadata: jsonOf({ DNI: '12345678Z' }), ...extra,
       },
     });
   };

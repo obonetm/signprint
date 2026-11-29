@@ -124,7 +124,7 @@ describe('M7 · límites y aislamiento del análisis de PDF', () => {
         .attach('pdf', await textPdf(1), { filename: 'normal.pdf', contentType: 'application/pdf' });
       expect(res.status).toBe(201);
       const doc = await prisma.document.findUniqueOrThrow({ where: { id: res.body.document.id } });
-      expect(doc.extractedMetadata).toContain('12345678Z');
+      expect(JSON.stringify(doc.extractedMetadata)).toContain('12345678Z');
     });
   });
 });

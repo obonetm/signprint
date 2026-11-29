@@ -1,6 +1,6 @@
 import '../test-db';
 import { removeTestDb } from '../test-db';
-import { api, makeTenant, makeUser, prisma, sessionFor } from '../helpers';
+import { api, makeTenant, makeUser, prisma, sessionFor, jsonOf } from '../helpers';
 import { crc32 } from '../../utils/zip';
 
 /** F3 · Derechos del interesado: búsqueda y exportación por NHC/DNI, solo IT, auditada sin el identificador. */
@@ -15,7 +15,7 @@ describe('F3 · derecho de acceso', () => {
     const t = await makeTenant();
     const itUser = await makeUser(t.tenant.id, 'IT');
     const itToken = await sessionFor(t.tenant, t.password, itUser.user.operatorId, itUser.pin);
-    const byMeta = await prisma.document.create({ data: { tenantId: t.tenant.id, originPc: 'PC', filename: 'm.pdf', extractedMetadata: JSON.stringify({ DNI: '11223344b', NHC: '1' }) } });
+    const byMeta = await prisma.document.create({ data: { tenantId: t.tenant.id, originPc: 'PC', filename: 'm.pdf', extractedMetadata: jsonOf({ DNI: '11223344b', NHC: '1' }) } });
     const bySlot = await prisma.document.create({ data: { tenantId: t.tenant.id, originPc: 'PC', filename: 's.pdf', status: 'COMPLETED', signedAt: new Date() } });
     await prisma.signatureSlot.create({ data: { tenantId: t.tenant.id, documentId: bySlot.id, order: 1, role: 'PATIENT', status: 'SIGNED', fieldNumbers: '1', signerIdType: 'DNI', signerIdNumber: '11223344b' } });
 
@@ -30,7 +30,7 @@ describe('F3 · derecho de acceso', () => {
     const nurse = await makeUser(t.tenant.id, 'nurse');
     const itToken = await sessionFor(t.tenant, t.password, itUser.user.operatorId, itUser.pin);
     const nurseToken = await sessionFor(t.tenant, t.password, nurse.user.operatorId, nurse.pin);
-    const meta = (nhc: string, dni: string) => JSON.stringify({ DNI: dni, APELLIDO1: 'García', APELLIDO2: '', NOMBRE: 'Ana', NHC: nhc });
+    const meta = (nhc: string, dni: string) => jsonOf({ DNI: dni, APELLIDO1: 'García', APELLIDO2: '', NOMBRE: 'Ana', NHC: nhc });
 
     const mine = await prisma.document.create({ data: { tenantId: t.tenant.id, originPc: 'PC', filename: 'a.pdf', extractedMetadata: meta('445566', '12345678Z') } });
     await prisma.document.create({ data: { tenantId: t.tenant.id, originPc: 'PC', filename: 'b.pdf', extractedMetadata: meta('4455667', '87654321X') } });

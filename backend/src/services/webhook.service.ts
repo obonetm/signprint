@@ -1,4 +1,6 @@
 import { runAsSystem, runAsTenant } from '../lib/tenant-context';
+import type { Prisma } from '@prisma/client';
+import { toJson } from '../lib/json-column';
 import crypto from 'crypto';
 import prisma from '../lib/prisma';
 import { AppError } from '../errors';
@@ -140,7 +142,7 @@ async function enqueueEventUnscoped(tenantId: string, event: WebhookEvent, docum
   for (const hook of targets) {
     const id = crypto.randomUUID();
     const payload = JSON.stringify({ id, event, createdAt: new Date().toISOString(), data });
-    await prisma.webhookDelivery.create({ data: { id, tenantId, webhookId: hook.id, event, payload } });
+    await prisma.webhookDelivery.create({ data: { id, tenantId, webhookId: hook.id, event, payload: toJson(payload) } });
   }
   scheduleSoon();
   return targets.length;
@@ -179,8 +181,10 @@ function scheduleSoon() {
   soonTimer.unref?.();
 }
 
-async function deliver(delivery: { id: string; event: string; payload: string; attempts: number; webhook: { url: string; secretEnc: string; active: boolean } }) {
+async function deliver(delivery: { id: string; event: string; payload: Prisma.JsonValue; attempts: number; webhook: { url: string; secretEnc: string; active: boolean } }) {
   const timestamp = Math.floor(Date.now() / 1000);
+  // jsonb no conserva el texto original: el cuerpo se serializa aquí, una vez, y es el mismo que se firma y se envía
+  const body = JSON.stringify(delivery.payload);
   let status: number | null = null;
   let error: string | null = null;
   try {
@@ -197,9 +201,9 @@ async function deliver(delivery: { id: string; event: string; payload: string; a
         'X-ClinicSign-Event': delivery.event,
         'X-ClinicSign-Delivery': delivery.id,
         'X-ClinicSign-Timestamp': String(timestamp),
-        'X-ClinicSign-Signature': signPayload(secret, timestamp, delivery.payload),
+        'X-ClinicSign-Signature': signPayload(secret, timestamp, body),
       },
-      body: delivery.payload,
+      body,
     });
     status = response.status;
     await response.body?.cancel().catch(() => {});

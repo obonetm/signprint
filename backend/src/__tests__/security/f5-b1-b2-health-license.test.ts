@@ -4,7 +4,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { removeTestDb } from '../test-db';
-import { api, deviceTokenFor, makeTenant, makeUser, prisma, sessionFor, logged } from '../helpers';
+import { api, deviceTokenFor, makeTenant, makeUser, prisma, sessionFor, logged, jsonOf } from '../helpers';
 import appPrisma from '../../lib/prisma';
 import { checkLicenseNow, evaluateLicense, getLicenseStatus, isLicenseReadOnly, setLicenseStatusForTests, startLicenseMonitor } from '../../services/license.service';
 import { logger } from '../../lib/logger';
@@ -66,7 +66,7 @@ describe('B1 · /api/health', () => {
   it('AUDITORIA SEC-9: motor con el certificado de pruebas → 207 degradado y el detalle lo indica, con los documentos afectados del departamento', async () => {
     const other = await makeTenant();
     const mark = (tenantId: string, testCertificate: boolean) => prisma.document.create({
-      data: { tenantId, originPc: 'PC-B1', filename: 'x.pdf', status: 'COMPLETED', sealJson: JSON.stringify({ certificate: { subject: 's', issuer: 'i', testCertificate }, timestamp: 'DISABLED' }) },
+      data: { tenantId, originPc: 'PC-B1', filename: 'x.pdf', status: 'COMPLETED', sealJson: jsonOf({ certificate: { subject: 's', issuer: 'i', testCertificate }, timestamp: 'DISABLED' }) },
     });
     await mark(t.tenant.id, true);
     await mark(t.tenant.id, false);
@@ -109,7 +109,7 @@ describe('B1 · /api/health', () => {
       await new Promise(r => setTimeout(r, 5));
       await prisma.document.create({
         data: { tenantId: t.tenant.id, originPc: 'PC-B1', filename: 'y.pdf', status: 'COMPLETED', signedAt: new Date(),
-          sealJson: JSON.stringify({ certificate: { subject: 's', issuer: 'i', testCertificate: true }, timestamp: 'DISABLED' }) },
+          sealJson: jsonOf({ certificate: { subject: 's', issuer: 'i', testCertificate: true }, timestamp: 'DISABLED' }) },
       });
       expect((await details()).body.sealing).toMatchObject({ testCertificateDocuments: 1, testCertificateDocumentsTotal: 2 });
     } finally {

@@ -4,7 +4,7 @@ import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { removeTestDb } from '../test-db';
-import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
+import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor, jsonOf, jsonRead } from '../helpers';
 import { encryptLikeTablet, PEN_EVIDENCE, initTestServerKey } from '../biometric-helpers';
 import { sha256Hex, type BiometricBinding } from '../../services/biometric-binding';
 import { TsaService } from '../../services/tsa.service';
@@ -96,7 +96,7 @@ describe('A6 · CSV en la firma y verificación pública', () => {
 
   const signNewDocument = async () => {
     const template = await prisma.template.create({
-      data: { tenantId: t.tenant.id, name: 'Consentimiento anestesia', schemaJson: JSON.stringify([{ id: 'f1', type: 'firma', x: 10, y: 10, width: 100, height: 40, page: 1 }]) },
+      data: { tenantId: t.tenant.id, name: 'Consentimiento anestesia', schemaJson: jsonOf([{ id: 'f1', type: 'firma', x: 10, y: 10, width: 100, height: 40, page: 1 }]) },
     });
     const rel = `${t.tenant.id}/pending/a6-${crypto.randomBytes(4).toString('hex')}.pdf`;
     fs.mkdirSync(path.join(process.cwd(), 'uploads', path.dirname(rel)), { recursive: true });
@@ -104,7 +104,7 @@ describe('A6 · CSV en la firma y verificación pública', () => {
     const doc = await prisma.document.create({
       data: {
         tenantId: t.tenant.id, originPc: 'PC-A6', filename: `consentimiento_${PATIENT_DNI}.pdf`, pdfFilePath: rel, templateId: template.id,
-        extractedMetadata: JSON.stringify({ DNI: PATIENT_DNI }),
+        extractedMetadata: jsonOf({ DNI: PATIENT_DNI }),
       },
     });
     const claim = await api().post(`/api/documents/${doc.id}/claim`).set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${nurse}`).set('X-Device-Token', tablet).send({});
@@ -128,7 +128,7 @@ describe('A6 · CSV en la firma y verificación pública', () => {
 
     expect(doc.verificationCode).toBe(verification.code);
     expect(doc.signedPdfSha256).toBe(sha256Hex(SIGNED_PDF));
-    expect(JSON.parse(doc.sealJson!)).toEqual({ certificate: SEAL, timestamp: 'STAMPED', validation: null });
+    expect(jsonRead(doc.sealJson)).toEqual({ certificate: SEAL, timestamp: 'STAMPED', validation: null });
 
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { documentId: doc.id, eventType: 'DOCUMENT_SIGNED' } });
     expect(audit.description).toContain(`CSV: ${verification.code}.`);
@@ -138,7 +138,7 @@ describe('A6 · CSV en la firma y verificación pública', () => {
   it('AUDITORIA SEC-9: un PDF sellado con el certificado de pruebas del motor queda marcado en el documento y en la auditoría', async () => {
     flatten.mockResolvedValue({ pdf: SIGNED_PDF, timestamp: 'STAMPED', seal: { ...SEAL, selfSigned: true, testCertificate: true } });
     const doc = await signNewDocument();
-    expect(doc.sealJson).toContain('"testCertificate":true');
+    expect(jsonRead(doc.sealJson)).toMatchObject({ certificate: { testCertificate: true } });
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { documentId: doc.id, eventType: 'DOCUMENT_SIGNED' } });
     expect(audit.description).toContain('[CERTIFICADO DE PRUEBAS');
     expect((await api().get(`/api/verify/${doc.verificationCode}`)).body.seal.testCertificate).toBe(true);

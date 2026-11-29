@@ -42,12 +42,15 @@ export function retainUntil(signedAt: Date | null, createdAt: Date): Date {
 
 export async function findSubjectDocuments(tenantId: string, q: SubjectQuery) {
   const or: object[] = [];
-  // extractedMetadata es el JSON de Document Intelligence o de la API v1: {"DNI":"…","NHC":"…",…}
-  // Sin distinguir mayúsculas: NHC y DNI se guardan tal como venían en el PDF o en la API v1, y en PostgreSQL
-  // `contains` distingue mayúsculas y minúsculas (PD-02)
-  if (q.nhc) or.push({ extractedMetadata: { contains: `"NHC":"${q.nhc}"`, mode: 'insensitive' } });
+  // extractedMetadata es el JSON de Document Intelligence o de la API v1: {"DNI":"…","NHC":"…",…} (jsonb, T-02.1d).
+  // NHC y DNI se guardan tal como venían en el PDF o en la API v1 y la búsqueda no debe distinguir mayúsculas, pero
+  // los filtros JSON de Prisma no admiten `mode: 'insensitive'` (PD-02): se prueban el valor tal cual, en mayúsculas
+  // y en minúsculas. No cubre una mezcla arbitraria (p. ej. «aB12»); los registros reales vienen en una sola forma.
+  const metadataIs = (key: 'NHC' | 'DNI', value: string) =>
+    [...new Set([value, value.toUpperCase(), value.toLowerCase()])].map(v => ({ extractedMetadata: { path: [key], equals: v } }));
+  if (q.nhc) or.push(...metadataIs('NHC', q.nhc));
   if (q.dni) {
-    or.push({ extractedMetadata: { contains: `"DNI":"${q.dni}"`, mode: 'insensitive' } });
+    or.push(...metadataIs('DNI', q.dni));
     or.push({ signatureSlots: { some: { signerIdNumber: { equals: q.dni, mode: 'insensitive' } } } });
   }
   return prisma.document.findMany({

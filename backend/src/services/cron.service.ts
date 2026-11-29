@@ -1,4 +1,5 @@
 import { runAsSystem } from '../lib/tenant-context';
+import { Prisma } from '@prisma/client';
 import cron from 'node-cron';
 import fs from 'fs';
 import path from 'path';
@@ -238,7 +239,7 @@ async function purgeExpiredDocumentsUnscoped(now: Date = new Date()): Promise<{ 
             filename: PURGED_FILENAME,
             pdfFilePath: null,
             signedPdfPath: null,
-            previousPdfPaths: null,
+            previousPdfPaths: Prisma.DbNull,
           },
         });
         // B1: identificación de los firmantes

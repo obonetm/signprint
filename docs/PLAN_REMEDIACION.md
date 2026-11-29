@@ -25,7 +25,7 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | Preparación | −1 | 7 | 2 | 0 | 0 | Cerrada; quedan flecos (prueba de 1 h). |
 | PD-01 | 0 | 7 | 0 | 0 | 0 | Cerrado: sin privada en el servidor, sobre v2 con `alg`, adjunto bajo el sello y ceremonia de claves. Pendiente aparte: Shamir con librería auditada. |
 | PD-03 | 0 | 9 | 0 | 0 | 0 | Cerrado: B-LT por defecto, TSA de respaldo, sellado pendiente con reintentos, autovalidación y ampliación LTA con versiones. T-03.5 (HSM) descartada. |
-| PD-02 | 1 | 5 | 0 | 5 | 0 | PostgreSQL 16 con RLS forzada y contexto por consulta (ADR-0011), copias con pg_dump y prueba de restauración, archivado WAL con pgBackRest y prueba de PITR (T-02.0 a T-02.5b; ADR-0012). T-02.4 (migración de datos) se retiró: no había ninguna instalación con datos que migrar. Falta jsonb (T-02.1d) y escalado horizontal (T-02.6). |
+| PD-02 | 1 | 6 | 0 | 4 | 0 | PostgreSQL 16 con RLS forzada y contexto por consulta (ADR-0011), copias con pg_dump y prueba de restauración, archivado WAL con pgBackRest y prueba de PITR (T-02.0 a T-02.5b; ADR-0012). T-02.4 (migración de datos) se retiró: no había ninguna instalación con datos que migrar. jsonb hecho (T-02.1d, migración 0004). Falta el escalado horizontal (T-02.6). |
 | PD-05 | 1 | 0 | 2 | 11 | 0 | Agente con clave por departamento y subida robusta; sin mTLS ni servicio. |
 | PD-06 | 1 | 0 | 3 | 2 | 0 | TLS 1.2/1.3 y HSTS; sin PKI ni guía MDM. |
 | PD-09 | 1 | 0 | 3 | 5 | 0 | TOTP y logs JSON; credenciales en el log, sin E2E automático. |
@@ -33,7 +33,7 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | PD-07 | 2 | 0 | 3 | 6 | 0 | Inventario y bloqueo de tablets; la cola offline va en claro. |
 | PD-08 | 2 | 0 | 2 | 4 | 0 | Cadena de hash por departamento; sin anclaje externo. |
 | PD-10 | 0 a 3 | 3 | 3 | 1 | 0 | Derecho de acceso y EIPD hechos; falta retención por tipo y ENS. |
-| **Total** | | **31** | **22** | **34** | **8** | |
+| **Total** | | **32** | **22** | **33** | **8** | |
 
 Las filas cuentan tareas y subtareas (T-xx.ya) según cómo esté dividido cada bloque, así que los números de bloques
 distintos no son comparables entre sí. Las tareas descartadas o retiradas no se cuentan.
@@ -42,7 +42,7 @@ Lo más importante según el estado real:
 
 1. **La fase 0 está cerrada** (T-03.5, HSM, descartada: ADR-0003 modificado). Sin clave privada biométrica en el servidor, sellado B-LT con TSA de respaldo, sellado pendiente cuando la TSA cae y autovalidación. Queda contratar las dos TSA cualificadas y el certificado de sello (H-02) y configurar `TSA_URLS` y `PADES_TRUST_ROOTS_FILE`.
 2. **PyMuPDF (AGPL-3.0) sustituido** (ADR-0008, 2026-11-29) por reportlab y pypdf, sin dependencias comerciales: el motor queda con licencias permisivas y T-01.3 desbloqueada. De paso, los campos de las páginas giradas caen donde los ve la tablet y la raya «—» de la hoja de evidencias se dibuja bien.
-3. **PD-02 (PostgreSQL) está casi cerrado**: PostgreSQL 16 con RLS, copias y recuperación a un instante. Falta jsonb (T-02.1d) y el escalado horizontal (T-02.6); el enum de estado en la BD (T-00.6) ya está hecho. Ya no bloquea PD-07, PD-08 ni parte de PD-04 y PD-05.
+3. **PD-02 (PostgreSQL) está casi cerrado**: PostgreSQL 16 con RLS, copias y recuperación a un instante. Falta el escalado horizontal (T-02.6); jsonb (T-02.1d) y el enum de estado en la BD (T-00.6) ya están hechos. Ya no bloquea PD-07, PD-08 ni parte de PD-04 y PD-05.
 4. **Mucho de las fases 1 a 3 ya existe con otro diseño** (API v1 para el HIS, cola de webhooks, inventario de tablets, derecho de acceso, EIPD): las órdenes se ajustan a lo que hay en lugar de rehacerlo (ver «Desfases» de cada PD).
 5. **Sin integración con el HIS por ahora** (decisión sobre el HIS): PD-04 se reduce a identificar al paciente, con la confirmación en la tablet activable desde el panel de IT.
 6. **Todas las decisiones abiertas están tomadas** (2026-11-29): ADR-0004, 0005, 0007 y 0008 aceptados, ADR-0010 nuevo, la decisión sobre el HIS («Alcance del piloto») y las decisiones de la sección «Decisiones y riesgos».
@@ -188,7 +188,7 @@ Alternativa descartada: un HSM en el servidor. Protege la clave de robo, pero el
 1. **T-02.0 Reconocimiento.** Orden: «Inventaria backend/prisma/schema.prisma: modelos, cuáles tienen tenantId, índices, tipos específicos de la BD anterior y consultas `$queryRaw`. Lista en docs/archivo/pd-02-recon.md cada consulta Prisma que no filtra por tenantId y por qué.»
    - **Estado (2026-11-29): Hecha.** Inventario en docs/archivo/pd-02-recon.md.
 2. **T-02.1 Proveedor PostgreSQL.** Orden: «Cambia el datasource de Prisma a postgresql. Añade el servicio `db` (postgres:16-alpine) a docker-compose.yml con healthcheck, volumen `volumes/pg`, contraseña como Docker secret y sin `ports`. Regenera las migraciones como línea base nueva (`0001_init_postgres`). Convierte ids a uuid, fechas a timestamptz y campos JSON a jsonb.»
-   - **Estado (2026-11-29): Hecha, salvo jsonb.** Datasource `postgresql`, ids y claves ajenas `uuid` (salvo `Device.id`, que fija la tablet), fechas `timestamptz(3)` y línea base `0001_init_postgres` (sustituye a las 22 migraciones anteriores). Servicio `db` (postgres:16-alpine) como UID 70, solo lectura, sin capacidades, sin puertos y solo en la red interna `clinicsign-db`; datos en `PG_VOLUME_PATH` (`./volumes/pg`). La contraseña es el Docker secret `db_password` y `backend/docker-entrypoint.sh` compone `DATABASE_URL` (ver Anexo C). Un id que no es un UUID responde 404 (P2023). **Desfase:** los campos JSON siguen como texto: pasarlos a `jsonb` cambia sus tipos en todo el código y queda para **T-02.1d**. El modo standalone (ejecutable sin Docker) se retiró del todo el 2026-11-29: sin `pkg` en el backend, sin `start_poc_*`, sin `STANDALONE_MODE` ni ramas `isStandalone`; el job E2E sirve la tablet con `vite preview` (ver docs/historial-tareas/T-02.1-standalone.md).
+   - **Estado (2026-11-29): Hecha.** Datasource `postgresql`, ids y claves ajenas `uuid` (salvo `Device.id`, que fija la tablet), fechas `timestamptz(3)` y línea base `0001_init_postgres` (sustituye a las 22 migraciones anteriores). Servicio `db` (postgres:16-alpine) como UID 70, solo lectura, sin capacidades, sin puertos y solo en la red interna `clinicsign-db`; datos en `PG_VOLUME_PATH` (`./volumes/pg`). La contraseña es el Docker secret `db_password` y `backend/docker-entrypoint.sh` compone `DATABASE_URL` (ver Anexo C). Un id que no es un UUID responde 404 (P2023). **jsonb (T-02.1d, 2026-11-29):** `Document.{extractedMetadata, evidenceJson, sealJson, previousPdfSha256s, previousPdfPaths}`, `WebhookDelivery.payload` y `Template`/`GlobalTemplate.schemaJson` son `jsonb` (migración 0004 reversible con `down.sql`; la marca `[GDPR_PURGED]` de la purga pasa a cadena JSON). La API sigue mostrando texto (`json replacer` de Express en `lib/json-column.ts`): contratos sin cambios. `Device.capabilities` sigue como texto: es texto libre, no JSON. `PendingSeal.payload` sigue como texto cifrado. La búsqueda del derecho de acceso (NHC/DNI) usa la ruta con `equals` y las variantes mayúscula/minúscula, porque los filtros JSON de Prisma no admiten `mode: insensitive`. El cuerpo del webhook se serializa al entregar (jsonb no conserva el texto) y es el mismo que se firma y se envía. El modo standalone (ejecutable sin Docker) se retiró del todo el 2026-11-29: sin `pkg` en el backend, sin `start_poc_*`, sin `STANDALONE_MODE` ni ramas `isStandalone`; el job E2E sirve la tablet con `vite preview` (ver docs/historial-tareas/T-02.1-standalone.md).
    - Aceptación: `npx prisma migrate deploy` limpio en una BD vacía; todos los tests jest pasan contra PostgreSQL.
 3. **T-02.2 Tests contra PostgreSQL.** Orden: «Sustituye la BD temporal por archivo de jest por Testcontainers (o un servicio postgres en CI) con un esquema por archivo de test. Actualiza .github/workflows/ci.yml.»
    - **Estado (2026-11-29): Hecha.** Sin Testcontainers (sin dependencia nueva): `TEST_DATABASE_URL` apunta a un PostgreSQL (en local `npm run db:test:up`; en la CI, servicio postgres del job). `global-setup.ts` crea una BD plantilla migrada y cada archivo de test trabaja en su propia BD copiada con `CREATE DATABASE … TEMPLATE` (≈0,25 s); `global-teardown.ts` las borra. BD por archivo en lugar de esquema por archivo: el aislamiento es el mismo y no hay que migrar cada esquema.
@@ -208,6 +208,7 @@ T-02.1 y T-02.3 son demasiado grandes para una sesión y cruzan ámbitos. Se eje
 
 - **T-02.1a**: servicio `db` en compose, secreto de contraseña, healthcheck, volumen, sin puertos.
 - **T-02.1b** · Esquema: datasource PostgreSQL, tipos (uuid, timestamptz, jsonb) y migración base `0001_init_postgres`.
+- **T-02.1d**: campos JSON guardados como texto a `jsonb` (migración 0004), sin cambiar la forma de la API.
 - **T-02.1c**: adaptar `$queryRaw`, ordenaciones y comparaciones que dependían de la BD anterior; todos los tests en verde contra PostgreSQL.
 - **T-02.3a** · Esquema: migración con RLS, FORCE RLS, políticas y roles `app_user`, `app_superadmin`, `app_migrator`.
 - **T-02.3b**: middleware de contexto de tenant con `SET LOCAL` y extensión de Prisma Client que impide consultar fuera de él.
@@ -906,8 +907,9 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | T-10.5 | Borrador de EIPD | T-01.0 | M | No | H | 0 | Hecha |
 | T-02.0 | Reconocimiento del esquema | — | S | No | CI | 1 | Hecha |
 | T-02.1a | Servicio PostgreSQL en compose | T-02.0 | S | No | CI | 1 | Hecha |
-| T-02.1b | Esquema y migración base PostgreSQL | T-02.1a | L | Sí | SR | 1 | Hecha, salvo jsonb (T-02.1d) |
+| T-02.1b | Esquema y migración base PostgreSQL | T-02.1a | L | Sí | SR | 1 | Hecha |
 | T-02.1c | Adaptar consultas a PostgreSQL | T-02.1b | M | No | CI | 1 | Hecha |
+| T-02.1d | Campos JSON a jsonb | T-02.1c | M | No | SR | 1 | Hecha |
 | T-02.2 | Tests contra PostgreSQL | T-02.1c | M | No | CI | 1 | Hecha |
 | T-02.3a | Row-Level Security y roles | T-02.2 | M | Sí | SR + H | 1 | Hecha |
 | T-02.3b | Contexto de tenant en el backend | T-02.3a | M | No | SR + H | 1 | Hecha |

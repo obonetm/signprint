@@ -20,6 +20,7 @@ import apiV1Routes from './routes/api-v1.routes';
 import dataSubjectRoutes from './routes/data-subject.routes';
 import { agentDownloadsDir } from './services/agent-installer.service';
 import { isSameHostOrigin } from './lib/origin-policy';
+import { jsonTextReplacer } from './lib/json-column';
 import { applyPrivateUmask } from './utils/secure-fs';
 import { isLicenseReadOnly } from './services/license.service';
 import { collectHealth, countTestCertificateDocuments } from './services/health.service';
@@ -45,6 +46,8 @@ const trustProxy: boolean | number | string =
   : /^\d+$/.test(trustProxyEnv) ? Number(trustProxyEnv)
   : trustProxyEnv;
 app.set('trust proxy', trustProxy);
+// T-02.1d: los campos JSON de la BD son jsonb, pero la API sigue devolviéndolos como texto (contratos sin cambios)
+app.set('json replacer', jsonTextReplacer);
 
 app.use(helmet({
   crossOriginResourcePolicy: { policy: "cross-origin" } // Permite servir PDFs desde /uploads al frontend

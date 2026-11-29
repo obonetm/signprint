@@ -101,7 +101,7 @@ async function seedInitialDataUnscoped(prisma: DbClient, options: SeedOptions = 
     const template = await prisma.template.upsert({
       where: { id: '00000000-0000-0000-0000-000000000001' },
       update: {},
-      create: { id: '00000000-0000-0000-0000-000000000001', tenantId: tenant.id, name: 'E2E Template', schemaJson: '[]' },
+      create: { id: '00000000-0000-0000-0000-000000000001', tenantId: tenant.id, name: 'E2E Template', schemaJson: [] },
     });
     // Las reglas no tienen clave única: solo se crean si la plantilla no tiene ninguna
     if ((await prisma.templateRule.count({ where: { templateId: template.id } })) === 0) {

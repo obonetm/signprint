@@ -4,7 +4,7 @@ import prisma from '../lib/prisma';
 import { getLicenseStatus } from './license.service';
 import { logger } from '../lib/logger';
 import { prop } from '../utils/unknown';
-import { TEST_CERTIFICATE_SEAL_MARK } from './verification.service';
+import { TEST_CERTIFICATE_SEAL_PATH } from './verification.service';
 import { getTestCertificateAck } from './test-certificate-ack';
 import { ENGINE_TIMEOUTS, engineFetch } from '../lib/engine-client';
 import { checkClock, type ClockReport } from './clock.service';
@@ -88,7 +88,7 @@ type TestCertificateCounts = { pending: number | null; total: number | null; ack
 /** SEC-9: documentos del departamento sellados con el certificado de pruebas, en total y sin revisar. */
 export async function countTestCertificateDocuments(tenantId: string): Promise<TestCertificateCounts> {
   try {
-    const where = { tenantId, sealJson: { contains: TEST_CERTIFICATE_SEAL_MARK } };
+    const where = { tenantId, sealJson: { path: TEST_CERTIFICATE_SEAL_PATH, equals: true } };
     const acknowledgedAt = await getTestCertificateAck(tenantId);
     const total = await prisma.document.count({ where });
     const pending = acknowledgedAt

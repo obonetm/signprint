@@ -1,4 +1,5 @@
 import '../test-db';
+import { toJson } from '../../lib/json-column';
 import { removeTestDb } from '../test-db';
 import { api, makeTenant, makeUser, prisma, sessionFor } from '../helpers';
 
@@ -18,8 +19,8 @@ describe('M4 · assignTemplate valida la plantilla', () => {
     a = await makeTenant(); b = await makeTenant();
     await makeUser(a.tenant.id, 'nurse', { operatorId: 'A-ENF', pin: '1111' });
     nurseA = await sessionFor(a.tenant, a.password, 'A-ENF', '1111');
-    templateA = await prisma.template.create({ data: { tenantId: a.tenant.id, name: 'Plantilla A', schemaJson: '{}' } });
-    templateB = await prisma.template.create({ data: { tenantId: b.tenant.id, name: 'Plantilla B', schemaJson: SECRET_SCHEMA } });
+    templateA = await prisma.template.create({ data: { tenantId: a.tenant.id, name: 'Plantilla A', schemaJson: {} } });
+    templateB = await prisma.template.create({ data: { tenantId: b.tenant.id, name: 'Plantilla B', schemaJson: toJson(SECRET_SCHEMA) } });
   });
   afterAll(async () => { await prisma.$disconnect(); removeTestDb(); });
 

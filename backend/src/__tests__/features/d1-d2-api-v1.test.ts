@@ -2,7 +2,7 @@ import '../test-db';
 import { removeTestDb } from '../test-db';
 import http from 'http';
 import crypto from 'crypto';
-import { api, makeTenant, makeUser, sessionFor, MINIMAL_PDF, prisma } from '../helpers';
+import { api, makeTenant, makeUser, sessionFor, MINIMAL_PDF, prisma, jsonRead } from '../helpers';
 import { processQueue, signPayload, enqueueEvent, isHostAllowed } from '../../services/webhook.service';
 
 /**
@@ -60,7 +60,7 @@ describe('D1/D2 · API v1 y webhooks', () => {
     expect(res.body).toMatchObject({ externalId: 'HIS-1', status: 'PENDING', filename: 'consentimiento.pdf' });
     expect(JSON.stringify(res.body)).not.toContain('123456');
     const stored = await prisma.document.findUniqueOrThrow({ where: { id: res.body.id } });
-    expect(JSON.parse(stored.extractedMetadata!)).toMatchObject({ NHC: '123456', NOMBRE: 'Ana' });
+    expect(jsonRead(stored.extractedMetadata)).toMatchObject({ NHC: '123456', NOMBRE: 'Ana' });
 
     expect((await upload(key, { externalId: 'HIS-1' })).body.error.code).toBe('DUPLICATE_EXTERNAL_ID');
     expect((await upload(key, { patient: '{"nhc":"<script>"}' })).status).toBe(400);
@@ -83,7 +83,7 @@ describe('D1/D2 · API v1 y webhooks', () => {
     const doc = (await upload(keyA)).body;
     expect((await api().get(`/api/v1/documents/${doc.id}`).set('X-Api-Key', keyB)).status).toBe(404);
     expect((await api().post(`/api/v1/documents/${doc.id}/cancel`).set('X-Api-Key', keyB)).status).toBe(404);
-    const template = await prisma.template.create({ data: { tenantId: a.tenant.id, name: 'T', schemaJson: '[]' } });
+    const template = await prisma.template.create({ data: { tenantId: a.tenant.id, name: 'T', schemaJson: [] } });
     expect((await upload(keyB, { templateId: template.id })).body.error.code).toBe('TEMPLATE_NOT_FOUND');
   });
 

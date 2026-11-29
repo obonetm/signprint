@@ -1,4 +1,5 @@
 import { runAsSystem } from '../lib/tenant-context';
+import { decodeJson, reuseJson } from '../lib/json-column';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -40,15 +41,10 @@ async function callEngine(pdf: Buffer): Promise<Response> {
   return engineFetch('/api/pdf/renew-archive-timestamp', { body: form, timeoutMs: ENGINE_TIMEOUTS.renewal });
 }
 
-/** Rutas de las versiones anteriores (JSON en BD); una lista dañada se trata como vacía. */
-export function parsePathList(raw: string | null): string[] {
-  if (!raw) return [];
-  try {
-    const list: unknown = JSON.parse(raw);
-    return Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string' && !p.includes('..')) : [];
-  } catch {
-    return [];
-  }
+/** Rutas de las versiones anteriores (jsonb en BD); una lista dañada se trata como vacía. */
+export function parsePathList(raw: unknown): string[] {
+  const list = decodeJson(raw);
+  return Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string' && !p.includes('..')) : [];
 }
 
 async function renewArchiveTimestampUnscoped(documentId: string): Promise<RenewOutcome> {
@@ -117,8 +113,8 @@ async function renewArchiveTimestampUnscoped(documentId: string): Promise<RenewO
       await tx.document.update({
         where: { id: doc.id },
         data: {
-          signedPdfSha256: newHash, previousPdfSha256s: JSON.stringify(previous),
-          previousPdfPaths: JSON.stringify([...previousPaths, versionRel]),
+          signedPdfSha256: newHash, previousPdfSha256s: previous,
+          previousPdfPaths: [...previousPaths, versionRel],
           padesLevel: 'B-LTA', ...(archiveExpiresAt ? { archiveExpiresAt } : {}),
         },
       });
@@ -144,7 +140,11 @@ async function renewArchiveTimestampUnscoped(documentId: string): Promise<RenewO
     await fs.promises.unlink(tmp).catch(() => {});
     await prisma.document.update({
       where: { id: doc.id },
-      data: { signedPdfSha256: doc.signedPdfSha256, previousPdfSha256s: doc.previousPdfSha256s, previousPdfPaths: doc.previousPdfPaths },
+      data: {
+        signedPdfSha256: doc.signedPdfSha256,
+        previousPdfSha256s: reuseJson(doc.previousPdfSha256s),
+        previousPdfPaths: reuseJson(doc.previousPdfPaths),
+      },
     }).catch(e => logger.error({ err: e, documentId }, '[E5] No se pudo deshacer la huella tras fallar el renombrado'));
     logger.error({ err, documentId }, '[E5] No se pudo sustituir el PDF por el renovado: la renovación auditada no se aplicó');
     return 'failed';

@@ -21,7 +21,7 @@ describe('AUDITORÍA · fase 7 (API y datos)', () => {
         await prisma.document.create({
           data: {
             tenantId: t.tenant.id, originPc: 'PC', filename: `d${i}.pdf`, status: 'COMPLETED', createdAt: new Date(Date.now() - i * 60_000),
-            encryptedVector: 'VECTOR-CIFRADO', signNonceHash: 'HASH-NONCE', evidenceJson: '{"x":1}', sealJson: '{"certificate":null}',
+            encryptedVector: 'VECTOR-CIFRADO', signNonceHash: 'HASH-NONCE', evidenceJson: { x: 1 }, sealJson: { certificate: null },
           },
         });
       }

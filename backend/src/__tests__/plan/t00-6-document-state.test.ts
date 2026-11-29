@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import ts from 'typescript';
 import { removeTestDb } from '../test-db';
-import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
+import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor, jsonOf } from '../helpers';
 import appPrisma from '../../lib/prisma';
 import {
   actorForRole, canTransition, createDocument, CREATION_EVENTS, DOCUMENT_ACTOR_KINDS, DOCUMENT_EVENTS, DOCUMENT_STATES,
@@ -702,7 +702,7 @@ describe('T-00.6 · flujos existentes a través de la máquina de estados', () =
   it('caducidad: los dos pasos se auditan sin datos del paciente', async () => {
     const doc = await pdfDoc({
       filename: 'GARCIA LOPEZ MARIA 12345678Z.pdf',
-      extractedMetadata: JSON.stringify({ NOMBRE: 'MARIA', APELLIDO1: 'GARCIA', DNI: '12345678Z' }),
+      extractedMetadata: jsonOf({ NOMBRE: 'MARIA', APELLIDO1: 'GARCIA', DNI: '12345678Z' }),
       createdAt: new Date(Date.now() - 13 * 60 * 60 * 1000),
     });
     expect(await expirePendingDocuments()).toBeGreaterThanOrEqual(1);
