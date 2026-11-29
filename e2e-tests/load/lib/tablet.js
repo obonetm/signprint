@@ -1,7 +1,7 @@
 // Comportamiento de una tablet y de una «tablet observadora» (que además sube PDF y mide cuándo lo ve),
 // compartido por los escenarios pdf-a-tablet y tablets-websocket.
 //
-// La tablet real (frontend-tablet/src/hooks/useDocuments.ts) mantiene un socket abierto y, ante `document:new`
+// La tablet real (frontend-tablet/src/features/documents/hooks/useDocuments.ts) mantiene un socket abierto y, ante `document:new`
 // o `document:updated` con estado PENDING, espera 300 ms (debounce) y recarga la bandeja con
 // GET /api/documents?status=PENDING&limit=500. Los eventos `document:locked` y `document:completed` no recargan.
 import http from 'k6/http';

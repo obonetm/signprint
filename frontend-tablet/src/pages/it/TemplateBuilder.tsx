@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { TemplateList } from '../../components/admin/TemplateList';
-import { TemplateEditor } from '../../components/admin/TemplateEditor';
-import type { TemplateElement } from '../../components/editor/TemplatePdfCanvas';
+import { TemplateList } from '../../components/it/TemplateList';
+import { TemplateEditor } from '../../components/it/TemplateEditor';
+import type { TemplateElement } from '../../features/templates/components/TemplatePdfCanvas';
 import type { Template } from '../../types';
 import { API_BASE } from '../../lib/api';
 

@@ -2,7 +2,7 @@
 //
 // Modelo: el agente de impresión de una estación sube el PDF (POST /api/documents/upload con la clave del agente);
 // el backend avisa por socket (document:new) a todas las tablets del departamento; cada tablet, como la real
-// (frontend-tablet/src/hooks/useDocuments.ts), espera 300 ms (debounce) y recarga la bandeja
+// (frontend-tablet/src/features/documents/hooks/useDocuments.ts), espera 300 ms (debounce) y recarga la bandeja
 // (GET /api/documents?status=PENDING&limit=500). «Visible» = desde que el agente envía el PDF hasta que la
 // bandeja de una tablet ya lo contiene. No incluye la cola de impresión de Windows ni el tiempo del agente.
 //

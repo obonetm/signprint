@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import { ArrowLeft, Building2, Users, MonitorSmartphone, Server, ShieldCheck, Palette, ScrollText } from 'lucide-react';
 import { useTenant } from '../../contexts/TenantContext';
-import { UserManagement } from '../../components/admin/UserManagement';
-import { DepartmentMasterPanel } from '../../components/admin/DepartmentMasterPanel';
-import { DeviceMappingManagement } from '../../components/admin/DeviceMappingManagement';
-import { IntegrationManagement } from '../../components/admin/IntegrationManagement';
-import { TenantProfileManagement } from '../../components/admin/TenantProfileManagement';
-import { GeneralSettingsTab } from '../../components/admin/GeneralSettingsTab';
-import { TwoFactorSettings } from '../../components/admin/TwoFactorSettings';
-import { DataSubjectRights } from '../../components/admin/DataSubjectRights';
-import { DeviceInventory } from '../../components/admin/DeviceInventory';
-import { AuditLogViewer } from '../../components/admin/AuditLogViewer';
+import { UserManagement } from '../../components/it/UserManagement';
+import { DepartmentMasterPanel } from '../../components/it/DepartmentMasterPanel';
+import { DeviceMappingManagement } from '../../components/it/DeviceMappingManagement';
+import { IntegrationManagement } from '../../components/it/IntegrationManagement';
+import { TenantProfileManagement } from '../../components/it/TenantProfileManagement';
+import { GeneralSettingsTab } from '../../components/it/GeneralSettingsTab';
+import { TwoFactorSettings } from '../../components/it/TwoFactorSettings';
+import { DataSubjectRights } from '../../components/it/DataSubjectRights';
+import { DeviceInventory } from '../../components/it/DeviceInventory';
+import { AuditLogViewer } from '../../components/it/AuditLogViewer';
 import { ROLES } from '../../types';
 import { useSession } from '../../contexts/AuthContext';
 

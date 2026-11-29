@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import api, { API_BASE } from '../../../lib/api';
-import { TemplateElement, ElementType } from '../../../components/editor/TemplatePdfCanvas';
+import { TemplateElement, ElementType } from '../components/TemplatePdfCanvas';
 import { apiErrorMessage } from '../../../lib/api-error';
 
 

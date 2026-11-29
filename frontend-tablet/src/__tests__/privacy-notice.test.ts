@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { noticeFromSettings, PRIVACY_NOTICE_SETTING } from '../features/signatures/hooks/usePrivacyNotice';
-import { PRIVACY_NOTICE_DRAFT } from '../components/admin/PrivacyNoticeSettings';
+import { PRIVACY_NOTICE_DRAFT } from '../components/it/PrivacyNoticeSettings';
 
 describe('texto informativo antes de firmar (F7)', () => {
   it('lee el texto del ajuste del departamento tal cual (su hash debe coincidir con el del servidor)', () => {

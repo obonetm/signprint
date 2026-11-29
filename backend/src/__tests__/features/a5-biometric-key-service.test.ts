@@ -5,14 +5,14 @@ import path from 'path';
 
 /** T-01.1: la clave PRIVADA biométrica nunca está en el servidor (ni se genera, ni se carga, ni se usa). */
 describe('BiometricKeyService (sin clave privada en el servidor)', () => {
-  let service: typeof import('../biometric-key.service').BiometricKeyService;
+  let service: typeof import('../../services/biometric-key.service').BiometricKeyService;
   const dirs: string[] = [];
   const tempDir = (prefix: string) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); dirs.push(d); return d; };
   const useDir = (d: string) => { process.env.BIOMETRIC_KEYS_DIR = d; };
 
   beforeAll(() => {
     useDir(tempDir('bio-keys-'));
-    service = jest.requireActual<typeof import('../biometric-key.service')>('../biometric-key.service').BiometricKeyService;
+    service = jest.requireActual<typeof import('../../services/biometric-key.service')>('../../services/biometric-key.service').BiometricKeyService;
   });
 
   afterAll(() => {

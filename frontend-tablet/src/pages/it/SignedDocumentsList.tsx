@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft, ExternalLink, Loader2, FileText, Calendar, User, Filter, FileX2 } from 'lucide-react';
-import { RevocationDialog } from '../../components/documents/RevocationDialog';
+import { RevocationDialog } from '../../features/documents/components/RevocationDialog';
 import type { Document } from '../../types';
 import { PinVerification } from '../../components/auth/PinVerification';
 import { FilterBar } from '../../components/ui/FilterBar';
