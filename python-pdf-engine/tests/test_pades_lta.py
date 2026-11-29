@@ -92,3 +92,15 @@ def test_renovacion_sin_tsa_responde_409(test_client, monkeypatch):
     monkeypatch.setattr(main, "build_timestamper", lambda: None)
     res = test_client.post("/api/pdf/renew-archive-timestamp", files={"file": ("d.pdf", _blank_pdf(), "application/pdf")})
     assert res.status_code == 409
+
+
+def test_renovacion_de_un_b_lt_le_anade_el_primer_sello_de_archivo(lta_env, test_client, monkeypatch):
+    """T-03.3: los B-LT (nivel por defecto) también se amplían: el primer sello de archivo los convierte en B-LTA."""
+    monkeypatch.setenv("PADES_LEVEL", "B-LT")
+    sealed, _ = main.seal_pdf_with_status(io.BytesIO(_blank_pdf()), lta_env["signer"], level_report={})
+    assert _sig_kinds(sealed) == ["/Sig"]
+    res = test_client.post("/api/pdf/renew-archive-timestamp", files={"file": ("d.pdf", sealed, "application/pdf")})
+    assert res.status_code == 200, res.text
+    assert res.content[: len(sealed)] == sealed
+    assert _sig_kinds(res.content) == ["/Sig", "/DocTimeStamp"]
+    assert res.headers["X-Pades-Level"] == "B-LTA" and res.headers["X-Archive-Expires"]

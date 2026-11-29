@@ -12,7 +12,7 @@ export { MIN_EXPIRATION_HOURS, MAX_EXPIRATION_HOURS, PENDING_EXPIRATION_HOURS, r
 import { SocketService } from './socket.service';
 import { checkCertificateExpiry } from './certificate-expiry.service';
 import { logger } from '../lib/logger';
-import { renewDueArchiveTimestamps } from './archive-renewal.service';
+import { parsePathList, renewDueArchiveTimestamps } from './archive-renewal.service';
 
 /** B6: horas de caducidad de un documento según su plantilla. */
 export const expirationHoursOf = (template?: { expirationHours: number | null } | null): number =>
@@ -214,7 +214,7 @@ export async function purgeExpiredDocuments(now: Date = new Date()): Promise<{ p
         { signedAt: null, createdAt: { lt: cutoff } },
       ],
     },
-    select: { id: true, tenantId: true, pdfFilePath: true, signedPdfPath: true },
+    select: { id: true, tenantId: true, pdfFilePath: true, signedPdfPath: true, previousPdfPaths: true },
   });
 
   let purged = 0;
@@ -222,7 +222,8 @@ export async function purgeExpiredDocuments(now: Date = new Date()): Promise<{ p
   for (const doc of expired) {
     try {
       // Primero los ficheros: si fallara el borrado, la BD sigue indicando dónde están y se reintenta mañana
-      for (const rel of [doc.pdfFilePath, doc.signedPdfPath]) {
+      // T-03.3: también las versiones anteriores del PDF firmado (ampliaciones B-LTA)
+      for (const rel of [doc.pdfFilePath, doc.signedPdfPath, ...parsePathList(doc.previousPdfPaths)]) {
         if (rel) await fs.promises.unlink(path.join(process.cwd(), 'uploads', rel)).catch((e: NodeJS.ErrnoException) => { if (e.code !== 'ENOENT') throw e; });
       }
       await withAuditTransaction(doc.tenantId, async (tx) => {
@@ -236,6 +237,7 @@ export async function purgeExpiredDocuments(now: Date = new Date()): Promise<{ p
             filename: PURGED_FILENAME,
             pdfFilePath: null,
             signedPdfPath: null,
+            previousPdfPaths: null,
           },
         });
         // B1: identificación de los firmantes

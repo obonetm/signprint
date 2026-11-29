@@ -714,9 +714,15 @@ def renew_archive_timestamp(file: UploadFile = File(...)) -> Response:
             extra.extend(sig.other_embedded_certs)
             extra.append(sig.signer_cert)
         output = io.BytesIO()
-        signers.PdfTimeStamper(timestamper).update_archival_timestamp_chain(
-            reader, build_validation_context(extra_certs=extra), in_place=False, output=output,
-        )
+        context = build_validation_context(extra_certs=extra)
+        if any(s.sig_object_type == "/DocTimeStamp" for s in reader.embedded_signatures):
+            signers.PdfTimeStamper(timestamper).update_archival_timestamp_chain(reader, context, in_place=False, output=output)
+        else:
+            # T-03.3: un B-LT aún no tiene sello de archivo: se le añade el primero, con la información de validación
+            # actualizada en el DSS (pasa a B-LTA). Lo anterior no cambia: es una revisión incremental.
+            writer = IncrementalPdfFileWriter(io.BytesIO(data))
+            signers.PdfTimeStamper(timestamper).timestamp_pdf(
+                writer, "sha256", validation_context=context, output=output, in_place=False)
         result = output.getvalue()
     except HTTPException:
         raise

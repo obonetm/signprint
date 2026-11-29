@@ -39,10 +39,21 @@ async function callEngine(pdf: Buffer): Promise<Response> {
   return engineFetch('/api/pdf/renew-archive-timestamp', { body: form, timeoutMs: ENGINE_TIMEOUTS.renewal });
 }
 
+/** Rutas de las versiones anteriores (JSON en BD); una lista dañada se trata como vacía. */
+export function parsePathList(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const list: unknown = JSON.parse(raw);
+    return Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string' && !p.includes('..')) : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function renewArchiveTimestamp(documentId: string): Promise<RenewOutcome> {
   const doc = await prisma.document.findUnique({
     where: { id: documentId },
-    select: { id: true, tenantId: true, signedPdfPath: true, signedPdfSha256: true, previousPdfSha256s: true, filename: true, status: true },
+    select: { id: true, tenantId: true, signedPdfPath: true, signedPdfSha256: true, previousPdfSha256s: true, previousPdfPaths: true, filename: true, status: true },
   });
   if (!doc?.signedPdfPath || doc.status !== DOCUMENT_STATUS.COMPLETED || doc.filename === PURGED_FILENAME || doc.signedPdfPath.includes('..')) return 'failed';
   const file = path.join(UPLOADS_DIR, doc.signedPdfPath);
@@ -89,11 +100,26 @@ export async function renewArchiveTimestamp(documentId: string): Promise<RenewOu
   // dentro de la transacción podía dejar el archivo nuevo con la huella vieja y bloquear las renovaciones futuras).
   const tmp = `${file}.renew-${crypto.randomUUID()}`;
   await fs.promises.writeFile(tmp, renewed, { flag: 'wx' });
+  // T-03.3: la versión anterior se conserva junto al PDF (no se sobrescribe): <nombre>.v<N>.pdf
+  const previousPaths = parsePathList(doc.previousPdfPaths);
+  const versionRel = doc.signedPdfPath.replace(/\.pdf$/i, '') + `.v${previousPaths.length + 1}.pdf`;
+  const versionFile = path.join(UPLOADS_DIR, versionRel);
+  try {
+    await fs.promises.copyFile(file, versionFile, fs.constants.COPYFILE_EXCL);
+  } catch (err) {
+    await fs.promises.unlink(tmp).catch(() => {});
+    logger.error({ err, documentId }, '[E5] No se pudo conservar la versión anterior del PDF: no se renueva');
+    return 'failed';
+  }
   try {
     await withAuditTransaction(doc.tenantId, async (tx) => {
       await tx.document.update({
         where: { id: doc.id },
-        data: { signedPdfSha256: newHash, previousPdfSha256s: JSON.stringify(previous), padesLevel: 'B-LTA', ...(archiveExpiresAt ? { archiveExpiresAt } : {}) },
+        data: {
+          signedPdfSha256: newHash, previousPdfSha256s: JSON.stringify(previous),
+          previousPdfPaths: JSON.stringify([...previousPaths, versionRel]),
+          padesLevel: 'B-LTA', ...(archiveExpiresAt ? { archiveExpiresAt } : {}),
+        },
       });
       await appendAuditEntry(tx, {
         tenantId: doc.tenantId,
@@ -105,6 +131,7 @@ export async function renewArchiveTimestamp(documentId: string): Promise<RenewOu
     });
   } catch (err) {
     await fs.promises.unlink(tmp).catch(() => {});
+    await fs.promises.unlink(versionFile).catch(() => {});
     logger.error({ err, documentId }, '[E5] No se pudo guardar el PDF renovado');
     return 'failed';
   }
@@ -116,7 +143,7 @@ export async function renewArchiveTimestamp(documentId: string): Promise<RenewOu
     await fs.promises.unlink(tmp).catch(() => {});
     await prisma.document.update({
       where: { id: doc.id },
-      data: { signedPdfSha256: doc.signedPdfSha256, previousPdfSha256s: doc.previousPdfSha256s },
+      data: { signedPdfSha256: doc.signedPdfSha256, previousPdfSha256s: doc.previousPdfSha256s, previousPdfPaths: doc.previousPdfPaths },
     }).catch(e => logger.error({ err: e, documentId }, '[E5] No se pudo deshacer la huella tras fallar el renombrado'));
     logger.error({ err, documentId }, '[E5] No se pudo sustituir el PDF por el renovado: la renovación auditada no se aplicó');
     return 'failed';
@@ -132,7 +159,8 @@ export async function renewArchiveTimestamp(documentId: string): Promise<RenewOu
  */
 export async function renewDueArchiveTimestamps(now = new Date(), limit = 50): Promise<{ renewed: number; failed: number }> {
   const before = new Date(now.getTime() + renewBeforeDays() * 86_400_000);
-  const where = { status: DOCUMENT_STATUS.COMPLETED, padesLevel: 'B-LTA', archiveExpiresAt: { lte: before }, NOT: { filename: PURGED_FILENAME } };
+  // T-03.3: también los B-LT (nivel por defecto): su caducidad es la del certificado de la TSA del sello de firma
+  const where = { status: DOCUMENT_STATUS.COMPLETED, padesLevel: { in: ['B-LT', 'B-LTA'] }, archiveExpiresAt: { lte: before }, NOT: { filename: PURGED_FILENAME } };
   const maxScanned = limit * 10;
   let renewed = 0;
   let failed = 0;
