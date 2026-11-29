@@ -62,7 +62,7 @@ e2e-tests/load/run.sh down
 
 Con duraciones largas, `carga-sostenida` agrupa las métricas en tramos de 10 minutos (etiqueta `ventana`) para ver si
 la latencia o los errores derivan con el tiempo. Vigile también `<escenario>.recursos.json` (memoria) y
-`<escenario>.disco.txt` (crecimiento de la BD SQLite y de los PDF). La sesión del profesional de carga dura 4 h (JWT).
+`<escenario>.disco.txt` (crecimiento de la base de datos PostgreSQL, con `pg_database_size`, y de los PDF). La sesión del profesional de carga dura 4 h (JWT).
 
 ## Cómo arranca el stack
 
@@ -72,21 +72,28 @@ proveedor y `./secrets`): `run.sh up` arranca
 1. **TSA simulada** (`tools/tsa_simulada.py`): la TSA RFC 3161 de `tests/pki` (T-00.3) por HTTPS, con 300 ms de espera
    añadidos a cada respuesta. Nunca se llama a una TSA real. Escribe también el p12 de sellado de la PKI de prueba.
 2. **Motor PDF** (uvicorn, un solo proceso, como la imagen Docker) con `ENABLE_TSA=true`, `TSA_POLICY=strict` y la TSA
-   anterior. El motor solo confía en el bundle de certifi, que no conoce la PKI de prueba: `tools/motor_con_tsa_local.py`
+   anterior, en `ENVIRONMENT=development` (sella con la PKI de prueba, que el motor rechaza en producción) y con
+   `PADES_LEVEL=B-T` y `PADES_ALLOW_FETCHING=false`: B-LT necesitaría las URL OCSP y CRL de la PKI de prueba
+   (`pki.clinicsign.test`), que aquí no existen. La autovalidación comprueba la confianza con las raíces de `tests/pki`
+   (`LOAD_PADES_LEVEL` cambia el nivel). El motor solo confía en el bundle de certifi, que no conoce la PKI de prueba: `tools/motor_con_tsa_local.py`
    sustituye `certifi.where()` por un bundle temporal (certifi + raíz de prueba) y arranca `main:app` **sin tocar el
    código del motor ni relajar TLS**.
-3. **Backend** compilado (`node dist/server.js`) en modo standalone con SQLite (`backend/prisma/dev.db`), datos de
-   demostración (`SEED_DEMO`), licencia con un par de claves efímero (`LICENSE_PUBLIC_KEY_PATH`, solo válido fuera de
-   producción), `TSA_POLICY=strict` y `TRUST_PROXY=1`.
+3. **PostgreSQL 16** efímero en Docker (`postgres:16-alpine`, solo en `127.0.0.1:55433`, sin volumen; `LOAD_PG_PORT`
+   cambia el puerto), como el servicio postgres del job E2E. `down` borra el contenedor y con él la base de datos.
+4. **Backend** compilado (`node dist/server.js`) sobre ese PostgreSQL, con datos de demostración (`SEED_DEMO`),
+   licencia con un par de claves efímero (`LICENSE_PUBLIC_KEY_PATH`, solo válido fuera de producción),
+   `TSA_POLICY=strict` y `TRUST_PROXY=1`.
+5. **Clave pública de custodia biométrica** (`tools/importar_clave_custodia.mjs`): sin ella la tablet no puede cifrar el
+   vector y la firma falla. Se importa como lo haría IT, una RSA de 4096 bits generada al momento; la privada se descarta.
 
-Secretos: `JWT_SECRET`, `SUPERADMIN_JWT_SECRET`, `CRYPTO_SECRET`, `ENGINE_API_KEY` y la contraseña del p12 se generan con
+Secretos: `JWT_SECRET`, `SUPERADMIN_JWT_SECRET`, `CRYPTO_SECRET`, `ENGINE_API_KEY`, la contraseña de PostgreSQL y la del p12 se generan con
 `openssl rand` en cada `up` y solo existen en el entorno de los procesos (nunca en un archivo versionado, ni en
 `./secrets`, ni en `.env`). Las credenciales de demostración (`departamento-it`/`admin1234`, `IT-ADMIN`/`1234`) son las de
-los E2E de Playwright. `up` crea `backend/prisma/dev.db`, `backend/license.key` y `backend/uploads` (todos ignorados por
-git); si alguno ya existe, **se niega a arrancar** para no pisar datos de desarrollo, y `down` borra solo lo que creó.
+los E2E de Playwright. `up` crea `backend/license.key` y `backend/uploads` (ignorados por git) y el contenedor
+`clinicsign-load-pg`; si alguno ya existe, **se niega a arrancar** para no pisar datos de desarrollo, y `down` borra solo lo que creó.
 
 Datos de prueba: `tools/generar_datos.py` genera un PDF **sintético** de 3 páginas (~165 KB) y una imagen de firma
-(~12 KB) con ruido aleatorio. El sobre biométrico de la firma tiene la estructura v2 válida y bytes aleatorios (el
+(~12 KB) con ruido aleatorio. El sobre biométrico de la firma tiene la estructura v2 válida (con el `keyId` de la clave de custodia activa) y bytes aleatorios (el
 servidor solo lo valida y lo guarda: nunca lo descifra). No hay datos de pacientes ni criptografía propia.
 
 ### Diferencias con producción (límites de los números)

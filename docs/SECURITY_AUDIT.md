@@ -1,7 +1,7 @@
 # Auditoría de seguridad — ClinicSign
 
 > **Documento de referencia, no de estado.** Es la auditoría del 2026-10-27 (el producto se llamaba entonces «Clinical
-> Print Sign» y usaba SQLite y un modo standalone, ya retirados). Se conserva porque sus identificadores (C1–C4, H1–H8,
+> Print Sign» y tenía un modo standalone y una base de datos anteriores a PostgreSQL, ya retirados). Se conserva porque sus identificadores (C1–C4, H1–H8,
 > M1–M11, L…) los citan el código, los tests y la EIPD. El estado vigente de la seguridad está en
 > [PLAN_REMEDIACION.md](PLAN_REMEDIACION.md).
 

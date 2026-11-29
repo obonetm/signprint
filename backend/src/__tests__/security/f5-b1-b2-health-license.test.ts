@@ -146,7 +146,7 @@ describe('B1 · /api/health', () => {
   });
 
   it('sin base de datos → 503 (el healthcheck de Docker lo detecta) y sin texto del error', async () => {
-    const spy = jest.spyOn(appPrisma, '$queryRaw').mockRejectedValue(new Error('SQLITE_CANTOPEN: /srv/app/data/dev.db'));
+    const spy = jest.spyOn(appPrisma, '$queryRaw').mockRejectedValue(new Error("P1001: Can't reach database server at `db:5432`"));
     const errSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
     try {
       const res = await api().get('/api/health');

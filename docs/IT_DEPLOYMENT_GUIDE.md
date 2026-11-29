@@ -219,7 +219,7 @@ Con Docker las migraciones se aplican al arrancar. En desarrollo: `cd backend &&
 
 ### Requisitos de versiones (dependencias actualizadas por seguridad)
 - **Motor PDF:** Python 3.11 o superior (la imagen Docker usa 3.11). Si tiene un entorno virtual antiguo en `python-pdf-engine/.venv`, bórrelo y vuelva a crearlo con Python 3.11 (`python3.11 -m venv .venv` y `pip install -r requirements.txt`): las dependencias parcheadas no se instalan sobre Python 3.9.
-- **Node.js:** 22 LTS, 22.12 o superior (Node 20 dejó de tener soporte el 30-04-2026). El despliegue es Docker: el backend ya no se empaqueta como ejecutable (el modo standalone con SQLite se retiró con PD-02). El agente de Windows sí se empaqueta con `@yao-pkg/pkg` y Node 22: `npm run build:exe` en `windows-agent/` genera `bin/windows-agent.exe`. Se compila sin bytecode (`--no-bytecode`), así que se puede generar el `.exe` x64 desde un Mac con Apple Silicon; el código va legible dentro del ejecutable, como en cualquier instalación con Node.
+- **Node.js:** 22 LTS, 22.12 o superior (Node 20 dejó de tener soporte el 30-04-2026). El despliegue es Docker: el backend ya no se empaqueta como ejecutable. El agente de Windows sí se empaqueta con `@yao-pkg/pkg` y Node 22: `npm run build:exe` en `windows-agent/` genera `bin/windows-agent.exe`. Se compila sin bytecode (`--no-bytecode`), así que se puede generar el `.exe` x64 desde un Mac con Apple Silicon; el código va legible dentro del ejecutable, como en cualquier instalación con Node.
 - Revise las dependencias periódicamente: `npm audit --omit=dev` en cada carpeta y `pip-audit -r python-pdf-engine/requirements.txt`.
 
 ### Estado del servicio (`/api/health`)
@@ -249,7 +249,6 @@ En Docker (detrás del proxy) se aceptan el propio host y los orígenes de `ALLO
 ### Permisos de archivos
 - El backend crea todo con permisos privados (umask 077): PDF, plantillas, certificados y la clave biométrica quedan en `0600` y sus carpetas en `0700`; al arrancar corrige la carpeta y el archivo de la clave biométrica si tenían permisos más abiertos.
 - Al arrancar avisa en el log si encuentra copias `.env.bak.*` (las deja `migrate-secrets.sh` con los secretos en claro: bórrelas cuando compruebe que todo funciona) o un `.env` / `license.key` legible por otros usuarios (`chmod 600`).
-- Los volúmenes de una instalación anterior pueden conservar `755`/`644`: `sudo chmod -R go-rwx volumes/uploads volumes/keys volumes/db`.
 - PostgreSQL se ejecuta como UID 70 y exige su carpeta en `0700`: `sudo chown -R 70:70 volumes/pg && sudo chmod 700 volumes/pg` (lo hace `setup-install.sh`).
 - El repositorio de pgBackRest también es del UID 70: `sudo mkdir -p volumes/pgbackrest && sudo chown -R 70:70 volumes/pgbackrest && sudo chmod 750 volumes/pgbackrest` (o la ruta de `PGBACKREST_REPO_PATH`; lo hace `setup-install.sh`). Si falta o no es del UID 70, `clinicsign-db` no pasa a sano y la aplicación no arranca.
 - **Cuarentena de departamentos eliminados.** Al dar de baja un departamento, sus PDF, plantillas y certificado no se borran: se mueven a `uploads/_deleted/<id>-<fecha>/` (la baja queda en la auditoría global con esa ruta). Pueden estar sujetos a plazos legales de conservación (por defecto 5 años, `RETENTION_YEARS`): vacíe esa carpeta a mano cuando venzan, y consérvela mientras tanto en las copias de seguridad.

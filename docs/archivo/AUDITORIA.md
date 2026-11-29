@@ -60,7 +60,7 @@ Hay una batería de tests de seguridad amplia (60 archivos jest, 16 de Vitest y 
 Otros problemas graves, inmediatamente después de estos cinco:
 - `cron.service.ts:59` se traga el error del borrado del PDF caducado y aun así registra en la auditoría «Archivo físico eliminado» (RGPD).
 - `deleteTenant` borra la cadena de auditoría y deja PDF y certificados en disco (`tenant.service.ts:171-198`).
-- El job E2E de CI no puede pasar: el modo standalone fuerza `prisma/dev.db` (`backend/src/lib/prisma.ts:7-18`) y el job no genera licencia.
+- El job E2E de CI no puede pasar: el modo standalone fuerza su BD local (`backend/src/lib/prisma.ts:7-18`) y el job no genera licencia.
 - El agente de Windows no confía en el certificado autofirmado que genera el instalador.
 
 ---
@@ -70,7 +70,7 @@ Otros problemas graves, inmediatamente después de estos cinco:
 ```
 PC clínico ── windows-agent (chokidar + axios) ── POST /api/documents/upload ──┐
                                                                                ▼
-Tablet (React PWA) ⇄ REST /api + Socket.io ⇄ nginx proxy ⇄ backend (Express + Prisma/SQLite)
+Tablet (React PWA) ⇄ REST /api + Socket.io ⇄ nginx proxy ⇄ backend (Express + Prisma)
    │ IndexedDB (Dexie): cola offline                          │   ├─ fetch → python-pdf-engine (FastAPI)
    │ sw.js: Background Sync                                   │   │           └─ TSA (HTTP, opcional)
    └─ /verificar (pública)                                    │   ├─ webhooks HTTPS (HIS)
@@ -170,7 +170,7 @@ No existe una capa común. Cada llamada está montada a mano con `fetch` nativo.
 | SEC-12 | `nginx-proxy.conf:25-27`; `nginx-verify-public.conf.example:18` | El 443 con `server_name _` atiende cualquier `Host`. Si se abre a Internet para la verificación pública, queda expuesta toda la aplicación. | M | M | `default_server` con `ssl_reject_handshake on` y `server_name` explícito, o un listener aparte. |
 | SEC-13 ✔ | `setup-install.sh:175` | `chmod -R 755` sobre uploads, certificados y BD: al volver a ejecutarlo, los PDF de pacientes y `key.pem` quedan legibles por todos. Además regenera todos los secretos si falta `.env` pero existe `./secrets` (`:90-118`), incluido `crypto_secret`, y las contraseñas cifradas quedan ilegibles. | M-A | M | `find -type d -exec chmod`, y no regenerar secretos existentes. |
 | SEC-14 | `scripts/migrate-secrets.sh:28` | No quita las comillas: con `CRYPTO_SECRET="…"` la clave cambia y los `.p12` cifrados quedan ilegibles (`backup.sh:42` sí las quita). | M | B | Quitar las comillas igual que `backup.sh`. |
-| SEC-15 | `backend/package.json:20` | Los assets de pkg incluyen `prisma/**/*`, y por tanto la `dev.db` local con datos dentro del `.exe`. | M | B | Excluir `*.db` de los assets. |
+| SEC-15 | `backend/package.json:20` | Los assets de pkg incluyen `prisma/**/*`, y por tanto la BD local con datos dentro del `.exe`. | M | B | Excluir `*.db` de los assets. |
 | SEC-16 | `backend/.dockerignore` | No excluye `keys-dev/` (con la clave privada biométrica local) ni `downloads/`: llegan a la capa *builder*. | B | B | Añadirlos. |
 | SEC-17 | `UserForm.tsx:16,36` | PIN `'1234'` precargado al crear un usuario (hay cambio obligatorio, pero aun así). | B | B | Campo vacío. |
 
@@ -280,7 +280,7 @@ Estado correcto, comprobado:
 
 | ID | Ubicación | Descripción | I | R | Propuesta |
 |---|---|---|---|---|---|
-| CI-1 ✔ | `ci.yml:125,128,159-163`; `backend/src/lib/prisma.ts:7-18`; `server.ts:41` | El job E2E no puede pasar: migra y siembra `e2e.db`, pero el modo standalone fuerza `prisma/dev.db`. Además no hay `license.key`. | A | B | Quitar `STANDALONE_MODE` o usar `dev.db`; licencia de CI con un par de claves de prueba. |
+| CI-1 ✔ | `ci.yml:125,128,159-163`; `backend/src/lib/prisma.ts:7-18`; `server.ts:41` | El job E2E no puede pasar: migra y siembra una BD, pero el modo standalone fuerza otra. Además no hay `license.key`. | A | B | Quitar `STANDALONE_MODE` o usar su BD; licencia de CI con un par de claves de prueba. |
 | CI-2 | `ci.yml` | No se ejecutan: lint ni tests de `windows-agent` (`package.json:7` hace `exit 1`), compilación del SDK (TS y .NET), shellcheck, `docker compose build`, `verify-containers.sh`, integración del motor ni `npm audit` de `e2e-tests` y `scripts`. | M | B | Añadir esos jobs. |
 | CI-3 | `python-pdf-engine/docker-compose.test.yml:27`; `tests/integration/test_integration.py:106,141,150` | Compose de integración roto: `DEFAULT_CERT_PASSWORD` no se lee, falta `ENGINE_API_KEY`, `documentId` es incorrecto y espera un 500 que ya no se produce. | M | B | Rehacerlo o eliminarlo. |
 | CI-4 | `e2e-tests/tests/full-signature-cycle.spec.ts:15,17-20,98-99` | `finalCheck` no tiene aserción: no comprueba COMPLETED ni el sello. Hay un `beforeAll` vacío y una variable `doctorToken` sin usar. | M | B | Añadir aserciones sobre el estado y `X-Seal-Info`. |
@@ -431,7 +431,7 @@ Un PR por pieza. *Verificación:* toda la suite, más un E2E de firma completo c
 
 ### Qué está cubierto
 
-- **Backend: 60 archivos jest**, con una BD SQLite temporal por archivo, sobre todo en `src/__tests__/security/`. Cubren:
+- **Backend: 60 archivos jest**, con una BD temporal por archivo, sobre todo en `src/__tests__/security/`. Cubren:
   - autenticación: `checkRole`, impersonación, cambio obligatorio de secreto, TOTP y revocación de sesión;
   - aislamiento entre departamentos, CORS, cabeceras, límites de tamaño, errores, logger y requestId;
   - auditoría encadenada, licencia y health, certificados (`l7`, `m1`), telemetría y verificación pública (`a6`);
@@ -572,7 +572,7 @@ El motor sigue aceptando `ENGINE_DEV_CERT=true` en producción (lo usa el modo d
 |---|---|
 | CFG-1 | `docker-compose.yml` pasa al backend `RETENTION_YEARS`, `DISPLAY_TIMEZONE`, `DEVICE_TOKEN_TTL`, los tres límites de peticiones, `PDF_TEXT_*` y `SIEM_APP_NAME`, con los valores por defecto del código. Test nuevo en `m11-containers.test.ts`: toda `process.env.X` del backend tiene que aparecer en el compose, salvo una lista explícita de variables internas. Falla con el compose anterior. |
 | CFG-2 | `.env.example`: `ENABLE_TSA=false` (como el compose y el instalador), `TSA_POLICY`, `ENGINE_CERT_DIR`, la contraseña del certificado como secreto y no en el `.env`, y las secciones de conservación, límites, impresión, log y credenciales iniciales. `setup-install.sh` escribe `ENGINE_CERT_DIR` (con NAS apuntaba a la carpeta local). |
-| CI-1 | Job E2E: `DATABASE_URL=file:./dev.db` (la que usa el modo standalone) y una licencia efímera firmada en el runner. El backend acepta `LICENSE_PUBLIC_KEY_PATH` **solo** si `NODE_ENV` no es `production` (la imagen Docker lo es). Test en `f5-b1-b2-health-license.test.ts`. |
+| CI-1 | Job E2E: la misma `DATABASE_URL` que usa el modo standalone y una licencia efímera firmada en el runner. El backend acepta `LICENSE_PUBLIC_KEY_PATH` **solo** si `NODE_ENV` no es `production` (la imagen Docker lo es). Test en `f5-b1-b2-health-license.test.ts`. |
 | CI-3 | `python-pdf-engine/docker-compose.test.yml`: `ENGINE_API_KEY`, certificado de pruebas, TSA DigiCert por toxiproxy con `TSA_POLICY=strict`; sin `DEFAULT_CERT_PASSWORD` ni `version`. `tests/integration`: cabecera `X-Engine-Key`, `document_id`, y la latencia en el proxy de la TSA que se usa, esperando 503. |
 | CFG-12 | Custodio: versiones exactas iguales a las del motor y `pytest` en `requirements-dev.txt` (CI y README actualizados). Motor: `asn1crypto` y `pyhanko-certvalidator` declarados. |
 | CFG-14 / SEC-16 | `frontend-tablet/.dockerignore` nuevo; `npm ci` en los Dockerfiles del frontend (con `--legacy-peer-deps`, como el CI) y del backend; `backend/.dockerignore` excluye `keys-dev`, `downloads`, `license.key` y `coverage`. |

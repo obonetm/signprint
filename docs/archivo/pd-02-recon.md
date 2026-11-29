@@ -38,7 +38,7 @@ Para T-02.3a:
 - Los índices `[status, createdAt]`, `[status, lockedAt]`, `[state, nextAttemptAt]` sirven a trabajos globales
   (cron, workers); con RLS y un bucle por departamento hay que revisar que `tenantId` entre en ellos.
 
-## 2. Tipos que dependían de SQLite y cómo quedan en PostgreSQL
+## 2. Tipos que dependían de la BD anterior y cómo quedan en PostgreSQL
 
 - Ids y claves ajenas: `String @db.Uuid` (salvo `Device.id`, texto `TABLET-XXXXXXXXXX`, y `Setting.key`). Un id que
   no es UUID produce P2023 (404), no «no encontrado» silencioso.
@@ -65,7 +65,7 @@ Para T-02.3a:
   sensibles son texto cifrado, no JSON.
 - Ordenaciones: las de `createdAt`/`timestamp` pasan a `timestamptz` sin cambios de código. `orderBy: [{ role: 'asc' }, { name: 'asc' }]`
   (`user.service.ts:34`) y `eventType` (`audit.controller.ts:90`) usan la colación de la BD: con una colación distinta
-  de C el orden de acentos y mayúsculas difiere del de SQLite (binario). Solo afecta a la presentación.
+  de C el orden de acentos y mayúsculas difiere del de la BD anterior (binario). Solo afecta a la presentación.
 
 ## 3. SQL en bruto
 
@@ -81,8 +81,8 @@ No hay SQL en bruto de negocio: todo lo demás pasa por Prisma Client, así que 
 
 ## 4. Comparaciones sensibles al cambio
 
-En SQLite, `contains`/`startsWith`/`endsWith` de Prisma se traducen a `LIKE`, que no distingue mayúsculas en ASCII.
-En PostgreSQL se traducen a `LIKE`/`ILIKE` según `mode`, y sin `mode: 'insensitive'` **sí distinguen**. **Corregido en la misma PR:** las búsquedas de NHC y DNI del buscador RGPD usan `mode: 'insensitive'` (con test), como hacía SQLite.
+En la BD anterior, `contains`/`startsWith`/`endsWith` de Prisma no distinguían mayúsculas en ASCII.
+En PostgreSQL se traducen a `LIKE`/`ILIKE` según `mode`, y sin `mode: 'insensitive'` **sí distinguen**. **Corregido en la misma PR:** las búsquedas de NHC y DNI del buscador RGPD usan `mode: 'insensitive'` (con test), como hacía la BD anterior.
 
 | Consulta | Efecto |
 |---|---|

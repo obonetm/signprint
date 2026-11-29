@@ -1,5 +1,9 @@
 # Línea base de rendimiento (T-00.9)
 
+> **Medida antes de PD-02, con la base de datos anterior a PostgreSQL: estas cifras ya no son la referencia.** Hay que
+> repetirla con el stack actual: `e2e-tests/load/run.sh` arranca ya PostgreSQL 16, importa la clave de custodia
+> biométrica y sella en B-T (ver su README). Se conserva hasta entonces como orden de magnitud.
+
 Fecha de las mediciones: 2026-11-28 · Escenarios: [`e2e-tests/load/`](../e2e-tests/load/README.md)
 
 Es la **referencia** con la que T-09.6 (CI nocturna) y el criterio de salida de la fase 1 («rendimiento no peor que la línea base en más de un 10 %») comparan. No es un dictamen de capacidad del hospital: se midió en un contenedor en la nube, sin nginx ni límites de recursos (ver «Entorno» y «Límites»).
@@ -7,7 +11,7 @@ Es la **referencia** con la que T-09.6 (CI nocturna) y el criterio de salida de 
 ## Qué se midió
 
 - **Código bajo prueba:** `origin/main` en 5e4afcf (backend, motor y PKI de prueba de T-00.3 incluidos). Los escenarios son los de la rama `pd-00/T-00.9`; no se tocó código de producción.
-- **Stack:** como el job E2E de la CI (backend en modo standalone con SQLite, motor con uvicorn de un solo proceso), con secretos efímeros, licencia de prueba efímera y datos de demostración. **No** se usó `docker compose` (necesita `license.key` firmada por el proveedor y `./secrets`).
+- **Stack:** como el job E2E de la CI (backend con la base de datos anterior a PD-02, motor con uvicorn de un solo proceso), con secretos efímeros, licencia de prueba efímera y datos de demostración. **No** se usó `docker compose` (necesita `license.key` firmada por el proveedor y `./secrets`).
 - **TSA:** la de `tests/pki` (T-00.3) por HTTPS con 300 ms de espera añadidos. Su tiempo de servicio real fue de **p50 491 ms (mín. 416 ms, máx. 1,9 s)**: 300 ms de espera + la firma RSA-3072 del sello, que se hace en la misma máquina. `TSA_POLICY=strict` en backend y motor, de modo que un fallo de la TSA se ve como error. Nunca se llamó a una TSA real.
 - **Datos:** PDF sintético de 3 páginas (~165 KB), firma PNG sintética (~12 KB) y sobre biométrico v2 con estructura válida y bytes aleatorios (el servidor no lo descifra). Ningún dato real.
 - **Herramienta:** k6 v2.4.0 (imagen `grafana/k6`, AGPL-3.0, externa y no distribuida; ver `docs/LICENCIAS.md` §3.6).
@@ -19,7 +23,7 @@ Es la **referencia** con la que T-09.6 (CI nocturna) y el criterio de salida de 
 | Máquina | Contenedor/VM en la nube (kernel 6.18.44), no un servidor del hospital |
 | CPU | Intel Xeon @ 2,10 GHz, **4 vCPU** (compartidas con k6, la TSA simulada, el backend y el motor) |
 | Memoria | 15,7 GiB, sin swap |
-| Software | Node 22.23.5, Python 3.13.18 (la imagen del motor usa 3.11), k6 v2.4.0, SQLite |
+| Software | Node 22.23.5, Python 3.13.18 (la imagen del motor usa 3.11), k6 v2.4.0, base de datos anterior a PD-02 |
 | Procesos | backend `node dist/server.js` (1 proceso), motor uvicorn (1 proceso, como `CMD` del Dockerfile), TSA simulada (Python) |
 | Red | Bucle local (127.0.0.1); sin nginx ni TLS; WebSocket directo, sin long-polling previo |
 
@@ -147,7 +151,7 @@ Un intento de romper el código fuente del backend para estas pruebas fue denega
 ## Límites (leer antes de usar los números)
 
 - **No es un servidor del hospital:** 4 vCPU compartidas entre el generador de carga, la TSA simulada, el backend y el motor. Sin los límites del compose (backend 1 CPU/1 GB, motor 1,5 CPU/2 GB, proxy 0,5 CPU): los valores absolutos de producción serán distintos.
-- Sin nginx ni TLS; WebSocket directo en lugar del long-polling inicial del cliente socket.io; SQLite local.
+- Sin nginx ni TLS; WebSocket directo en lugar del long-polling inicial del cliente socket.io; base de datos local anterior a PD-02.
 - La TSA simulada tarda ~490 ms por petición (300 ms + firma del sello) y consume CPU de la misma máquina; una TSA real tendrá otra latencia y variabilidad.
 - El sobre biométrico lleva bytes aleatorios: no se mide la criptografía de la tablet (WebCrypto) ni la cola de impresión de Windows.
 - Una sola ejecución de 5 min para la carga sostenida y 3 min para los demás; la **prueba de 1 h no se ha hecho**. Se lanza con `LOAD_K6_DURATION=1h e2e-tests/load/run.sh run carga-sostenida` (README).
