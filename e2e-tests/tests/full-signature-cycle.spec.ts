@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { agentKeyFor, loginDoctorInBrowser, E2E_DOCTOR } from '../helpers/session';
-import { API_BASE, FRONTEND_URL } from '../helpers/env';
+import { agentKeyFor, openAsDoctor, E2E_DOCTOR } from '../helpers/session';
+import { API_BASE } from '../helpers/env';
 import { SignaturePage } from '../pages/Signature.page';
 import fs from 'fs';
 import path from 'path';
@@ -47,23 +47,8 @@ test.describe('Pilar Clínico Total: Ciclo de Firma Biométrica', () => {
   test('Pasos 2 y 3: Apertura en Kiosco, firma con traspaso y Sellado Final', async ({ page, request }) => {
     test.skip(!documentId, 'Falta el Document ID');
 
-    // Solo médicos y enfermería pueden firmar: la sesión de IT del resto de pruebas no sirve aquí
-    await loginDoctorInBrowser(page, request);
-    
-    // Esperar a que el documento aparezca en la bandeja
-    const docCardLocator = page.locator(`article#doc-card-${documentId}`);
-    await expect(docCardLocator).toBeVisible({ timeout: 10000 });
-    
-    // El paciente hace clic
-    await docCardLocator.click();
-
-    // Kiosco: el profesional confirma con su PIN quién abre el documento (con IT se abre directamente)
-    const identification = page.getByRole('heading', { name: 'Identificación' });
-    if (await identification.isVisible({ timeout: 3000 }).catch(() => false)) {
-      for (const digit of E2E_DOCTOR.pin) await page.getByRole('button', { name: digit, exact: true }).click();
-      const accept = page.getByRole('button', { name: 'Aceptar' });
-      if (await accept.isEnabled().catch(() => false)) await accept.click();
-    }
+    // Solo médicos y enfermería reclaman y firman (D3): la sesión de IT del resto de pruebas no sirve aquí
+    await openAsDoctor(page, request, documentId);
     const signatureCanvas = new SignaturePage(page).signatureCanvas;
     await expect(signatureCanvas).toBeVisible({ timeout: 5000 });
 

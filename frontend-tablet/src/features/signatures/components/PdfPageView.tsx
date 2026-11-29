@@ -1,7 +1,13 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { Document as PdfDocument, Page } from 'react-pdf';
+import { Document as PdfDocument, Page, pdfjs } from 'react-pdf';
 import { Loader2, AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { pdfDisplayWidth } from '../geometry';
+
+// Worker de pdf.js para el editor de firma y la vista previa de IT (ambos dibujan con PdfPageView)
+pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+  'pdfjs-dist/build/pdf.worker.mjs',
+  import.meta.url,
+).toString();
 
 type PdfDocumentProps = ComponentProps<typeof PdfDocument>;
 

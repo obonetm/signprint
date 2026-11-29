@@ -39,7 +39,7 @@ router.post('/upload', uploadLimiter, allowLocalhostOrAuth(USER_ROLES), upload.s
 router.post('/revocations', checkRole([ROLES.DOCTOR, ROLES.NURSE, ROLES.IT]), createRevocation);
 
 // POST /api/documents/:id/claim
-router.post('/:id/claim', checkRole([ROLES.DOCTOR, ROLES.NURSE, ROLES.IT]), claimDocument);
+router.post('/:id/claim', checkRole([ROLES.DOCTOR, ROLES.NURSE]), claimDocument);   // D3: IT no reclama (ADR-0009)
 // DELETE /api/documents/:id/claim
 // Libera el bloqueo (inactividad, cierre del editor). Lo usa el temporizador de la tablet.
 router.delete('/:id/claim', checkRole([ROLES.DOCTOR, ROLES.NURSE, ROLES.IT]), releaseDocument);

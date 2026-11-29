@@ -1,9 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { loginAsIT, type E2ESession } from '../helpers/session';
+import fs from 'fs';
+import path from 'path';
+import { agentKeyFor, loginAsIT, type E2ESession } from '../helpers/session';
 import { API_BASE, FRONTEND_URL } from '../helpers/env';
 
 /**
- * Panel de administración (IT). Requiere el seed de demostración (SEED_DEMO=true) y el frontend en
+ * Panel de IT. Requiere el seed de demostración (SEED_DEMO=true) y el frontend en
  * FRONTEND_URL; la sesión del navegador la prepara auth.setup.ts (IT del departamento por defecto).
  *
  * Antes este archivo usaba una API que ya no existe (login con solo PIN, usuarios con `identifier`/`department`,
@@ -77,5 +79,33 @@ test.describe('Pilar de Gestión IT: panel de IT', () => {
     }
     await page.getByRole('button', { name: 'Seguridad y Firma' }).click();
     await expect(page.getByRole('heading', { name: 'Certificado de Firma Digital' })).toBeVisible();
+  });
+  // D3 (ADR-0009): IT no reclama documentos para firma; los abre en una vista previa que no los bloquea
+  test('Test 5: IT abre un documento pendiente en la vista previa sin reclamarlo', async ({ page, request }) => {
+    const upload = await request.post(`${API_BASE}/api/documents/upload`, {
+      headers: { 'x-tenant-id': session.tenantId, 'x-local-agent-token': await agentKeyFor(request, session.tenantId) },
+      multipart: {
+        pdf: { name: 'dummy.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(path.join(__dirname, 'dummy.pdf')) },
+        filename: 'Doc-e2esign-vista-previa.pdf',
+        originPc: 'TEST-PC',
+      },
+    });
+    expect(upload.status()).toBe(201);
+    const id = (await upload.json()).document.id as string;
+
+    await page.goto(FRONTEND_URL);
+    await page.locator(`article#doc-card-${id}`).click();
+    await expect(page.locator('#document-preview')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#btn-confirm-sign')).toHaveCount(0);
+
+    const claim = await request.post(`${API_BASE}/api/documents/${id}/claim`, { headers: { ...headers(), 'X-Device-Token': session.deviceToken }, data: {} });
+    expect(claim.status()).toBe(403);
+    const docs = await request.get(`${API_BASE}/api/documents`, { headers: headers() });
+    const body = await docs.json();
+    const list: Array<{ id: string; status: string }> = Array.isArray(body) ? body : body.documents ?? body.items ?? [];
+    expect(list.find(d => d.id === id)?.status).toBe('PENDING');
+
+    await page.locator('#preview-close').click();
+    await expect(page.locator(`article#doc-card-${id}`)).toBeVisible();
   });
 });

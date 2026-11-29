@@ -79,11 +79,11 @@ el resumen que recibió el agente):
 
 - La tabla de `backend/src/domain/documentState.ts` conserva D1, D2, D4–D7 y D9 con su comentario, y su test
   (`backend/src/__tests__/plan/t00-6-document-state.test.ts`) recorre la matriz completa.
-- **D3, pendiente de aplicar (2026-11-28).** El panel de IT de la tablet depende hoy del reclamo: en
-  `frontend-tablet/src/App.tsx` la vista de IT (`isAdmin`, rol IT o SuperAdmin) abre un documento pendiente con
-  plantilla mediante `useClaimDocument` (`POST /api/documents/:id/claim`) y el editor. Quitar el reclamo a IT rompería
-  esa pantalla, así que T-00.6 no lo cambia y lo deja para que se decida cómo la sustituye IT (p. ej. una vista previa
-  sin bloqueo). Hasta entonces la tabla sigue admitiendo `CLAIM` por IT.
+- **D3, aplicada el 2026-11-29 (issue #14).** IT ya no reclama: la regla `CLAIM` de `documentState.ts` solo admite al
+  profesional y `POST /api/documents/:id/claim` responde 403 a IT. En la tablet, IT abre los documentos pendientes en
+  una vista previa de solo lectura (`frontend-tablet/src/features/documents/components/DocumentPreview.tsx`) que
+  descarga el PDF sin bloquearlo; asignar plantilla a un documento huérfano (`PATCH /api/documents/:id/template`)
+  sigue igual. IT conserva liberar bloqueos (D2) y cancelar.
 - Aplicados en T-00.6: operador real en las subidas (marca `req.isLocalAgent` y `LOCAL_AGENT_OPERATOR_ID` en
   `backend/src/constants.ts`, operadores reservados en `UserService.createUser`), 409 en la carrera de la API v1 y el
   evento `DOCUMENT_EXPIRING` en `docs/contracts/audit-event.schema.json`.

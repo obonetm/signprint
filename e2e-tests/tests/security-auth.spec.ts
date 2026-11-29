@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { agentKeyFor } from '../helpers/session';
+import { agentKeyFor, openAsDoctor } from '../helpers/session';
 import { API_BASE, FRONTEND_URL, IT_OPERATOR, IT_PIN, TENANT_PASSWORD, TENANT_SLUG } from '../helpers/env';
 import fs from 'fs';
 import path from 'path';
@@ -38,10 +38,8 @@ test.describe('Pilar de Seguridad: Auth & PinPad', () => {
       expect(uploadRes.status()).toBe(201);
       const testDocId = (await uploadRes.json()).document.id;
 
-      await page.goto(FRONTEND_URL);
-      const docCardLocator = page.locator(`article#doc-card-${testDocId}`);
-      await expect(docCardLocator).toBeVisible({ timeout: 10000 });
-      await docCardLocator.click();
+      // Solo un profesional sanitario reclama el documento para firmarlo (D3)
+      await openAsDoctor(page, request, testDocId);
 
       const signature = new SignaturePage(page);
       await signature.handOverTo('PATIENT', 'Paciente de Prueba');

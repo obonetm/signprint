@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { lazyView } from '../lib/lazy-view';
 import { useClaimDocument } from '../features/documents/hooks/useClaimDocument';
 import api from '../lib/api';
-import { notify } from '../lib/notify';
 
 /** AUDITORIA fase 10c: pantallas de administración diferidas y reclamo de documentos fuera de App. */
 describe('lazyView', () => {
@@ -25,9 +24,9 @@ describe('lazyView', () => {
 describe('useClaimDocument', () => {
   afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
 
-  it('en modo quiosco pide el PIN antes de reclamar', async () => {
+  it('pide el PIN antes de reclamar', async () => {
     const post = vi.spyOn(api, 'post');
-    const { result } = renderHook(() => useClaimDocument(false, 'OP1', vi.fn()));
+    const { result } = renderHook(() => useClaimDocument(vi.fn()));
     await act(() => result.current.selectDocument('doc-1'));
     expect(result.current.docToVerify).toBe('doc-1');
     expect(post).not.toHaveBeenCalled();
@@ -37,18 +36,18 @@ describe('useClaimDocument', () => {
     localStorage.setItem('device_tablet_id', 'TAB-1');
     vi.spyOn(api, 'post').mockResolvedValue({ data: { document: { id: 'doc-1' }, signNonce: 'n' } });
     const onClaimed = vi.fn();
-    const { result } = renderHook(() => useClaimDocument(true, 'OP1', onClaimed));
-    await act(() => result.current.selectDocument('doc-1'));
+    const { result } = renderHook(() => useClaimDocument(onClaimed));
+    await act(() => result.current.selectDocument('doc-1', 'OP1'));
     expect(api.post).toHaveBeenCalledWith('/api/documents/doc-1/claim', { tabletId: 'TAB-1', operatorId: 'OP1' });
     expect(onClaimed).toHaveBeenCalledWith({ id: 'doc-1', signNonce: 'n' });
   });
 
-  it('sin profesional identificado no reclama nada (L2)', async () => {
+  it('sin un profesional confirmado con su PIN no reclama nada (L2), aunque haya una sesión abierta', async () => {
     const post = vi.spyOn(api, 'post');
-    const error = vi.spyOn(notify, 'error').mockImplementation(() => {});
-    const { result } = renderHook(() => useClaimDocument(true, null, vi.fn()));
+    localStorage.setItem('current_operator_id', 'IT-ADMIN');
+    const { result } = renderHook(() => useClaimDocument(vi.fn()));
     await act(() => result.current.selectDocument('doc-1'));
     expect(post).not.toHaveBeenCalled();
-    expect(error).toHaveBeenCalled();
+    expect(result.current.docToVerify).toBe('doc-1');
   });
 });
