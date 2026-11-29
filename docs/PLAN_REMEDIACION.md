@@ -45,6 +45,18 @@ Lo más importante según el estado real:
 6. **Todas las decisiones abiertas están tomadas** (2026-11-29): ADR-0004 a 0008 aceptados, ADR-0010 nuevo y las decisiones de la sección «Decisiones y riesgos».
 7. **La CI de GitHub no corre** mientras no haya créditos de Actions: hasta entonces la definición de hecho se comprueba en local.
 
+## Alcance del piloto (decisión del 2026-11-29)
+
+| Bloque | Alcance | Nota |
+| --- | --- | --- |
+| PD-01, PD-03 | Cerrados | Sin trabajo pendiente (T-03.5, HSM, descartada). |
+| PD-02 | **Piloto** | Tareas pendientes de PostgreSQL y multi-tenant. |
+| PD-04 | **Fuera del piloto, pendiente** | Sin integración con el HIS (ADR-0006); sigue como está. |
+| PD-05, PD-06, PD-07, PD-08, PD-09, PD-10 | **Piloto** | Todas las tareas pendientes y parciales de cada bloque. |
+
+Dentro de los bloques del piloto todavía no se ha recortado por tarea. Si hay que reducir más, se decide aquí antes de
+empezar (candidatas a revisar: T-02.6, T-05.5, T-05.6, T-06.2, T-06.4, T-08.2 y T-09.5).
+
 ## Hoja de ruta por fases
 
 Una fase empieza cuando se cumple el hito de la anterior; PD-10 avanza en paralelo desde la fase 0. No se fijan fechas.
