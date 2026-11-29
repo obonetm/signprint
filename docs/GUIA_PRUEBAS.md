@@ -1,6 +1,6 @@
 # Guía de pruebas — plan de evolución (A1–A6, F7, B1–B5)
 
-Fecha: 2026-11-26 · Complementa el [plan de evolución](PLAN_EVOLUCION_FIRMA.md) y el [plan de trabajo](PLAN_DE_TRABAJO.md) (Fase 0).
+Fecha: 2026-11-26 · Complementa el [plan de remediación](PLAN_REMEDIACION.md). Los planes anteriores (trabajo y evolución) se retiraron; siguen en el historial de git.
 
 Todo lo de las tareas A1–A5, F7, B1 y B2 está escrito **sin ejecutar**: 7 migraciones y unos 160 tests nuevos. Esta guía va de menos a más esfuerzo; cada nivel encuentra fallos distintos. No pase al siguiente hasta que el anterior esté en verde. Si algo falla, guarde la salida completa del comando.
 
