@@ -6,18 +6,24 @@ Fecha: 2026-11-28 · Estado: **borrador técnico pendiente de revisión humana**
 > qué obligaciones nacen de cada licencia (sobre todo AGPL-3.0 al distribuir a hospitales) las debe confirmar asesoría
 > jurídica. Los apartados marcados con **[VALIDAR]** requieren una decisión o confirmación de una persona.
 
+> **Actualización del 2026-11-29: PyMuPDF retirado (ADR-0008, salida B).** El motor dibuja con reportlab (BSD) y pypdf
+> (BSD-3), con Pillow (MIT-CMU) para leer las firmas PNG; la herramienta del custodio lee los adjuntos con pypdf; los tests
+> usan pypdfium2 (Apache-2.0/BSD). Ya no hay copyleft fuerte en producción y la CI falla si vuelve a entrar. La sección 4
+> se conserva como registro del análisis que llevó a la decisión.
+
 ## 1. Resumen ejecutivo
 
 | Hallazgo | Componente | Gravedad | Acción |
 | --- | --- | --- | --- |
-| **PyMuPDF (AGPL-3.0 o licencia comercial de Artifex)** | `python-pdf-engine`, `tools/biometric-escrow` | **Alta** (copyleft fuerte con efecto de red, en un producto que se entrega a terceros) | Decidir en el ADR-0008 (sección 4) |
-| `pymupdf4llm` y `pymupdf_layout` 2.0 sin metadatos de licencia | `python-pdf-engine`, `tools/biometric-escrow` | Media (paquetes vacíos que exige PyMuPDF 2.x; ver sección 4.1) | Siguen la suerte de PyMuPDF **[VALIDAR]** |
+| ~~**PyMuPDF (AGPL-3.0 o licencia comercial de Artifex)**~~ | `python-pdf-engine`, `tools/biometric-escrow` | Resuelto | Sustituido por reportlab y pypdf (ADR-0008, 2026-11-29) |
+| ~~`pymupdf4llm` y `pymupdf_layout` 2.0 sin metadatos de licencia~~ | `python-pdf-engine`, `tools/biometric-escrow` | Resuelto | Se fueron con PyMuPDF |
 | `certifi` (MPL-2.0, copyleft débil) | `python-pdf-engine`, `tools/biometric-escrow` | Baja | Se redistribuye sin modificar; confirmar **[VALIDAR]** |
 | `lightningcss` (MPL-2.0, copyleft débil) | `frontend-tablet`, solo desarrollo | Informativa | No se distribuye (herramienta de compilación) |
 | `caniuse-lite` (CC-BY-4.0, datos) | `backend` y `frontend-tablet`, solo desarrollo | Informativa | No se distribuye |
 | El propio producto no declara licencia | todos | Media | Ver sección 6 |
 
-**Copyleft fuerte (GPL, AGPL, SSPL) en producción: solo PyMuPDF.** En dependencias de desarrollo no hay copyleft fuerte.
+**Copyleft fuerte (GPL, AGPL, SSPL) en producción: ninguno desde el 2026-11-29** (antes, solo PyMuPDF). En dependencias de
+desarrollo no hay copyleft fuerte.
 **No hay LGPL ni EPL** en ningún inventario (producción o desarrollo) de los Node ni de los Python revisados.
 
 ## 2. Alcance y método
@@ -257,18 +263,19 @@ Recomendación del redactor (no vinculante, decide la dirección con asesoría j
 paralelo, para tener un precio real; mientras tanto no entregar el motor a ningún hospital en producción sin una de las
 dos salidas resueltas. Si el precio o las condiciones no son aceptables, ejecutar la salida B.
 
-**El ADR-0008 queda pendiente de decisión de una persona.** Hasta entonces, PyMuPDF es una excepción documentada en la CI.
+**Decidido el 2026-11-29 (ADR-0008): salida B, aplicada.** PyMuPDF ya no está en ningún `requirements.txt` ni en la CI.
 
 ## 5. Chequeo automático en la CI
 
 - Job `licenses` en `.github/workflows/ci.yml`; lógica en `scripts/check-licenses.sh` y `scripts/licenses/check_licenses.py`;
   lista de permitidas y excepciones en `scripts/licenses/policy.json`.
 - **Producción**: falla si algún paquete tiene una licencia que no esté en la lista de permitidas (MIT, MIT-0, ISC,
-  BSD-2/3-Clause, 0BSD, Apache-2.0, Zlib, CC0-1.0, PSF-2.0, Python-2.0, BlueOak-1.0.0, Unlicense). En expresiones `OR` basta
-  una alternativa permitida; en `AND` deben serlo todas. Una licencia desconocida falla.
+  BSD-2/3-Clause, 0BSD, Apache-2.0, Zlib, CC0-1.0, PSF-2.0, Python-2.0, BlueOak-1.0.0, Unlicense y, desde el ADR-0008,
+  MIT-CMU por Pillow). En expresiones `OR` basta una alternativa permitida; en `AND` deben serlo todas. Una licencia
+  desconocida falla.
 - **Excepciones documentadas** (cada una ligada al paquete, al componente y al texto exacto de su licencia: si la licencia
-  cambia, vuelve a fallar): `pymupdf` (AGPL-3.0 o comercial), `pymupdf4llm` y `pymupdf_layout` (sin licencia declarada, de
-  PyMuPDF) hasta el ADR-0008, y `certifi` (MPL-2.0). Al resolver el ADR-0008 hay que **borrar** esas excepciones.
+  cambia, vuelve a fallar): solo `certifi` (MPL-2.0). Las de `pymupdf`, `pymupdf4llm` y `pymupdf_layout` se borraron al
+  aplicar el ADR-0008.
 - **Desarrollo**: falla solo con copyleft fuerte (GPL, AGPL, SSPL, EUPL, OSL, CPAL); el resto se avisa en el registro.
 - **SDK**: falla si el SDK de TypeScript o el de .NET incorporan dependencias (aún no hay chequeo de licencias para ellas).
 - Cambiar `policy.json` debe revisarlo asesoría jurídica **[VALIDAR]**.

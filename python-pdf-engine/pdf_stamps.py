@@ -6,13 +6,14 @@ from __future__ import annotations
 
 import base64
 import logging
-import pymupdf as fitz
 import re
 import segno
 from enum import Enum
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, field_validator
 from typing import Optional, Tuple
+
+from pdf_canvas import Box, PageCanvas, text_width
 
 logger = logging.getLogger("pdf-engine")
 
@@ -92,7 +93,7 @@ def decode_base64_image(data_url: str) -> bytes:
 TEMPLATE_CANVAS_WIDTH = 800.0
 
 
-def get_scaled_coords(element: DrawElement, page: fitz.Page) -> tuple[float, float, float, float]:
+def get_scaled_coords(element: DrawElement, page: PageCanvas) -> tuple[float, float, float, float]:
     """
     El frontend (TemplateBuilder) genera las coordenadas relativas a un lienzo
     de 800 píxeles de ancho fijos. Tenemos que escalar esas coordenadas a los 
@@ -107,7 +108,7 @@ def get_scaled_coords(element: DrawElement, page: fitz.Page) -> tuple[float, flo
     )
 
 
-def inject_firma(page: fitz.Page, element: DrawElement) -> None:
+def inject_firma(page: PageCanvas, element: DrawElement) -> None:
     """Inyecta una imagen de firma en el área especificada de la página."""
     try:
         image_bytes = decode_base64_image(element.valor)
@@ -115,29 +116,31 @@ def inject_firma(page: fitz.Page, element: DrawElement) -> None:
         raise HTTPException(status_code=422, detail=f"Firma inválida: {exc}") from exc
 
     x, y, w, h = get_scaled_coords(element, page)
-    rect = fitz.Rect(x, y, x + w, y + h)
+    rect = Box(x, y, x + w, y + h)
 
-    # keep_proportion=False para que la firma llene exactamente el recuadro
-    page.insert_image(rect, stream=image_bytes, keep_proportion=False)
+    # La firma llena exactamente el recuadro (sin conservar la proporción), con su transparencia
+    try:
+        page.image(rect, image_bytes)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Firma inválida: la imagen no se puede leer ({exc})") from exc
     logger.debug(
         "Firma inyectada en página %d, rect=%s", element.pagina, rect
     )
 
 
-def inject_texto(page: fitz.Page, element: DrawElement) -> None:
+def inject_texto(page: PageCanvas, element: DrawElement) -> None:
     """Inserta texto en las coordenadas especificadas."""
     x, y, w, h = get_scaled_coords(element, page)
-    # PyMuPDF insert_text usa el punto como la línea base (bottom-left) de la fuente.
-    # El frontend pasa la 'y' del top-left de la caja. Le sumamos la altura de la caja (o fontsize aproximado).
+    # El texto se coloca por su línea base; el frontend pasa la 'y' de la esquina superior de la caja.
     scale = page.rect.width / TEMPLATE_CANVAS_WIDTH
     fontsize = 12 * scale
-    
-    page.insert_text(
-        (x, y + (h * 0.7)), # Ajuste para que caiga dentro de la caja visible
+
+    page.text(
+        x, y + (h * 0.7),  # ajuste para que caiga dentro de la caja visible
         element.valor,
-        fontsize=fontsize,
+        size=fontsize,
         color=(0.05, 0.05, 0.05),  # casi negro
-        fontname="helv",            # Helvetica embebida en PyMuPDF
+        font="helv",               # Helvetica (fuente estándar de PDF)
     )
     # Sin el texto: puede contener datos del paciente (B6)
     logger.debug(
@@ -149,16 +152,16 @@ def inject_texto(page: fitz.Page, element: DrawElement) -> None:
     )
 
 
-def inject_checkbox(page: fitz.Page, element: DrawElement) -> None:
+def inject_checkbox(page: PageCanvas, element: DrawElement) -> None:
     """
     Dibuja un checkbox (cuadrado con borde) y, si el valor es truthy,
     un símbolo ✓ dentro del mismo.
     """
     x, y, w, h = get_scaled_coords(element, page)
-    rect = fitz.Rect(x, y, x + w, y + h)
+    rect = Box(x, y, x + w, y + h)
 
     # Dibujar el cuadrado del checkbox
-    page.draw_rect(rect, color=CHECKBOX_BOX_COLOR, width=1.2)
+    page.rect_shape(rect, stroke=CHECKBOX_BOX_COLOR, width=1.2)
 
     # Dibujar la marca (X) si el valor es verdadero
     is_checked = element.valor.lower() in ("true", "1", "yes", "sí", "si", "x")
@@ -166,20 +169,14 @@ def inject_checkbox(page: fitz.Page, element: DrawElement) -> None:
         margin_x = w * 0.2
         margin_y = h * 0.2
         
-        p1 = fitz.Point(x + margin_x, y + margin_y)
-        p2 = fitz.Point(x + w - margin_x, y + h - margin_y)
-        
-        p3 = fitz.Point(x + w - margin_x, y + margin_y)
-        p4 = fitz.Point(x + margin_x, y + h - margin_y)
-        
-        page.draw_line(p1, p2, color=CHECKBOX_TICK_COLOR, width=2.5)
-        page.draw_line(p3, p4, color=CHECKBOX_TICK_COLOR, width=2.5)
+        page.line(x + margin_x, y + margin_y, x + w - margin_x, y + h - margin_y, color=CHECKBOX_TICK_COLOR, width=2.5)
+        page.line(x + w - margin_x, y + margin_y, x + margin_x, y + h - margin_y, color=CHECKBOX_TICK_COLOR, width=2.5)
     logger.debug(
         "Checkbox inyectado en página %d (checked=%s)", element.pagina, is_checked
     )
 
 
-def stamp_audit_footer(page: fitz.Page, document_id: str, timestamp_str: str) -> None:
+def stamp_audit_footer(page: PageCanvas, document_id: str, timestamp_str: str) -> None:
     """
     Añade el sello de auditoría inmutable en la esquina inferior izquierda de la página.
     El texto incluye la fecha/hora UTC y el ID del documento.
@@ -191,12 +188,12 @@ def stamp_audit_footer(page: fitz.Page, document_id: str, timestamp_str: str) ->
         f"Plataforma de Firma Digital Clínica"
     )
 
-    page.insert_text(
-        (AUDIT_MARGIN_X, page_height - AUDIT_MARGIN_Y),
+    page.text(
+        AUDIT_MARGIN_X, page_height - AUDIT_MARGIN_Y,
         text,
-        fontsize=AUDIT_FONT_SIZE,
+        size=AUDIT_FONT_SIZE,
         color=AUDIT_COLOR,
-        fontname="cour",    # Courier — monoespaciado para aspecto de sello técnico
+        font="cour",    # Courier — monoespaciado para aspecto de sello técnico
     )
 
 
@@ -234,15 +231,14 @@ def parse_verification(code: Optional[str], url: Optional[str]) -> Optional[Tupl
     return code, None
 
 
-def draw_qr(page: fitz.Page, data: str, rect: fitz.Rect) -> None:
+def draw_qr(page: PageCanvas, data: str, rect: Box) -> None:
     """Dibuja un QR vectorial (fondo blanco + módulos negros) dentro de rect. Vectorial: nítido al imprimir."""
     qr = segno.make(data, error="m", micro=False)
     rows = [list(row) for row in qr.matrix]
     n = len(rows)
     module = rect.width / (n + 2 * QR_QUIET_MODULES)
-    shape = page.new_shape()
-    shape.draw_rect(rect)
-    shape.finish(color=None, fill=(1, 1, 1), width=0)
+    page.rect_shape(rect, fill=(1, 1, 1))
+    modules: list[Box] = []
     origin_x = rect.x0 + QR_QUIET_MODULES * module
     origin_y = rect.y0 + QR_QUIET_MODULES * module
     for r, row in enumerate(rows):
@@ -255,10 +251,9 @@ def draw_qr(page: fitz.Page, data: str, rect: fitz.Rect) -> None:
             while c < n and row[c]:
                 c += 1
             # un rectángulo por tramo horizontal de módulos oscuros (menos objetos que uno por módulo)
-            shape.draw_rect(fitz.Rect(origin_x + start * module, origin_y + r * module,
-                                      origin_x + c * module, origin_y + (r + 1) * module))
-    shape.finish(color=None, fill=(0, 0, 0), width=0)
-    shape.commit()
+            modules.append(Box(origin_x + start * module, origin_y + r * module,
+                               origin_x + c * module, origin_y + (r + 1) * module))
+    page.fill_rects(modules, (0, 0, 0))
 
 
 def verification_text(code: str, url: Optional[str], max_width: float) -> str:
@@ -273,23 +268,23 @@ def verification_text(code: str, url: Optional[str], max_width: float) -> str:
         options = [f"{base}  ·  Verificable con este código en la página /verificar del servicio de firma",
                    f"{base}  ·  Verificable en /verificar"]
     for text in options:
-        if fitz.get_text_length(text, fontname="cour", fontsize=VERIFY_FONT_SIZE) <= max_width:
+        if text_width(text, "cour", VERIFY_FONT_SIZE) <= max_width:
             return text
     return base
 
 
-def stamp_verification(page: fitz.Page, code: str, url: Optional[str]) -> None:
+def stamp_verification(page: PageCanvas, code: str, url: Optional[str]) -> None:
     """CSV en el pie (encima del pie de auditoría) y QR con la URL de verificación en la esquina inferior derecha."""
     width, height = page.rect.width, page.rect.height
     reserved = QR_SIZE + QR_MARGIN + 4.0 if url else 0.0
     text = verification_text(code, url, max_width=width - AUDIT_MARGIN_X - reserved)
-    page.insert_text(
-        (AUDIT_MARGIN_X, height - AUDIT_MARGIN_Y - VERIFY_LINE_GAP),
+    page.text(
+        AUDIT_MARGIN_X, height - AUDIT_MARGIN_Y - VERIFY_LINE_GAP,
         text,
-        fontsize=VERIFY_FONT_SIZE,
+        size=VERIFY_FONT_SIZE,
         color=AUDIT_COLOR,
-        fontname="cour",
+        font="cour",
     )
     if url:
-        draw_qr(page, url, fitz.Rect(width - QR_MARGIN - QR_SIZE, height - QR_BOTTOM_OFFSET - QR_SIZE,
-                                     width - QR_MARGIN, height - QR_BOTTOM_OFFSET))
+        draw_qr(page, url, Box(width - QR_MARGIN - QR_SIZE, height - QR_BOTTOM_OFFSET - QR_SIZE,
+                               width - QR_MARGIN, height - QR_BOTTOM_OFFSET))

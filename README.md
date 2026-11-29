@@ -24,7 +24,7 @@ Firma de documentos clínicos en tablet, **on-premise**. Los PC de la clínica �
  │ IndexedDB + SW       │                     │                    volumes/db         ▼          │
  │ (cola offline)       │                     │                    volumes/uploads  python-engine│
  └──────────────────────┘                     │                    volumes/keys     (FastAPI,    │
-                                              │                                      PyMuPDF,    │
+                                              │                                      reportlab,  │
                                               │                                      pyHanko) ───┼──▶ TSA (opcional)
                                               └──────────────────────────────────────────────────┘
 ```
@@ -33,10 +33,10 @@ Firma de documentos clínicos en tablet, **on-premise**. Los PC de la clínica �
 |---|---|---|---|
 | [`backend/`](backend) | API, colas de documentos, usuarios, auditoría, tiempo real | Node 22, Express, TypeScript, Prisma (SQLite), Socket.io | jest |
 | [`frontend-tablet/`](frontend-tablet) | Bandeja, firma, panel de IT y de SuperAdmin; PWA con cola offline | React 19, Vite, Tailwind, Dexie | Vitest |
-| [`python-pdf-engine/`](python-pdf-engine) | Aplanado de firmas, sellado PAdES, TSA, validación de certificados | Python 3.11+, FastAPI, PyMuPDF, pyHanko | pytest |
+| [`python-pdf-engine/`](python-pdf-engine) | Aplanado de firmas, sellado PAdES, TSA, validación de certificados | Python 3.11+, FastAPI, reportlab, pypdf, pyHanko | pytest |
 | [`windows-agent/`](windows-agent) | Agente de los PC clínicos: vigila la carpeta de impresión y sube los PDF | Node, chokidar | — |
 | [`e2e-tests/`](e2e-tests) | Pruebas de punta a punta en navegador | Playwright | — |
-| [`tools/biometric-escrow/`](tools/biometric-escrow) | Herramienta offline del custodio: genera y reparte (Shamir 2 de 3) la clave biométrica, descifra con acta | Python, cryptography, PyMuPDF | pytest |
+| [`tools/biometric-escrow/`](tools/biometric-escrow) | Herramienta offline del custodio: genera y reparte (Shamir 2 de 3) la clave biométrica, descifra con acta | Python, cryptography, pypdf | pytest |
 | [`scripts/`](scripts) | Copias de seguridad y restauración, migración de secretos, verificación de contenedores | bash / Node | — |
 
 El backend es el único que habla con el motor PDF (red interna de Docker, clave compartida `X-Engine-Key`); el motor no publica puertos.
@@ -120,7 +120,7 @@ La integración continua ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 - [Plan de trabajo](docs/PLAN_DE_TRABAJO.md): estado de cada tarea, decisiones pendientes y riesgos.
 - [Auditoría de seguridad](docs/SECURITY_AUDIT.md): hallazgos (C1–C4, H1–H8, M1–M11, L…) y su corrección.
 - [Guía de despliegue para IT](docs/IT_DEPLOYMENT_GUIDE.md): red, secretos, certificados, copias, agentes, auditoría.
-- [Licencias de las dependencias](docs/LICENCIAS.md): inventario, copyleft (PyMuPDF/AGPL) y chequeo de la CI.
+- [Licencias de las dependencias](docs/LICENCIAS.md): inventario, licencias permitidas (sin copyleft fuerte desde el ADR-0008) y chequeo de la CI.
 - [Contratos de datos y API](docs/contracts/README.md): JSON Schema (sobre biométrico, auditoría, webhooks), OpenAPI 3.1 de la API v1 y lo que el Anexo B deja para el futuro; cambiarlos exige un ADR.
 - [Plan de evolución](docs/PLAN_EVOLUCION_FIRMA.md) y [guía de pruebas](docs/GUIA_PRUEBAS.md) de lo implementado en él.
 

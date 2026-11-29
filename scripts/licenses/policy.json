@@ -2,28 +2,11 @@
   "_nota": "Política de licencias de ClinicSign (T-00.5). Borrador: la validación de esta lista corresponde a asesoría jurídica. Ver docs/LICENCIAS.md.",
   "permitidas": [
     "MIT", "MIT-0", "ISC", "BSD-2-Clause", "BSD-3-Clause", "0BSD", "Apache-2.0", "Zlib", "CC0-1.0",
-    "PSF-2.0", "Python-2.0", "BlueOak-1.0.0", "Unlicense"
+    "PSF-2.0", "Python-2.0", "BlueOak-1.0.0", "Unlicense", "MIT-CMU"
   ],
+  "_nota_mit_cmu": "MIT-CMU (Pillow, que usa reportlab para leer las firmas PNG): permisiva, aprobada por la OSI, sin copyleft. Añadida el 2026-11-29 con el ADR-0008.",
   "copyleft_fuerte": ["GPL", "AGPL", "SSPL", "EUPL", "OSL", "CPAL"],
   "excepciones": [
-    {
-      "paquete": "pymupdf",
-      "componentes": ["python-pdf-engine", "biometric-escrow"],
-      "licencia_observada": "Dual Licensed - GNU AFFERO GPL 3.0 or Artifex Commercial License",
-      "motivo": "AGPL-3.0 o licencia comercial de Artifex; pendiente del ADR-0008"
-    },
-    {
-      "paquete": "pymupdf4llm",
-      "componentes": ["python-pdf-engine", "biometric-escrow"],
-      "licencia_observada": "UNKNOWN",
-      "motivo": "paquete vacío que exige pymupdf 2.x, sin metadatos de licencia; sigue la suerte de PyMuPDF (ADR-0008)"
-    },
-    {
-      "paquete": "pymupdf_layout",
-      "componentes": ["python-pdf-engine", "biometric-escrow"],
-      "licencia_observada": "UNKNOWN",
-      "motivo": "paquete vacío que exige pymupdf 2.x, sin metadatos de licencia; sigue la suerte de PyMuPDF (ADR-0008)"
-    },
     {
       "paquete": "certifi",
       "componentes": ["python-pdf-engine", "biometric-escrow"],

@@ -4,11 +4,12 @@ import json
 import re
 from unittest.mock import patch
 
-import pymupdf as fitz
 import pytest
 from fastapi import HTTPException
 
 from main import evidence_lines, parse_verification, stamp_audit_footer, stamp_verification
+from pdf_canvas import PdfDocument
+from pdf_helpers import filled_paths, page_count, page_size, page_text, text_rects, union
 
 CODE = "7K3M-9QX2-H4RT-0VWZ"
 URL = f"https://firma.hospital.local/verificar?csv={CODE}"
@@ -44,57 +45,53 @@ def test_rechaza_csv_o_url_no_validos(code, url):
 
 # ── Pie de página ──────────────────────────────────────────────────────────
 
-def _qr_drawings(page: fitz.Page):
-    """Rectángulos rellenos de negro dibujados en la esquina inferior derecha (módulos del QR)."""
-    w, h = page.rect.width, page.rect.height
-    return [d for d in page.get_drawings()
-            if d.get("fill") == (0.0, 0.0, 0.0) and d["rect"].x0 > w - 60 and d["rect"].y1 > h - 80]
+def _qr_drawings(pdf: bytes, index: int = 0):
+    """Trazados rellenos de negro en la esquina inferior derecha (módulos del QR)."""
+    w, h = page_size(pdf, index)
+    return [r for r in filled_paths(pdf, index) if r[0] > w - 60 and r[3] > h - 80]
+
+
+def _stamped(width: float = 595, height: float = 842, *, code=CODE, url=URL, footer: bool = False) -> bytes:
+    doc = PdfDocument()
+    page = doc.new_page(width, height)
+    if footer:
+        stamp_audit_footer(page, document_id="1b69f680-f051-4e16-985e-32120fa885e1", timestamp_str="2026-11-27 10:00:00")
+    stamp_verification(page, code, url)
+    return doc.to_bytes()
 
 
 def test_el_qr_no_pisa_el_pie_de_auditoria():
     """El pie de auditoría ocupa todo el ancho: el QR va encima de él."""
-    doc = fitz.open()
-    page = doc.new_page()
-    stamp_audit_footer(page, document_id="1b69f680-f051-4e16-985e-32120fa885e1", timestamp_str="2026-11-27 10:00:00")
-    stamp_verification(page, CODE, URL)
-    audit_line = next(l for b in page.get_text("dict")["blocks"] for l in b["lines"]
-                      if "Documento ID" in "".join(s["text"] for s in l["spans"]))
-    qr = fitz.Rect()
-    for d in _qr_drawings(page):
-        qr |= d["rect"]
-    assert not qr.is_empty
-    assert qr.y1 <= audit_line["bbox"][1], "el QR se superpone a la línea de auditoría"
+    pdf = _stamped(footer=True)
+    audit_top = next(rect[1] for text, rect in text_rects(pdf) if "Documento ID" in text)
+    qr = _qr_drawings(pdf)
+    assert qr
+    assert union(qr)[3] <= audit_top, "el QR se superpone a la línea de auditoría"
 
 
 def test_el_pie_lleva_el_csv_la_url_y_un_qr():
-    doc = fitz.open()
-    page = doc.new_page()  # A4
-    stamp_verification(page, CODE, URL)
-    text = page.get_text()
+    pdf = _stamped()  # A4
+    text = page_text(pdf)
     assert f"CSV: {CODE}" in text
     assert "https://firma.hospital.local/verificar" in text
-    assert _qr_drawings(page), "no se dibujó el QR"
+    assert _qr_drawings(pdf), "no se dibujó el QR"
 
 
 def test_sin_url_solo_el_csv_y_sin_qr():
-    doc = fitz.open()
-    page = doc.new_page()
-    stamp_verification(page, CODE, None)
-    assert f"CSV: {CODE}" in page.get_text()
-    assert not _qr_drawings(page)
+    pdf = _stamped(url=None)
+    assert f"CSV: {CODE}" in page_text(pdf)
+    assert not _qr_drawings(pdf)
 
 
 def test_en_paginas_estrechas_la_url_no_pisa_el_qr():
-    doc = fitz.open()
-    page = doc.new_page(width=300, height=400)
-    stamp_verification(page, CODE, URL)
-    text = page.get_text()
+    pdf = _stamped(300, 400)
+    text = page_text(pdf)
     assert f"CSV: {CODE}" in text
     assert "hospital.local" not in text  # no cabe: se remite al QR
     assert "con el QR" in text or "con el código QR" in text
     # y la línea completa cabe a la izquierda del QR
-    line = next(b for b in page.get_text("dict")["blocks"] if "CSV:" in "".join(s["text"] for l in b["lines"] for s in l["spans"]))
-    assert line["bbox"][2] <= page.rect.width - 6 - 42
+    right = max(rect[2] for t, rect in text_rects(pdf) if rect[1] > 400 - 40)
+    assert right <= 300 - 6 - 42
 
 
 def test_la_hoja_de_evidencias_recoge_el_csv():
@@ -115,11 +112,11 @@ def test_flatten_imprime_el_csv_en_todas_las_paginas_antes_del_sello(test_client
     with patch("main.pades_signer", dev_signer):
         response = _flatten(test_client, valid_pdf_bytes, verification_code=CODE, verification_url=URL, evidence_json=evidence)
     assert response.status_code == 200
-    out = fitz.open(stream=response.content, filetype="pdf")
-    assert out.page_count >= 2  # original + hoja de evidencias
-    for i in range(out.page_count):
-        assert f"CSV: {CODE}" in out[i].get_text(), f"página {i + 1} sin CSV"
-        assert _qr_drawings(out[i]), f"página {i + 1} sin QR"
+    out = response.content
+    assert page_count(out) >= 2  # original + hoja de evidencias
+    for i in range(page_count(out)):
+        assert f"CSV: {CODE}" in page_text(out, i), f"página {i + 1} sin CSV"
+        assert _qr_drawings(out, i), f"página {i + 1} sin QR"
     # Todo lo anterior queda cubierto por el sello: el ByteRange llega hasta el final del archivo
     start, len1, start2, len2 = (int(x) for x in re.findall(rb"/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)", response.content)[0])
     assert start == 0 and start2 + len2 == len(response.content)

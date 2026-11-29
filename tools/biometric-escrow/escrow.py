@@ -327,14 +327,41 @@ def compare_summary(recomputed: Dict[str, Any], declared: Dict[str, Any]) -> Lis
 
 # ── PDF firmado ───────────────────────────────────────────────────────────
 
-def read_signed_pdf(pdf_path: Path) -> Dict[str, Any]:
-    import pymupdf as fitz  # solo para leer adjuntos; no se necesita para generar ni repartir claves
+def pdf_attachments(raw: bytes) -> Dict[str, bytes]:
+    """Adjuntos del PDF por su clave en /Names /EmbeddedFiles (con pypdf, licencia BSD; ADR-0008)."""
+    import io
 
+    from pypdf import PdfReader  # solo para leer adjuntos; no se necesita para generar ni repartir claves
+    from pypdf.generic import PdfObject
+
+    reader = PdfReader(io.BytesIO(raw), strict=False)
+    names = reader.trailer["/Root"].get("/Names")
+    tree = names.get_object().get("/EmbeddedFiles") if names is not None else None
+    found: Dict[str, bytes] = {}
+
+    def walk(node: PdfObject) -> None:
+        node = node.get_object()
+        array = node.get("/Names")
+        if array is not None:
+            array = array.get_object()
+            for i in range(0, len(array) - 1, 2):
+                ef = array[i + 1].get_object().get("/EF")
+                stream = (ef.get_object().get("/F") or ef.get_object().get("/UF")) if ef is not None else None
+                if stream is not None:
+                    found[str(array[i])] = stream.get_object().get_data()
+        for kid in node.get("/Kids", []) or []:
+            walk(kid)
+
+    if tree is not None:
+        walk(tree)
+    return found
+
+
+def read_signed_pdf(pdf_path: Path) -> Dict[str, Any]:
     raw = pdf_path.read_bytes()
-    doc = fitz.open(stream=raw, filetype="pdf")
-    names = doc.embfile_names()
-    envelope = doc.embfile_get("biometric_data").decode("utf-8") if "biometric_data" in names else None
-    evidence_raw = doc.embfile_get("evidence").decode("utf-8") if "evidence" in names else None
+    attachments = pdf_attachments(raw)
+    envelope = attachments["biometric_data"].decode("utf-8") if "biometric_data" in attachments else None
+    evidence_raw = attachments["evidence"].decode("utf-8") if "evidence" in attachments else None
     return {
         "pdf_sha256": hashlib.sha256(raw).hexdigest(),
         "envelope": envelope,

@@ -4,8 +4,10 @@ import io
 import sys
 from pathlib import Path
 
-import pymupdf as fitz
 import pytest
+from pypdf import PdfWriter
+from pypdf.annotations import FreeText
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from asn1crypto import keys as asn1_keys, x509 as asn1_x509
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -67,9 +69,19 @@ def pki():
 
 
 def _blank_pdf() -> bytes:
-    doc = fitz.open()
-    doc.new_page().insert_text((72, 72), "Consentimiento informado")
-    return doc.tobytes()
+    """Una página A4 con el texto «Consentimiento informado» (Helvetica, contenido sin comprimir)."""
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=595, height=842)
+    font = DictionaryObject({NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
+                             NameObject("/BaseFont"): NameObject("/Helvetica")})
+    page[NameObject("/Resources")] = DictionaryObject(
+        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)})})
+    content = DecodedStreamObject()
+    content.set_data(b"BT /F1 11 Tf 72 770 Td (Consentimiento informado) Tj ET")
+    page[NameObject("/Contents")] = writer._add_object(content)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
 
 
 def _seal(pki, pdf: bytes, *, lta: bool) -> bytes:
@@ -114,10 +126,10 @@ def test_cambio_posterior_que_no_es_de_archivo_es_fallo(pki, tmp_path):
     """Una revisión incremental con contenido nuevo (aquí, una anotación) después del sello no se admite."""
     path = tmp_path / "modificado.pdf"
     path.write_bytes(_seal(pki, _blank_pdf(), lta=False))
-    doc = fitz.open(path)
-    doc[0].add_text_annot((100, 100), "añadido después de sellar")
-    doc.saveIncr()
-    doc.close()
+    writer = PdfWriter(io.BytesIO(path.read_bytes()), incremental=True)  # en modo incremental el origen es el primer argumento
+    writer.add_annotation(page_number=0, annotation=FreeText(text="añadido después de sellar", rect=(100, 700, 300, 740)))
+    with path.open("wb") as fh:
+        writer.write(fh)
     result, detail = escrow.check_pades(path)
     assert result == "FALLO", detail
 

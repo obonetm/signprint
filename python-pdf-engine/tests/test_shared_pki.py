@@ -10,7 +10,6 @@ import socket
 import ssl
 
 import main
-import pymupdf as fitz
 import pytest
 from asn1crypto import tsp
 from clinicsign_test_pki import generator, spec
@@ -28,14 +27,13 @@ from pyhanko.sign.validation.dss import DocumentSecurityStore
 from pyhanko.sign.validation.generic_cms import validate_tst_signed_data
 from pyhanko.sign.validation.status import TimestampSignatureStatus
 from pyhanko_certvalidator import CertificateValidator
+from pdf_helpers import text_pdf
 
 NOW = dt.datetime.now(dt.UTC)
 
 
 def _blank_pdf() -> bytes:
-    doc = fitz.open()
-    doc.new_page().insert_text((72, 72), "Consentimiento de prueba (PKI compartida)")
-    return doc.tobytes()
+    return text_pdf("Consentimiento de prueba (PKI compartida)")
 
 
 def _sign(pdf: bytes, signer, timestamper=None, validation_context=None) -> bytes:

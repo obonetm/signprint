@@ -130,7 +130,7 @@ def tablet_envelope(public_key, record, binding):
 
 
 def signed_pdf(tmp_path, public_key, declared_evidence=None):
-    import pymupdf as fitz
+    from pypdf import PdfWriter
 
     samples = [[i * 4, i, i, 0.2 + (i % 10) / 20, 10, 5, None, None, 0] for i in range(60)]
     record = {"format": "clinicsign-biometric-capture", "version": 1,
@@ -143,12 +143,14 @@ def signed_pdf(tmp_path, public_key, declared_evidence=None):
                 "document": {"id": "doc-9", "originalSha256": "e" * 64},
                 "fields": [{"field": 1, "imageSha256": binding["signatureSha256"][0]}],
                 "biometric": {"status": "bound", "envelopeSha256": hashlib.sha256(envelope.encode()).hexdigest()}}
-    doc = fitz.open()
-    doc.new_page()
-    doc.embfile_add("biometric_data", envelope.encode(), filename="biometric_data.b64")
-    doc.embfile_add("evidence", json.dumps(evidence).encode(), filename="evidence.json")
+    writer = PdfWriter()
+    writer.add_blank_page(width=595, height=842)
+    # Las claves del árbol de adjuntos son las que escribe el motor (biometric_data, evidence)
+    writer.add_attachment("biometric_data", envelope.encode())
+    writer.add_attachment("evidence", json.dumps(evidence).encode())
     path = tmp_path / "firmado.pdf"
-    doc.save(path)
+    with path.open("wb") as fh:
+        writer.write(fh)
     return path
 
 

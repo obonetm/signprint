@@ -5,7 +5,7 @@ aleatorio, solo para que el PDF y la firma pesen y cuesten procesar algo parecid
 (por defecto: 3 páginas A4, ~170 KB; firma PNG de ~12 KB como data URL). Se escriben en --out-dir, fuera del
 repositorio; run.sh los genera en cada `up`.
 
-Uso (entorno Python del motor, que trae PyMuPDF):
+Uso (entorno Python del motor, que trae reportlab y Pillow):
     python tools/generar_datos.py --out-dir /tmp/clinicsign-load/datos
 """
 
@@ -13,10 +13,13 @@ from __future__ import annotations
 
 import argparse
 import base64
+import io
 import os
 from pathlib import Path
 
-import pymupdf
+from PIL import Image
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen import canvas
 
 PAGES = 3
 NOISE_SIDE = 220  # px del cuadrado de ruido de la página 1 (≈145 KB sin comprimir en PNG)
@@ -24,25 +27,30 @@ SIGNATURE_SIZE = (150, 28)  # ancho x alto del PNG de firma (≈12 KB de ruido)
 
 
 def noise_png(width: int, height: int) -> bytes:
-    pixmap = pymupdf.Pixmap(pymupdf.csRGB, width, height, os.urandom(width * height * 3), False)
-    return pixmap.tobytes("png")
+    out = io.BytesIO()
+    Image.frombytes("RGB", (width, height), os.urandom(width * height * 3)).save(out, "PNG")
+    return out.getvalue()
 
 
 def build_pdf(path: Path) -> None:
-    doc = pymupdf.open()
+    height = 842
+    doc = canvas.Canvas(str(path), pagesize=(595, height), pageCompression=1)  # A4
     for number in range(1, PAGES + 1):
-        page = doc.new_page(width=595, height=842)  # A4
-        page.insert_text((60, 70), f"Documento de prueba de carga (sintetico) - pagina {number} de {PAGES}", fontsize=13)
+        doc.setFont("Helvetica", 13)
+        doc.drawString(60, height - 70, f"Documento de prueba de carga (sintetico) - pagina {number} de {PAGES}")
         body = (
             "Este documento no contiene datos de pacientes. Se genera automaticamente para medir "
             "el rendimiento de ClinicSign. El texto se repite para dar al PDF un peso y una estructura "
             "parecidos a los de un formulario de consentimiento real."
         )
+        doc.setFont("Helvetica", 9)
         for line in range(24):
-            page.insert_text((60, 110 + line * 18), f"{line + 1:02d}. {body[:92]}", fontsize=9)
-    doc[0].insert_image(pymupdf.Rect(60, 560, 60 + 200, 560 + 200), stream=noise_png(NOISE_SIDE, NOISE_SIDE))
-    doc.save(path, garbage=3, deflate=True)
-    doc.close()
+            doc.drawString(60, height - (110 + line * 18), f"{line + 1:02d}. {body[:92]}")
+        if number == 1:
+            noise = ImageReader(io.BytesIO(noise_png(NOISE_SIDE, NOISE_SIDE)))
+            doc.drawImage(noise, 60, height - (560 + 200), 200, 200)
+        doc.showPage()
+    doc.save()
 
 
 def main() -> int:

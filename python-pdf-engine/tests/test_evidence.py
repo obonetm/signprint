@@ -3,11 +3,12 @@ import json
 import re
 from unittest.mock import patch
 
-import pymupdf as fitz
 import pytest
 from fastapi import HTTPException
 
 from main import EVIDENCE_MAX_BYTES, append_evidence_pages, evidence_lines, parse_evidence
+from pdf_canvas import PdfDocument
+from pdf_helpers import attachments, page_count, page_size, page_text
 
 ORIGINAL_SHA = "a" * 64
 IMAGE_SHA = "b" * 64
@@ -30,10 +31,6 @@ EVIDENCE = {
     "biometric": {"status": "bound", "envelopeSha256": ENVELOPE_SHA, "keyId": "k-123"},
     "auditChain": {"seq": 42, "hash": CHAIN_HASH},
 }
-
-
-def page_text(doc: fitz.Document, index: int) -> str:
-    return doc[index].get_text()
 
 
 # ── parse_evidence ─────────────────────────────────────────────────────────
@@ -129,16 +126,16 @@ def test_flatten_marca_cada_pagina_como_denegada(test_client, valid_pdf_bytes, d
     with patch("main.pades_signer", dev_signer):
         response = _flatten(test_client, valid_pdf_bytes, json.dumps(ev))
     assert response.status_code == 200
-    out = fitz.open(stream=response.content, filetype="pdf")
+    out = response.content
     assert "CONSENTIMIENTO DENEGADO" in page_text(out, 0)   # el documento original lleva la marca
-    assert out.page_count >= 2
+    assert page_count(out) >= 2
 
 
 def test_sin_negativa_no_hay_marca(test_client, valid_pdf_bytes, dev_signer):
     with patch("main.pades_signer", dev_signer):
         response = _flatten(test_client, valid_pdf_bytes, json.dumps(EVIDENCE))
-    out = fitz.open(stream=response.content, filetype="pdf")
-    assert "DENEGADO" not in "".join(page_text(out, i) for i in range(out.page_count))
+    out = response.content
+    assert "DENEGADO" not in "".join(page_text(out, i) for i in range(page_count(out)))
 
 
 @pytest.mark.parametrize("status,expected", [
@@ -156,13 +153,14 @@ def test_la_hoja_recoge_el_texto_informativo_y_si_se_mostro(status, expected):
 
 
 def test_append_evidence_pages_usa_el_tamano_de_la_ultima_pagina_y_pagina_si_no_cabe():
-    doc = fitz.open()
-    doc.new_page(width=400, height=300)  # página pequeña: la hoja ocupa varias
+    doc = PdfDocument()
+    doc.new_page(400, 300)  # página pequeña: la hoja ocupa varias
     added = append_evidence_pages(doc, EVIDENCE)
     assert added >= 2
-    assert doc.page_count == 1 + added
-    assert all(doc[i].rect.width == 400 and doc[i].rect.height == 300 for i in range(doc.page_count))
-    full = "".join(page_text(doc, i) for i in range(1, doc.page_count))
+    pdf = doc.to_bytes()
+    assert page_count(pdf) == 1 + added
+    assert all(page_size(pdf, i) == (400, 300) for i in range(page_count(pdf)))
+    full = "".join(page_text(pdf, i) for i in range(1, page_count(pdf)))
     assert ORIGINAL_SHA in full.replace("\n", "")
     assert "Firma por debajo del nivel exigido" in full
 
@@ -183,16 +181,17 @@ def test_flatten_anade_la_hoja_y_el_registro_evidence_json(test_client, valid_pd
     with patch("main.pades_signer", dev_signer):
         response = _flatten(test_client, valid_pdf_bytes, raw, vector="eyJ2IjoyfQ==")
     assert response.status_code == 200
-    out = fitz.open(stream=response.content, filetype="pdf")
+    out = response.content
     added = int(response.headers["X-Evidence-Pages"])
     assert added >= 1
-    assert out.page_count == 1 + added
+    assert page_count(out) == 1 + added
     assert "Hoja de evidencias de firma" in page_text(out, 1)
     # El pie de auditoría también va en las páginas de evidencias
-    assert "Documento ID: doc-123" in page_text(out, out.page_count - 1)
+    assert "Documento ID: doc-123" in page_text(out, page_count(out) - 1)
     # Adjunto: exactamente los bytes recibidos, junto al vector biométrico
-    assert sorted(out.embfile_names()) == ["biometric_data", "evidence"]
-    assert out.embfile_get("evidence") == raw.encode("utf-8")
+    found = attachments(out)
+    assert sorted(found) == ["biometric_data", "evidence"]
+    assert found["evidence"] == raw.encode("utf-8")
 
 
 def test_el_sello_pades_cubre_la_hoja_y_el_registro(test_client, valid_pdf_bytes, dev_signer):
@@ -215,9 +214,9 @@ def test_sin_registro_no_se_anade_hoja(test_client, valid_pdf_bytes, dev_signer)
         response = _flatten(test_client, valid_pdf_bytes)
     assert response.status_code == 200
     assert response.headers["X-Evidence-Pages"] == "0"
-    out = fitz.open(stream=response.content, filetype="pdf")
-    assert out.page_count == 1
-    assert out.embfile_names() == []
+    out = response.content
+    assert page_count(out) == 1
+    assert attachments(out) == {}
 
 
 def test_un_registro_invalido_no_produce_un_pdf(test_client, valid_pdf_bytes, dev_signer):

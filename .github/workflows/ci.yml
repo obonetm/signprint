@@ -115,7 +115,8 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
           cache-dependency-path: python-pdf-engine/requirements.txt
-      - run: pip install -r requirements.txt pytest httpx pip-audit
+      # pypdfium2 (Apache-2.0/BSD): solo en los tests, para leer texto y dibujos de los PDF (ADR-0008)
+      - run: pip install -r requirements.txt pytest httpx pypdfium2==5.15.2 pip-audit
       - name: Tests (pytest, sin la integración con Docker/toxiproxy)
         run: python -m pytest --ignore=tests/integration -q
       - name: Auditoría de dependencias
@@ -179,8 +180,8 @@ jobs:
 
   # ── T-00.5: licencias de las dependencias que se distribuyen (docs/LICENCIAS.md) ──
   # Falla si entra en producción una licencia que no esté en scripts/licenses/policy.json (lista de permitidas
-  # explícita). Excepción documentada: PyMuPDF (AGPL-3.0) hasta que se decida el ADR-0008. En desarrollo solo
-  # falla el copyleft fuerte (GPL, AGPL...); el resto se avisa.
+  # explícita), y siempre ante copyleft fuerte (GPL, AGPL...): PyMuPDF se retiró con el ADR-0008. En desarrollo
+  # solo falla el copyleft fuerte; el resto se avisa.
   licenses:
     name: Licencias (producción y desarrollo)
     runs-on: ubuntu-latest

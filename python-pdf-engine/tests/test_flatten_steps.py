@@ -3,13 +3,14 @@ El endpoint completo sigue cubierto por test_main.py, test_evidence.py y test_ve
 import io
 from types import SimpleNamespace
 
-import pymupdf as fitz
 import pytest
 from fastapi import HTTPException
 
 from main import (
     MAX_FILE_SIZE, DrawElement, check_pages, embed_attachment, parse_elements, read_pdf_upload, stamp_pages,
 )
+from pdf_canvas import PdfDocument
+from pdf_helpers import attachments, page_count, page_text
 
 
 def _status(fn, *args):
@@ -41,13 +42,14 @@ def test_check_pages_rechaza_elementos_fuera_del_documento():
 
 
 def test_stamp_pages_y_adjuntos():
-    with fitz.open() as doc:
-        doc.new_page()
-        doc.new_page()
-        stamp_pages(doc, "DOC-1", None)
-        assert all("DOC-1" in p.get_text() for p in doc)
-        embed_attachment(doc, "evidence", b"{}", "evidence.json", "desc", "el registro")
-        assert "evidence" in doc.embfile_names()
-        with pytest.raises(HTTPException) as exc:
-            embed_attachment(doc, "evidence", b"{}", "evidence.json", "desc", "el registro")  # nombre repetido
-        assert exc.value.status_code == 500 and "el registro" in exc.value.detail
+    doc = PdfDocument()
+    doc.new_page(595, 842)
+    doc.new_page(595, 842)
+    stamp_pages(doc, "DOC-1", None)
+    embed_attachment(doc, "evidence", b"{}", "evidence.json", "desc", "el registro")
+    with pytest.raises(HTTPException) as exc:
+        embed_attachment(doc, "evidence", b"{}", "evidence.json", "desc", "el registro")  # nombre repetido
+    assert exc.value.status_code == 500 and "el registro" in exc.value.detail
+    pdf = doc.to_bytes()
+    assert all("DOC-1" in page_text(pdf, i) for i in range(page_count(pdf)))
+    assert attachments(pdf) == {"evidence": b"{}"}

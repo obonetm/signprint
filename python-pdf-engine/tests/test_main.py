@@ -70,16 +70,16 @@ def test_get_scaled_coords(mock_page):
 def test_inject_firma_valid(mock_page, valid_base64_image):
     """
     Comportamiento validado: Inyección exitosa de la imagen en las coordenadas correctas.
-    Previene: Omisión de renderizado de la firma o llamadas incorrectas al motor C de PyMuPDF.
+    Previene: Omisión de renderizado de la firma.
     """
     el = DrawElement(tipo=ElementType.firma, valor=valid_base64_image, x=0, y=0, width=10, height=10)
     inject_firma(mock_page, el)
-    mock_page.insert_image.assert_called_once()
+    mock_page.image.assert_called_once()
 
 def test_inject_firma_invalid_base64(mock_page):
     """
     Comportamiento validado: Rechaza firmemente una firma con payload corrupto devolviendo HTTPException 422.
-    Previene: Crashes internos (C-level errors en PyMuPDF) si intenta parsear una imagen corrupta.
+    Previene: errores internos si intenta leer una imagen corrupta.
     """
     el = DrawElement(tipo=ElementType.firma, valor="---invalid_base64---", x=0, y=0)
     with pytest.raises(HTTPException) as exc:
@@ -103,11 +103,11 @@ def test_inject_checkbox(mock_page, checkbox_val, should_draw_tick):
     el = DrawElement(tipo=ElementType.checkbox, valor=checkbox_val, x=10, y=10)
     inject_checkbox(mock_page, el)
     
-    mock_page.draw_rect.assert_called_once()
+    mock_page.rect_shape.assert_called_once()
     if should_draw_tick:
-        assert mock_page.draw_line.call_count == 2
+        assert mock_page.line.call_count == 2
     else:
-        assert mock_page.draw_line.call_count == 0
+        assert mock_page.line.call_count == 0
 
 def test_stamp_audit_footer(mock_page):
     """
@@ -115,7 +115,7 @@ def test_stamp_audit_footer(mock_page):
     Previene: Ausencia de trazabilidad forense en los documentos firmados.
     """
     stamp_audit_footer(mock_page, "DOC-123", "2026-08-12T10:00:00Z")
-    mock_page.insert_text.assert_called_once()
+    mock_page.text.assert_called_once()
 
 # -----------------------------------------------------------------------------
 # Pruebas de Pydantic Model (DrawElement) y Edge Cases (Chaos)
@@ -142,7 +142,7 @@ def test_drawelement_chaos_validation(payload):
 def test_api_flatten_pdf_happy_path(test_client, valid_pdf_bytes, valid_base64_image, dev_signer):
     """
     Comportamiento validado: El endpoint procesa correctamente un PDF y una lista de elementos.
-    Previene: Fallos en el pipeline global o caídas de integración entre FastAPI y PyMuPDF.
+    Previene: Fallos en el pipeline global o caídas de integración entre FastAPI y el dibujo del PDF.
     """
     elements = [
         {"tipo": "texto", "valor": "Test string", "x": 10, "y": 10, "pagina": 1},
@@ -201,9 +201,9 @@ def test_api_flatten_pdf_rejects_elements_out_of_page_range(test_client, valid_p
 def test_api_flatten_embeds_biometric_vector_as_attachment(test_client, valid_pdf_bytes, dev_signer):
     """
     Comportamiento validado: el vector biométrico cifrado viaja dentro del PDF sellado como adjunto.
-    Previene: que embfile_add falle (keyword incorrecto) y el PDF salga sin el vector, solo con un aviso en el log.
+    Previene: que el adjunto falle y el PDF salga sin el vector, solo con un aviso en el log.
     """
-    import pymupdf as fitz
+    from pdf_helpers import attachments
     vector = "eyJrZXlJZCI6ImFiYyJ9"  # contenido opaco: el motor no lo interpreta
     with patch("main.pades_signer", dev_signer):
         response = test_client.post(
@@ -212,15 +212,13 @@ def test_api_flatten_embeds_biometric_vector_as_attachment(test_client, valid_pd
             data={"elements": "[]", "document_id": "DOC-BIO", "encrypted_vector": vector},
         )
     assert response.status_code == 200
-    out = fitz.open(stream=response.content, filetype="pdf")
-    assert out.embfile_names() == ["biometric_data"]
-    assert out.embfile_get("biometric_data") == vector.encode("utf-8")
+    assert attachments(response.content) == {"biometric_data": vector.encode("utf-8")}
 
 
 def test_api_flatten_fails_if_biometric_vector_cannot_be_embedded(test_client, valid_pdf_bytes, dev_signer):
     """Si el vector no se puede adjuntar la firma se rechaza (500), no se sella un PDF incompleto."""
-    import pymupdf as fitz
-    with patch("main.pades_signer", dev_signer), patch.object(fitz.Document, "embfile_add", side_effect=RuntimeError("boom")):
+    from pdf_canvas import PdfDocument
+    with patch("main.pades_signer", dev_signer), patch.object(PdfDocument, "add_attachment", side_effect=RuntimeError("boom")):
         response = test_client.post(
             "/api/pdf/flatten",
             files={"file": ("test.pdf", valid_pdf_bytes, "application/pdf")},

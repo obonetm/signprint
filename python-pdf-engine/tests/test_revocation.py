@@ -1,7 +1,6 @@
 """Documento de revocación del consentimiento (plan de evolución, B5)."""
-import pymupdf as fitz
-
 from main import evidence_lines
+from pdf_helpers import page_count, page_text
 
 BODY = {
     "department": "Cirugía",
@@ -17,9 +16,8 @@ def test_genera_una_pagina_que_identifica_lo_revocado(test_client):
     response = test_client.post("/api/pdf/revocation-form", json=BODY)
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/pdf"
-    doc = fitz.open(stream=response.content, filetype="pdf")
-    assert doc.page_count == 1
-    text = doc[0].get_text().replace("\n", " ")
+    assert page_count(response.content) == 1
+    text = page_text(response.content).replace("\r", " ").replace("\n", " ")
     for expected in ["REVOCACIÓN DEL CONSENTIMIENTO", "Cirugía", "Consentimiento anestesia", "26/11/2026 16:18",
                      "JC2T-ZJ1W-BSXX-Q238", "a" * 64, "8.5", "Firma de quien revoca"]:
         assert expected in text, expected

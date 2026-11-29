@@ -6,11 +6,12 @@ from __future__ import annotations
 
 import json
 import math
-import pymupdf as fitz
 import textwrap
 from datetime import datetime, timezone
 from fastapi import HTTPException
 from typing import Any, Dict, List, Optional, Tuple
+
+from pdf_canvas import A4, Box, PageCanvas, PdfDocument, text_width
 
 # ── Hoja de evidencias (plan de evolución, A4) ─────────────────────────────
 # El backend envía un registro `clinicsign-evidence` (evidence-sheet.ts). El motor lo muestra como páginas finales
@@ -83,23 +84,18 @@ def consent_rejected(ev: Optional[Dict[str, Any]]) -> bool:
     return isinstance(ev, dict) and _dict(ev.get("consent")).get("decision") == "REJECTED"
 
 
-def stamp_rejected(page: fitz.Page) -> None:
+def stamp_rejected(page: PageCanvas) -> None:
     """B4: marca de agua diagonal y franja superior «CONSENTIMIENTO DENEGADO» (antes del sello: queda cubierta)."""
     rect = page.rect
-    font = fitz.Font("helv")
     # A lo largo de la diagonal (de abajo a la izquierda a arriba a la derecha), ocupando el 70 % sin salirse
     diagonal = math.hypot(rect.width, rect.height)
     angle = math.degrees(math.atan2(rect.height, rect.width))
-    fontsize = 0.70 * diagonal / font.text_length(REJECTED_MARK, fontsize=1.0)
-    width = font.text_length(REJECTED_MARK, fontsize=fontsize)
-    center = fitz.Point(rect.width / 2, rect.height / 2)
-    writer = fitz.TextWriter(rect, opacity=0.22, color=REJECTED_COLOR)
-    writer.append(fitz.Point(center.x - width / 2, center.y + fontsize / 3), REJECTED_MARK, font=font, fontsize=fontsize)
-    writer.write_text(page, morph=(center, fitz.Matrix(angle)))
-    banner = fitz.Rect(0, 0, rect.width, 18)
-    page.draw_rect(banner, color=None, fill=REJECTED_COLOR, fill_opacity=0.9, overlay=True)
-    page.insert_text((8, 13), f"{REJECTED_MARK}: el interesado no otorga su consentimiento (ver hoja de evidencias)",
-                     fontsize=8, fontname="hebo", color=(1, 1, 1))
+    fontsize = 0.70 * diagonal / text_width(REJECTED_MARK, "helv", 1.0)
+    page.rotated_text(rect.width / 2, rect.height / 2, angle, REJECTED_MARK, font="helv", size=fontsize,
+                      color=REJECTED_COLOR, opacity=0.22)
+    page.rect_shape(Box(0, 0, rect.width, 18), fill=REJECTED_COLOR, fill_opacity=0.9)
+    page.text(8, 13, f"{REJECTED_MARK}: el interesado no otorga su consentimiento (ver hoja de evidencias)",
+              size=8, font="hebo", color=(1, 1, 1))
 
 
 def handoff_text(h: Any) -> str:
@@ -258,16 +254,15 @@ def evidence_lines(ev: Dict[str, Any]) -> List[Tuple[str, str]]:
     return lines
 
 
-def append_evidence_pages(doc: fitz.Document, ev: Dict[str, Any]) -> int:
+def append_evidence_pages(doc: PdfDocument, ev: Dict[str, Any]) -> int:
     """Añade la hoja de evidencias al final del documento (con el tamaño de la última página). Devuelve las páginas añadidas."""
-    ref = doc[-1].rect if doc.page_count else fitz.paper_rect("a4")
-    width, height = ref.width, ref.height
+    width, height = (doc[-1].width, doc[-1].height) if doc.page_count else A4
     usable = max(width - 2 * EVIDENCE_MARGIN, 100.0)
     bottom = height - 30.0  # deja sitio al pie de auditoría
-    a4_usable = fitz.paper_rect("a4").width - 2 * EVIDENCE_MARGIN
+    a4_usable = A4[0] - 2 * EVIDENCE_MARGIN
 
     added = 0
-    page: Optional[fitz.Page] = None
+    page: Optional[PageCanvas] = None
     y = 0.0
 
     def new_page() -> None:
@@ -288,6 +283,6 @@ def append_evidence_pages(doc: fitz.Document, ev: Dict[str, Any]) -> int:
                 new_page()
             y += size + 1.5
             assert page is not None
-            page.insert_text((EVIDENCE_MARGIN, y), chunk, fontsize=size, fontname=font, color=EVIDENCE_COLOR)
+            page.text(EVIDENCE_MARGIN, y, chunk, size=size, font=font, color=EVIDENCE_COLOR)
         y += gap
     return added
