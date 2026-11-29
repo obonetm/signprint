@@ -195,3 +195,41 @@ def test_cli_decrypt_devuelve_2_si_hay_incidencias(tmp_path, small_key):
             "--out", str(tmp_path / "cli"), "--case", "prueba"]
     assert escrow.main(args) == 2  # sin firma PAdES en el PDF de prueba
     assert escrow.main(["decrypt", "--pdf", str(pdf), "--share", str(material["shares"][0]), "--out", str(tmp_path / "x"), "--case", "c"]) == 1
+
+
+# ── migrate-server-key (T-01.1) ───────────────────────────────────────────
+
+def _server_dir(tmp_path, key):
+    keys = tmp_path / "keys"
+    keys.mkdir()
+    (keys / "biometric_private.pem").write_bytes(
+        key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    return keys
+
+
+def test_migrate_server_key_deja_solo_la_publica_y_las_partes_reconstruyen_la_clave(tmp_path, small_key):
+    keys = _server_dir(tmp_path, small_key)
+    assert escrow.main(["migrate-server-key", "--keys-dir", str(keys), "--out", str(tmp_path / "custodia")]) == 0
+    assert sorted(p.name for p in keys.iterdir()) == ["biometric_legacy_public.pem"]
+    assert (keys / "biometric_legacy_public.pem").read_text(encoding="utf-8") == escrow.public_pem(small_key.public_key())
+    shares = sorted((tmp_path / "custodia").glob("parte-*.txt"))
+    assert len(shares) == 3
+    recovered, kid, _ = escrow.recover_private_key([p.read_text(encoding="utf-8") for p in shares[1:]])
+    assert kid == escrow.key_id(small_key.public_key())
+    assert recovered.private_numbers() == small_key.private_numbers()
+
+
+def test_migrate_server_key_no_borra_nada_si_algo_no_cuadra(tmp_path, small_key):
+    keys = _server_dir(tmp_path, small_key)
+    # las partes no pueden quedarse en la carpeta del servidor
+    assert escrow.main(["migrate-server-key", "--keys-dir", str(keys), "--out", str(keys / "custodia")]) == 1
+    # ya hay otra pública anterior distinta: se revisa a mano
+    other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    (keys / "biometric_legacy_public.pem").write_text(escrow.public_pem(other.public_key()), encoding="utf-8")
+    assert escrow.main(["migrate-server-key", "--keys-dir", str(keys), "--out", str(tmp_path / "custodia")]) == 1
+    assert (keys / "biometric_private.pem").exists()
+
+
+def test_migrate_server_key_sin_privada_avisa(tmp_path):
+    (tmp_path / "keys").mkdir()
+    assert escrow.main(["migrate-server-key", "--keys-dir", str(tmp_path / "keys"), "--out", str(tmp_path / "c")]) == 1

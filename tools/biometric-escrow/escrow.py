@@ -10,6 +10,8 @@ Comandos
   generate         Genera un par RSA-4096 (ADR-0001). Escribe la clave PÚBLICA (para importarla en el panel de IT)
                    y las N partes. La privada no se escribe nunca.
   split-existing   Reparte una privada existente (la del servidor anterior a A5) y escribe su pública.
+  migrate-server-key  Todo el paso a custodia de la clave de un servidor anterior (T-01.1): reparte la privada,
+                   comprueba las partes, deja en la carpeta de claves solo su pública y borra la privada.
   inspect          Sin partes: muestra el registro de evidencias de un PDF firmado y comprueba su integridad.
   decrypt          Con ≥ K partes: descifra el vector biométrico de un PDF firmado, comprueba que está ligado
                    a ese documento y que el resumen de evidencia corresponde a las muestras, exporta las
@@ -197,6 +199,39 @@ def write_key_material(private_key: rsa.RSAPrivateKey, out_dir: Path, label: str
             pass
         files.append(path)
     return {"key_id": kid, "public": out_dir / "public.pem", "shares": files}
+
+
+SERVER_PRIVATE_FILE = "biometric_private.pem"
+LEGACY_PUBLIC_FILE = "biometric_legacy_public.pem"
+
+
+def migrate_server_key(keys_dir: Path, out_dir: Path, label: str, total: int, threshold: int) -> Dict[str, Any]:
+    """T-01.1: pasa a custodia la privada que generó un servidor anterior, sin perder los vectores ya guardados.
+
+    1. Reparte la privada (como `split-existing`) en `out_dir`.
+    2. Comprueba que con `threshold` partes se reconstruye exactamente esa clave (antes de borrar nada).
+    3. Deja en `keys_dir` solo su pública (`biometric_legacy_public.pem`) y borra la privada.
+    """
+    private_path = keys_dir / SERVER_PRIVATE_FILE
+    legacy_path = keys_dir / LEGACY_PUBLIC_FILE
+    if not private_path.is_file():
+        raise EscrowError(f"No hay {SERVER_PRIVATE_FILE} en {keys_dir}: no hay nada que pasar a custodia.")
+    if out_dir.resolve() == keys_dir.resolve() or keys_dir.resolve() in out_dir.resolve().parents:
+        raise EscrowError("Las partes no pueden quedarse en la carpeta de claves del servidor: use otra carpeta --out.")
+    key = serialization.load_pem_private_key(private_path.read_bytes(), password=None)
+    if not isinstance(key, rsa.RSAPrivateKey):
+        raise EscrowError("La clave no es RSA.")
+    result = write_key_material(key, out_dir, label, total, threshold)
+    recovered, kid, _ = recover_private_key([p.read_text(encoding="utf-8") for p in result["shares"][:threshold]])
+    if kid != result["key_id"] or recovered.private_numbers() != key.private_numbers():
+        raise EscrowError("Las partes no reconstruyen la clave: no se ha borrado nada.")
+    del key, recovered
+    public = public_pem(serialization.load_pem_public_key(result["public"].read_bytes()))
+    if legacy_path.exists() and legacy_path.read_text(encoding="utf-8") != public:
+        raise EscrowError(f"Ya existe {legacy_path} con otra clave: revíselo a mano, no se ha borrado nada.")
+    legacy_path.write_text(public, encoding="utf-8")
+    private_path.unlink()
+    return result
 
 
 def recover_private_key(share_texts: Sequence[str]) -> Tuple[rsa.RSAPrivateKey, str, List[int]]:
@@ -580,6 +615,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     s.add_argument("--shares", type=int, default=3)
     s.add_argument("--threshold", type=int, default=2)
 
+    m = sub.add_parser("migrate-server-key",
+                       help="pasa a custodia la clave privada que generó un servidor anterior (T-01.1)")
+    m.add_argument("--keys-dir", required=True, type=Path,
+                   help="carpeta de claves del servidor (KEYS_VOLUME_PATH, por defecto ./volumes/keys) o una copia")
+    m.add_argument("--out", required=True, type=Path, help="carpeta para public.pem y las partes (fuera del servidor)")
+    m.add_argument("--label", default="Servidor (anterior)")
+    m.add_argument("--shares", type=int, default=3)
+    m.add_argument("--threshold", type=int, default=2)
+
     i = sub.add_parser("inspect", help="muestra el registro de evidencias de un PDF firmado")
     i.add_argument("--pdf", required=True, type=Path)
 
@@ -608,6 +652,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print("Después: en el servidor deje solo la pública como biometric_legacy_public.pem y borre la privada "
                   "(con ella el backend no arranca). Importe en el panel de IT una clave nueva hecha con `generate` "
                   "(4096 bits).")
+            return 0
+        if args.command == "migrate-server-key":
+            result = migrate_server_key(args.keys_dir, args.out, args.label, args.shares, args.threshold)
+            _print_key_result(result, args)
+            print(f"Hecho: {args.keys_dir / LEGACY_PUBLIC_FILE} escrita y {SERVER_PRIVATE_FILE} borrada; el backend ya "
+                  "puede arrancar. Borre también la privada de las copias de seguridad e importe en el panel de IT una "
+                  "clave de custodia nueva hecha con `generate` (4096 bits).")
             return 0
         if args.command == "inspect":
             print(json.dumps(run_inspect(args.pdf), ensure_ascii=False, indent=2, default=str))

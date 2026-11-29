@@ -93,8 +93,9 @@ class BiometricKeyServiceClass {
     if (fs.existsSync(privatePath)) {
       throw new Error(
         `[BiometricKeys] Hay una clave PRIVADA biométrica en el servidor (${privatePath}). Por seguridad el backend no `
-        + 'arranca: pásela a custodia con tools/biometric-escrow y deje solo su parte pública '
-        + `(${LEGACY_PUBLIC_FILE}). Pasos en docs/IT_DEPLOYMENT_GUIDE.md, «Custodia de la clave biométrica».`
+        + 'arranca. Pásela a custodia con la herramienta del custodio: '
+        + `python tools/biometric-escrow/escrow.py migrate-server-key --keys-dir <esta carpeta> --out <carpeta fuera del servidor>. `
+        + 'Pasos en docs/IT_DEPLOYMENT_GUIDE.md, «Custodia de la clave biométrica».'
       );
     }
     if (fs.existsSync(legacyPublicPath)) {
