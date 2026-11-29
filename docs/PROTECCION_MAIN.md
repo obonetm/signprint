@@ -4,6 +4,7 @@ Hoy **no se puede configurar** (repositorio privado en el plan gratuito: sin pro
 
 | Qué garantiza | Check obligatorio (nombre exacto) |
 | --- | --- |
+| Qué jobs hacen falta en la PR (filtro por archivos) | `Cambios (qué jobs hacen falta)` |
 | Tipos, lint y tests del backend | `Backend (tsc, lint, jest, audit)` |
 | Tipos, lint, tests y compilación de la tablet | `Frontend (tsc, lint, vitest, build, audit)` |
 | Tests del motor PDF | `Motor PDF (pytest, pip-audit)` |
@@ -16,3 +17,5 @@ Hoy **no se puede configurar** (repositorio privado en el plan gratuito: sin pro
 | E2E de humo (vacío hasta T-09.3; márquelo cuando T-09.3 lo rellene) | `E2E smoke (vacío hasta T-09.3)` |
 
 No marque `E2E (Playwright)`: es manual (`workflow_dispatch`) y en una PR queda omitido. Los tipos, el lint y los tests van dentro de cada job (no hay un check por paso), así que los cuatro primeros de la tabla son el mínimo que pide la orden de T-00.4. Si renombra un job, actualice esta lista; un check obligatorio que ya no existe bloquea todas las PR. Con la protección activa, el check solo pasa si la CI del último commit de la PR está en verde.
+
+**Jobs omitidos por el filtro.** En una PR, el job `changes` (`scripts/ci-changes.sh`) solo lanza los jobs de las partes que cambian; los demás salen como omitidos («skipped»), y GitHub cuenta un check omitido como superado. Por eso `Cambios (qué jobs hacen falta)` debe ser obligatorio: si falla él, el resto se omite y, sin ese check, la PR parecería en verde. El push a `main` y la ejecución manual lo ejecutan todo.
