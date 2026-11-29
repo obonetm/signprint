@@ -13,6 +13,7 @@ Endpoint principal: POST /api/pdf/flatten
 from __future__ import annotations
 
 import base64
+import hashlib
 import hmac
 import io
 import json
@@ -36,7 +37,7 @@ from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.sign.timestamps import HTTPTimeStamper, TimestampRequestError
 
 from engine_logging import configure_logging
-from pdf_canvas import Box, PdfDocument, blank_pdf
+from pdf_canvas import Box, PdfDocument, blank_pdf, read_attachments
 from settings import (
     EngineSettings, build_default_signer, effective_api_key, load_settings, load_startup_settings, load_trust_roots,
     parse_tsa_policy,
@@ -633,6 +634,47 @@ def renew_archive_timestamp(file: UploadFile = File(...)) -> Response:
         media_type="application/pdf",
         headers={"X-Pades-Level": "B-LTA", "X-Archive-Expires": archive_expiry(result) or ""},
     )
+
+
+# Cambios admitidos después del sello: ninguno, o solo los de archivo PAdES B-LTA (DSS y sellos de tiempo de
+# documento). Cualquier otro (p. ej. un adjunto añadido después) deja los adjuntos fuera de lo sellado.
+ALLOWED_AFTER_SEAL = ("NONE", "LTA_UPDATES")
+
+
+def attachments_coverage(data: bytes) -> Dict[str, Any]:
+    """T-01.3: ¿los adjuntos (vector biométrico, registro de evidencias) están bajo el sello PAdES del documento?
+
+    Lo están si el sello (la primera firma /Sig) está intacto, cubre su revisión entera y después solo hay
+    actualizaciones de archivo: los adjuntos se incrustan antes de sellar, así que van dentro de lo firmado.
+    """
+    from pyhanko.pdf_utils.reader import PdfFileReader
+    from pyhanko.sign.validation import validate_pdf_signature
+
+    attachments = {name: hashlib.sha256(raw).hexdigest() for name, raw in read_attachments(data).items()}
+    seals = [s for s in PdfFileReader(io.BytesIO(data)).embedded_signatures if s.sig_object_type == "/Sig"]
+    if not seals:
+        return {"sealed": False, "intact": False, "coverage": None, "laterChanges": None,
+                "attachments": attachments, "attachmentsCovered": False}
+    status = validate_pdf_signature(seals[0])
+    name_of = lambda v: getattr(v, "name", None if v is None else str(v))  # noqa: E731
+    coverage, later = name_of(status.coverage), name_of(getattr(status, "modification_level", None))
+    covered = bool(status.intact) and (
+        coverage == "ENTIRE_FILE" or (coverage == "ENTIRE_REVISION" and later in ALLOWED_AFTER_SEAL))
+    return {"sealed": True, "intact": bool(status.intact), "coverage": coverage, "laterChanges": later,
+            "attachments": attachments, "attachmentsCovered": covered}
+
+
+@app.post(
+    "/api/pdf/verify-attachments",
+    dependencies=[Depends(require_engine_key)],
+    summary="Comprobar que los adjuntos del PDF sellado están cubiertos por el sello PAdES (T-01.3)",
+)
+def verify_attachments(file: UploadFile = File(...)) -> Dict[str, Any]:
+    data = read_pdf_upload(file)
+    try:
+        return attachments_coverage(data)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"No se pudo leer el PDF: {exc}") from exc
 
 
 MAX_CERT_BYTES = 1 * 1024 * 1024

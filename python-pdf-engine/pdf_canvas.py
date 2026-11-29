@@ -236,6 +236,8 @@ class PdfDocument:
             NameObject("/F"): TextStringObject(filename),
             NameObject("/UF"): TextStringObject(filename),
             NameObject("/Desc"): TextStringObject(desc),
+            # T-01.3: los adjuntos son datos del propio documento (PDF/A-3 y PDF 2.0: /AFRelationship y /AF)
+            NameObject("/AFRelationship"): NameObject("/Data"),
             # _add_object: pypdf no expone otra forma de registrar un objeto indirecto nuevo en el escritor
             NameObject("/EF"): DictionaryObject({NameObject("/F"): writer._add_object(stream)}),
         })
@@ -253,6 +255,9 @@ class PdfDocument:
         if name in entries:
             raise ValueError(f"Ya existe un adjunto llamado {name!r}.")
         entries[name] = writer._add_object(filespec)
+        if "/AF" not in root:
+            root[NameObject("/AF")] = ArrayObject()
+        root["/AF"].get_object().append(entries[name])
         array.clear()
         for key in sorted(entries):
             array.append(TextStringObject(key))
