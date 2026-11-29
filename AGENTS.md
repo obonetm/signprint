@@ -14,8 +14,10 @@ Estas reglas valen para cualquier persona o sesión de Claude Code que trabaje e
 
 ## Cambios
 - Trabaja en una rama creada desde main actualizado y entra por PR. Nunca hagas push a `main`.
-- `main` no tiene protección de rama ni checks obligatorios (decisión del 2026-11-29): la fusión la hace o la
-  autoriza una persona, con la CI de la PR en verde. Una PR que solo cambia documentación no lanza la CI.
+- `main` está protegida por el ruleset «Proteger main» (comprobado el 2026-11-29): sin borrado ni push forzado, solo por PR
+  con los hilos de revisión resueltos y con checks obligatorios (filtro, backend, frontend, motor PDF, custodio e imágenes
+  Docker; un job que el filtro salta cuenta como superado). La fusión la hace o la autoriza una persona, con la CI en verde.
+  Si cambias el nombre de un job de la CI, actualiza también el ruleset.
 - Si el plan contradice el código real, no lo fuerces: documenta la discrepancia y pregunta.
 
 ## Definición de hecho (antes de pedir la fusión)
