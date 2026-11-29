@@ -10,6 +10,15 @@ if (process.argv.includes('--enroll')) {
   return;
 }
 
+// Cola de impresión sobre bioPDF (lo invoca el MSI; ADR-0015). Sale con 3 si bioPDF no está instalado.
+if (process.argv.includes('--configure-printer')) {
+  require('./printer-setup').main(process.argv).then((code) => process.exit(code), (error) => {
+    console.error(`❌ No se pudo configurar la impresora: ${error.message}`);
+    process.exit(1);
+  });
+  return;
+}
+
 const chokidar = require('chokidar');
 const axios = require('axios');
 const FormData = require('form-data');

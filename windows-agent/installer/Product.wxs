@@ -7,7 +7,9 @@
     SERVER_URL        https://servidor (obligatoria)
     ENROLLMENT_CODE   código de un solo uso de IT (15 min). Oculto en el registro de msiexec. Sin él, se instala sin registrar.
     CA_FILE           ruta a la CA del hospital en el PC (opcional; la usa el agente para confiar en el TLS del servidor)
-    SPOOL_DIR         carpeta que vigila el agente (por defecto C:\ProgramData\ClinicalPrintSign\spool)
+    SPOOL_DIR         carpeta que vigila el agente (por defecto C:\ProgramData\ClinicalPrintSign\spool; sin barra final)
+    DEPARTMENT        nombre del departamento: si bioPDF ya está instalado, crea la impresora «Firma en tablet - {DEPARTMENT}»
+                      con guardado automático en SPOOL_DIR (ADR-0015). Sin él, no se toca ninguna impresora.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="ClinicSign Agente de impresión" Manufacturer="ClinicSign" Version="$(var.AgentVersion)"
@@ -19,6 +21,7 @@
     <Property Id="ENROLLMENT_CODE" Secure="yes" Hidden="yes" />
     <Property Id="CA_FILE" Secure="yes" />
     <Property Id="SPOOL_DIR" Secure="yes" Value="C:\ProgramData\ClinicalPrintSign\spool" />
+    <Property Id="DEPARTMENT" Secure="yes" />
     <Property Id="POWERSHELLEXE" Value="powershell.exe" />
 
     <!-- Sin servidor no hay instalación: evita un agente que arranca sin saber a dónde enviar -->
@@ -36,7 +39,6 @@
         <Component Id="Scripts" Guid="*">
           <File Id="ConfigureScript" Name="configure.ps1" Source="$(var.StagingDir)\configure.ps1" KeyPath="yes" />
           <File Id="ServiceScript" Name="install-service.ps1" Source="$(var.StagingDir)\install-service.ps1" />
-          <File Id="PrinterScript" Name="install-printer.ps1" Source="$(var.StagingDir)\install-printer.ps1" />
         </Component>
         <Component Id="UpdateKey" Guid="*">
           <File Id="UpdateKeyPem" Name="update-key.pem" Source="$(var.StagingDir)\update-key.pem" KeyPath="yes" />
@@ -61,6 +63,11 @@
          las ACL de la clave del agente y de la carpeta de impresión solo existe con el servicio registrado -->
     <CustomAction Id="InstallService" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="check"
         ExeCommand="&quot;[POWERSHELLEXE]&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]install-service.ps1&quot; -InstallDir &quot;[INSTALLFOLDER]&quot;" />
+    <!-- 2b. Impresora «Firma en tablet - {DEPARTMENT}» sobre bioPDF, SI el hospital ya lo instaló (ADR-0015). Nunca instala
+         bioPDF ni Ghostscript. Return="ignore": sin bioPDF el MSI no falla; el código de salida 3 queda en el registro
+         (`msiexec /l*v`: «returned actual error code 3») y windows-agent.exe imprime el aviso -->
+    <CustomAction Id="ConfigurePrinter" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="ignore"
+        ExeCommand="&quot;[INSTALLFOLDER]windows-agent.exe&quot; --configure-printer --department &quot;[DEPARTMENT]&quot; --spool-dir &quot;[SPOOL_DIR]&quot;" />
     <CustomAction Id="StartService" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="check"
         ExeCommand="&quot;[INSTALLFOLDER]ClinicSignAgent.exe&quot; start" />
     <CustomAction Id="StopService" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="ignore"
@@ -74,7 +81,8 @@
       <Custom Action="InstallService" After="InstallFiles" Condition="NOT REMOVE" />
       <Custom Action="ConfigureAgent" After="InstallService" Condition="NOT REMOVE" />
       <Custom Action="EnrollAgent" After="ConfigureAgent" Condition="NOT REMOVE AND ENROLLMENT_CODE" />
-      <Custom Action="StartService" After="EnrollAgent" Condition="NOT REMOVE" />
+      <Custom Action="ConfigurePrinter" After="EnrollAgent" Condition="NOT REMOVE AND DEPARTMENT" />
+      <Custom Action="StartService" After="ConfigurePrinter" Condition="NOT REMOVE" />
     </InstallExecuteSequence>
   </Package>
 </Wix>

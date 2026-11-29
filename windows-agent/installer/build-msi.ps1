@@ -39,7 +39,7 @@ Invoke-WebRequest -Uri "https://github.com/winsw/winsw/releases/download/$WinSwV
 $actual = (Get-FileHash $winsw -Algorithm SHA256).Hash.ToLower()
 if ($actual -ne $WinSwSha256.ToLower()) { throw "SHA-256 de WinSW inesperado ($actual)." }
 
-foreach ($f in 'ClinicSignAgent.xml', 'configure.ps1', 'install-service.ps1', 'install-printer.ps1') { Copy-Item (Join-Path $PSScriptRoot $f) $stage }
+foreach ($f in 'ClinicSignAgent.xml', 'configure.ps1', 'install-service.ps1') { Copy-Item (Join-Path $PSScriptRoot $f) $stage }
 
 # 3. MSI
 dotnet tool install --global wix --version 4.0.5 | Out-Null

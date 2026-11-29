@@ -7,7 +7,7 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "test": "node --check agent.js && node --check env-file.js && node --check agent-lib.js && node --check manifest-verify.js && node --check agent-identity.js && node --check updater.js && node --check enroll-cli.js && node --check tools/sign-manifest.js && node --test \"test/*.test.js\"",
+    "test": "node --check agent.js && node --check env-file.js && node --check agent-lib.js && node --check manifest-verify.js && node --check agent-identity.js && node --check updater.js && node --check enroll-cli.js && node --check printer-setup.js && node --check tools/sign-manifest.js && node --test \"test/*.test.js\"",
     "start": "node agent.js",
     "dev": "node --watch agent.js",
     "build:exe": "pkg . --targets node22-win-x64 --out-path bin --no-bytecode --public-packages \"*\" --public"

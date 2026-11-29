@@ -3,7 +3,8 @@
 > **Estado: sin verificar en un PC real.** El MSI, WinSW y las acciones personalizadas se escribieron sin acceso a Windows
 > con WiX ni a un servicio de WinSW: pruebe todo en un PC piloto antes de desplegar. Lo que sí se probó en Windows de
 > desarrollo: el cifrado DPAPI de la clave, las ACL con `icacls`, la validación de parámetros de `configure.ps1` y los
-> tests del agente. La impresora virtual está **pendiente de decisión** (ADR-0015).
+> tests del agente. La impresora virtual usa **bioPDF con licencia del hospital** (ADR-0015, aceptado): su configuración se
+> escribió según la documentación de bioPDF pero **no se ha probado con bioPDF instalado**.
 
 ## Qué instala el MSI
 
@@ -13,6 +14,33 @@
   metadatos), accesible solo para SYSTEM y la cuenta del servicio. La carpeta de impresión
   (`C:\ProgramData\ClinicalPrintSign\spool` por defecto) la escribe la cola de impresión y la lee el agente.
 - El agente **genera su clave en el propio PC** y la clave nunca sale de él (ADR-0014).
+
+## Requisito previo del hospital: bioPDF (impresora virtual)
+
+El flujo es «imprimir a una carpeta»: el profesional elige la impresora «Firma en tablet - {departamento}» y el PDF aparece,
+sin diálogos y con nombre único, en la carpeta que vigila el agente. Esa impresora usa **bioPDF** (la versión comercial de
+Bullzip PDF Printer) y su **licencia es del hospital**: ClinicSign **no la incluye, no la instala ni redistribuye bioPDF ni
+Ghostscript** (ADR-0015). La versión gratuita de Bullzip solo cubre el uso comercial hasta 10 usuarios; compruebe la
+licencia vigente antes de comprar.
+
+1. IT compra la licencia de bioPDF y **la despliega en los PC antes del MSI**, por GPO o Intune, con su instalador (consulte
+   en la documentación de bioPDF las opciones de instalación desatendida: este proyecto no las ha verificado). bioPDF instala
+   la impresora «PDF Writer - bioPDF»; Ghostscript va con bioPDF y lo instala el hospital como parte de él.
+2. Al instalar el MSI con la propiedad `DEPARTMENT`, el MSI **detecta** esa impresora y crea la cola «Firma en tablet -
+   {DEPARTMENT}» con su mismo controlador y puerto, y le escribe un `global.ini` de guardado automático (formato de la
+   documentación de bioPDF: `Output=<SPOOL_DIR>\<basedocname>_<guid>.pdf`, `ShowSettings=never`, `ShowSaveAs=never`, sin
+   avisos de sobrescritura). El archivo va en `C:\ProgramData\PDF Writer\Firma en tablet - {DEPARTMENT}\global.ini`.
+3. **Si bioPDF no está instalado, el MSI no falla**: no crea la impresora y deja el código de salida 3 en el registro
+   (`/l*v`: «CustomAction ConfigurePrinter returned actual error code 3»). Instale bioPDF y repita en ese PC, como
+   administrador: `"C:\Program Files\ClinicSign Agent\windows-agent.exe" --configure-printer --department "Urgencias"`.
+4. **Sin verificar con bioPDF real** (pruébelo en el PC piloto antes de desplegar): que la cola nueva lea el `global.ini` de
+   su propio nombre y el nombre exacto de la impresora base. Compruébelo con
+   `"C:\Program Files\bioPDF\PDF Writer\gui.exe" printer="Firma en tablet - Urgencias" info` (muestra las rutas de
+   configuración que usa) e imprimiendo un documento: debe aparecer un PDF `<nombre>_<guid>.pdf` en `SPOOL_DIR` sin diálogos.
+   Si el nombre de la impresora base es otro, use `--base-printer "<nombre>"`.
+
+El nombre del PDF conserva el del documento que se imprime (lo usan las reglas de plantilla por palabra clave): si ese nombre
+puede llevar datos del paciente, limpie las carpetas del puesto según la política del centro.
 
 ## Antes de desplegar
 
@@ -32,12 +60,13 @@ Propiedades del MSI:
 | `SERVER_URL` | Sí | `https://servidor` (solo HTTPS) |
 | `ENROLLMENT_CODE` | No | Código de un solo uso. Sin él se instala el servicio **sin registrar** el agente (no enviará nada hasta registrarlo) |
 | `CA_FILE` | No | Ruta en el PC a la CA del hospital (PEM) |
-| `SPOOL_DIR` | No | Carpeta de impresión (por defecto `C:\ProgramData\ClinicalPrintSign\spool`) |
+| `SPOOL_DIR` | No | Carpeta de impresión (por defecto `C:\ProgramData\ClinicalPrintSign\spool`; sin barra final) |
+| `DEPARTMENT` | No | Nombre del departamento (letras, números, espacios, `.`, `-` y `_`; máx. 60). Con bioPDF ya instalado, crea la impresora «Firma en tablet - {DEPARTMENT}». Sin él, no se toca ninguna impresora |
 
 Comando (como administrador o SYSTEM):
 
 ```powershell
-msiexec /i ClinicSignAgent-1.0.0.msi /qn /l*v C:\Windows\Temp\clinicsign-agent.log SERVER_URL=https://clinicsign.hospital.local ENROLLMENT_CODE=XXXX-XXXX-XXXX-XXXX CA_FILE=C:\ClinicSign\ca.pem
+msiexec /i ClinicSignAgent-1.0.0.msi /qn /l*v C:\Windows\Temp\clinicsign-agent.log SERVER_URL=https://clinicsign.hospital.local ENROLLMENT_CODE=XXXX-XXXX-XXXX-XXXX CA_FILE=C:\ClinicSign\ca.pem DEPARTMENT=Urgencias
 ```
 
 `ENROLLMENT_CODE` está marcada como oculta: no aparece en el registro de `msiexec`. Aun así, trátelo como un secreto de 15
@@ -91,6 +120,8 @@ el equipo del todo: revóquelo en el panel de IT (Agentes de impresión → Revo
 
 ## Problemas frecuentes
 
+- **No aparece la impresora «Firma en tablet - …»:** bioPDF no estaba instalado al instalar el MSI (código 3 en el registro) o
+  no se pasó `DEPARTMENT`; instale bioPDF y ejecute `windows-agent.exe --configure-printer --department "<nombre>"`.
 - **El servicio no arranca:** revise `SERVER_URL` y `CA_FILE` en `C:\Program Files\ClinicSign Agent\.env` y el log.
 - **Certificado revocado o caducado (401/403 en los logs):** genere un código nuevo y ejecute
   `windows-agent.exe --enroll <código>` en ese PC (el certificado dura 1 año; el agente avisa 30 días antes).

@@ -49,18 +49,26 @@ Decidida por obonetm (responsable del producto) el 2026-11-29: **bioPDF**, la ve
   así que no es una dependencia del producto ni cambia la licencia del paquete del agente. Si algún día ClinicSign tuviera que
   distribuirlo, haría falta un ADR nuevo.
 
-Antes de dar T-05.4b por cerrada hay que comprobar, con la documentación vigente de bioPDF, el formato de su configuración
-de guardado automático y probarlo en el PC del piloto.
+El formato de configuración de guardado automático se tomó de la documentación vigente de bioPDF (ver Referencias); falta
+probarlo en el PC del piloto antes de dar T-05.4b por cerrada.
 
 ## Consecuencias
 
-- Mientras tanto: `windows-agent/installer/install-printer.ps1` solo crea la cola «Firma en tablet - {departamento}»
-  sobre un controlador y un puerto que IT ya haya instalado y configurado; no instala controladores. El MSI incluye el
-  script pero no lo ejecuta.
-- Cuando se decida, T-05.4b se completa con la instalación silenciosa del controlador elegido y su perfil de guardado en
-  `SPOOL_DIR` (por defecto `C:\ProgramData\ClinicalPrintSign\spool`).
-- Si se elige una opción con licencia de pago o restricciones, hay que reflejarlo en `docs/LICENCIAS.md`.
+- Implementación: `windows-agent/printer-setup.js` (`windows-agent.exe --configure-printer --department <nombre>`, que
+  invoca el MSI con la propiedad `DEPARTMENT`). Si encuentra la impresora «PDF Writer - bioPDF», crea la cola
+  «Firma en tablet - {departamento}» con su mismo controlador y puerto y escribe su `global.ini` (sección `[PDF Printer]`:
+  `Output=<SPOOL_DIR>\<basedocname>_<guid>.pdf`, `ShowSettings=never`, `ShowSaveAs=never`, `ShowProgress=no`,
+  `ShowPDF=no`, `ConfirmOverwrite=no`, `ConfirmNewFolder=no`, `DisableOptionDialog=yes`), según la documentación vigente
+  de bioPDF. Si bioPDF no está, sale con el código 3 (el MSI lo ignora y queda en el registro) y no crea nada. **Nunca
+  instala bioPDF ni Ghostscript.**
+- **No verificado** con bioPDF instalado: que la cola nueva lea el `global.ini` de su propio nombre, el nombre exacto de la
+  impresora y del controlador que crea el instalador de bioPDF y su comportamiento al imprimir; se prueba en el PC piloto
+  (ver la guía de despliegue).
+- El nombre del PDF conserva el del documento (`<basedocname>`) para las reglas de plantilla por palabra clave; si ese
+  nombre lleva datos del paciente, vale lo ya dicho en la guía de IT sobre las carpetas del puesto.
+- La licencia de bioPDF y Ghostscript queda reflejada en `docs/LICENCIAS.md`.
 
 ## Referencias
 
-- `docs/PLAN_REMEDIACION.md` (PD-05, T-05.4b), ADR-0005, `windows-agent/installer/install-printer.ps1`
+- `docs/PLAN_REMEDIACION.md` (PD-05, T-05.4b), ADR-0005, `windows-agent/printer-setup.js`
+- Documentación de bioPDF: <https://www.biopdf.com/guide/settings.php> y <https://www.biopdf.com/guide/configuration_files.php>
