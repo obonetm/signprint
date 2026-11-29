@@ -5,7 +5,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
-import { encryptLikeTablet, PEN_EVIDENCE } from '../biometric-helpers';
+import { encryptLikeTablet, initTestServerKey, PEN_EVIDENCE } from '../biometric-helpers';
 import { BiometricKeyService, keyIdOf } from '../../services/biometric-key.service';
 import { sha256Hex, type BiometricBinding } from '../../services/biometric-binding';
 
@@ -17,7 +17,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 const ELEMENTS = [{ tipo: 'firma', valor: PNG, x: 10, y: 10, width: 100, height: 40, pagina: 1 }];
 
 /** Par de claves «de custodia»: en la realidad lo genera tools/biometric-escrow fuera del servidor. */
-function custodyKey(bits = 3072) {
+function custodyKey(bits = 4096) {
   const { publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: bits });
   const pem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
   return { pem, keyId: keyIdOf(publicKey) };
@@ -37,8 +37,7 @@ describe('A5 · custodia de la clave biométrica', () => {
   beforeAll(async () => {
     keysDir = fs.mkdtempSync(path.join(os.tmpdir(), 'a5-keys-'));
     process.env.BIOMETRIC_KEYS_DIR = keysDir;
-    delete process.env.BIOMETRIC_SERVER_KEY;
-    BiometricKeyService.init();
+    initTestServerKey();
     t = await makeTenant();
     other = await makeTenant();
     await makeUser(t.tenant.id, 'nurse', { operatorId: 'ENF-A5', pin: '1593' });
@@ -77,15 +76,15 @@ describe('A5 · custodia de la clave biométrica', () => {
     return { res, vector };
   };
 
-  it('sin clave de custodia la tablet usa la del servidor y el panel lo advierte', async () => {
+  it('sin clave de custodia la tablet usa la pública del servidor (en custodia) y el panel lo advierte', async () => {
     const res = await publicKey(nurse);
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ keyId: BiometricKeyService.getServerKey()!.keyId, custody: 'server' });
     const status = await api().get('/api/settings/biometric-key').set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${it_}`);
-    expect(status.body).toMatchObject({ custody: 'server', serverKey: { privateKeyOnServer: true } });
+    expect(status.body).toMatchObject({ custody: 'server', serverKey: { privateKeyOnServer: false } });
   });
 
-  it('solo IT importa claves, y solo públicas RSA de 3072 bits o más', async () => {
+  it('solo IT importa claves, y solo públicas RSA de 4096 bits o más (ADR-0001)', async () => {
     expect((await importKey({ publicKeyPem: escrowA.pem }, nurse)).status).toBe(403);
 
     const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -122,9 +121,9 @@ describe('A5 · custodia de la clave biométrica', () => {
   it('una firma cifrada con la clave de custodia se acepta y el servidor NO puede descifrarla', async () => {
     const { res, vector } = await signWith(escrowA);
     expect(res.status).toBe(200);
-    let error: unknown;
-    try { BiometricKeyService.decrypt(vector); } catch (e) { error = e; }
-    expect(error).toMatchObject({ code: 'ESCROW_ONLY' });
+    expect(vector).toBeTruthy();
+    // T-01.1: el servidor no tiene ninguna ruta de descifrado
+    expect('decrypt' in BiometricKeyService).toBe(false);
   });
 
   it('la clave del servidor se acepta durante el periodo de gracia (cola offline) y después no', async () => {
@@ -147,10 +146,9 @@ describe('A5 · custodia de la clave biométrica', () => {
     expect((await signWith(custodyKey())).res.body.code).toBe('BIOMETRIC_KEY_OBSOLETE');
   });
 
-  it('sin clave del servidor (BIOMETRIC_SERVER_KEY=false) ni de custodia: 503 BIOMETRIC_KEY_MISSING', async () => {
+  it('sin clave del servidor ni de custodia: 503 BIOMETRIC_KEY_MISSING (el servidor ya no genera ninguna)', async () => {
     const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'a5-none-'));
     process.env.BIOMETRIC_KEYS_DIR = emptyDir;
-    process.env.BIOMETRIC_SERVER_KEY = 'false';
     try {
       BiometricKeyService.init();
       await expect(BiometricKeyService.getPublicKey(other.tenant.id)).rejects.toMatchObject({ statusCode: 503, code: 'BIOMETRIC_KEY_MISSING' });
@@ -158,7 +156,6 @@ describe('A5 · custodia de la clave biométrica', () => {
       await expect(BiometricKeyService.getPublicKey(t.tenant.id)).resolves.toMatchObject({ keyId: escrowB.keyId });
     } finally {
       process.env.BIOMETRIC_KEYS_DIR = keysDir;
-      delete process.env.BIOMETRIC_SERVER_KEY;
       BiometricKeyService.init();
       fs.rmSync(emptyDir, { recursive: true, force: true });
     }

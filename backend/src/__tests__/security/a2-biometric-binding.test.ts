@@ -6,8 +6,7 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
-import { encryptLikeTablet, FINGER_EVIDENCE, PEN_EVIDENCE } from '../biometric-helpers';
-import { BiometricKeyService } from '../../services/biometric-key.service';
+import { encryptLikeTablet, FINGER_EVIDENCE, PEN_EVIDENCE, initTestServerKey, decryptLikeCustodian } from '../biometric-helpers';
 import { bindingAad, hashNonce, sha256Hex, type BiometricBinding } from '../../services/biometric-binding';
 
 jest.mock('../../services/tsa.service', () => ({
@@ -30,7 +29,7 @@ describe('A2 · vector biométrico vinculado al documento', () => {
   beforeAll(async () => {
     keysDir = fs.mkdtempSync(path.join(os.tmpdir(), 'a2-keys-'));
     process.env.BIOMETRIC_KEYS_DIR = keysDir;
-    BiometricKeyService.init();
+    initTestServerKey();
     t = await makeTenant();
     await makeUser(t.tenant.id, 'nurse', { operatorId: 'ENF-A2', pin: '1357' });
     nurse = await sessionFor(t.tenant, t.password, 'ENF-A2', '1357');
@@ -91,7 +90,7 @@ describe('A2 · vector biométrico vinculado al documento', () => {
     expect(r.signNonceHash).toBeNull();
     expect((await signedEntry(d.id)).description).toContain(`vinculado al documento (sobre v2, SHA-256 ${sha256Hex(vector)})`);
     // El custodio descifra y la AAD cuadra
-    expect(BiometricKeyService.decrypt(vector)).toMatchObject({ format: 'clinicsign-biometric-capture', binding });
+    expect(decryptLikeCustodian(vector)).toMatchObject({ format: 'clinicsign-biometric-capture', binding });
   });
 
   it('el binding forma parte del cifrado: alterarlo en claro impide descifrar', async () => {
@@ -99,7 +98,7 @@ describe('A2 · vector biométrico vinculado al documento', () => {
     const binding = bindingFor(d);
     const env = JSON.parse(Buffer.from(await encryptLikeTablet(RECORD, binding), 'base64').toString());
     env.binding.documentId = 'otro-documento';
-    expect(() => BiometricKeyService.decrypt(Buffer.from(JSON.stringify(env)).toString('base64'))).toThrow();
+    expect(() => decryptLikeCustodian(Buffer.from(JSON.stringify(env)).toString('base64'))).toThrow();
   });
 
   it('un nonce que no es el del reclamo → 409 y el documento sigue bloqueado', async () => {

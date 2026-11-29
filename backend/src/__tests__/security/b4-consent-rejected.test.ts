@@ -5,8 +5,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
-import { encryptLikeTablet, PEN_EVIDENCE } from '../biometric-helpers';
-import { BiometricKeyService } from '../../services/biometric-key.service';
+import { encryptLikeTablet, PEN_EVIDENCE, initTestServerKey } from '../biometric-helpers';
 import { sha256Hex, type BiometricBinding } from '../../services/biometric-binding';
 import { TsaService } from '../../services/tsa.service';
 import type { EvidenceRecord } from '../../services/evidence-sheet';
@@ -70,7 +69,7 @@ describe('B4 · firma de la negativa', () => {
   beforeAll(async () => {
     keysDir = fs.mkdtempSync(path.join(os.tmpdir(), 'b4-keys-'));
     process.env.BIOMETRIC_KEYS_DIR = keysDir;
-    BiometricKeyService.init();
+    initTestServerKey();
     t = await makeTenant();
     await makeUser(t.tenant.id, 'nurse', { operatorId: 'ENF-B4', pin: '8642' });
     nurse = await sessionFor(t.tenant, t.password, 'ENF-B4', '8642');

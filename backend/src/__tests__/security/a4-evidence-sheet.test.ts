@@ -6,7 +6,7 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
-import { encryptLikeTablet, PEN_EVIDENCE } from '../biometric-helpers';
+import { encryptLikeTablet, PEN_EVIDENCE, initTestServerKey } from '../biometric-helpers';
 import { BiometricKeyService } from '../../services/biometric-key.service';
 import { sha256Hex, type BiometricBinding } from '../../services/biometric-binding';
 import { TsaService } from '../../services/tsa.service';
@@ -34,7 +34,7 @@ describe('A4 · hoja de evidencias', () => {
   beforeAll(async () => {
     keysDir = fs.mkdtempSync(path.join(os.tmpdir(), 'a4-keys-'));
     process.env.BIOMETRIC_KEYS_DIR = keysDir;
-    BiometricKeyService.init();
+    initTestServerKey();
     t = await makeTenant();
     await makeUser(t.tenant.id, 'nurse', { operatorId: 'ENF-A4', pin: '8642' });
     nurse = await sessionFor(t.tenant, t.password, 'ENF-A4', '8642');

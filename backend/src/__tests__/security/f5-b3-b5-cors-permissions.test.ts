@@ -110,18 +110,16 @@ describe('B5 · permisos de lo que escribe el backend', () => {
     }
   });
 
-  it('la clave biométrica y su carpeta se dejan en 0600/0700 aunque existieran con 0644/0755', () => {
+  it('la carpeta de claves biométricas queda en 0700 aunque existiera con 0755', () => {
     const keys = path.join(dir, 'keys');
     const prev = process.env.BIOMETRIC_KEYS_DIR;
     process.env.BIOMETRIC_KEYS_DIR = keys;
     try {
-      BiometricKeyService.init();
-      const [file] = fs.readdirSync(keys);
+      // T-01.1: ya no hay clave privada en el servidor; la carpeta de claves sigue quedando en 0700
+      fs.mkdirSync(keys, { recursive: true });
       fs.chmodSync(keys, 0o755);
-      fs.chmodSync(path.join(keys, file), 0o644);
       BiometricKeyService.init();
       expect(mode(keys)).toBe(0o700);
-      expect(mode(path.join(keys, file))).toBe(0o600);
     } finally {
       process.env.BIOMETRIC_KEYS_DIR = prev;
     }

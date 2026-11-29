@@ -23,7 +23,7 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | Bloque | Fase | Hechas | Parciales | Pendientes | Aplazadas | Situación |
 | --- | --- | --- | --- | --- | --- | --- |
 | Preparación | −1 | 6 | 3 | 0 | 0 | Cerrada; quedan flecos (protección de rama, D3, prueba de 1 h). |
-| PD-01 | 0 | 1 | 4 | 2 | 0 | Cifrado v2 con AAD hecho; la privada sigue en el servidor. |
+| PD-01 | 0 | 2 | 4 | 1 | 0 | Cifrado v2 con AAD hecho; la privada ya no está en el servidor (T-01.1). |
 | PD-03 | 0 | 2 | 2 | 6 | 0 | Control de reloj hecho; falta B-LT, TSA obligatoria y autovalidación. |
 | PD-02 | 1 | 0 | 3 | 8 | 0 | Sin empezar; hay filtro por tenant en la aplicación, sin RLS. |
 | PD-05 | 1 | 0 | 2 | 11 | 0 | Agente con clave por departamento y subida robusta; sin mTLS ni servicio. |
@@ -33,11 +33,11 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | PD-07 | 2 | 0 | 3 | 6 | 0 | Inventario y bloqueo de tablets; la cola offline va en claro. |
 | PD-08 | 2 | 0 | 2 | 4 | 0 | Cadena de hash por departamento; sin anclaje externo. |
 | PD-10 | 0 a 3 | 3 | 3 | 1 | 0 | Derecho de acceso y EIPD hechos; falta retención por tipo y ENS. |
-| **Total** | | **12** | **32** | **45** | **8** | |
+| **Total** | | **13** | **32** | **44** | **8** | |
 
 Lo más importante según el estado real:
 
-1. **La fase 0 está a medio hacer.** El servidor sigue generando la clave privada biométrica (T-01.1) y no hay sellado B-LT ni TSA obligatoria (T-03.1, T-03.2): son los dos bloqueos legales para pacientes reales.
+1. **La fase 0 está a medio hacer.** La clave privada biométrica ya no está en el servidor (T-01.1, 2026-11-29), pero no hay sellado B-LT ni TSA obligatoria (T-03.1, T-03.2): es el bloqueo legal que queda para pacientes reales.
 2. **PyMuPDF (AGPL-3.0) sustituido** (ADR-0008, 2026-11-29) por reportlab y pypdf, sin dependencias comerciales: el motor queda con licencias permisivas y T-01.3 desbloqueada. De paso, los campos de las páginas giradas caen donde los ve la tablet y la raya «—» de la hoja de evidencias se dibuja bien.
 3. **PD-02 (PostgreSQL) no ha empezado** y bloquea PD-07, PD-08 y parte de PD-04 y PD-05. El modo standalone con SQLite se retira al migrar.
 4. **Mucho de las fases 1 a 3 ya existe con otro diseño** (API v1 para el HIS, cola de webhooks, inventario de tablets, derecho de acceso, EIPD): las órdenes se ajustan a lo que hay en lugar de rehacerlo (ver «Desfases» de cada PD).
@@ -115,7 +115,7 @@ Alternativa descartada: un HSM en el servidor. Protege la clave de robo, pero el
    - **Estado (2026-11-29): Hecha.** Informe en `docs/pd-01-recon.md`.
    - Aceptación: informe con rutas y líneas exactas.
 2. **T-01.1 Eliminar la privada del servidor.** Orden: «Haz que el backend cargue solo una clave pública (PEM o JWK) desde un Docker secret `biometric_public_keys` (lista JSON de `{keyId, publicKey, activeFrom, custodianSignature}`). Elimina cualquier carga, generación o uso de clave privada biométrica en backend/ y python-pdf-engine/. Si al arrancar se detecta una privada en `volumes/keys`, el backend no arranca y registra un error que remite a docs/IT\_DEPLOYMENT\_GUIDE.md.»
-   - **Estado (2026-11-29): Pendiente.** Las claves de custodia ya son públicas y por departamento (tabla `BiometricKey`) y la importación rechaza privadas, pero el backend todavía **genera y carga** una privada RSA-3072 (`backend/src/services/biometric-key.service.ts`) y descifra (`decrypt()`); `BIOMETRIC_SERVER_KEY` vale `true` por defecto. Falta: no arrancar si hay privada, retirar la variable, subir `MIN_RSA_BITS` a 4096 y reescribir los tests que descifran.
+   - **Estado (2026-11-29): Hecha.** El servidor ya no genera, carga ni usa la clave privada (no hay ruta de descifrado) y no arranca si encuentra `biometric_private.pem`; `BIOMETRIC_SERVER_KEY` retirada; las claves públicas siguen en la BD por departamento (decisión del 2026-11-29); importación de claves RSA de 4096 bits como mínimo y la herramienta del custodio genera 4096.
    - Aceptación: `grep` de «private» en rutas de clave biométrica del servidor sin resultados; test que verifica que el arranque falla con privada presente.
 3. **T-01.2 Sobre cifrado v2 con AAD.** Orden: «En frontend-tablet/, implementa `encryptBiometric(vector, {documentId, pdfSha256, keyId})` con WebCrypto: AES-256-GCM con clave aleatoria, envoltura RSA-OAEP-SHA256 (o HPKE si hay librería auditada), AAD = documentId|pdfSha256|keyId. Formato del sobre: JSON versionado `{v:2, keyId, alg, wrappedKey, iv, aad, ciphertext}` en base64url. Mantén la lectura del formato v1 para firmas antiguas. El backend rechaza sobres cuyo pdfSha256 no coincida con el documento.»
    - **Estado (2026-11-29): Parcial.** Sobre v2 hecho: AES-256-GCM + RSA-OAEP-SHA256 con AAD del vínculo `CLINICSIGN-BIO-v2` (`frontend-tablet/src/lib/crypto.ts`), y el backend ya rechaza un hash de PDF distinto (`biometric-binding.ts`). Falta: campo `alg`, exigir RSA ≥ 4096 y `keyId` en v2, política de fin de v1 y test de la herramienta de custodia con AAD alterado.
@@ -859,7 +859,7 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | T-00.8 | Contratos (JSON Schema, OpenAPI) | — | S | No | CI | −1 | Hecha |
 | T-00.9 | Línea base de rendimiento | T-00.4 | M | No | CI | −1 | Parcial |
 | T-01.0 | Reconocimiento custodia biométrica | — | S | No | CI | 0 | Hecha |
-| T-01.1 | Eliminar la clave privada del servidor | T-01.0, T-00.7a | S | No | SR + H | 0 | Pendiente |
+| T-01.1 | Eliminar la clave privada del servidor | T-01.0, T-00.7a | S | No | SR + H | 0 | Hecha |
 | T-01.2a | Sobre v2 en la tablet (WebCrypto) | T-01.0, T-00.8, ADR-0001 | M | No | SR + H | 0 | Parcial |
 | T-01.2b | Validación del sobre v2 en backend | T-01.2a | S | No | SR | 0 | Parcial |
 | T-01.3 | Incrustar el sobre bajo el sello | T-01.2b, T-00.3 | M | No | SR | 0 | Parcial |
