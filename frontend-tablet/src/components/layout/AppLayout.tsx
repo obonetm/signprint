@@ -49,7 +49,7 @@ export function AppLayout({ children, socketConnected, onLogout, onRefresh, oper
         </div>
       )}
       
-      {/* ── Header — Coinbase top-nav-light ─────────────────────────── */}
+      {/* ── Cabecera clara ─────────────────────────── */}
       <header
         className="flex items-center justify-between px-4 sm:px-6 h-16 shrink-0 border-b border-hairline bg-surface-card sticky top-0 z-50"
       >

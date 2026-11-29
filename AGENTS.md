@@ -31,7 +31,7 @@ Estas reglas valen para cualquier persona o sesión de Claude Code que trabaje e
 - Siempre: la CI en verde (tipos, lint, tests, auditoría y licencias) y tests nuevos para todo comportamiento nuevo.
 - Si tocas el despliegue (Docker, nginx, scripts): `docker compose up -d --build` y `./scripts/verify-containers.sh`.
 - Si cambia algo visible: README, docs/IT_DEPLOYMENT_GUIDE.md, .env.example y Anexo C al día.
-- Una PR solo de documentación no lanza la CI y no necesita lo anterior.
+- Una PR solo de documentación solo ejecuta el filtro de la CI (los demás jobs quedan omitidos) y no necesita lo anterior.
 
 ## Prohibido
 - Desactivar, saltar o borrar tests (`skip`, `only`, `xfail` nuevos) o bajar umbrales de cobertura.
@@ -47,7 +47,7 @@ Estas reglas valen para cualquier persona o sesión de Claude Code que trabaje e
 
 ## Convenciones
 - IT, no «admin», para el rol de administración del sistema. El nombre del producto sale de `PRODUCT_NAME`
-  (backend/src/constants.ts y frontend-tablet/src/lib/brand.ts). Tablet: guía de .agents/coinbase-DESIGN.md, sin modo oscuro.
+  (backend/src/constants.ts y frontend-tablet/src/lib/brand.ts). Tablet: guía de docs/DISENO_TABLET.md, sin modo oscuro.
 - Código (variables, funciones, tipos, archivos) en inglés; comentarios, mensajes al usuario, commits, PR y docs en castellano.
 - Configuración nueva: valídala en backend/src/config-schema.ts (zod) o python-pdf-engine/settings.py (pydantic) y añádela al Anexo C.
 - Estado de documento: solo mediante backend/src/domain/documentState.ts (ADR-0009).
