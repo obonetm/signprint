@@ -1,7 +1,8 @@
 # ADR-0013: Tres eventos de auditoría nuevos para los agentes Windows
 
-- **Estado:** propuesta
+- **Estado:** aceptada (2026-11-29): opción A
 - **Fecha de la propuesta:** 2026-11-29
+- **Decidido por:** obonetm (responsable del producto), el 2026-11-29
 - **Quién decide:** IT (responsable técnico del producto). **Requiere validación humana: cambia un contrato.**
 - **Tareas que bloquea:** T-05.1 (registro y revocación de agentes) y, por ello, la fusión de la PR de PD-05.
 
@@ -36,7 +37,8 @@ Opción A.
 
 ## Decisión
 
-Pendiente de una persona.
+Opción A, aceptada por obonetm el 2026-11-29: se añaden `AGENT_ENROLLMENT_CODE_CREATED`, `AGENT_ENROLLED` y
+`AGENT_REVOKED` al catálogo `eventType` de `docs/contracts/audit-event.schema.json`, en la misma PR de PD-05.
 
 ## Consecuencias
 

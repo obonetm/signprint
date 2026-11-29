@@ -34,7 +34,7 @@ propuesta ──► aceptada ──► sustituida (por un ADR posterior)
 | [0010](0010-estados-de-sellado.md) | Estados de sellado pendiente y error de sellado | aceptada (2026-11-29) | Responsable del producto | T-03.2, T-03.4 |
 | [0011](0011-contexto-de-tenant-y-roles-para-rls.md) | Contexto de tenant por consulta y roles de PostgreSQL para la RLS | aceptada (2026-11-29): opción B | IT | T-02.3a, T-02.3b, T-02.3c |
 | [0012](0012-archivado-wal-con-pgbackrest.md) | Archivado continuo de WAL con pgBackRest para recuperar a un instante | aceptada (2026-11-29): opción A, pgBackRest | IT | T-02.5b |
-| [0013](0013-eventos-de-auditoria-de-agentes.md) | Tres eventos de auditoría nuevos para los agentes Windows | propuesta | IT | T-05.1 |
+| [0013](0013-eventos-de-auditoria-de-agentes.md) | Tres eventos de auditoría nuevos para los agentes Windows | aceptada (2026-11-29): opción A, tres eventos nuevos | IT | T-05.1 |
 
 El número 0006 no se reutiliza: era el ADR del conector HIS, retirado el 2026-11-29; su decisión está en «Alcance del piloto» del plan.
 
