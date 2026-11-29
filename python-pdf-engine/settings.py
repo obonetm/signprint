@@ -17,7 +17,7 @@ pydantic-settings (ver docs/historial-tareas/T-00.7b.md).
 | `ENABLE_TSA` | `false` | `true` o `false` |
 | `TSA_URLS` | vacío | TSA en orden de preferencia, separadas por comas (ADR-0002: dos cualificadas en producción); HTTPS; obligatoria si `ENABLE_TSA=true` |
 | `TSA_URL` | vacío | Una sola TSA (compatibilidad); se usa si no hay `TSA_URLS` |
-| `TSA_POLICY` | `fallback` | `strict` o `fallback` |
+| `TSA_POLICY` | `strict` | `strict` o `fallback` (solo desarrollo y demo) |
 | `PADES_LEVEL` | `B-LT` | `B-T`, `B-LT` o `B-LTA` (con TSA; sin TSA el nivel es B-B) |
 | `PADES_ALLOW_FETCHING` | `true` | `true` o `false` |
 | `PADES_TRUST_ROOTS_FILE` | vacío | Si está, debe contener certificados legibles (PEM o DER) |
@@ -76,7 +76,8 @@ DEFAULT_TSA_URL = ""
 # fallback: se sella SIN sello de tiempo (la firma PAdES sigue siendo válida, pero la fecha la pone el
 #           servidor, no un tercero de confianza) y la respuesta lo indica para que quede en la auditoría.
 TSA_POLICIES = ("strict", "fallback")
-DEFAULT_TSA_POLICY: Literal["strict", "fallback"] = "fallback"
+# ADR-0002/0010: por defecto strict (sin TSA no se entrega); fallback solo en desarrollo y demo
+DEFAULT_TSA_POLICY: Literal["strict", "fallback"] = "strict"
 
 
 class SettingsError(RuntimeError):

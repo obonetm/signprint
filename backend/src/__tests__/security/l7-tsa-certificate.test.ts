@@ -63,9 +63,9 @@ describe('L7 · firma resiliente', () => {
     api().post(`/api/documents/${id}/sign`).set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${nurse}`).set('X-Device-Token', deviceTokenOf(nurse)).send({ elements: ELEMENTS, version });
 
   describe('TSA_POLICY', () => {
-    it('por defecto es fallback; strict y fallback se aceptan; un valor desconocido se trata como strict', () => {
+    it('por defecto es strict (ADR-0002); strict y fallback se aceptan; un valor desconocido se trata como strict', () => {
       const quiet = jest.spyOn(logger, 'error').mockImplementation(() => {});
-      expect(getTsaPolicy({})).toBe('fallback');
+      expect(getTsaPolicy({})).toBe('strict');
       expect(getTsaPolicy({ TSA_POLICY: ' STRICT ' })).toBe('strict');
       expect(getTsaPolicy({ TSA_POLICY: 'fallback' })).toBe('fallback');
       expect(getTsaPolicy({ TSA_POLICY: 'a-veces' })).toBe('strict');
@@ -84,6 +84,7 @@ describe('L7 · firma resiliente', () => {
 
   describe('fallback: TSA caída', () => {
     it('firma, marca DOCUMENT_SIGNED y añade TSA_UNAVAILABLE en la misma cadena de auditoría', async () => {
+      process.env.TSA_POLICY = 'fallback'; // solo desarrollo y demo (ADR-0002); por defecto es strict
       const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
       fetchSpy.mockResolvedValue(signedPdf('unavailable'));
       const { doc, version } = await claimedDocument();

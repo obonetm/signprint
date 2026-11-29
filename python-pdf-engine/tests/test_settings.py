@@ -32,7 +32,7 @@ class TestStartupSettings:
         assert isinstance(s, StartupSettings)
         assert s.api.is_development and s.api.engine_api_key is None
         assert (s.default_cert.engine_cert_file, s.default_cert.engine_dev_cert, s.default_cert.uses_dev_cert) == ("", False, False)
-        assert s.tsa_policy == DEFAULT_TSA_POLICY == "fallback"
+        assert s.tsa_policy == DEFAULT_TSA_POLICY == "strict"
         assert s.sealing == load_settings({})
         assert s.sealing.tsa_url == DEFAULT_TSA_URL == ""  # ADR-0002: sin TSA por defecto (DigiCert no es cualificada)
         assert s.sealing.pades_level == "B-LT"
@@ -54,7 +54,7 @@ class TestStartupSettings:
     def test_una_variable_vacia_equivale_a_no_definida(self):
         s = load_startup_settings({**DEV, "TSA_URL": "", "PADES_LEVEL": "  ", "TSA_POLICY": "", "ENABLE_TSA": " "})
         assert (s.sealing.tsa_url, s.sealing.pades_level, s.tsa_policy, s.sealing.enable_tsa) == (
-            DEFAULT_TSA_URL, "B-LT", "fallback", False)
+            DEFAULT_TSA_URL, "B-LT", "strict", False)
 
     def test_falta_la_clave_obligatoria_en_produccion(self):
         with pytest.raises(SettingsError, match="ENGINE_API_KEY no definida"):

@@ -27,10 +27,11 @@ def flatten(client, pdf_bytes, **data):
 
 
 class TestConfiguracion:
-    def test_por_defecto_fallback(self):
-        assert DEFAULT_TSA_POLICY == "fallback"
-        assert resolve_tsa_policy({}) == "fallback"
-        assert resolve_tsa_policy({"TSA_POLICY": "  "}) == "fallback"
+    def test_por_defecto_strict(self):
+        """ADR-0002/0010: sin TSA no se entrega el documento (queda pendiente de sello)."""
+        assert DEFAULT_TSA_POLICY == "strict"
+        assert resolve_tsa_policy({}) == "strict"
+        assert resolve_tsa_policy({"TSA_POLICY": "  "}) == "strict"
 
     def test_valores_validos_sin_distinguir_mayusculas(self):
         assert resolve_tsa_policy({"TSA_POLICY": "STRICT"}) == "strict"
