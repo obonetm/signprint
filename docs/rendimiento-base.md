@@ -1,6 +1,6 @@
 # Línea base de rendimiento (T-00.9)
 
-Fecha de las mediciones: 2026-11-28 · Agente: qa-e2e · Escenarios: [`e2e-tests/load/`](../../e2e-tests/load/README.md)
+Fecha de las mediciones: 2026-11-28 · Escenarios: [`e2e-tests/load/`](../e2e-tests/load/README.md)
 
 Es la **referencia** con la que T-09.6 (CI nocturna) y el criterio de salida de la fase 1 («rendimiento no peor que la línea base en más de un 10 %») comparan. No es un dictamen de capacidad del hospital: se midió en un contenedor en la nube, sin nginx ni límites de recursos (ver «Entorno» y «Límites»).
 

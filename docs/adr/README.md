@@ -9,13 +9,13 @@ propuesta ──► aceptada ──► sustituida (por un ADR posterior)
          └──► rechazada
 ```
 
-- **propuesta**: la redacta un agente (`docs-compliance`) a partir del plan y del código. Incluye una recomendación, pero **no es una decisión**.
-- **aceptada / rechazada**: **solo las cambia una persona** (tarea H-03 del plan), rellenando «Fecha de la decisión» y «Decisión» en el propio ADR y fusionando el PR. Ningún agente cambia estos estados ni fusiona PR.
+- **propuesta**: redactada a partir del plan y del código. Incluye una recomendación, pero **no es una decisión**.
+- **aceptada / rechazada**: **solo las cambia el responsable del producto**, rellenando «Fecha de la decisión» y «Decisión» en el propio ADR y fusionando el PR.
 - **sustituida**: un ADR nuevo reemplaza a uno aceptado; el antiguo se marca «sustituida por ADR-NNNN».
 
-## Reglas para agentes
+## Reglas
 
-- Una tarea que depende de un ADR que no está `aceptada` está **bloqueada** (AGENTS.md): se documenta en el diario y se abre un issue `necesita-humano`.
+- Una tarea que depende de un ADR que no está `aceptada` está **bloqueada** hasta que se decida.
 - Los contratos de `docs/contracts/` y el Anexo A del plan no se cambian sin un ADR `aceptada`.
 - Si el código real contradice un ADR, se para y se pregunta; no se «arregla» el ADR.
 

@@ -1,7 +1,7 @@
 # PD-03 · Reconocimiento de PAdES y TSA (T-03.0)
 
 - **Fecha:** 2026-11-29
-- **Tarea:** T-03.0 (`docs/PLAN_REMEDIACION.md:284`), agente `pdf-pades-python`, rama `pd-03/T-03.0`
+- **Tarea:** T-03.0 (`docs/PLAN_REMEDIACION.md`), rama `pd-03/T-03.0`
 - **Base:** `origin/main` en `8297b39`, actualizada después con `origin/main` en `23014fa` (el código del motor y los servicios citados no cambian; las líneas desplazadas de `config-schema.ts`, `docker-compose.yml`, la guía de IT y el plan están corregidas). Informe de solo lectura: no cambia código de producción.
 - **Contexto ya decidido:** ADR-0002 aceptado (dos TSA cualificadas en `TSA_URLS`; si no responde ninguna, el
   documento queda «pendiente de sello» y se reintenta; en producción nunca se entrega sin sello; DigiCert no es
@@ -701,7 +701,7 @@ The signature is judged VALID.
 No se editan las órdenes del plan (`docs/PLAN_REMEDIACION.md:284-293`, `:821-829`). Lo que sigue es lo que cada
 tarea encontrará al empezar.
 
-### T-03.1 · Sellado B-LT (`pdf-pades-python`)
+### T-03.1 · Sellado B-LT
 
 - **Hecho:**
   - el camino B-LTA ya reúne la información de validación con un `ValidationContext` (`main.py:181-196`);
@@ -730,7 +730,7 @@ tarea encontrará al empezar.
     (`engine-client.ts:13`);
   - criterio de aceptación: el PDF debe validar como B-LT **sin red** (la prueba de la sección 5 sirve de modelo).
 
-### T-03.2a · Señal de TSA no disponible en el motor (`pdf-pades-python`)
+### T-03.2a · Señal de TSA no disponible en el motor
 
 - **Hecho:**
   - `X-Timestamp-Status` (`main.py:137-140`), `is_tsa_failure` (`main.py:143-152`) y el 503 con `strict`
@@ -778,7 +778,7 @@ tarea encontrará al empezar.
   - alerta a IT a los 30 min;
   - prueba de integración con toxiproxy que corte **la TSA local de `tests/pki`**, no DigiCert (H8).
 
-### T-03.2c · Aviso de sello pendiente en la tablet (`frontend-pwa`)
+### T-03.2c · Aviso de sello pendiente en la tablet
 
 - **Hecho:** solo el texto de `/verificar` para `UNAVAILABLE` (`frontend-tablet/src/lib/verification.ts:82`).
 - **Ajustar:** en producción ya no habrá documentos sellados sin sello de tiempo (ADR-0002), así que ese texto queda
@@ -786,7 +786,7 @@ tarea encontrará al empezar.
 - **Falta:** todo el aviso «firmado, pendiente de sello de tiempo» en el flujo de firma, cuando exista el estado de
   T-03.2b.
 
-### T-03.3a · Endpoint de ampliación LTA (`pdf-pades-python`)
+### T-03.3a · Endpoint de ampliación LTA
 
 - **Hecho, casi entero:**
   - `POST /api/pdf/renew-archive-timestamp` (`main.py:591-636`) añade el DSS actualizado y un `/DocTimeStamp` con
@@ -822,7 +822,7 @@ tarea encontrará al empezar.
   - adaptar el endpoint si T-03.3a lo renombra.
 - **Falta:** la prueba con una TSA a punto de caducar, de punta a punta.
 
-### T-03.4 · Autovalidación tras sellar (`pdf-pades-python`)
+### T-03.4 · Autovalidación tras sellar
 
 - **Hecho:** nada más que `/ByteRange` (`main.py:287-289`) y la firma de prueba de `validate-cert`
   (`main.py:683-690`).
@@ -839,7 +839,7 @@ tarea encontrará al empezar.
   - formato del informe JSON y su almacenamiento junto al documento (backend);
   - presupuesto de tiempo: validar añade descargas OCSP si no se reutiliza lo ya reunido.
 
-### T-03.5 · Firma con HSM o PKCS#11 (`pdf-pades-python`, revisión H)
+### T-03.5 · Firma con HSM o PKCS#11 (revisión humana)
 
 - **Hecho:**
   - `.p12` con la contraseña por Docker secret (`ENGINE_CERT_PASSWORD_FILE`, `settings.py:99-112`,

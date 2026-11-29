@@ -1,147 +1,59 @@
 # ClinicSign — Plan de remediación y robustez
 
-Nov 28, 2026 · @Oriol
+Versión del 2026-11-29 · @Oriol · contrastada con el código de `main`
 
-> **Sistema de agentes retirado (2026-11-29).** Este plan se diseñó para un equipo de agentes de Claude Code (orquestador y subagentes). Se retiró por decisión de obonetm tras cerrar la fase −1 y empezar la fase 0 (T-01.0, T-03.0 y T-03.6 hechas). Las secciones sobre el orquestador, el backlog y `scripts/agents/` quedan como registro; las órdenes de cada tarea siguen valiendo para quien las ejecute. Los diarios de las tareas hechas están en `docs/historial-tareas/` y las reglas vigentes en AGENTS.md.
+Para pasar de un MVP sólido a un producto hospitalario hay que cerrar 10 puntos débiles (PD-01 a PD-10) en 4 fases, precedidas de una fase −1 de preparación, ya cerrada. Las fases 0 y 1 (custodia biométrica, valor legal, PostgreSQL y PKI) son bloqueantes para cualquier despliegue con pacientes reales.
 
-> **Estado real del código (2026-11-28).** Este plan se escribió a partir del README. El repositorio ya tiene parte de lo que pide: cada tarea de reconocimiento (T-xx.0) debe partir de esta tabla, comprobarla en el código y ajustar las órdenes de su PD en lugar de rehacer lo que existe. Detalle de cada punto en `AUDITORIA.md`, `docs/FUNCIONALIDADES.md` y `docs/PLAN_EVOLUCION_FIRMA.md`. El producto se llama ClinicSign: los identificadores `clinicsign-*`, `clinicsign_…`, `X-ClinicSign-*` y `CLINICSIGN-BIO-v2` que cita esta tabla llegan a `main` con la PR obonetm/signprint#1 (hasta entonces, `cps-*`).
->
-> | Tarea o PD | Qué existe ya | Qué falta o hay que ajustar |
-> | --- | --- | --- |
-> | T-00.4 CI | `.github/workflows/ci.yml` con jobs por paquete (backend, tablet, motor, custodio, agente, SDK, shellcheck, imágenes Docker) y E2E manual | Postgres de servicio, `e2e-smoke`, protección de rama |
-> | T-00.6 Estados | Estados en `DOCUMENT_STATUS` (`backend/src/constants.ts`); desde T-00.6, tabla de transiciones y `transition()` en `backend/src/domain/documentState.ts`, único que escribe el estado (test guardián) | Estados del Anexo A que dependen de otras tareas o de ADR; diferencias con el código decididas en el ADR-0009 (subsección «Estado real» del Anexo A); D3 (IT no reclama) pendiente de aplicar |
-> | T-00.7a/b Configuración | Backend validado al arrancar con zod (`backend/src/lib/env-schema.ts`, ya era zod; T-00.7a lo pasa a `backend/src/config-schema.ts` + `config.ts` y centraliza la lectura); motor con `EngineSettings` (`dataclass` en `python-pdf-engine/engine_config.py`, no pydantic) | Decidir si se migra a zod/pydantic o se completa lo existente; Anexo C |
-> | T-00.8 Contratos | OpenAPI 3.1 de la API v1 (`backend/src/services/openapi.ts`); vectores dorados compartidos en `shared/contract-vectors.json` | JSON Schema del Anexo B en `docs/contracts/` |
-> | PD-01 Custodia | Captura enriquecida y vínculo del vector al documento con AAD `CLINICSIGN-BIO-v2` (tablet y backend); herramienta `tools/biometric-escrow` (Shamir 2 de 3, descifrado con acta); modo custodia con `BIOMETRIC_SERVER_KEY=false` | El backend aún puede generar y guardar la clave privada (`biometric-key.service.ts`); sobre como adjunto bajo el sello, historial de claves públicas firmado |
-> | PD-03 Valor legal | `TSA_POLICY=strict\|fallback`; PAdES B-LTA opcional (`PADES_LEVEL`) con renovación programada del sello de archivo; avisos de caducidad del certificado | TSA obligatoria con cola y estado propio, autovalidación tras sellar, PKCS#11, control de reloj |
-> | PD-04 HIS | API v1 con claves por departamento (`clinicsign_…`), `externalId` y datos del paciente; webhooks firmados (`X-ClinicSign-*`) con cola persistente y reintentos; SDK TypeScript y .NET; extracción de NHC/DNI del texto del PDF | Confirmación de identidad en la tablet, QR/DataMatrix, conectores FHIR/HL7/carpeta (pendiente del ADR y de H-04) |
-> | PD-05 Agente Windows | `AGENT_KEY` por departamento; `install.bat` con SHA-256 del ejecutable; subida robusta (120 s, `Retry-After`, sin duplicar lo ya subido); `AGENT_CA_FILE` | Identidad por equipo con mTLS, servicio y MSI, impresora virtual, actualización firmada |
-> | PD-06 TLS | Proxy nginx con HSTS y CSP; certificados autofirmados de `setup-install.sh` | PKI interna, ACME, guía MDM, alertas de caducidad TLS |
-> | PD-07 Offline | Cola de firmas en IndexedDB con reenvío también sin Background Sync; los conflictos ya no guardan firmas ni tokens; inventario de dispositivos con bloqueo de tablet perdida | Cifrado de la cola, límites de caché, control de desfase de reloj |
-> | PD-08 Auditoría | Cadena de hash por departamento (`chainSeq`, `prevHash`, `hash`) con verificación y exportación CSV desde el panel de IT | Solo anexión en BD, lotes Merkle, ancla externa con TSA, verificador independiente |
-> | PD-09 Menores | Cambio obligatorio de las credenciales iniciales; 2FA TOTP para IT y SuperAdmin (obligatorio con `ADMIN_2FA_REQUIRED`); logs JSON con pino y redacción de datos personales; 15 E2E de Playwright | `/setup` con token de un solo uso (hoy las credenciales iniciales salen en el log), `--legacy-peer-deps`, `@smoke`, métricas, SBOM |
-> | PD-10 RGPD/ENS | Conservación configurable (`RETENTION_YEARS`, 5 años) con purga diaria; texto informativo antes de firmar, copiado a las evidencias; derecho de acceso por NHC o DNI con exportación ZIP; borrador técnico de EIPD en `docs/EIPD_FIRMA_BIOMETRICA.md` | Retención por tipo documental, firma sin biometría, matriz ENS |
+## Cómo leer este plan
 
-## Resumen y cómo usar este plan
+Cada punto débil sigue la misma estructura:
 
-Para pasar de un MVP sólido a un producto hospitalario hay que cerrar 10 puntos débiles en 4 fases, precedidas de una fase −1 de preparación. Las fases 0 y 1 (custodia biométrica, valor legal, PostgreSQL y PKI) son bloqueantes para cualquier despliegue con pacientes reales.
-
-Cada punto débil (PD-01 a PD-10) sigue la misma estructura:
-
-- **Problema**: qué falla hoy y por qué importa.
+- **Problema**: qué falla y por qué importa.
 - **Solución propuesta**: la arquitectura objetivo y por qué es la adecuada frente a las alternativas.
-- **Tareas para agentes**: órdenes numeradas (T-xx.y), cada una ejecutable por un agente de IA en una rama propia, con archivos afectados, pasos y criterios de aceptación verificables.
-- **Pruebas**: qué tests nuevos deben existir y pasar en CI.
+- **Desfases con el código**: dónde la orden original no encaja con lo que ya existe. Estas notas mandan sobre la orden.
+- **Tareas**: órdenes numeradas (T-xx.y) con archivos, pasos y criterios de aceptación. Bajo cada una, su **estado real** comprobado en el código el 2026-11-29: *Hecha*, *Parcial* (existe una base y falta lo que se indica) o *Pendiente*.
+- **Pruebas en CI**: qué tests deben existir y pasar.
 
-El trabajo lo ejecuta un equipo de subagentes de Claude Code dirigido por un agente orquestador. El orquestador lee el backlog, lanza cada tarea con el subagente especialista en una rama y un worktree propios, guarda el progreso en archivos de estado y reanuda solo tras una interrupción o al agotarse el límite de uso. Las personas solo hacen las tareas H-xx, deciden lo que está en Decisiones pendientes y fusionan los PR marcados con revisión humana.
+El plan se escribió el 2026-11-28 a partir del README; esta versión lo contrasta con el código. El análisis detallado de PD-01 y PD-03 está en `docs/pd-01-recon.md` y `docs/pd-03-recon.md`, el registro de las tareas ya hechas en `docs/historial-tareas/` y la auditoría de partida en `AUDITORIA.md`.
 
-Este plan parte solo del README del repositorio. Antes de ejecutar, el primer agente de cada PD debe hacer la tarea de **reconocimiento** (T-xx.0) para confirmar el estado real del código y ajustar las rutas de archivo.
+Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR que fusiona una persona. Las reglas del repositorio (definición de hecho, prohibiciones, estilo) están en `AGENTS.md`.
 
-## Cómo arrancar (tarea humana H-00)
+## Estado general (2026-11-29)
 
-Una persona tarda unos 30 minutos en dejarlo todo en marcha. Después, los agentes trabajan solos hasta que necesitan una decisión o una tarea humana.
+| Bloque | Fase | Hechas | Parciales | Pendientes | Situación |
+| --- | --- | --- | --- | --- | --- |
+| Preparación | −1 | 6 | 3 | 0 | Cerrada; quedan flecos (protección de rama, D3, prueba de 1 h). |
+| PD-01 | 0 | 1 | 4 | 2 | Cifrado v2 con AAD hecho; la privada sigue en el servidor. |
+| PD-03 | 0 | 2 | 2 | 6 | Control de reloj hecho; falta B-LT, TSA obligatoria y autovalidación. |
+| PD-02 | 1 | 0 | 3 | 8 | Sin empezar; hay filtro por tenant en la aplicación, sin RLS. |
+| PD-05 | 1 | 0 | 2 | 11 | Agente con clave por departamento y subida robusta; sin mTLS ni servicio. |
+| PD-06 | 1 | 0 | 3 | 2 | TLS 1.2/1.3 y HSTS; sin PKI ni guía MDM. |
+| PD-09 | 1 | 0 | 3 | 5 | TOTP y logs JSON; credenciales en el log, sin E2E automático. |
+| PD-04 | 2 | 0 | 6 | 6 | API v1, webhooks y SDK ya existen con otro diseño; faltan conectores HIS. |
+| PD-07 | 2 | 0 | 3 | 6 | Inventario y bloqueo de tablets; la cola offline va en claro. |
+| PD-08 | 2 | 0 | 2 | 4 | Cadena de hash por departamento; sin anclaje externo. |
+| PD-10 | 0 a 3 | 3 | 3 | 1 | Derecho de acceso y EIPD hechos; falta retención por tipo y ENS. |
+| **Total** | | **12** | **34** | **51** | |
 
-1. **Exportar el plan al repositorio.** Descargue este documento como Markdown y guárdelo como `docs/PLAN_REMEDIACION.md` en una rama `pd-00/bootstrap`. Los agentes no leen este documento: leen esa copia. Si el plan cambia, se vuelve a exportar y se hace commit.
-2. **Preparar una máquina siempre encendida.** Una VM o servidor de desarrollo (no un portátil que se suspende) con Docker, Node 22, Python 3.11, `gh` autenticado con permisos de PR, `tmux` y Claude Code actualizado. Sin datos reales de pacientes ni secretos de producción.
-3. **Activar la continuación automática.** En Claude Code, `/config` → activar *Continue automatically at usage limit* (en `~/.claude/settings.json` es `"autoContinueAtUsageLimit": true`). Compruébelo en su versión: el nombre exacto puede variar.
-4. **Crear los archivos de la pestaña Configuración Claude Code** (AGENTS.md, CLAUDE.md, `.claude/agents/`, `.claude/settings.json`, `scripts/agents/`) o pedirle al orquestador que lo haga como tarea T-00.1 a partir de `docs/PLAN_REMEDIACION.md`.
-5. **Crear las etiquetas de GitHub** `agente`, `seguridad`, `esquema`, `necesita-humano`, `fase-m1` … `fase-3`, y proteger `main` (PR obligatorio, CI verde obligatorio, sin push directo).
-6. **Lanzar el orquestador** dentro de tmux: `tmux new -s agentes` y luego `./scripts/agents/run-orchestrator.sh`. Se puede cerrar la conexión; tmux mantiene la sesión viva.
-7. **Revisar una vez al día:** issues con etiqueta `necesita-humano`, PR que piden revisión humana y `docs/agents/BACKLOG.md`.
+Lo más importante según el estado real:
 
-## Convenciones comunes para los agentes
-
-Las reglas obligatorias, la definición de hecho y las prohibiciones viven en el archivo `AGENTS.md` de la raíz del repositorio, que Claude Code carga en cada sesión a través de `CLAUDE.md`. Su contenido completo está en la pestaña Configuración Claude Code. Ya no hace falta pegar ningún bloque en las órdenes: cada orden del plan se ejecuta tal cual.
-
-## Equipo de agentes de Claude Code
-
-Nueve subagentes especialistas y un orquestador cubren todo el backlog. Cada uno es un archivo en `.claude/agents/` con su modelo, herramientas y permisos (definiciones completas en la pestaña Configuración Claude Code). Se asigna por área de código y por riesgo: lo criptográfico, legal o de aislamiento de datos va a Opus; lo rutinario, a Sonnet para ahorrar límite de uso.
-
-| Agente | Modelo | Ámbito exclusivo | Por qué este reparto |
-| --- | --- | --- | --- |
-| `orquestador` | Opus | Backlog, estado, delegación, PR e issues. No escribe código de producto. | Necesita razonar sobre dependencias y decidir qué se puede paralelizar. |
-| `db-postgres` | Opus | `backend/prisma/`, migraciones SQL, RLS, roles, scripts de migración de datos | Un error aquí filtra datos entre departamentos o corrompe la auditoría. |
-| `pdf-pades-python` | Opus | `python-pdf-engine/`, `tools/biometric-escrow/`, `tools/audit-verify/`, PKI de prueba | PAdES, TSA, OCSP y criptografía: código con validez legal. |
-| `backend-node` | Sonnet (Opus si la tarea lleva revisión de seguridad) | `backend/src/` salvo Prisma, API, trabajos programados, conectores HIS | Mucho volumen de código estándar de Express y TypeScript. |
-| `frontend-pwa` | Sonnet (Opus para T-01.2a y T-07.1) | `frontend-tablet/`: UI, service worker, Dexie, WebCrypto | React y PWA; las dos tareas de cifrado suben de modelo. |
-| `windows-agent` | Sonnet | `windows-agent/`, empaquetado, MSI, servicio, impresora virtual | Ecosistema Windows muy específico y aislado del resto. |
-| `devops-infra` | Sonnet | `docker-compose*.yml`, `proxy/`, `scripts/` (salvo `scripts/agents/`), `.github/workflows/`, observabilidad | Configuración declarativa con pruebas automatizables. |
-| `qa-e2e` | Sonnet | `e2e-tests/`, infraestructura de tests, pruebas de carga (k6) | Separa a quien escribe el código de quien lo prueba de punta a punta. |
-| `security-reviewer` | Opus | Solo lectura: revisa PR y comenta. No edita archivos. | Un revisor que no ha escrito el código detecta lo que el autor no ve. |
-| `docs-compliance` | Sonnet | `docs/`, README, guías, EIPD, matriz ENS, ADR | Redacción técnica y de cumplimiento a partir del código ya hecho. |
-
-Reglas de ámbito: un agente solo modifica archivos de su ámbito exclusivo. Si una tarea necesita tocar otra área, el backlog la divide en subtareas para cada agente. Si aun así hace falta un cambio pequeño fuera del ámbito (por ejemplo, una variable nueva en `.env.example`), se permite y se justifica en el PR.
-
-## Protocolo de ejecución autónoma
-
-Todo el estado vive en el repositorio, no en la memoria de una sesión. Así, cualquier interrupción (límite de uso, contexto lleno, caída de la máquina) se recupera leyendo archivos, sin rehacer trabajo.
-
-### Fuentes de verdad
-
-- `docs/PLAN_REMEDIACION.md`: este plan exportado. Contiene las órdenes de cada tarea.
-- `docs/agents/BACKLOG.md`: una fila por tarea con estado (`pendiente`, `en_curso`, `en_revision`, `bloqueada`, `hecha`), agente, rama, PR y fecha. Solo lo edita el orquestador, en la rama agents/estado con push directo (sin PR), para no generar un PR por cada cambio de estado.
-- `docs/historial-tareas/<ID>.md`: diario de cada tarea (plantilla en la pestaña Configuración Claude Code): objetivo, pasos hechos con su commit, **siguiente paso**, decisiones y bloqueos.
-- Git: la rama `pd-XX/<ID>` y sus commits son el progreso real.
-
-### Ciclo del orquestador
-
-1. Lee BACKLOG.md y los PR abiertos (`gh pr list`). Marca `hecha` las tareas cuyo PR esté fusionado.
-2. Elige tareas `pendiente` cuyas dependencias estén todas `hecha`, por orden de fase y luego de ID.
-3. Aplica los límites de paralelismo (abajo) y delega cada tarea a su agente con `isolation: worktree` y esta orden: «Ejecuta la tarea \<ID> de docs/PLAN\_REMEDIACION.md. Estado en docs/historial-tareas/\<ID>.md.»
-4. Cuando el agente termina, comprueba la definición de hecho, lanza `security-reviewer` si la columna Revisión incluye SR y actualiza BACKLOG.md.
-5. Fusión: si la CI y la revisión de seguridad están en verde, etiqueta el PR `listo-para-fusionar` (y además `necesita-humano` si la tarea exige revisión humana) y sigue con otra tarea. Ningún agente fusiona: sin protección de rama en `main` (plan gratuito de GitHub), todas las PR las fusiona una persona.
-6. Repite hasta que no queden tareas desbloqueadas. Entonces escribe un resumen en `docs/agents/INFORME.md` y termina.
-
-### Límites de paralelismo
-
-- Máximo 3 tareas `en_curso` a la vez.
-- Máximo 1 tarea con marca **Esquema** (toca `schema.prisma` o migraciones) en curso o en revisión. Las migraciones se serializan siempre, para evitar conflictos de orden.
-- Nunca dos tareas del mismo agente sobre el mismo directorio a la vez.
-- Antes de abrir el PR, el agente actualiza su rama con `main` (merge, no rebase) y vuelve a ejecutar los tests.
-
-### Puntos de control obligatorios
-
-Cada agente, después de cada paso lógico (y como máximo cada 20 minutos de trabajo):
-
-1. Hace commit `wip(<ID>): <qué se hizo>` y `git push` de la rama.
-2. Actualiza `docs/historial-tareas/<ID>.md`: paso hecho, hash del commit y **siguiente paso** concreto.
-
-Un hook `Stop` impide terminar con cambios sin commit (pestaña Configuración Claude Code).
-
-### Qué hacer cuando se agota el límite de uso
-
-Instrucción para todos los agentes (también en AGENTS.md): **si se agota el límite de uso o de tokens, el trabajo no se abandona ni se da por terminado. Se espera a que el límite se restablezca y se continúa exactamente desde el «Siguiente paso» del archivo de estado, sin repetir pasos ya registrados en commits.**
-
-Esto se garantiza en tres capas, de la más simple a la de respaldo:
-
-1. **Continuación nativa de Claude Code.** Con *Continue automatically at usage limit* activado, al llegar al límite de sesión Claude Code espera en la sesión abierta y retoma la tarea al restablecerse. Requisito: la sesión debe seguir abierta, por eso se ejecuta dentro de tmux en una máquina que no se suspende. En la app de escritorio, la casilla equivalente es *Auto-continue when limits reset*.
-2. **Script vigilante `scripts/agents/run-orchestrator.sh`.** La espera nativa tiene límites: no cubre el límite semanal cuando el restablecimiento está a más de 24 horas, deja de reintentar tras varios topes seguidos y se pierde si el proceso muere. El script relanza el orquestador en modo no interactivo (`claude -p`). Si la salida indica límite de uso, duerme hasta la hora de restablecimiento (o en intervalos de 30 minutos si no la puede leer) y vuelve a lanzar con una orden de reanudación. Si es otro error, reintenta 3 veces con espera creciente y después abre un issue `necesita-humano`.
-3. **Reanudación sin memoria.** Aunque la conversación se pierda del todo, la orden de reanudación hace que el orquestador relea BACKLOG.md y los archivos de estado. Cada subagente retoma su tarea desde el último punto de control.
-
-Lo mismo se aplica cuando se llena la ventana de contexto: tras la compactación automática, el agente relee su archivo de estado antes de seguir.
-
-### Cuándo parar y pedir ayuda
-
-Un agente marca su tarea `bloqueada`, abre un issue `necesita-humano` con la pregunta concreta y pasa a otra tarea cuando:
-
-- La orden contradice el código real o una decisión de un ADR.
-- Necesita una decisión de la sección Decisiones pendientes que no está tomada.
-- Necesita credenciales, un servicio externo real o una tarea H-xx no terminada.
-- Los tests fallan tres veces seguidas por la misma causa sin un arreglo claro.
+1. **La fase 0 está a medio hacer.** El servidor sigue generando la clave privada biométrica (T-01.1) y no hay sellado B-LT ni TSA obligatoria (T-03.1, T-03.2): son los dos bloqueos legales para pacientes reales.
+2. **PyMuPDF (AGPL-3.0) sigue en el motor.** El ADR-0008 está sin formalizar; la orientación del responsable es sustituirlo por bibliotecas permisivas, sin dependencias comerciales. Afecta a T-01.3 y a todo el motor.
+3. **PD-02 (PostgreSQL) no ha empezado** y bloquea PD-04, PD-07, PD-08 y parte de PD-05.
+4. **Mucho de las fases 1 a 3 ya existe con otro diseño** (API v1 para el HIS, cola de webhooks, inventario de tablets, derecho de acceso, EIPD): las órdenes se ajustan a lo que hay en lugar de rehacerlo (ver «Desfases» de cada PD).
+5. **La CI de GitHub no corre** mientras no haya créditos de Actions: hasta entonces la definición de hecho se comprueba en local.
 
 ## Hoja de ruta por fases
 
-El trabajo se ordena en 4 fases con un hito de salida cada una, precedidas de la fase −1 de preparación (sección siguiente), que no aparece en el diagrama. Una fase empieza cuando se cumple el hito anterior; PD-10 avanza en paralelo desde el principio. No se fijan fechas: dependen del tamaño del equipo y de lo que revelen las tareas de reconocimiento.
+Una fase empieza cuando se cumple el hito de la anterior; PD-10 avanza en paralelo desde la fase 0. No se fijan fechas.
 
-| Fase | Contenido | Hito de salida |
-| --- | --- | --- |
-| −1 Preparación | T-00.x | Equipo de agentes, backlog, PKI de prueba, CI y especificaciones en main |
-| 0 Legal y custodia | PD-01, PD-03 | Firmas con valor legal, biometría custodiada |
-| 1 Plataforma segura | PD-02, PD-05, PD-06, PD-09 | Listo para piloto con pacientes reales |
-| 2 Producto clínico | PD-04, PD-07, PD-08 | Auditoría externa de seguridad superada |
-| 3 Escala y cierre | Alta disponibilidad, ENS y EIPD validadas | Producción general |
-
-PD-10 (RGPD y ENS) avanza en paralelo desde la fase 0.
+| Fase | Contenido | Hito de salida | Estado |
+| --- | --- | --- | --- |
+| −1 Preparación | T-00.x | PKI de prueba, CI, contratos, configuración validada y ADR en `main` | Cerrada, con flecos |
+| 0 Legal y custodia | PD-01, PD-03 | Firmas con valor legal, biometría custodiada | En curso |
+| 1 Plataforma segura | PD-02, PD-05, PD-06, PD-09 | Listo para piloto con pacientes reales | Por empezar (bases parciales) |
+| 2 Producto clínico | PD-04, PD-07, PD-08 | Auditoría externa de seguridad superada | Por empezar (bases parciales) |
+| 3 Escala y cierre | Alta disponibilidad, ENS y EIPD validadas | Producción general | Por empezar |
 
 Dependencias que obligan a este orden:
 
@@ -149,25 +61,23 @@ Dependencias que obligan a este orden:
 - PD-02 (PostgreSQL) antes de PD-04, PD-07 y PD-08: las tablas nuevas (outbox, dispositivos, anclas) se crean ya en PostgreSQL y con RLS.
 - PD-01 antes de PD-07: la cola offline debe guardar ya el sobre biométrico v2.
 - PD-06 antes de PD-05 y PD-07: los agentes y las tablets necesitan confiar en la CA interna.
-- Dentro de cada PD, la tarea T-xx.0 de reconocimiento va siempre primero; el resto puede repartirse entre varios agentes en paralelo si no tocan los mismos archivos.
+- Dentro de cada PD, la tarea T-xx.0 de reconocimiento va primero; el resto puede hacerse en paralelo si no toca los mismos archivos.
 
-## Fase −1 Preparación
+## Fase −1 Preparación (cerrada)
 
-**Va antes de la fase 0 y desbloquea todo lo demás.** Crea la infraestructura compartida que, si no, cada agente reinventaría a su manera. Hito de salida: los 9 agentes, el backlog, la PKI de prueba, la CI y las especificaciones comunes están en `main`.
+Creó la infraestructura compartida. Todas sus PR están fusionadas; el detalle de cada tarea está en `docs/historial-tareas/`.
 
-1. **T-00.1 Bootstrap del equipo de agentes** · `orquestador` · revisión humana. Orden: «Crea en la raíz AGENTS.md y CLAUDE.md (con la línea `@AGENTS.md`), `.claude/agents/*.md`, `.claude/settings.json`, `scripts/agents/run-orchestrator.sh`, `scripts/agents/checkpoint-guard.sh`, `scripts/agents/protect-paths.sh` y la plantilla `docs/historial-tareas/_PLANTILLA.md`, copiando literalmente los contenidos de la sección Configuración de Claude Code de docs/PLAN\_REMEDIACION.md. Crea la rama agents/estado y genera en ella docs/agents/BACKLOG.md con todas las filas de la tabla del Backlog de agentes, en estado `pendiente`, y marca T-00.1 como `en_revision`.»
-   - Aceptación: `claude --agent orquestador -p "lista los agentes disponibles"` devuelve los 10; BACKLOG.md tiene una fila por tarea; los scripts pasan `shellcheck`.
-2. **T-00.2 Registro de decisiones** · `docs-compliance` · revisión humana. Orden: «Crea docs/adr/ con la plantilla MADR y un ADR por cada fila de Decisiones pendientes (ADR-0001 a ADR-0008), en estado `propuesta`, con las opciones y la recomendación del plan. Los agentes no ejecutan tareas bloqueadas por un ADR hasta que una persona lo marque `aceptada`.»
-3. **T-00.3 PKI de prueba compartida** · `pdf-pades-python` · revisión SR. Orden: «Crea tests/pki/ con un generador (Python, cryptography) que produzca de forma reproducible: CA raíz, CA intermedia, certificado de sello de departamento, CA de agentes, certificado TLS de servidor, TSA RFC 3161 de prueba y respondedor OCSP de prueba (como servicios en un docker-compose.test.yml o con pyHanko testing tools). Expón fixtures para pytest y un helper Node para jest que lean los mismos archivos. Nada de esto se usa fuera de tests.»
-   - Aceptación: un PDF firmado en tests con esta PKI valida con pyHanko; el helper de Node carga los certificados.
-4. **T-00.4 CI base** · `devops-infra`. Orden: «Reorganiza .github/workflows/ci.yml en jobs paralelos por paquete con caché, añade el servicio postgres:16 disponible para los tests (aún opcional), un job `e2e-smoke` (vacío hasta T-09.3) y marca como obligatorios en la protección de rama los checks de tipos, lint y tests.»
-5. **T-00.5 Auditoría de licencias** · `docs-compliance` · revisión humana. Orden: «Genera el inventario de licencias de las dependencias de los tres servicios (license-checker, pip-licenses). Señala toda licencia copyleft fuerte. PyMuPDF es AGPL-3.0: describe en docs/LICENCIAS.md las dos salidas (licencia comercial de Artifex o sustitución por pypdf/pikepdf para aplanado y pypdfium2 para renderizado) y el esfuerzo de cada una. Añade a la CI un chequeo que falle si entra una licencia no permitida.»
-6. **T-00.6 Máquina de estados del documento** · `backend-node` · Esquema. Orden: «Implementa el Anexo A de docs/PLAN\_REMEDIACION.md como módulo único `backend/src/domain/documentState.ts`: enum de estados, tabla de transiciones permitidas con el actor que puede provocarlas y una función `transition(doc, evento, actor)` que lanza error si no está permitida y registra la auditoría. Migración para el enum. Todo cambio de estado del código existente pasa por esta función.»
-   - Aceptación: test que recorre la matriz completa de estados × eventos.
-7. **T-00.7a Configuración validada del backend** · `backend-node`. Orden: «Centraliza toda la configuración en `backend/src/config.ts` con zod según el Anexo C; el proceso no arranca si falta una variable obligatoria o tiene un valor inválido. Genera `.env.example` a partir del esquema.»
-8. **T-00.7b Configuración validada del motor** · `pdf-pades-python`. Orden: igual que T-00.7a con pydantic-settings en `python-pdf-engine/settings.py`.
-9. **T-00.8 Contratos** · `backend-node`. Orden: «Crea docs/contracts/ con los JSON Schema del Anexo B (sobre biométrico v2, eventos de auditoría, mensaje outbox) y el esqueleto OpenAPI 3.1 de la API existente generado desde las rutas. Añade validación en CI de que los ejemplos cumplen los esquemas.»
-10. **T-00.9 Línea base de rendimiento** · `qa-e2e`. Orden: «Crea e2e-tests/load/ con escenarios k6 de los objetivos no funcionales (subida de PDF, apertura en tablet, firma y sellado, 40 tablets en WebSocket). Ejecútalos contra el stack actual y guarda los resultados en docs/rendimiento-base.md como referencia.»
+| ID | Tarea | Estado | Resultado y flecos |
+| --- | --- | --- | --- |
+| T-00.2 | Registro de decisiones | Hecha | `docs/adr/` con plantilla MADR y ADR-0001 a 0009. Aceptados: 0001, 0002, 0003 y 0009; el resto, en `propuesta`. |
+| T-00.3 | PKI de prueba compartida | Hecha | `tests/pki/`: generador reproducible, TSA y OCSP de prueba dentro del proceso, fixtures de pytest y helper de jest (`backend/src/__tests__/test-pki.ts`). Solo para tests. |
+| T-00.4 | CI base | Parcial | Jobs por paquete con caché, servicio postgres:16 (sin usar hasta PD-02) y job `e2e-smoke` vacío (hasta T-09.3). La protección de rama no está disponible en el plan gratuito de GitHub: los checks están listados en `docs/PROTECCION_MAIN.md`. Sin créditos de Actions la CI no corre. |
+| T-00.5 | Auditoría de licencias | Hecha | `docs/LICENCIAS.md`, `scripts/check-licenses.sh` y job `licenses`. Pendiente: decidir el ADR-0008 (PyMuPDF). |
+| T-00.6 | Máquina de estados del documento | Parcial | `backend/src/domain/documentState.ts`, único que escribe el estado, con test guardián y matriz completa (ADR-0009). Falta aplicar D3 (IT no reclama documentos) y el enum en BD, que llega con PD-02. |
+| T-00.7a | Configuración validada del backend | Hecha | zod en `backend/src/config-schema.ts`; `.env.example` generado con `npm run gen:env-example`. |
+| T-00.7b | Configuración validada del motor | Hecha | pydantic-settings en `python-pdf-engine/settings.py`. |
+| T-00.8 | Contratos | Hecha | `docs/contracts/`: JSON Schema, `futuro/` con el Anexo B y `openapi.json`, validados en jest. |
+| T-00.9 | Línea base de rendimiento | Parcial | `e2e-tests/load/` (4 escenarios k6 y TSA simulada) y `docs/rendimiento-base.md` con datos reales. Falta la prueba sostenida de 1 h. |
 
 ## PD-01 Custodia de la clave privada biométrica
 
@@ -189,19 +99,32 @@ Custodia fuera de línea con cifrado híbrido y ligado al documento:
 
 Alternativa descartada: un HSM en el servidor. Protege la clave de robo, pero el servidor podría seguir pidiendo descifrados; para este caso de uso la custodia offline es más fuerte y más barata.
 
-### Tareas para agentes
+### Desfases con el código (2026-11-29)
+
+- T-01.2: la orden pide un formato de sobre nuevo (`wrappedKey`, AAD `documentId|pdfSha256|keyId`). El ADR-0001 manda mantener el sobre v2 actual (`encryptedKey`, vínculo `CLINICSIGN-BIO-v2`) y añadir `alg`. El Anexo B y `docs/contracts/futuro/` deben alinearse con el ADR.
+- T-01.1: un Docker secret global `biometric_public_keys` chocaría con las claves públicas por departamento que ya están en la BD, con panel de IT y auditoría. El `keyId` real es un hash SPKI, no `bio-AAAA-MM`. El criterio «grep de private sin resultados» es incompatible con detectar la privada al arrancar.
+- T-01.4: `generate` ya existe y el acta se genera siempre (`decrypt --case/--witness`), no con `--acta`. «Borrar la privada de memoria» no se puede garantizar en Python. Shamir está implementado a mano: hay que decidir revisión externa o librería auditada.
+- T-01.3 depende de ADR-0008: hoy el adjunto se escribe con PyMuPDF.
+
+### Tareas
 
 1. **T-01.0 Reconocimiento.** Orden: «Localiza todo el código que lee, escribe o usa `volumes/keys`, la clave biométrica o cualquier función de descifrado en backend/, python-pdf-engine/ y tools/biometric-escrow/. Entrega un informe en docs/pd-01-recon.md: qué clave hay en el servidor (pública, privada o ambas), qué algoritmo usa el frontend para cifrar, qué se incrusta en el PDF y si existe AAD ligado al documento. No cambies código.»
+   - **Estado (2026-11-29): Hecha.** Informe en `docs/pd-01-recon.md`.
    - Aceptación: informe con rutas y líneas exactas.
 2. **T-01.1 Eliminar la privada del servidor.** Orden: «Haz que el backend cargue solo una clave pública (PEM o JWK) desde un Docker secret `biometric_public_keys` (lista JSON de `{keyId, publicKey, activeFrom, custodianSignature}`). Elimina cualquier carga, generación o uso de clave privada biométrica en backend/ y python-pdf-engine/. Si al arrancar se detecta una privada en `volumes/keys`, el backend no arranca y registra un error que remite a docs/IT\_DEPLOYMENT\_GUIDE.md.»
+   - **Estado (2026-11-29): Pendiente.** Las claves de custodia ya son públicas y por departamento (tabla `BiometricKey`) y la importación rechaza privadas, pero el backend todavía **genera y carga** una privada RSA-3072 (`backend/src/services/biometric-key.service.ts`) y descifra (`decrypt()`); `BIOMETRIC_SERVER_KEY` vale `true` por defecto. Falta: no arrancar si hay privada, retirar la variable, subir `MIN_RSA_BITS` a 4096 y reescribir los tests que descifran.
    - Aceptación: `grep` de «private» en rutas de clave biométrica del servidor sin resultados; test que verifica que el arranque falla con privada presente.
 3. **T-01.2 Sobre cifrado v2 con AAD.** Orden: «En frontend-tablet/, implementa `encryptBiometric(vector, {documentId, pdfSha256, keyId})` con WebCrypto: AES-256-GCM con clave aleatoria, envoltura RSA-OAEP-SHA256 (o HPKE si hay librería auditada), AAD = documentId|pdfSha256|keyId. Formato del sobre: JSON versionado `{v:2, keyId, alg, wrappedKey, iv, aad, ciphertext}` en base64url. Mantén la lectura del formato v1 para firmas antiguas. El backend rechaza sobres cuyo pdfSha256 no coincida con el documento.»
+   - **Estado (2026-11-29): Parcial.** Sobre v2 hecho: AES-256-GCM + RSA-OAEP-SHA256 con AAD del vínculo `CLINICSIGN-BIO-v2` (`frontend-tablet/src/lib/crypto.ts`), y el backend ya rechaza un hash de PDF distinto (`biometric-binding.ts`). Falta: campo `alg`, exigir RSA ≥ 4096 y `keyId` en v2, política de fin de v1 y test de la herramienta de custodia con AAD alterado.
    - Aceptación: tests Vitest de cifrado; test jest de rechazo por hash distinto; test de la herramienta de custodia que descifra un sobre v2 y falla con AAD alterado.
 4. **T-01.3 Incrustar el sobre bajo el sello.** Orden: «En python-pdf-engine/, incrusta el sobre v2 como archivo adjunto `biometric-envelope.json` (AFRelationship=Data) antes de aplicar el sello PAdES. Añade un endpoint de verificación que confirme que el adjunto está cubierto por el rango de bytes firmado.»
+   - **Estado (2026-11-29): Parcial.** El sobre ya se adjunta antes del sello y queda cubierto (`python-pdf-engine/main.py`). Falta: `AFRelationship`/`/AF`, endpoint de verificación de cobertura, test que altere el adjunto y decidir el nombre (`biometric_data.b64` hoy).
    - Aceptación: test pytest que altera el adjunto y comprueba que la firma deja de validar.
 5. **T-01.4 Ceremonia de claves.** Orden: «En tools/biometric-escrow/, añade los comandos `generate` (genera par, reparte 2 de 3, exporta la pública firmada por el custodio y borra la privada de memoria), `rotate` y `decrypt --acta`. Documenta la ceremonia paso a paso en docs/CEREMONIA\_CLAVES.md: equipo aislado, testigos, dónde se guarda cada participación (sobre lacrado, caja fuerte distinta) y plantilla de acta.»
+   - **Estado (2026-11-29): Parcial.** `generate`, `split-existing` y `decrypt` con acta ya existen en `tools/biometric-escrow/escrow.py`, con tests 2 de 3 / 1 de 3. Falta: RSA 4096 (hoy 3072), comando `rotate`, exportar la pública firmada por el custodio y `docs/CEREMONIA_CLAVES.md`.
    - Aceptación: test que reconstruye con 2 de 3 y falla con 1; documento revisado por un humano.
 6. **T-01.5 Copias y documentación.** Orden: «Actualiza README, IT\_DEPLOYMENT\_GUIDE y scripts de copia: `volumes/keys` deja de existir; se respalda solo el historial de claves públicas.»
+   - **Estado (2026-11-29): Pendiente.** README, `setup-install.sh`, `scripts/backup.sh`/`restore.sh`, `docker-compose.yml` y `.env.example` siguen tratando `volumes/keys` como clave privada biométrica.
 
 ### Pruebas en CI
 
@@ -230,29 +153,41 @@ Alternativa descartada: un HSM en el servidor. Protege la clave de robo, pero el
 
 Se mantiene SQLite solo para desarrollo rápido si el equipo lo quiere; la CI debe ejecutar los tests contra PostgreSQL.
 
-### Tareas para agentes
+### Desfases con el código (2026-11-29)
+
+- T-02.3: la extensión de Prisma ya existe; hay que endurecerla (sin contexto no debe consultar, no respetar `tenantId` explícito ajeno, cubrir `/api/v1`, Socket.io y cron), no crearla.
+- T-02.1 no menciona el modo standalone (ejecutable con SQLite) ni el `Dockerfile`: hay que decidir si el standalone se mantiene.
+
+### Tareas
 
 1. **T-02.0 Reconocimiento.** Orden: «Inventaria backend/prisma/schema.prisma: modelos, cuáles tienen tenantId, índices, tipos específicos de SQLite y consultas `$queryRaw`. Lista en docs/pd-02-recon.md cada consulta Prisma que no filtra por tenantId y por qué.»
+   - **Estado (2026-11-29): Pendiente.** Dato útil: el único `$queryRaw` es el `SELECT 1` de salud; la copia usa `VACUUM INTO` (`scripts/backup.sh`).
 2. **T-02.1 Proveedor PostgreSQL.** Orden: «Cambia el datasource de Prisma a postgresql. Añade el servicio `db` (postgres:16-alpine) a docker-compose.yml con healthcheck, volumen `volumes/pg`, contraseña como Docker secret y sin `ports`. Regenera las migraciones como línea base nueva (`0001_init_postgres`). Convierte ids a uuid, fechas a timestamptz y campos JSON a jsonb.»
+   - **Estado (2026-11-29): Pendiente.** Prisma sigue en SQLite (14 migraciones); los JSON son `String`. La CI ya levanta postgres:16 sin usarlo. Ojo: el modo standalone (`backend/src/lib/prisma.ts`) y el `Dockerfile` fijan SQLite.
    - Aceptación: `npx prisma migrate deploy` limpio en una BD vacía; todos los tests jest pasan contra PostgreSQL.
 3. **T-02.2 Tests contra PostgreSQL.** Orden: «Sustituye la BD SQLite temporal por archivo de jest por Testcontainers (o un servicio postgres en CI) con un esquema por archivo de test. Actualiza .github/workflows/ci.yml.»
+   - **Estado (2026-11-29): Pendiente.** Los tests copian una plantilla SQLite por archivo (`backend/src/__tests__/global-setup.ts`).
 4. **T-02.3 Row-Level Security.** Orden: «Crea una migración SQL que active RLS y FORCE RLS en cada tabla con tenant\_id, con política basada en `current_setting('app.tenant_id', true)`. Crea los roles `app_user` (sin BYPASSRLS), `app_superadmin` y `app_migrator`. En el backend, añade un middleware que, tras autenticar, envuelva la petición en `prisma.$transaction` y ejecute `SET LOCAL app.tenant_id`. Usa una extensión de Prisma Client para que sea imposible consultar fuera de ese contexto.»
+   - **Estado (2026-11-29): Parcial.** Existe un filtro por tenant en la aplicación: extensión de Prisma (`backend/src/lib/tenant-filter.ts`) con AsyncLocalStorage (`resolve-tenant.ts`), y tests de aislamiento (`c4-tenant-isolation`, `spa8-tenant-filter`). No hay RLS ni `SET LOCAL`; sin contexto no filtra, un `tenantId` explícito se respeta y `/api/v1`, Socket.io y cron quedan fuera del contexto.
    - Aceptación: test que crea dos tenants, autentica como A y demuestra que ninguna ruta de la API devuelve datos de B, incluso llamando al repositorio sin filtro.
 5. **T-02.4 Migración de datos.** Orden: «Escribe scripts/migrate-sqlite-to-pg.ts: lee la BD SQLite existente, copia tabla a tabla en orden de dependencias, verifica recuentos y hashes por tabla, y recalcula la cadena de auditoría para comprobar que sigue íntegra. Modo `--dry-run` obligatorio antes del real.»
+   - **Estado (2026-11-29): Pendiente.** Se puede reutilizar `verifyAuditChain` (`backend/src/services/audit.service.ts`).
    - Aceptación: test con una BD SQLite de ejemplo; informe de verificación sin diferencias.
 6. **T-02.5 Copias y restauración.** Orden: «Sustituye en scripts/ la copia de volumes/db por pg\_dump cifrado con age o gpg y archivado WAL con pgBackRest. Añade scripts/restore-test.sh que restaura en un contenedor temporal y ejecuta comprobaciones de integridad (recuentos, cadena de auditoría, un PDF al azar valida).»
+   - **Estado (2026-11-29): Parcial.** Copia SQLite con `VACUUM INTO`, AES-256 y manifiesto SHA-256 (`scripts/backup.sh`) y restauración con comprobación (`scripts/restore.sh`). Falta todo lo de PostgreSQL (pg_dump, WAL, restauración en contenedor, job semanal).
 7. **T-02.6 Escalado horizontal.** Orden: «Añade el adaptador @socket.io/redis-adapter detrás de una variable `REDIS_URL` opcional y un servicio redis en compose (perfil `ha`). Verifica que no queda estado en memoria del proceso (colas, sesiones, bloqueos) y documenta los que haya.»
+   - **Estado (2026-11-29): Pendiente.** Estado en memoria a resolver antes de tener varias instancias: cerrojo de la cadena de auditoría (`audit.service.ts`; con dos réplicas se perderían eventos), límites de peticiones en memoria, caché de 30 s del estado de las tablets y `node-cron` duplicado.
 
-### División para agentes
+### Subdivisión
 
 T-02.1 y T-02.3 son demasiado grandes para una sesión y cruzan ámbitos. Se ejecutan así (las órdenes de arriba siguen siendo la referencia):
 
-- **T-02.1a** `devops-infra`: servicio `db` en compose, secreto de contraseña, healthcheck, volumen, sin puertos.
-- **T-02.1b** `db-postgres` · Esquema: datasource PostgreSQL, tipos (uuid, timestamptz, jsonb) y migración base `0001_init_postgres`.
-- **T-02.1c** `backend-node`: adaptar `$queryRaw`, ordenaciones y comparaciones que dependían de SQLite; todos los tests en verde contra PostgreSQL.
-- **T-02.3a** `db-postgres` · Esquema: migración con RLS, FORCE RLS, políticas y roles `app_user`, `app_superadmin`, `app_migrator`.
-- **T-02.3b** `backend-node`: middleware de contexto de tenant con `SET LOCAL` y extensión de Prisma Client que impide consultar fuera de él.
-- **T-02.3c** `qa-e2e`: test de fuga entre tenants generado recorriendo todas las rutas del router.
+- **T-02.1a**: servicio `db` en compose, secreto de contraseña, healthcheck, volumen, sin puertos.
+- **T-02.1b** · Esquema: datasource PostgreSQL, tipos (uuid, timestamptz, jsonb) y migración base `0001_init_postgres`.
+- **T-02.1c**: adaptar `$queryRaw`, ordenaciones y comparaciones que dependían de SQLite; todos los tests en verde contra PostgreSQL.
+- **T-02.3a** · Esquema: migración con RLS, FORCE RLS, políticas y roles `app_user`, `app_superadmin`, `app_migrator`.
+- **T-02.3b**: middleware de contexto de tenant con `SET LOCAL` y extensión de Prisma Client que impide consultar fuera de él.
+- **T-02.3c**: test de fuga entre tenants generado recorriendo todas las rutas del router.
 
 ### Pruebas en CI
 
@@ -279,18 +214,31 @@ T-02.1 y T-02.3 son demasiado grandes para una sesión y cruzan ámbitos. Se eje
 5. **Reloj del servidor**: NTP contra los servidores del hospital, con alarma si la deriva supera 1 segundo.
 6. **Certificado del departamento**: certificado de sello electrónico cualificado (persona jurídica), idealmente en un HSM o token PKCS#11. Si es un .p12, se guarda cifrado y solo lo descifra el motor.
 
-### Tareas para agentes
+### Desfases con el código (2026-11-29)
+
+- T-03.1: `PADES_LEVEL` y el `ValidationContext` ya existen, pero sin B-LT; hoy `PADES_LEVEL=B-LT` impide arrancar el motor. El nivel por defecto real es B-B, no B-T.
+- T-03.3: el endpoint y el trabajo ya existen como `renew-archive-timestamp` y la renovación de las 4:30; falta versionar y cubrir los B-LT.
+- T-03.2 y T-03.4 crean estados nuevos (`PENDIENTE_SELLO_TIEMPO`, `ERROR_SELLADO`): hace falta un ADR. El test con toxiproxy solo existe hoy contra la TSA real de DigiCert; debe usar la TSA de `tests/pki`.
+
+### Tareas
 
 1. **T-03.0 Reconocimiento.** Orden: «Describe en docs/pd-03-recon.md qué nivel PAdES produce hoy python-pdf-engine (B-B, B-T, B-LT), cómo se configura la TSA, qué pasa si la TSA falla y si se incrusta DSS. Adjunta la salida de `pyhanko sign validate --pretty-print` de un PDF de ejemplo.»
+   - **Estado (2026-11-29): Hecha.** Informe en `docs/pd-03-recon.md`.
 2. **T-03.1 Sellado B-LT.** Orden: «Configura pyHanko para firmar con `embed_validation_info=True`, `use_pades_lta=False` en la firma inicial, un `ValidationContext` con las raíces de confianza configuradas y `fetchers` de OCSP y CRL. Añade la variable `PADES_LEVEL` (B-T | B-LT | B-LTA, por defecto B-LT en producción). Si la red no permite OCSP, admite CRL precargadas desde `volumes/engine-cert/crl/`.»
+   - **Estado (2026-11-29): Pendiente.** Ya existen `PADES_LEVEL` (B-B/B-T/B-LTA) y un `ValidationContext`, pero no hay B-LT: `settings.py` lo rechaza y el DSS solo se incrusta en B-LTA; la revocación es `soft-fail` y, sin TSA, el nivel por defecto es B-B.
    - Aceptación: un PDF de prueba valida como B-LT con pyHanko usando una CA y TSA de test generadas en la suite.
 3. **T-03.2 TSA obligatoria con cola.** Orden: «Añade `TSA_REQUIRED=true` (por defecto en producción) y `TSA_URLS` (lista ordenada). Si ninguna responde, el backend marca el documento como `PENDIENTE_SELLO_TIEMPO`, no lo entrega como definitivo y lo reintenta con retroceso exponencial (1 min a 1 h). Alerta a IT tras 30 minutos sin TSA. La interfaz de la tablet muestra «firmado, pendiente de sello de tiempo».»
+   - **Estado (2026-11-29): Pendiente.** Existe `TSA_POLICY=strict|fallback` (503 en `strict`, auditoría `TSA_UNAVAILABLE`), con una sola TSA (DigiCert) y 5 s fijos. Falta `TSA_URLS`/`TSA_REQUIRED`, el estado pendiente, los reintentos, la alerta, el aviso en la tablet y el test con TSA local.
    - Aceptación: test de integración con toxiproxy que corta la TSA, comprueba el estado pendiente y la recuperación al volver.
 4. **T-03.3 Ampliación LTA programada.** Orden: «Crea en el backend un trabajo diario que seleccione los documentos cuyo último sello de tiempo caduque en menos de 180 días, llame a un endpoint nuevo del motor `/pdf/extend-lta` (añade DSS actualizado y DocTimeStamp) y guarde la nueva versión conservando las anteriores. Registra cada ampliación en la auditoría.»
+   - **Estado (2026-11-29): Parcial.** Ya existen `POST /api/pdf/renew-archive-timestamp` en el motor y la renovación diaria a las 4:30 con 180 días y auditoría (`archive-renewal.service.ts`). Falta conservar las versiones (hoy sobrescribe el PDF) e incluir los documentos B-LT.
    - Aceptación: test con un certificado de TSA de prueba a punto de caducar.
 5. **T-03.4 Autovalidación.** Orden: «Tras cada sellado o ampliación, valida el PDF con pyHanko y guarda el informe JSON junto al documento. Si la validación falla, el documento queda en `ERROR_SELLADO`, no se entrega y se alerta.»
+   - **Estado (2026-11-29): Pendiente.** Tras sellar solo se comprueba `/ByteRange`; un certificado revocado acaba hoy en B-T con 200.
 6. **T-03.5 Firma con HSM o PKCS#11.** Orden: «Añade soporte opcional `SIGNER_BACKEND=pkcs11` con `PKCS11_MODULE`, `PKCS11_SLOT` y el PIN como Docker secret, usando `pyhanko.sign.pkcs11`. Mantén .p12 como alternativa, cifrado en reposo.»
+   - **Estado (2026-11-29): Pendiente.** La contraseña del `.p12` ya va como Docker secret y cifrada en BD; el firmante está atado a `SimpleSigner`.
 7. **T-03.6 Control de reloj.** Orden: «Añade a verify-containers.sh y al endpoint de salud una comprobación de deriva NTP; documenta en la guía de IT que el host debe sincronizar con los NTP del hospital.»
+   - **Estado (2026-11-29): Hecha.** `backend/src/services/clock.service.ts` (SNTP), reloj en `/api/health`, bloque `[reloj]` en `scripts/verify-containers.sh` y guía de IT. La deriva degrada la salud (aviso, no alarma activa); el motor comparte el reloj del host.
 
 ### Pruebas en CI
 
@@ -322,27 +270,41 @@ El README no explica cómo se asocia el PDF al paciente ni adónde vuelve el fir
 4. **Bandeja de salida fiable (outbox)**: el envío al HIS se registra en una tabla `outbox` en la misma transacción que el sellado y un trabajador lo entrega con reintentos e idempotencia (clave = id del documento + versión). Nada se pierde si el HIS está caído.
 5. **Datos mínimos**: el sistema guarda solo NHC, episodio y nombre para mostrar; nada de diagnósticos.
 
-### Tareas para agentes
+### Desfases con el código (2026-11-29)
 
-1. **T-04.0 Descubrimiento con el cliente (humano).** Antes de programar, IT del hospital debe indicar qué HIS usa, qué interfaces expone (FHIR, HL7 v2, carpeta, API propia) y el identificador de paciente de referencia. Plantilla de preguntas en docs/pd-04-preguntas-his.md (la redacta el agente).
+- T-04.3: la API ya existe como `/api/v1/documents` con clave Bearer por departamento y su OpenAPI en `docs/contracts/openapi.json`; decidir si se adapta el plan o el código.
+- Identificación: hoy el texto del PDF es el método principal (con la API), no el último recurso; la estrategia de nombre de archivo no existe.
+- T-04.5: la outbox debe generalizar la cola de webhooks existente; el webhook firmado con HMAC del punto 3 ya está hecho.
+- T-04.1: `identificationMethod` choca con el campo homónimo de `SignatureSlot`; usar otro nombre.
+
+### Tareas
+
+1. **T-04.0 Descubrimiento con el cliente (humano).** Antes de programar, IT del hospital debe indicar qué HIS usa, qué interfaces expone (FHIR, HL7 v2, carpeta, API propia) y el identificador de paciente de referencia. Plantilla de preguntas en docs/pd-04-preguntas-his.md.
+   - **Estado (2026-11-29): Pendiente.** ADR-0006 recoge el contexto; falta la plantilla y las respuestas del hospital (H-04).
 2. **T-04.1 Modelo de datos.** Orden: «Añade a Document los campos `patientMrn`, `encounterId`, `patientDisplayName`, `documentType`, `sourceSystem`, `externalId` y `identificationMethod` (API | FILENAME | QR | TEXT | MANUAL). Migración Prisma nueva. Los documentos sin paciente identificado quedan en estado `PENDIENTE_IDENTIFICACION` y no aparecen en la bandeja de firma.»
+   - **Estado (2026-11-29): Parcial.** `Document.externalId` ya existe (único por departamento); NHC, DNI y nombre solo viven en el JSON `extractedMetadata`. Ojo: `identificationMethod` ya existe en `SignatureSlot` con otro significado.
 3. **T-04.2 Extractores de identificación.** Orden: «Implementa en el backend una interfaz `PatientIdentifier` con las estrategias nombre de archivo (plantilla configurable por tenant y regex validada), QR/DataMatrix (endpoint nuevo del motor con zxing-cpp o pyzbar sobre la primera página) y API. La configuración por tenant elige el orden. Cada estrategia devuelve el resultado y su confianza.»
+   - **Estado (2026-11-29): Parcial.** Hoy la identificación sale del texto del PDF por regex (`document-intelligence.service.ts`) o del campo `patient` de la API v1. Falta la interfaz común, la estrategia de nombre de archivo (`Template.filenamePattern` es el nombre de salida, no de entrada), el orden configurable, la confianza y el QR/DataMatrix.
    - Aceptación: tests por estrategia con PDF de ejemplo; test de que un nombre de archivo no válido acaba en `PENDIENTE_IDENTIFICACION`.
 4. **T-04.3 API de entrada para el HIS.** Orden: «Crea `POST /api/v1/integrations/documents` (multipart: PDF + metadatos JSON) autenticada con credencial de integración por tenant (OAuth2 client credentials o mTLS). Valida con zod y exige idempotencia por `externalId`. Publica el contrato en OpenAPI 3.1 en docs/api/.»
+   - **Estado (2026-11-29): Parcial.** Casi hecha con otro diseño: `POST /api/v1/documents` (multipart, zod, 409 por `externalId` duplicado, clave Bearer por departamento con permisos), OpenAPI 3.1 en `docs/contracts/openapi.json` y SDK TypeScript y .NET. Falta decidir si se adapta el plan o el código (ruta, OAuth2/mTLS) y los metadatos de episodio y tipo documental.
 5. **T-04.4 Confirmación en la tablet.** Orden: «En frontend-tablet/, añade antes del lienzo de firma una pantalla de confirmación con nombre, NHC parcial y tipo de documento. El profesional confirma; opcionalmente (configurable por plantilla) el paciente introduce su fecha de nacimiento y se compara con la del HIS. La confirmación se registra en la auditoría.»
+   - **Estado (2026-11-29): Parcial.** `SignerIdentityDialog` ya propone nombre y DNI del PDF y el profesional confirma. Falta la pantalla previa con NHC parcial y tipo, la fecha de nacimiento configurable y el evento de auditoría propio.
 6. **T-04.5 Outbox y conectores de salida.** Orden: «Crea la tabla `outbox` y un trabajador con reintentos exponenciales, cola de mensajes muertos y panel en IT. Implementa los adaptadores `FolderConnector`, `FhirConnector` (DocumentReference + Binary, autenticación configurable) y `Hl7MdmConnector` (MLLP, ACK obligatorio). Cada tenant configura uno o varios.»
+   - **Estado (2026-11-29): Parcial.** Ya hay una cola persistente de webhooks firmados con HMAC (`WebhookDelivery`, 7 reintentos con retroceso, estado FAILED) y su lista en el panel. Falta generalizarla a outbox en la misma transacción del sellado, entregar el PDF y los conectores de carpeta, FHIR y HL7.
    - Aceptación: tests con un servidor FHIR de prueba (HAPI FHIR en contenedor) y un receptor MLLP simulado; test de reintento tras caída.
 7. **T-04.6 Conciliación.** Orden: «Añade un informe diario para IT: documentos recibidos, firmados, entregados al HIS y pendientes por cada estado, con alerta si algo lleva más de 24 h sin entregar.»
+   - **Estado (2026-11-29): Pendiente.**
 
-### División para agentes
+### Subdivisión
 
-- **T-04.0** lo hace una persona (H-04); `docs-compliance` solo redacta la plantilla de preguntas.
-- **T-04.2a** `backend-node`: interfaz `PatientIdentifier` y estrategias de nombre de archivo y API. **T-04.2b** `pdf-pades-python`: endpoint de lectura QR/DataMatrix.
-- **T-04.5a** `backend-node` · Esquema: tabla `outbox`, trabajador, reintentos y cola de mensajes muertos.
-- **T-04.5b** `backend-node`: `FolderConnector`.
-- **T-04.5c** `backend-node`: `FhirConnector`, con test contra HAPI FHIR en contenedor.
-- **T-04.5d** `backend-node`: `Hl7MdmConnector` con receptor MLLP simulado.
-- **T-04.5e** `frontend-pwa`: panel de IT de la bandeja de salida (pendientes, errores, reintentar).
+- **T-04.0** lo hace una persona (H-04) con una plantilla de preguntas preparada por el equipo.
+- **T-04.2a**: interfaz `PatientIdentifier` y estrategias de nombre de archivo y API. **T-04.2b**: endpoint de lectura QR/DataMatrix.
+- **T-04.5a** · Esquema: tabla `outbox`, trabajador, reintentos y cola de mensajes muertos.
+- **T-04.5b**: `FolderConnector`.
+- **T-04.5c**: `FhirConnector`, con test contra HAPI FHIR en contenedor.
+- **T-04.5d**: `Hl7MdmConnector` con receptor MLLP simulado.
+- **T-04.5e**: panel de IT de la bandeja de salida (pendientes, errores, reintentar).
 - Solo se construye en primer lugar el conector que decida el ADR del conector HIS; los demás quedan `pendiente` hasta que un cliente lo necesite.
 
 ### Pruebas en CI
@@ -370,26 +332,39 @@ El README no explica cómo se asocia el PDF al paciente ni adónde vuelve el fir
 5. **Robustez de la subida**: esperar a que el archivo esté completo (tamaño estable y apertura exclusiva), validar que es PDF, subir con hash SHA-256 e idempotencia, mover a `enviados/` o `errores/` y reintentar con cola local si el servidor no responde.
 6. **Actualizaciones**: el servidor publica el manifiesto de la versión vigente firmado; el agente descarga, verifica firma y se actualiza en la ventana permitida.
 
-### Tareas para agentes
+### Desfases con el código (2026-11-29)
+
+- La `AGENT_KEY` ya es por departamento, no global: el riesgo real es no poder revocar un solo PC.
+- T-05.3: el agente usa `procesados/`, no `enviados/`, y ya espera a que el archivo esté completo.
+- T-05.4: el repositorio usa `@yao-pkg/pkg`, no Node SEA (ADR-0005), y hoy no hay servicio sino un `.bat` en la carpeta Inicio.
+
+### Tareas
 
 1. **T-05.0 Reconocimiento.** Orden: «Documenta en docs/pd-05-recon.md cómo se autentica hoy windows-agent (¿una AGENT\_KEY por PC, por tenant o global?), qué valida el backend, cómo detecta archivos completos y qué hace con errores.»
+   - **Estado (2026-11-29): Pendiente.** Trivial: ADR-0005 ya describe el agente.
 2. **T-05.1 CA interna de agentes y registro.** Orden: «En el backend, crea una CA intermedia de agentes (clave en Docker secret) y los endpoints `POST /api/v1/agents/enrollment-codes` (IT, devuelve código de un solo uso de 15 min) y `POST /api/v1/agents/enroll` (código + CSR → certificado de 1 año con tenantId y agentId en la extensión SAN URI). Modelo `Agent` con estado, última conexión, versión y hostname. Revocación desde el panel de IT.»
+   - **Estado (2026-11-29): Pendiente.** Solo existe la CA de agentes de la PKI de prueba (`tests/pki`).
    - Aceptación: test de registro, de código reutilizado (rechazado) y de agente revocado (rechazado en la siguiente subida).
 3. **T-05.2 mTLS en el proxy.** Orden: «Configura nginx con `ssl_verify_client optional` solo en la ubicación `/api/v1/agents/upload`, pasando el certificado verificado al backend en una cabecera que el proxy sobrescribe siempre. El backend obtiene tenant y agente del certificado y comprueba que no está revocado. Elimina AGENT\_KEY tras un periodo de transición configurable.»
+   - **Estado (2026-11-29): Pendiente.** Hoy hay una `AGENT_KEY` por departamento (hash en `Setting`, `agent-key.service.ts`), comprobada en `check-role.ts`. Lo que falta de verdad es poder revocar un solo PC.
 4. **T-05.3 Subida robusta.** Orden: «En windows-agent/, espera a tamaño estable durante 2 s y apertura exclusiva; valida la cabecera %PDF y un tamaño máximo; calcula SHA-256; sube con cabecera `Idempotency-Key`; mueve a `enviados/` o `errores/`; mantén una cola local persistente con reintentos. El backend rechaza duplicados por hash + agente.»
+   - **Estado (2026-11-29): Parcial.** El agente ya espera a que el archivo se estabilice, usa `procesados/` y `errores/`, evita resubidas y reintenta con `Retry-After` (`windows-agent/agent.js`). Falta apertura exclusiva, cabecera %PDF y tamaño máximo, SHA-256, `Idempotency-Key`, cola local persistente y el rechazo de duplicados en el backend.
 5. **T-05.4 Empaquetado como servicio.** Orden: «Genera un ejecutable único con Node SEA, instálalo como servicio con WinSW o node-windows y crea un MSI con WiX que: instala el servicio, crea la impresora virtual con guardado automático en `C:\ProgramData\ClinicalPrintSign\spool\{tenant}`, pide el código de registro y confía en la CA interna. Documenta la instalación silenciosa por GPO e Intune.»
+   - **Estado (2026-11-29): Parcial.** Hay ejecutable con `@yao-pkg/pkg` e `install.bat` con SHA-256 que arranca desde la carpeta Inicio del usuario. Falta servicio de Windows, MSI, impresora virtual, compilación en runner Windows y guía GPO/Intune.
 6. **T-05.5 Actualización firmada.** Orden: «Añade `GET /api/v1/agents/manifest` (versión, URL, sha256, firma Ed25519). El agente comprueba cada 6 h, verifica la firma con una clave pública incrustada y se actualiza fuera del horario configurado como crítico.»
+   - **Estado (2026-11-29): Pendiente.**
 7. **T-05.6 Panel de agentes.** Orden: «En el panel de IT, lista de agentes con estado, última conexión, versión y botones de revocar y generar código. Alerta si un agente lleva más de 24 h sin conectar en horario laboral.»
+   - **Estado (2026-11-29): Pendiente.** El panel solo genera y rota la clave del agente (`AgentKeySettings.tsx`).
 
-### División para agentes
+### Subdivisión
 
-- **T-05.2a** `devops-infra`: mTLS opcional en nginx solo en la ruta de subida, cabecera sobrescrita siempre. **T-05.2b** `backend-node`: lectura del certificado, comprobación de revocación y retirada progresiva de AGENT\_KEY.
-- **T-05.3a** `windows-agent`: detección de archivo completo, validación, cola local, subida idempotente. **T-05.3b** `backend-node`: rechazo de duplicados por hash y agente.
-- **T-05.4a** `windows-agent`: ejecutable único con Node SEA y servicio de Windows (WinSW).
-- **T-05.4b** `windows-agent`: MSI con WiX que instala el servicio, crea la impresora virtual con guardado automático y pide el código de registro.
-- **T-05.4c** `devops-infra`: job de compilación y firma del MSI en un runner Windows de GitHub Actions (la firma de código real la configura una persona, H-07).
-- **T-05.4d** `docs-compliance`: guía de despliegue silencioso por GPO e Intune.
-- **T-05.5a** `backend-node`: endpoint del manifiesto firmado. **T-05.5b** `windows-agent`: actualizador que verifica la firma.
+- **T-05.2a**: mTLS opcional en nginx solo en la ruta de subida, cabecera sobrescrita siempre. **T-05.2b**: lectura del certificado, comprobación de revocación y retirada progresiva de AGENT\_KEY.
+- **T-05.3a**: detección de archivo completo, validación, cola local, subida idempotente. **T-05.3b**: rechazo de duplicados por hash y agente.
+- **T-05.4a**: ejecutable único con Node SEA y servicio de Windows (WinSW).
+- **T-05.4b**: MSI con WiX que instala el servicio, crea la impresora virtual con guardado automático y pide el código de registro.
+- **T-05.4c**: job de compilación y firma del MSI en un runner Windows de GitHub Actions (la firma de código real la configura una persona, H-07).
+- **T-05.4d**: guía de despliegue silencioso por GPO e Intune.
+- **T-05.5a**: endpoint del manifiesto firmado. **T-05.5b**: actualizador que verifica la firma.
 
 ### Pruebas en CI
 
@@ -413,13 +388,23 @@ Service workers, WebCrypto e IndexedDB persistente exigen un contexto seguro. Co
 4. **Tablets gestionadas en modo quiosco** por MDM: PWA fijada, sin acceso a otras apps, borrado remoto.
 5. **Alertas de caducidad** del certificado a 30 y 7 días.
 
-### Tareas para agentes
+### Desfases con el código (2026-11-29)
+
+- T-06.1: hoy es un bind mount con nombres fijos, no Docker secrets; el autofirmado sale cuando no hay certificado, sin bandera. ADR-0004 bloquea T-06.2, no T-06.1.
+- T-06.5: ya existe el aviso del certificado de sello, solo en el log y a 30 días.
+
+### Tareas
 
 1. **T-06.1 Certificados configurables.** Orden: «Haz que el proxy cargue `TLS_CERT_FILE`, `TLS_KEY_FILE` y `TLS_CHAIN_FILE` desde Docker secrets. `setup-install.sh` solo genera autofirmados con la bandera `--dev-selfsigned` y avisa en rojo de que no es apto para producción. El backend expone en el endpoint de salud si el certificado es autofirmado y cuántos días le quedan.»
+   - **Estado (2026-11-29): Parcial.** El proxy carga `cert.pem`/`key.pem` por bind mount y `setup-install.sh` genera un autofirmado de 10 años si no hay certificado. Falta Docker secrets con cadena, la bandera `--dev-selfsigned` y el estado del certificado TLS en `/api/health`.
 2. **T-06.2 Perfil ACME opcional.** Orden: «Añade un perfil de compose `pki` con smallstep/step-ca y un contenedor de renovación (step CLI o certbot con servidor ACME propio) que renueve y recargue nginx sin corte (`nginx -s reload`). Documenta cómo exportar la raíz para el MDM.»
+   - **Estado (2026-11-29): Pendiente.** Bloqueada por ADR-0004.
 3. **T-06.3 Endurecimiento TLS.** Orden: «Aplica en nginx el perfil intermediate de Mozilla, HSTS max-age=31536000 sin preload, desactiva TLS 1.0/1.1, añade OCSP stapling condicional. Añade a verify-containers.sh una prueba con `openssl s_client` que falle si se negocia un protocolo o suite débil.»
+   - **Estado (2026-11-29): Parcial.** Ya hay TLS 1.2/1.3, HSTS de un año sin preload y CSP (`nginx-proxy.conf`). Falta el perfil intermediate de suites (hoy `HIGH:!aNULL:!MD5`), OCSP stapling y la prueba con `openssl s_client`.
 4. **T-06.4 Guía de MDM.** Orden: «Redacta docs/GUIA\_MDM\_TABLETS.md: distribución de la raíz en iPadOS y Android Enterprise, modo quiosco con la PWA, políticas de bloqueo y borrado remoto, y comprobación de que el service worker se registra.»
+   - **Estado (2026-11-29): Pendiente.**
 5. **T-06.5 Alertas de caducidad.** Orden: «Añade un trabajo diario que compruebe la caducidad del certificado TLS, de los certificados de sello por tenant y de la CA de agentes, y notifique a IT a 30 y 7 días (correo SMTP interno y aviso en el panel).»
+   - **Estado (2026-11-29): Parcial.** Aviso diario solo del certificado de sello, a 30 días y solo en el log (`certificate-expiry.service.ts`). Falta TLS y CA de agentes, aviso a 7 días, correo y panel.
 
 ### Pruebas en CI
 
@@ -445,16 +430,29 @@ Service workers, WebCrypto e IndexedDB persistente exigen un contexto seguro. Co
 5. **Ventana offline limitada**: si la tablet lleva más de N horas sin contactar con el servidor, bloquea la firma y pide reconexión.
 6. **Borrado remoto**: el servidor puede marcar una tablet como revocada; en la siguiente conexión se borra todo lo local. Para robo sin conexión, se cubre con el borrado del MDM (PD-06).
 
-### Tareas para agentes
+### Desfases con el código (2026-11-29)
+
+- IndexedDB ya no guarda PDF ni metadatos de paciente (tabla `documents` retirada) y el service worker no cachea `/api`: lo único local es la cola de firmas, que es lo que hay que cifrar (T-07.1).
+- T-07.2 no encaja: no hay nada descargado para offline. Hay que redefinirla (¿se quiere descargar documentos para trabajar sin red o solo encolar firmas?).
+- T-07.5: el modelo `Device` y el bloqueo ya existen; falta la reacción de la tablet.
+- Al cerrar sesión se borran las firmas pendientes (`db.ts`): choca con el objetivo de 8 h offline si la tablet cambia de profesional. Decisión pendiente.
+
+### Tareas
 
 1. **T-07.0 Reconocimiento.** Orden: «Documenta en docs/pd-07-recon.md qué guarda hoy Dexie (tablas, campos), si cifra algo, cuándo borra, y cómo sincroniza la cola offline (orden, reintentos, conflictos).»
+   - **Estado (2026-11-29): Pendiente.** Lo esencial ya se sabe (ver Desfases): solo se guarda en local la cola de firmas.
 2. **T-07.1 Almacén cifrado.** Orden: «En frontend-tablet/, crea un módulo `secureStore` sobre Dexie que cifre con AES-256-GCM cada registro usando una clave de dispositivo no extraíble, envuelta con una clave derivada del PIN (PBKDF2-SHA256, 600.000 iteraciones, o Argon2id vía WASM). Migra todas las tablas con datos clínicos a `secureStore`. Al cerrar sesión, caducar o recibir revocación: borrado de la BD y de la clave.»
+   - **Estado (2026-11-29): Pendiente.** La cola de firmas guarda en claro imágenes de firma, firmantes, JWT y token de dispositivo (`frontend-tablet/src/lib/db.ts`, `SignatureSyncService.ts`); solo el vector biométrico va cifrado.
    - Aceptación: test Vitest que inspecciona IndexedDB y no encuentra texto en claro de un PDF ni del nombre del paciente.
 3. **T-07.2 Límites de caché.** Orden: «Añade configuración por tenant `offlineMaxDocuments`, `offlineTtlHours` y `offlineMaxHoursWithoutSync`. El service worker y la cola respetan los límites y purgan lo caducado al iniciar y cada 15 min.»
+   - **Estado (2026-11-29): Pendiente.** Hay que redefinirla: hoy no se descarga ni se cachea nada para offline.
 4. **T-07.3 Sincronización con conflictos.** Orden: «El envío de una firma incluye `documentVersion`, `documentSha256`, `deviceTime` y `clockSkewMs`. El backend acepta solo si el documento está en estado firmable y coinciden versión y hash; si no, responde 409 con motivo y la tablet muestra el conflicto. Toda decisión se audita. La operación es idempotente por id de firma.»
+   - **Estado (2026-11-29): Parcial.** Ya se envía `version` y el servidor responde 409 (`signature.service.ts`); el service worker pasa los 4xx a conflictos. El hash del PDF solo se comprueba dentro del sobre biométrico. Falta `documentSha256`, `deviceTime`/`clockSkewMs`, estado `CONFLICTO`, idempotencia por id de firma y los 4 tests.
    - Aceptación: tests para documento anulado, documento reemplazado, firma duplicada y desfase excesivo.
 5. **T-07.4 Desfase de reloj.** Orden: «En cada conexión, la tablet mide el desfase con la cabecera Date del servidor (o un endpoint `/api/time`) y lo guarda. Si supera 5 minutos, desactiva la firma offline y lo muestra.»
+   - **Estado (2026-11-29): Pendiente.**
 6. **T-07.5 Revocación de dispositivo.** Orden: «Añade el modelo `Device` (registro de tablet, última conexión, estado) y la acción «revocar» en el panel de IT; la tablet revocada borra todo al reconectar y vuelve a la pantalla de registro.»
+   - **Estado (2026-11-29): Parcial.** El modelo `Device` (ACTIVE/BLOCKED/RETIRED, `lastSeenAt`), el bloqueo desde el panel y el 403 `DEVICE_BLOCKED` ya existen. Falta que la tablet borre lo local y vuelva al registro al recibirlo.
 
 ### Pruebas en CI
 
@@ -478,15 +476,25 @@ Una cadena de hash detecta cambios sueltos, pero quien tenga escritura en la BD 
 5. **Verificador independiente**: una herramienta de línea de comandos que, dada la exportación y las raíces externas, verifica toda la cadena sin depender del servidor.
 6. **Contenido de los eventos**: quién (usuario, rol, dispositivo), qué (acción, recurso, hash del documento), cuándo (hora del servidor) y desde dónde (IP, agente), sin datos clínicos en claro.
 
-### Tareas para agentes
+### Desfases con el código (2026-11-29)
+
+- La tabla real es `AuditLog` con cadena por departamento (`chainSeq`), no `audit_events` con un `seq` global. Decidir si las raíces Merkle son por departamento o globales.
+- T-08.3: el motor usa el prefijo `/api/pdf/*` con `X-Engine-Key` (no `/tsa/timestamp`), y el syslog ya existe en `siem.service`: ampliarlo con TLS en lugar de crear `AUDIT_ANCHOR_SYSLOG`.
+
+### Tareas
 
 1. **T-08.1 Solo anexión.** Orden: «En una migración de PostgreSQL, revoca UPDATE y DELETE sobre `audit_events` a `app_user` y añade un trigger BEFORE UPDATE OR DELETE que lance error. Añade una columna `seq` bigserial única para detectar huecos.»
+   - **Estado (2026-11-29): Pendiente.** Requiere PostgreSQL. La tabla real es `AuditLog`, con cadena por departamento (`chainSeq`).
    - Aceptación: test que intenta modificar y borrar como app\_user y falla.
 2. **T-08.2 Lotes Merkle.** Orden: «Crea el trabajo `audit-anchor` que cada hora toma los eventos con seq mayor que el último anclado, calcula la raíz Merkle (SHA-256, formato RFC 6962), la encadena con la raíz anterior y la guarda en `audit_anchors` con rango de seq.»
+   - **Estado (2026-11-29): Pendiente.** Hoy la guía de IT pide anotar la cabeza de la cadena a mano.
 3. **T-08.3 Sello de tiempo y envío externo.** Orden: «Pide al motor un token RFC 3161 de la raíz (endpoint nuevo `/tsa/timestamp`). Envía raíz, rango y token por syslog TLS (RFC 5425) al destino `AUDIT_ANCHOR_SYSLOG`, y opcionalmente a S3 con Object Lock (`AUDIT_ANCHOR_S3_*`). Reintenta y alerta si falla.»
+   - **Estado (2026-11-29): Parcial.** Ya hay envío a SIEM por syslog RFC 5424 en UDP/TCP sin TLS (`siem.service.ts`) y el motor sabe pedir sellos de tiempo (`build_timestamper()`). Falta el endpoint de sello, syslog TLS, S3 con Object Lock y alertas.
 4. **T-08.4 Verificador.** Orden: «Crea tools/audit-verify (Python, sin dependencias del servidor) que lea una exportación JSONL de eventos y la lista de anclas, recalcule hashes y raíces, verifique los tokens TSA y produzca un informe con el primer punto de ruptura si lo hay.»
+   - **Estado (2026-11-29): Pendiente.**
    - Aceptación: tests con exportación íntegra, con un evento alterado, con un evento borrado y con la cadena recalculada sin ancla (debe detectarse).
 5. **T-08.5 Exportación firmada.** Orden: «La exportación de auditoría desde el panel de IT incluye eventos, anclas y un manifiesto firmado con el certificado del departamento.»
+   - **Estado (2026-11-29): Parcial.** Exportación CSV con `chainSeq` y `hash` (máx. 10 000, auditada). Falta `prevHash`, anclas y manifiesto firmado.
 
 ### Pruebas en CI
 
@@ -496,11 +504,17 @@ Una cadena de hash detecta cambios sueltos, pero quien tenga escritura en la BD 
 
 **Prioridad: baja · Fase 1 (son tareas cortas).** Tres arreglos pequeños que cierran huecos de seguridad y de calidad.
 
+### Desfases con el código (2026-11-29)
+
+- T-09.1: el 2FA TOTP y el cambio obligatorio de credenciales ya existen; lo que falta es dejar de imprimirlas y el `/setup` con token.
+- T-09.4: los logs JSON con pino ya existen; falta la correlación con motor y agente y las métricas.
+
 ### Credenciales iniciales en el log
 
 **Solución:** sustituir las credenciales escritas en el log por un asistente de primer arranque. El backend genera un token de configuración de un solo uso (vida 1 h), lo escribe en un archivo con permisos 0600 dentro de `secrets/` y no en el log. La primera visita a `/setup` pide ese token y obliga a crear el SuperAdmin con contraseña robusta y segundo factor (TOTP).
 
 1. **T-09.1** Orden: «Elimina cualquier escritura de credenciales en logs. Implementa `/setup` con token de un solo uso leído de `secrets/first-run-token` (0600). Tras crear el SuperAdmin, borra el token y deshabilita `/setup`. Añade TOTP (RFC 6238) obligatorio para SuperAdmin e IT, con códigos de recuperación.»
+   - **Estado (2026-11-29): Parcial.** TOTP con códigos de respaldo y cambio obligatorio de credenciales iniciales ya existen (TOTP obligatorio solo con `ADMIN_2FA_REQUIRED`). Las credenciales iniciales se siguen imprimiendo (`backend/prisma/seed.ts`); falta `/setup` con token de un solo uso.
    - Aceptación: test que busca patrones de contraseña en la salida de logs del primer arranque y no encuentra nada; test de `/setup` ya usado (404).
 
 ### Dependencias con `--legacy-peer-deps`
@@ -508,6 +522,7 @@ Una cadena de hash detecta cambios sueltos, pero quien tenga escritura en la BD 
 **Solución:** resolver los conflictos de peer dependencies con React 19 en lugar de ocultarlos, y fijar versiones.
 
 1. **T-09.2** Orden: «En frontend-tablet/, ejecuta `npm install` sin `--legacy-peer-deps`, identifica cada paquete que pide React 18, actualízalo a una versión compatible o sustitúyelo, y documenta en el PR los que no tengan alternativa (con `overrides` explícitos y justificados). Usa `npm ci` en CI y Docker. Activa Renovate o Dependabot con agrupación semanal.»
+   - **Estado (2026-11-29): Pendiente.** `--legacy-peer-deps` sigue en `ci.yml`, `frontend-tablet/Dockerfile` y README; no hay Dependabot ni Renovate.
    - Aceptación: `npm ci` sin banderas funciona; README actualizado.
 
 ### E2E solo a mano
@@ -515,11 +530,14 @@ Una cadena de hash detecta cambios sueltos, pero quien tenga escritura en la BD 
 **Solución:** ejecutar Playwright en cada PR (subconjunto rápido de humo) y la suite completa cada noche, con informe y trazas guardadas.
 
 1. **T-09.3** Orden: «Divide los tests de e2e-tests/ en etiquetas `@smoke` (menos de 5 minutos) y completos. En ci.yml, ejecuta `@smoke` en cada PR levantando el stack con docker compose y `SEED_DEMO=true`. Añade un workflow programado nocturno con la suite completa y la integración con TSA simulada (toxiproxy). Guarda el informe HTML y las trazas como artefactos. Notifica fallos al canal del equipo.»
+   - **Estado (2026-11-29): Pendiente.** Hay un job `e2e` manual y `e2e-smoke` vacío; ningún test con `@smoke`.
 
 ### Otras mejoras de cierre recomendadas
 
 1. **T-09.4 Observabilidad.** Orden: «Añade logs estructurados JSON (pino) con id de correlación de extremo a extremo (agente → backend → motor), métricas Prometheus (`/metrics` solo en la red interna: documentos por estado, latencia de sellado, errores TSA, cola outbox) y un perfil compose `observability` con Prometheus, Grafana y Loki.»
+   - **Estado (2026-11-29): Parcial.** Logs JSON con pino y `X-Request-Id` en el backend. Falta propagar el id al motor y al agente, `/metrics` y el perfil `observability`.
 2. **T-09.5 SBOM y escaneo de imágenes.** Orden: «Genera SBOM CycloneDX de los tres servicios en CI y escanea las imágenes con Trivy, fallando con vulnerabilidades críticas corregibles. Firma las imágenes con cosign.»
+   - **Estado (2026-11-29): Pendiente.**
 
 ## PD-10 Cumplimiento RGPD y ENS
 
@@ -537,20 +555,31 @@ Una cadena de hash detecta cambios sueltos, pero quien tenga escritura en la BD 
 | ENS | Declaración o certificación de conformidad, análisis de riesgos (MAGERIT/PILAR), política de seguridad | Proveedor + hospital |
 | Producto | Guía de configuración segura y matriz de medidas ENS cubiertas | Proveedor |
 
-### Tareas para agentes
+### Desfases con el código (2026-11-29)
+
+- T-10.3 ya está hecha y T-10.2 no necesita el modelo de paciente: sus dependencias de T-04.1 sobran.
+- T-10.5 pide `docs/EIPD_BORRADOR.md`; ya existe `docs/EIPD_FIRMA_BIOMETRICA.md`.
+- T-10.1: el «tipo documental» no existe en el esquema (lo más cercano es la plantilla) y la purga actual anonimiza para no romper la cadena; hay que definir qué significa «purgar».
+
+### Tareas
 
 1. **T-10.1 Retención configurable.** Orden: «Añade políticas de retención por tenant y tipo documental (`retentionYears`, acción al vencer: purgar o exportar y purgar). Un trabajo diario aplica las políticas, registra en auditoría cada supresión con el hash del documento y nunca borra documentos con bloqueo legal (`legalHold`).»
+   - **Estado (2026-11-29): Parcial.** `RETENTION_YEARS` global con purga diaria que anonimiza y audita (`cron.service.ts`). Falta por departamento y tipo documental, exportar y purgar, `legalHold` y el hash del documento en `DOCUMENT_PURGED`.
 2. **T-10.2 Información y alternativa.** Orden: «Permite por plantilla mostrar un texto informativo de protección de datos antes de la firma, registrar que se mostró, y ofrecer la opción de firma sin captura biométrica (solo imagen), que se refleja en los metadatos del PDF.»
+   - **Estado (2026-11-29): Parcial.** Texto informativo por departamento (no por plantilla) y su huella en las evidencias. Falta por plantilla y la firma sin biometría elegida a propósito y reflejada en el PDF.
 3. **T-10.3 Derechos de los interesados.** Orden: «Añade en el panel de IT la búsqueda por NHC de todos los documentos de un paciente y la exportación de sus datos (acceso, art. 15), con registro en auditoría.»
+   - **Estado (2026-11-29): Hecha.** Búsqueda por NHC o DNI, exportación ZIP auditada y con límite de peticiones (`data-subject.routes.ts`, `DataSubjectRights.tsx`).
 4. **T-10.4 Matriz ENS.** Orden: «Redacta docs/ENS\_MATRIZ.md con cada medida del anexo II del RD 311/2022 aplicable a categoría MEDIA, indicando si la cubre el producto (con referencia al código o configuración), el hospital o ambos. Redacta también docs/GUIA\_CONFIGURACION\_SEGURA.md.»
+   - **Estado (2026-11-29): Pendiente.**
    - Aceptación: revisión por un consultor ENS humano.
 5. **T-10.5 Borrador de EIPD.** Orden: «Redacta un borrador de EIPD en docs/EIPD\_BORRADOR.md siguiendo la guía de la AEPD: descripción del tratamiento, flujo de datos, necesidad y proporcionalidad, riesgos y medidas (con referencia a PD-01, PD-07 y PD-08). Marca claramente que lo debe validar el DPD del hospital.»
+   - **Estado (2026-11-29): Hecha.** Existe como `docs/EIPD_FIRMA_BIOMETRICA.md` (borrador para el DPD). Solo falta citar PD-01, PD-07 y PD-08 en lugar de las tareas de `PLAN_EVOLUCION_FIRMA`.
 
 Nota: este apartado no sustituye el asesoramiento jurídico; la EIPD y la base jurídica las valida el DPD del hospital.
 
 ## Objetivos no funcionales
 
-Son objetivos propuestos para un hospital mediano (un servidor, hasta 150 tablets). Deben confirmarse con el primer cliente. Las pruebas de carga (T-00.9 y T-09.6) los convierten en umbrales que hacen fallar la CI nocturna.
+Son objetivos propuestos para un hospital mediano (un servidor, hasta 150 tablets). Deben confirmarse con el primer cliente. Línea base medida el 2026-11-28 en `docs/rendimiento-base.md` (VM de 4 vCPU, SQLite, TSA simulada): PDF → tablet p95 0,55 s; firma → sellado p95 1,35 s a 30 firmas por minuto; 150 tablets por WebSocket sin caídas. Faltan la carga de 1 h, RPO, RTO, disponibilidad, el límite de 20 MB y el modo offline. Las pruebas de carga (T-00.9 y T-09.6) los convierten en umbrales que hacen fallar la CI nocturna.
 
 | Métrica | Objetivo | Cómo se mide |
 | --- | --- | --- |
@@ -565,18 +594,19 @@ Son objetivos propuestos para un hospital mediano (un servidor, hasta 150 tablet
 | Firma sin conexión | Hasta 8 h y 20 documentos por tablet | E2E con red cortada |
 | Vulnerabilidades | 0 críticas o altas con arreglo disponible | Trivy y npm audit / pip-audit en CI |
 
-**T-09.6 Pruebas de carga continuas** · `qa-e2e`. Orden: «Convierte los escenarios de e2e-tests/load/ en un job nocturno con los umbrales de esta tabla como `thresholds` de k6. Publica el informe como artefacto y compara con docs/rendimiento-base.md; abre un issue si alguna métrica empeora más de un 10 %.»
+**T-09.6 Pruebas de carga continuas**. Orden: «Convierte los escenarios de e2e-tests/load/ en un job nocturno con los umbrales de esta tabla como `thresholds` de k6. Publica el informe como artefacto y compara con docs/rendimiento-base.md; abre un issue si alguna métrica empeora más de un 10 %.»
+- **Estado (2026-11-29): Pendiente.** `e2e-tests/load/run.sh` ya admite `LOAD_ENFORCE_THRESHOLDS=1`; falta el job nocturno, el artefacto y la comparación.
 
 ## Criterios de salida
 
 ### De cada fase
 
-El orquestador no inicia tareas de una fase hasta que se cumplen todos los criterios de la anterior. Los marcados (H) los confirma una persona en el issue del hito.
+Una fase no empieza hasta que se cumplen todos los criterios de la anterior. Los marcados (H) los confirma una persona.
 
 | Fase | Criterios para cerrarla |
 | --- | --- |
-| −1 Preparación | T-00.1 a T-00.9 hechas; ADR-0001 (sobre biométrico), ADR-0002 (TSA) y ADR-0003 (certificado de sello) aceptados (H) |
-| 0 Legal y custodia | Ningún código del servidor carga una clave privada biométrica (test en CI); todo PDF sale B-LT y valida con pyHanko; ceremonia de claves H-01 hecha con acta (H); `security-reviewer` sin hallazgos altos abiertos |
+| −1 Preparación | T-00.2 a T-00.9 hechas; ADR-0001 (sobre biométrico), ADR-0002 (TSA) y ADR-0003 (certificado de sello) aceptados (H). Cumplido salvo los flecos de T-00.4, T-00.6 y T-00.9 |
+| 0 Legal y custodia | Ningún código del servidor carga una clave privada biométrica (test en CI); todo PDF sale B-LT y valida con pyHanko; ceremonia de claves H-01 hecha con acta (H); revisión de seguridad sin hallazgos altos abiertos |
 | 1 Plataforma segura | Suite completa contra PostgreSQL; test de fuga entre tenants con 0 fallos; restauración de copia probada; agentes con mTLS en preproducción; ningún certificado autofirmado; rendimiento no peor que la línea base en más de un 10 % |
 | 2 Producto clínico | E2E HIS de punta a punta; E2E de conflicto offline; el verificador de auditoría detecta alteración, borrado y recadenado; auditoría externa sin hallazgos críticos o altos abiertos (H) |
 | 3 Escala y cierre | Objetivos no funcionales cumplidos en la prueba de carga; matriz ENS revisada por consultor (H); EIPD validada por el DPD (H); simulacro de recuperación dentro del RTO |
@@ -648,7 +678,7 @@ Estados de la tabla de arriba que aún no existen y su tarea: `RECIBIDO`/`PENDIE
 
 ## Anexo B: contratos de datos y API
 
-Estos contratos son vinculantes: un agente no puede cambiarlos sin un ADR. T-00.8 los convierte en archivos de `docs/contracts/` validados en CI.
+Estos contratos son vinculantes: no se cambian sin un ADR. T-00.8 los convierte en archivos de `docs/contracts/` validados en CI.
 
 ### Sobre biométrico v2
 
@@ -760,159 +790,165 @@ El backend valida al arrancar con zod (`backend/src/config-schema.ts`; el arranq
 
 Variables que el backend ya lee y esta tabla no recoge (a añadir cuando se decida): `PORT`, `NODE_ENV`, `STANDALONE_MODE`, `IS_DOCKER`, `TRUST_PROXY`, `ALLOWED_ORIGINS`, `VERIFY_BASE_URL`, los límites `*_RATE_LIMIT_*`, `WEBHOOK_ALLOWED_HOSTS`, `WEBHOOK_ALLOW_HTTP`, `SIEM_*`, `CUPS_SERVER`, `RETENTION_YEARS`, `DISPLAY_TIMEZONE`, `LOCK_TIMEOUT_MINUTES`, `DEVICE_TOKEN_TTL`, `PDF_TEXT_*`, `PADES_RENEW_BEFORE_DAYS`, `ADMIN_2FA_REQUIRED`, `BIOMETRIC_SERVER_KEY`, `BIOMETRIC_KEY_GRACE_HOURS`, `BIOMETRIC_KEYS_DIR`, `LICENSE_*`, `AGENT_DOWNLOADS_DIR` y las credenciales iniciales. Todas están declaradas en el esquema.
 
-## Decisiones pendientes y riesgos
+## Decisiones y riesgos
 
-Estas decisiones las toma una persona antes de lanzar las tareas afectadas; un agente no debe resolverlas por su cuenta.
+Estas decisiones las toma el responsable del producto antes de lanzar las tareas afectadas.
 
-| Decisión | Opciones | Recomendación | Bloquea |
+### Decisiones registradas (ADR)
+
+| ADR | Decisión | Estado | Bloquea |
 | --- | --- | --- | --- |
-| Algoritmo del sobre biométrico | RSA-OAEP-4096 / HPKE X25519 | RSA-OAEP por soporte nativo en WebCrypto; HPKE cuando haya librería auditada | T-01.2 |
-| Proveedor de TSA cualificada | Prestadores de la lista de confianza (FNMT, Camerfirma, etc.) | Dos proveedores, principal y respaldo | T-03.2 |
-| Certificado de sello | .p12 cifrado / token o HSM PKCS#11 | HSM en hospitales grandes; .p12 cifrado como mínimo | T-03.5 |
-| CA del TLS | AD CS del hospital / step-ca propia | AD CS si existe | T-06.1 |
-| Lenguaje del agente | Node SEA / Go / .NET | Node SEA a corto plazo; Go si pesa el tamaño o el antivirus | T-05.4 |
-| Conector HIS inicial | Carpeta / FHIR / HL7 v2 | Según el HIS del primer cliente (T-04.0) | T-04.5 |
-| Alta disponibilidad | Un servidor / dos con PostgreSQL replicado | Un servidor con copias y RTO de 4 h en piloto; HA después | T-02.6 |
-| Licencia de PyMuPDF (AGPL-3.0) | Licencia comercial de Artifex / sustituir por pypdf, pikepdf y pypdfium2 | Decidir con el informe de T-00.5; un producto comercial cerrado no puede seguir con AGPL sin licencia | Todo el motor PDF |
+| 0001 | Sobre biométrico: RSA-OAEP-SHA256 de 4096 bits con campo `alg` para migrar a HPKE; se mantiene el sobre v2 actual | aceptada | T-01.2 |
+| 0002 | TSA cualificada: dos prestadores (principal y respaldo, `TSA_URLS`); sin TSA no se entrega; DigiCert solo para pruebas | aceptada | T-03.2 |
+| 0003 | Certificado de sello: `.p12` cifrado como mínimo; PKCS#11/HSM opcional con `SIGNER_BACKEND` | aceptada | T-03.5 |
+| 0004 | CA del TLS: AD CS del hospital si existe; si no, step-ca propia | propuesta | T-06.2 |
+| 0005 | Lenguaje del agente Windows: recomendado Node SEA (hoy se usa `@yao-pkg/pkg`); Go si pesan el tamaño o el antivirus | propuesta | T-05.4 |
+| 0006 | Conector HIS inicial: según el HIS del primer cliente (T-04.0) | propuesta | T-04.5c, T-04.5d |
+| 0007 | Alta disponibilidad: un servidor con RTO de 4 h en el piloto; HA después | propuesta | T-02.6 |
+| 0008 | Licencia de PyMuPDF (AGPL-3.0): orientación del responsable, sustituirlo por bibliotecas permisivas (reportlab y pypdf; pypdfium2 solo en tests) sin dependencias comerciales; falta formalizarla | propuesta | Todo el motor PDF, T-01.3 |
+| 0009 | Máquina de estados: modela el comportamiento real (decisiones del issue #11) | aceptada | T-00.6 |
 
-Cada fila es un ADR, numerado en este orden: ADR-0001 sobre biométrico, ADR-0002 TSA, ADR-0003 certificado de sello, ADR-0004 CA del TLS, ADR-0005 lenguaje del agente, ADR-0006 conector HIS, ADR-0007 alta disponibilidad y ADR-0008 licencia de PyMuPDF. T-00.2 los crea en estado `propuesta`; las tareas que dependen de uno esperan a que una persona lo marque `aceptada`.
+### Decisiones nuevas que ha destapado el análisis del código
+
+| Decisión | Opciones | Bloquea |
+| --- | --- | --- |
+| Estados nuevos de sellado (`PENDIENTE_SELLO_TIEMPO`, `ERROR_SELLADO`) | Ampliar el ADR-0009 / ADR nuevo | T-03.2, T-03.4 |
+| Modo standalone con SQLite | Mantenerlo / retirarlo al pasar a PostgreSQL | T-02.1 |
+| API de entrada del HIS | Mantener `/api/v1/documents` con clave Bearer / pasar a `/integrations/documents` con OAuth2 o mTLS | T-04.3 |
+| Shamir implementado a mano en la herramienta de custodia | Revisión externa / librería auditada | T-01.4 |
+| Firmas offline pendientes al cerrar sesión | Borrarlas (hoy) / conservarlas cifradas para el siguiente turno | T-07.1 |
+| Alcance del modo offline | Solo encolar firmas (hoy) / descargar documentos para trabajar sin red | T-07.2 |
+| Significado de «purgar» | Anonimizar conservando la cadena (hoy) / suprimir | T-10.1 |
+| Raíces Merkle de la auditoría | Por departamento / globales | T-08.2 |
 
 ### Riesgos principales
 
 - **Migración de datos (PD-02)**: una migración con errores puede romper la cadena de auditoría. Mitigación: `--dry-run`, verificación de hashes y conservar la BD SQLite original en solo lectura.
 - **Firmas antiguas sin AAD ni B-LT**: los documentos ya firmados no se pueden mejorar retroactivamente. Mitigación: ampliar a B-LTA lo antes posible lo que haya, mientras los certificados sigan vigentes, y documentar el nivel de cada documento.
 - **Dependencia del MDM del hospital (PD-06, PD-07)**: si el hospital no gestiona sus tablets, la confianza TLS y el borrado remoto quedan débiles. Mitigación: exigir MDM como requisito de despliegue.
-- **Calidad del código generado por agentes**: código de seguridad que compila pero es incorrecto. Mitigación: revisión humana obligatoria en PD-01, PD-02 (RLS), PD-03 y PD-05, y una auditoría externa de seguridad al cerrar la fase 2.
-- **Alcance del plan**: se ha elaborado solo a partir del README. Las tareas de reconocimiento (T-xx.0) pueden cambiar el esfuerzo y el orden.
+- **Código de seguridad que compila pero es incorrecto**: Mitigación: revisión humana obligatoria en PD-01, PD-02 (RLS), PD-03 y PD-05, y una auditoría externa de seguridad al cerrar la fase 2.
+- **CI sin ejecutar**: sin créditos de GitHub Actions la CI no protege `main`. Mitigación: comprobar la definición de hecho en local y recuperar la CI (créditos o runner propio) antes de la fase 1.
 
-## Backlog de agentes
+## Tabla de tareas
 
-Esta tabla es la fuente de `docs/agents/BACKLOG.md`. Las órdenes completas de cada tarea están en las secciones anteriores de este plan.
+Las órdenes completas están en las secciones de cada PD; esta tabla resume dependencias y estado.
 
-- **Agente:** el subagente de `.claude/agents/` que ejecuta la tarea. `H` = persona.
-- **Depende de:** tareas que deben estar `hecha` (PR fusionado) antes de empezar.
-- **Tamaño:** S = menos de 1 sesión de agente; M = 1 o 2 sesiones; L = 3 o más (vigilar puntos de control).
-- **Esquema:** Sí = crea migración de base de datos. Solo una tarea con Sí puede estar en curso o en revisión.
-- **Revisión:** CI = basta con la CI verde (fusión automática); SR = además `security-reviewer`; H = además una persona fusiona.
+- **Depende de:** tareas que deben estar hechas antes de empezar.
+- **Tamaño:** S pequeña, M mediana, L grande.
+- **Esquema:** Sí = crea una migración de base de datos. Las migraciones van de una en una.
+- **Revisión:** CI = basta con la CI; SR = además revisión de seguridad; H = además revisión humana antes de fusionar.
+- **Estado:** comprobado en el código el 2026-11-29.
 
-### Tareas y agente asignado
-
-98 tareas de agente repartidas entre el orquestador y 9 subagentes. Las tareas de reconocimiento (T-xx.0) solo escriben un informe en `docs/` y no cambian código.
-
-| ID | Tarea | Agente | Depende de | Tamaño | Esquema | Revisión | Fase |
+| ID | Tarea | Depende de | Tamaño | Esquema | Revisión | Fase | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| T-00.1 | Bootstrap del equipo de agentes | orquestador | H-00 | M | No | H | −1 |
-| T-00.2 | Registro de decisiones (ADR) | docs-compliance | T-00.1 | S | No | H | −1 |
-| T-00.3 | PKI de prueba compartida | pdf-pades-python | T-00.1 | M | No | SR | −1 |
-| T-00.4 | CI base | devops-infra | T-00.1 | S | No | CI | −1 |
-| T-00.5 | Auditoría de licencias | docs-compliance | T-00.1 | S | No | H | −1 |
-| T-00.6 | Máquina de estados del documento | backend-node | T-00.1 | M | Sí | SR | −1 |
-| T-00.7a | Configuración validada del backend | backend-node | T-00.1 | S | No | CI | −1 |
-| T-00.7b | Configuración validada del motor | pdf-pades-python | T-00.1 | S | No | CI | −1 |
-| T-00.8 | Contratos (JSON Schema, OpenAPI) | backend-node | T-00.1 | S | No | CI | −1 |
-| T-00.9 | Línea base de rendimiento | qa-e2e | T-00.4 | M | No | CI | −1 |
-| T-01.0 | Reconocimiento custodia biométrica | pdf-pades-python | T-00.1 | S | No | CI | 0 |
-| T-01.1 | Eliminar la clave privada del servidor | backend-node | T-01.0, T-00.7a | S | No | SR + H | 0 |
-| T-01.2a | Sobre v2 en la tablet (WebCrypto) | frontend-pwa (Opus) | T-01.0, T-00.8, ADR-0001 | M | No | SR + H | 0 |
-| T-01.2b | Validación del sobre v2 en backend | backend-node | T-01.2a | S | No | SR | 0 |
-| T-01.3 | Incrustar el sobre bajo el sello | pdf-pades-python | T-01.2b, T-00.3 | M | No | SR | 0 |
-| T-01.4 | Herramienta y guía de ceremonia de claves | pdf-pades-python | T-01.0 | M | No | SR + H | 0 |
-| T-01.5 | Copias y documentación PD-01 | docs-compliance | T-01.1, T-01.4 | S | No | CI | 0 |
-| T-03.0 | Reconocimiento PAdES y TSA | pdf-pades-python | T-00.1 | S | No | CI | 0 |
-| T-03.1 | Sellado PAdES-B-LT | pdf-pades-python | T-03.0, T-00.3, T-00.7b | M | No | SR | 0 |
-| T-03.2a | Señal de TSA no disponible en el motor | pdf-pades-python | T-03.1 | S | No | CI | 0 |
-| T-03.2b | Estado pendiente de sello y reintentos | backend-node | T-03.2a, T-00.6 | M | Sí | SR | 0 |
-| T-03.2c | Aviso de sello pendiente en la tablet | frontend-pwa | T-03.2b | S | No | CI | 0 |
-| T-03.3a | Endpoint de ampliación LTA | pdf-pades-python | T-03.1 | M | No | SR | 0 |
-| T-03.3b | Trabajo diario de ampliación LTA | backend-node | T-03.3a | M | Sí | SR | 0 |
-| T-03.4 | Autovalidación tras sellar | pdf-pades-python | T-03.1 | S | No | SR | 0 |
-| T-03.5 | Firma con HSM o PKCS#11 | pdf-pades-python | T-03.1, ADR-0003 | M | No | SR + H | 0 |
-| T-03.6 | Control de reloj NTP | devops-infra | T-00.4 | S | No | CI | 0 |
-| T-10.5 | Borrador de EIPD | docs-compliance | T-01.0 | M | No | H | 0 |
-| T-02.0 | Reconocimiento del esquema | db-postgres | T-00.1 | S | No | CI | 1 |
-| T-02.1a | Servicio PostgreSQL en compose | devops-infra | T-02.0 | S | No | CI | 1 |
-| T-02.1b | Esquema y migración base PostgreSQL | db-postgres | T-02.1a | L | Sí | SR | 1 |
-| T-02.1c | Adaptar consultas a PostgreSQL | backend-node | T-02.1b | M | No | CI | 1 |
-| T-02.2 | Tests contra PostgreSQL | qa-e2e | T-02.1c | M | No | CI | 1 |
-| T-02.3a | Row-Level Security y roles | db-postgres | T-02.2 | M | Sí | SR + H | 1 |
-| T-02.3b | Contexto de tenant en el backend | backend-node (Opus) | T-02.3a | M | No | SR + H | 1 |
-| T-02.3c | Test de fuga entre tenants | qa-e2e | T-02.3b | M | No | SR | 1 |
-| T-02.4 | Migración de datos SQLite → PostgreSQL | db-postgres | T-02.3a | M | No | SR + H | 1 |
-| T-02.5 | Copias con pgBackRest y prueba de restauración | devops-infra | T-02.1a | M | No | SR | 1 |
-| T-05.0 | Reconocimiento del agente Windows | windows-agent | T-00.1 | S | No | CI | 1 |
-| T-05.1 | CA de agentes y registro | backend-node (Opus) | T-05.0, T-02.3b, T-00.3 | L | Sí | SR + H | 1 |
-| T-05.2a | mTLS en nginx | devops-infra | T-05.1, T-06.1 | S | No | SR | 1 |
-| T-05.2b | Identidad por certificado en backend | backend-node | T-05.2a | M | No | SR | 1 |
-| T-05.3a | Subida robusta en el agente | windows-agent | T-05.0 | M | No | CI | 1 |
-| T-05.3b | Rechazo de duplicados | backend-node | T-05.2b | S | Sí | CI | 1 |
-| T-05.4a | Ejecutable único y servicio Windows | windows-agent | T-05.3a | M | No | CI | 1 |
-| T-05.4b | MSI e impresora virtual | windows-agent | T-05.4a | L | No | H | 1 |
-| T-05.4c | Compilación y firma en runner Windows | devops-infra | T-05.4b, H-07 | S | No | H | 1 |
-| T-05.4d | Guía de despliegue GPO e Intune | docs-compliance | T-05.4b | S | No | H | 1 |
-| T-05.5a | Manifiesto de actualización firmado | backend-node | T-05.2b | S | No | SR | 1 |
-| T-05.5b | Actualizador del agente | windows-agent | T-05.5a, T-05.4a | M | No | SR | 1 |
-| T-05.6 | Panel de agentes | frontend-pwa | T-05.1 | M | No | CI | 1 |
-| T-06.1 | Certificados TLS configurables | devops-infra | T-00.4 | S | No | CI | 1 |
-| T-06.2 | Perfil ACME con step-ca | devops-infra | T-06.1, ADR-0004 | M | No | SR | 1 |
-| T-06.3 | Endurecimiento TLS | devops-infra | T-06.1 | S | No | SR | 1 |
-| T-06.4 | Guía MDM de tablets | docs-compliance | T-06.2 | S | No | H | 1 |
-| T-06.5 | Alertas de caducidad de certificados | backend-node | T-06.1, T-00.7a | S | No | CI | 1 |
-| T-09.1a | Asistente de primer arranque y TOTP (backend) | backend-node | T-02.3b | M | Sí | SR + H | 1 |
-| T-09.1b | Pantallas de primer arranque y TOTP | frontend-pwa | T-09.1a | M | No | SR | 1 |
-| T-09.2 | Dependencias sin `--legacy-peer-deps` | frontend-pwa | T-00.4 | M | No | CI | 1 |
-| T-09.3 | E2E en cada PR y suite nocturna | qa-e2e | T-00.4 | M | No | CI | 1 |
-| T-09.4a | Logs estructurados, correlación y métricas | backend-node | T-00.7a | M | No | CI | 1 |
-| T-09.4b | Stack de observabilidad y alertas | devops-infra | T-09.4a | M | No | CI | 1 |
-| T-09.5 | SBOM, escaneo Trivy y firma de imágenes | devops-infra | T-00.4 | S | No | CI | 1 |
-| T-04.0 | Plantilla de preguntas para el HIS | docs-compliance | T-00.1 | S | No | H | 2 |
-| T-04.1 | Modelo de datos de paciente y episodio | db-postgres | T-02.3a, H-04 | M | Sí | SR | 2 |
-| T-04.2a | Estrategias de identificación | backend-node | T-04.1 | M | No | CI | 2 |
-| T-04.2b | Lectura QR y DataMatrix | pdf-pades-python | T-04.1 | S | No | CI | 2 |
-| T-04.3 | API de entrada para el HIS | backend-node | T-04.2a | M | No | SR | 2 |
-| T-04.4 | Confirmación de paciente en la tablet | frontend-pwa | T-04.1 | M | No | CI | 2 |
-| T-04.5a | Outbox y trabajador de entrega | backend-node | T-04.1 | M | Sí | SR | 2 |
-| T-04.5b | Conector de carpeta | backend-node | T-04.5a | S | No | CI | 2 |
-| T-04.5c | Conector FHIR | backend-node | T-04.5a, ADR-0006 | M | No | SR | 2 |
-| T-04.5d | Conector HL7 v2 MDM | backend-node | T-04.5a, ADR-0006 | M | No | SR | 2 |
-| T-04.5e | Panel de bandeja de salida | frontend-pwa | T-04.5a | S | No | CI | 2 |
-| T-04.6 | Informe de conciliación | backend-node | T-04.5b | S | No | CI | 2 |
-| T-07.0 | Reconocimiento del modo offline | frontend-pwa | T-00.1 | S | No | CI | 2 |
-| T-07.1 | Almacén cifrado en la tablet | frontend-pwa (Opus) | T-07.0, T-01.2a | L | No | SR + H | 2 |
-| T-07.2a | Límites offline por departamento | backend-node | T-02.3b | S | Sí | CI | 2 |
-| T-07.2b | Purga y límites en la PWA | frontend-pwa | T-07.2a, T-07.1 | M | No | CI | 2 |
-| T-07.3a | Sincronización con conflictos (backend) | backend-node | T-00.6, T-02.3b | M | Sí | SR | 2 |
-| T-07.3b | Conflictos en la PWA | frontend-pwa | T-07.3a | M | No | CI | 2 |
-| T-07.4 | Desfase de reloj de la tablet | frontend-pwa | T-07.3b | S | No | CI | 2 |
-| T-07.5a | Registro y revocación de tablets | backend-node | T-02.3b | M | Sí | SR | 2 |
-| T-07.5b | Borrado local al revocar | frontend-pwa | T-07.5a, T-07.1 | S | No | SR | 2 |
-| T-08.1 | Auditoría de solo anexión | db-postgres | T-02.3a | S | Sí | SR | 2 |
-| T-08.2 | Lotes Merkle de auditoría | backend-node | T-08.1 | M | Sí | SR | 2 |
-| T-08.3a | Endpoint de sello de tiempo en el motor | pdf-pades-python | T-03.1 | S | No | CI | 2 |
-| T-08.3b | Envío de anclas a syslog y S3 | backend-node | T-08.2, T-08.3a | M | No | SR | 2 |
-| T-08.4 | Verificador independiente de auditoría | pdf-pades-python | T-08.2 | M | No | SR | 2 |
-| T-08.5 | Exportación de auditoría firmada | backend-node | T-08.3b | S | No | SR | 2 |
-| T-09.6 | Pruebas de carga continuas | qa-e2e | T-00.9, T-09.3 | M | No | CI | 2 |
-| T-02.6 | Escalado horizontal con Redis | backend-node | T-02.3b | M | No | SR | 3 |
-| T-10.1 | Retención configurable | backend-node | T-02.3b | M | Sí | SR + H | 3 |
-| T-10.2a | Texto informativo y firma sin biometría (backend) | backend-node | T-04.1 | S | Sí | CI | 3 |
-| T-10.2b | Texto informativo y firma sin biometría (tablet) | frontend-pwa | T-10.2a | S | No | CI | 3 |
-| T-10.3a | API de derecho de acceso | backend-node | T-04.1 | S | No | SR | 3 |
-| T-10.3b | Búsqueda y exportación en el panel de IT | frontend-pwa | T-10.3a | S | No | CI | 3 |
-| T-10.4 | Matriz ENS y guía de configuración segura | docs-compliance | Fase 2 cerrada | L | No | H | 3 |
+| T-00.2 | Registro de decisiones (ADR) | — | S | No | H | −1 | Hecha |
+| T-00.3 | PKI de prueba compartida | — | M | No | SR | −1 | Hecha |
+| T-00.4 | CI base | — | S | No | CI | −1 | Parcial |
+| T-00.5 | Auditoría de licencias | — | S | No | H | −1 | Hecha |
+| T-00.6 | Máquina de estados del documento | — | M | Sí | SR | −1 | Parcial |
+| T-00.7a | Configuración validada del backend | — | S | No | CI | −1 | Hecha |
+| T-00.7b | Configuración validada del motor | — | S | No | CI | −1 | Hecha |
+| T-00.8 | Contratos (JSON Schema, OpenAPI) | — | S | No | CI | −1 | Hecha |
+| T-00.9 | Línea base de rendimiento | T-00.4 | M | No | CI | −1 | Parcial |
+| T-01.0 | Reconocimiento custodia biométrica | — | S | No | CI | 0 | Hecha |
+| T-01.1 | Eliminar la clave privada del servidor | T-01.0, T-00.7a | S | No | SR + H | 0 | Pendiente |
+| T-01.2a | Sobre v2 en la tablet (WebCrypto) | T-01.0, T-00.8, ADR-0001 | M | No | SR + H | 0 | Parcial |
+| T-01.2b | Validación del sobre v2 en backend | T-01.2a | S | No | SR | 0 | Parcial |
+| T-01.3 | Incrustar el sobre bajo el sello | T-01.2b, T-00.3 | M | No | SR | 0 | Parcial |
+| T-01.4 | Herramienta y guía de ceremonia de claves | T-01.0 | M | No | SR + H | 0 | Parcial |
+| T-01.5 | Copias y documentación PD-01 | T-01.1, T-01.4 | S | No | CI | 0 | Pendiente |
+| T-03.0 | Reconocimiento PAdES y TSA | — | S | No | CI | 0 | Hecha |
+| T-03.1 | Sellado PAdES-B-LT | T-03.0, T-00.3, T-00.7b | M | No | SR | 0 | Pendiente |
+| T-03.2a | Señal de TSA no disponible en el motor | T-03.1 | S | No | CI | 0 | Pendiente |
+| T-03.2b | Estado pendiente de sello y reintentos | T-03.2a, T-00.6 | M | Sí | SR | 0 | Pendiente |
+| T-03.2c | Aviso de sello pendiente en la tablet | T-03.2b | S | No | CI | 0 | Pendiente |
+| T-03.3a | Endpoint de ampliación LTA | T-03.1 | M | No | SR | 0 | Parcial |
+| T-03.3b | Trabajo diario de ampliación LTA | T-03.3a | M | Sí | SR | 0 | Parcial |
+| T-03.4 | Autovalidación tras sellar | T-03.1 | S | No | SR | 0 | Pendiente |
+| T-03.5 | Firma con HSM o PKCS#11 | T-03.1, ADR-0003 | M | No | SR + H | 0 | Pendiente |
+| T-03.6 | Control de reloj NTP | T-00.4 | S | No | CI | 0 | Hecha |
+| T-10.5 | Borrador de EIPD | T-01.0 | M | No | H | 0 | Hecha |
+| T-02.0 | Reconocimiento del esquema | — | S | No | CI | 1 | Pendiente |
+| T-02.1a | Servicio PostgreSQL en compose | T-02.0 | S | No | CI | 1 | Pendiente |
+| T-02.1b | Esquema y migración base PostgreSQL | T-02.1a | L | Sí | SR | 1 | Pendiente |
+| T-02.1c | Adaptar consultas a PostgreSQL | T-02.1b | M | No | CI | 1 | Pendiente |
+| T-02.2 | Tests contra PostgreSQL | T-02.1c | M | No | CI | 1 | Pendiente |
+| T-02.3a | Row-Level Security y roles | T-02.2 | M | Sí | SR + H | 1 | Pendiente |
+| T-02.3b | Contexto de tenant en el backend | T-02.3a | M | No | SR + H | 1 | Parcial |
+| T-02.3c | Test de fuga entre tenants | T-02.3b | M | No | SR | 1 | Parcial |
+| T-02.4 | Migración de datos SQLite → PostgreSQL | T-02.3a | M | No | SR + H | 1 | Pendiente |
+| T-02.5 | Copias con pgBackRest y prueba de restauración | T-02.1a | M | No | SR | 1 | Parcial |
+| T-05.0 | Reconocimiento del agente Windows | — | S | No | CI | 1 | Pendiente |
+| T-05.1 | CA de agentes y registro | T-05.0, T-02.3b, T-00.3 | L | Sí | SR + H | 1 | Pendiente |
+| T-05.2a | mTLS en nginx | T-05.1, T-06.1 | S | No | SR | 1 | Pendiente |
+| T-05.2b | Identidad por certificado en backend | T-05.2a | M | No | SR | 1 | Pendiente |
+| T-05.3a | Subida robusta en el agente | T-05.0 | M | No | CI | 1 | Parcial |
+| T-05.3b | Rechazo de duplicados | T-05.2b | S | Sí | CI | 1 | Pendiente |
+| T-05.4a | Ejecutable único y servicio Windows | T-05.3a | M | No | CI | 1 | Parcial |
+| T-05.4b | MSI e impresora virtual | T-05.4a | L | No | H | 1 | Pendiente |
+| T-05.4c | Compilación y firma en runner Windows | T-05.4b, H-07 | S | No | H | 1 | Pendiente |
+| T-05.4d | Guía de despliegue GPO e Intune | T-05.4b | S | No | H | 1 | Pendiente |
+| T-05.5a | Manifiesto de actualización firmado | T-05.2b | S | No | SR | 1 | Pendiente |
+| T-05.5b | Actualizador del agente | T-05.5a, T-05.4a | M | No | SR | 1 | Pendiente |
+| T-05.6 | Panel de agentes | T-05.1 | M | No | CI | 1 | Pendiente |
+| T-06.1 | Certificados TLS configurables | T-00.4 | S | No | CI | 1 | Parcial |
+| T-06.2 | Perfil ACME con step-ca | T-06.1, ADR-0004 | M | No | SR | 1 | Pendiente |
+| T-06.3 | Endurecimiento TLS | T-06.1 | S | No | SR | 1 | Parcial |
+| T-06.4 | Guía MDM de tablets | T-06.2 | S | No | H | 1 | Pendiente |
+| T-06.5 | Alertas de caducidad de certificados | T-06.1, T-00.7a | S | No | CI | 1 | Parcial |
+| T-09.1a | Asistente de primer arranque y TOTP (backend) | T-02.3b | M | Sí | SR + H | 1 | Parcial |
+| T-09.1b | Pantallas de primer arranque y TOTP | T-09.1a | M | No | SR | 1 | Parcial |
+| T-09.2 | Dependencias sin `--legacy-peer-deps` | T-00.4 | M | No | CI | 1 | Pendiente |
+| T-09.3 | E2E en cada PR y suite nocturna | T-00.4 | M | No | CI | 1 | Pendiente |
+| T-09.4a | Logs estructurados, correlación y métricas | T-00.7a | M | No | CI | 1 | Parcial |
+| T-09.4b | Stack de observabilidad y alertas | T-09.4a | M | No | CI | 1 | Pendiente |
+| T-09.5 | SBOM, escaneo Trivy y firma de imágenes | T-00.4 | S | No | CI | 1 | Pendiente |
+| T-04.0 | Plantilla de preguntas para el HIS | — | S | No | H | 2 | Pendiente |
+| T-04.1 | Modelo de datos de paciente y episodio | T-02.3a, H-04 | M | Sí | SR | 2 | Parcial |
+| T-04.2a | Estrategias de identificación | T-04.1 | M | No | CI | 2 | Parcial |
+| T-04.2b | Lectura QR y DataMatrix | T-04.1 | S | No | CI | 2 | Pendiente |
+| T-04.3 | API de entrada para el HIS | T-04.2a | M | No | SR | 2 | Parcial |
+| T-04.4 | Confirmación de paciente en la tablet | T-04.1 | M | No | CI | 2 | Parcial |
+| T-04.5a | Outbox y trabajador de entrega | T-04.1 | M | Sí | SR | 2 | Parcial |
+| T-04.5b | Conector de carpeta | T-04.5a | S | No | CI | 2 | Pendiente |
+| T-04.5c | Conector FHIR | T-04.5a, ADR-0006 | M | No | SR | 2 | Pendiente |
+| T-04.5d | Conector HL7 v2 MDM | T-04.5a, ADR-0006 | M | No | SR | 2 | Pendiente |
+| T-04.5e | Panel de bandeja de salida | T-04.5a | S | No | CI | 2 | Parcial |
+| T-04.6 | Informe de conciliación | T-04.5b | S | No | CI | 2 | Pendiente |
+| T-07.0 | Reconocimiento del modo offline | — | S | No | CI | 2 | Pendiente |
+| T-07.1 | Almacén cifrado en la tablet | T-07.0, T-01.2a | L | No | SR + H | 2 | Pendiente |
+| T-07.2a | Límites offline por departamento | T-02.3b | S | Sí | CI | 2 | Pendiente |
+| T-07.2b | Purga y límites en la PWA | T-07.2a, T-07.1 | M | No | CI | 2 | Pendiente |
+| T-07.3a | Sincronización con conflictos (backend) | T-00.6, T-02.3b | M | Sí | SR | 2 | Parcial |
+| T-07.3b | Conflictos en la PWA | T-07.3a | M | No | CI | 2 | Parcial |
+| T-07.4 | Desfase de reloj de la tablet | T-07.3b | S | No | CI | 2 | Pendiente |
+| T-07.5a | Registro y revocación de tablets | T-02.3b | M | Sí | SR | 2 | Parcial |
+| T-07.5b | Borrado local al revocar | T-07.5a, T-07.1 | S | No | SR | 2 | Pendiente |
+| T-08.1 | Auditoría de solo anexión | T-02.3a | S | Sí | SR | 2 | Pendiente |
+| T-08.2 | Lotes Merkle de auditoría | T-08.1 | M | Sí | SR | 2 | Pendiente |
+| T-08.3a | Endpoint de sello de tiempo en el motor | T-03.1 | S | No | CI | 2 | Pendiente |
+| T-08.3b | Envío de anclas a syslog y S3 | T-08.2, T-08.3a | M | No | SR | 2 | Parcial |
+| T-08.4 | Verificador independiente de auditoría | T-08.2 | M | No | SR | 2 | Pendiente |
+| T-08.5 | Exportación de auditoría firmada | T-08.3b | S | No | SR | 2 | Parcial |
+| T-09.6 | Pruebas de carga continuas | T-00.9, T-09.3 | M | No | CI | 2 | Pendiente |
+| T-02.6 | Escalado horizontal con Redis | T-02.3b | M | No | SR | 3 | Pendiente |
+| T-10.1 | Retención configurable | T-02.3b | M | Sí | SR + H | 3 | Parcial |
+| T-10.2a | Texto informativo y firma sin biometría (backend) | — | S | Sí | CI | 3 | Parcial |
+| T-10.2b | Texto informativo y firma sin biometría (tablet) | T-10.2a | S | No | CI | 3 | Parcial |
+| T-10.3a | API de derecho de acceso | — | S | No | SR | 3 | Hecha |
+| T-10.3b | Búsqueda y exportación en el panel de IT | T-10.3a | S | No | CI | 3 | Hecha |
+| T-10.4 | Matriz ENS y guía de configuración segura | Fase 2 cerrada | L | No | H | 3 | Pendiente |
 
 ### Tareas humanas
 
-Los agentes no pueden hacer estas tareas. Mientras una esté abierta, las tareas que dependen de ella quedan `bloqueada` y el orquestador sigue con otras.
-
 | ID | Tarea | Cuándo | Desbloquea |
 | --- | --- | --- | --- |
-| H-00 | Arranque: exportar el plan, preparar la máquina, etiquetas, protección de `main`, lanzar el orquestador | Al principio | T-00.1 |
 | H-01 | Ceremonia de claves biométricas con dos custodios y un testigo | Tras T-01.4 | Cierre de fase 0 |
-| H-02 | Contratar dos TSA cualificadas y obtener el certificado de sello (o HSM) | Durante la fase −1 | Preproducción de fase 0 |
-| H-03 | Aceptar o rechazar ADR-0001 a ADR-0008 | Tras T-00.2 | Tareas que dependen de cada ADR |
+| H-02 | Contratar dos TSA cualificadas y obtener el certificado de sello (o HSM) | Ahora | Preproducción de fase 0 |
+| H-03 | Decidir los ADR-0004 a 0008 y las decisiones nuevas de la sección «Decisiones y riesgos» | Ahora | Tareas que dependen de cada decisión |
 | H-04 | Descubrimiento del HIS con IT del hospital (respuestas a T-04.0) | Durante la fase 1 | T-04.1 |
 | H-05 | Configurar el MDM, distribuir la CA a las tablets y probar la guía T-06.4 | Tras T-06.4 | Cierre de fase 1 |
 | H-06 | Contratar y supervisar la auditoría externa de seguridad | Final de fase 2 | Cierre de fase 2 |
 | H-07 | Certificado de firma de código para el MSI y secretos en GitHub | Antes de T-05.4c | T-05.4c |
 | H-08 | Validación de la EIPD por el DPD y revisión ENS por un consultor | Fase 3 | Cierre de fase 3 |
-| H-09 | Revisión diaria: issues `necesita-humano` y PR con revisión H | Continua | Todo lo que espera a una persona |
+| H-09 | Recuperar la CI de GitHub (créditos de Actions o runner propio) | Ahora | Fusionar con CI en verde |

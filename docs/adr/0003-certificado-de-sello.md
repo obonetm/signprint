@@ -47,7 +47,7 @@ HSM en hospitales grandes; `.p12` cifrado como mínimo (soportar ambos, `SIGNER_
 
 ## Decisión
 
-**Aceptada el 2026-11-28 por obonetm** (en la sesión de orquestación, a propuesta del orquestador).
+**Aceptada el 2026-11-28 por obonetm**.
 
 1. **El motor admite los dos tipos de almacén de la clave, elegibles con `SIGNER_BACKEND`:**
    - **`.p12` cifrado en reposo** (opción A, como hoy): es el mínimo obligatorio.

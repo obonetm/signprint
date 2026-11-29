@@ -48,7 +48,7 @@ Dos proveedores, principal y respaldo (opción B). Recomendación, no decisión.
 
 ## Decisión
 
-**Aceptada el 2026-11-28 por obonetm** (en la sesión de orquestación, a propuesta del orquestador).
+**Aceptada el 2026-11-28 por obonetm**.
 
 1. **Opción B: dos prestadores cualificados, principal y respaldo** (`TSA_URLS`, lista ordenada). Los candidatos son FNMT y Camerfirma, pero antes hay que confirmarlos en la lista de confianza de la UE y contratarlos (H-02). Este ADR no avala a ningún prestador concreto.
 2. **Si no responde ninguna TSA, se espera.** El documento queda «pendiente de sello» y se reintenta. En producción nunca se entrega un documento sin sello de tiempo (`TSA_REQUIRED=true`). La política `fallback`, que hoy es la predeterminada, queda solo para desarrollo y demo.
