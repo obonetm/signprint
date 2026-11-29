@@ -111,6 +111,13 @@ describe('H4 · instalador del agente (install.bat)', () => {
       expect(res.status).toBe(503);
     });
 
+    it('STANDALONE_MODE (modo retirado) ya no exime de PUBLIC_BASE_URL en producción', async () => {
+      process.env.NODE_ENV = 'production';
+      process.env.STANDALONE_MODE = 'true';
+      const res = await api().get('/api/agent/install.bat').set('Host', '192.168.1.50:3000');
+      expect(res.status).toBe(503);
+    });
+
     it('con PUBLIC_BASE_URL se usa siempre esa URL e ignora el Host de la petición', async () => {
       process.env.NODE_ENV = 'production';
       process.env.PUBLIC_BASE_URL = 'https://clinicsign.hospital.local/';

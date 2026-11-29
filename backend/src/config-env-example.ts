@@ -34,7 +34,6 @@ export const NOT_IN_ENV_EXAMPLE: Readonly<Partial<Record<EnvName, string>>> = {
   NODE_ENV: 'la fija docker-compose.yml (production) o el entorno de desarrollo',
   PORT: 'la fija docker-compose.yml (el proxy espera el 3000)',
   PYTHON_ENGINE_URL: 'la fija docker-compose.yml (red interna entre contenedores)',
-  STANDALONE_MODE: 'solo el ejecutable pkg (start_poc_*), no el despliegue Docker',
   IS_DOCKER: 'la fija docker-compose.yml',
   TRUST_PROXY: 'la fija docker-compose.yml (1 salto: el proxy nginx)',
   JWT_SECRET: 'secreto: se entrega como archivo (JWT_SECRET_FILE), nunca en el .env',

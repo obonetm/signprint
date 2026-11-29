@@ -39,7 +39,7 @@ dist-seed/
 build/
 coverage/
 *.tsbuildinfo
-# ejecutables empaquetados (backend y agente): se regeneran con build:exe
+# ejecutable empaquetado del agente de Windows: se regenera con build:exe (windows-agent)
 bin/
 *.exe
 

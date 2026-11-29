@@ -1,4 +1,4 @@
-# Integración continua (Q6). En cada push y pull request: tipos, lint, tests del backend, del frontend y
+# Integración continua (Q6). En cada pull request: tipos, lint, tests del backend, del frontend y
 # del motor PDF, compilación del frontend y auditoría de dependencias. Los E2E de Playwright necesitan
 # levantar los tres servicios y van en un job manual (Actions → CI → Run workflow).
 #
@@ -6,11 +6,12 @@
 # `main` tiene checks obligatorios (ruleset «Proteger main»): si cambia el nombre de un job, actualice el ruleset.
 #
 # Ahorro de minutos de Actions (GitHub cobra cada job redondeado al minuto hacia arriba):
-# - Una PR o un push que solo cambia documentación (`*.md` y docs/, salvo docs/contracts/) no lanza la CI.
-# - `push` solo en main. Antes cada commit de una PR se ejecutaba dos veces (push y pull_request).
+# - Una PR que solo cambia documentación (`*.md` y docs/, salvo docs/contracts/) no ejecuta más que el filtro.
+# - Sin disparo `push`: lo que se fusiona en main ya pasó la CI en su PR, y repetirla en cada fusión costaba unos
+#   4 minutos por vez. Ese cambio se decidió el 2026-11-29; la ejecución semanal vigila `main`.
 # - Las PR en borrador no ejecutan nada: la CI corre al marcarlas «Ready for review» y en cada commit posterior.
-# - El job `changes` (scripts/ci-changes.sh) decide qué jobs hacen falta según los archivos que cambian, en la PR
-#   y en el push a main; los demás quedan omitidos («skipped»).
+# - El job `changes` (scripts/ci-changes.sh) decide qué jobs hacen falta según los archivos que cambian en la PR;
+#   los demás quedan omitidos («skipped»).
 # - Jest con 2 procesos y transpilación sin comprobar tipos (backend/tsconfig.jest.json); los tipos de los tests los
 #   comprueba `npm run typecheck:tests`. En local: de 93 s a ~35 s.
 # - Licencias reutiliza la caché de node_modules de los jobs del backend y la tablet.
@@ -24,14 +25,6 @@
 name: CI
 
 on:
-  # push a main, solo documentación: no se lanza nada. Los tests sí leen docs/contracts/, que se vuelve a incluir.
-  push:
-    branches: [main]
-    paths:
-      - '**'
-      - '!**/*.md'
-      - '!docs/**'
-      - 'docs/contracts/**'
   # En las PR se lanza siempre (también si solo cambia documentación): los checks obligatorios de main deben informar.
   # El job del filtro (segundos) decide; los jobs que salta cuentan como superados.
   pull_request:
@@ -82,21 +75,13 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           DRAFT: ${{ github.event.pull_request.draft }}
-          BEFORE: ${{ github.event.before }}
         run: |
-          # Ante cualquier duda (commit anterior desconocido, push forzado, error de git) se ejecuta todo
+          # Ante cualquier duda (error de git) se ejecuta todo
           case "$EVENT" in
             pull_request)
               if [ "$DRAFT" = true ]; then
                 scripts/ci-changes.sh --none
               elif files=$(git diff --name-only HEAD^1 HEAD); then
-                printf '%s\n' "$files" | scripts/ci-changes.sh
-              else
-                scripts/ci-changes.sh --all
-              fi ;;
-            push)
-              if [[ ! "$BEFORE" =~ ^0*$ ]] && git fetch -q --depth=1 origin "$BEFORE" \
-                 && files=$(git diff --name-only "$BEFORE" HEAD); then
                 printf '%s\n' "$files" | scripts/ci-changes.sh
               else
                 scripts/ci-changes.sh --all
@@ -110,12 +95,21 @@ jobs:
       - name: Scripts (shellcheck)
         if: steps.areas.outputs.shell == 'true'
         run: |
-          shellcheck --severity=error setup-install.sh start_poc_mac.sh scripts/*.sh db/*.sh
+          shellcheck --severity=error setup-install.sh scripts/*.sh db/*.sh
           # Los scripts nuevos (T-00.5 y el filtro de la CI) sí se exigen sin avisos
-          shellcheck scripts/check-licenses.sh scripts/ci-changes.sh scripts/ci-changes.test.sh
+          shellcheck scripts/check-licenses.sh scripts/ci-changes.sh scripts/ci-changes.test.sh \
+            scripts/check-rules.sh scripts/check-rules.test.sh
       - name: Scripts (tests del filtro de la CI)
         if: steps.areas.outputs.shell == 'true'
         run: scripts/ci-changes.test.sh
+      - name: Scripts (tests de las reglas de AGENTS.md)
+        if: steps.areas.outputs.shell == 'true'
+        run: scripts/check-rules.test.sh
+      # Reglas de AGENTS.md que se pueden comprobar sobre el diff: tests desactivados y supresiones de tipos
+      # sin justificar (fallan); contratos sin ADR, varias migraciones y lint relajado (avisan)
+      - name: Reglas de AGENTS.md (diff de la PR)
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+        run: scripts/check-rules.sh
 
       - uses: actions/setup-node@v5
         if: steps.areas.outputs.agent == 'true' || steps.areas.outputs.sdk == 'true'
@@ -401,9 +395,14 @@ jobs:
     timeout-minutes: 30
     env:
       # Solo para este job efímero: secretos aleatorios, datos de demostración y certificado de pruebas
-      STANDALONE_MODE: 'true'
       SEED_DEMO: 'true'
-      PORT: '3000'
+      # Los tests abren la tablet y la API en localhost:3000: ahí está `vite preview`, que reenvía /api, /socket.io y
+      # /downloads al backend (3001), como el proxy nginx en Docker
+      PORT: '3001'
+      API_PROXY_TARGET: http://127.0.0.1:3001
+      # El proxy de Vite reescribe el Host: el instalador del agente usa la URL pública, como en producción
+      PUBLIC_BASE_URL: http://localhost:3000
+      E2E_PUBLIC_BASE_URL: http://localhost:3000
       # PostgreSQL efímero del job (PD-02)
       DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/clinicsign
       PYTHON_ENGINE_URL: http://127.0.0.1:8000
@@ -443,7 +442,7 @@ jobs:
             echo "::add-mask::$value"
             echo "$name=$value" >> "$GITHUB_ENV"
           done
-      - name: Compilar el frontend (lo sirve el backend en modo standalone)
+      - name: Compilar el frontend
         working-directory: frontend-tablet
         run: npm ci --legacy-peer-deps && npm run build
       - name: Arrancar el motor PDF
@@ -455,6 +454,8 @@ jobs:
         working-directory: backend
         run: |
           npm ci
+          # `npm run build` compila también la herramienta de migración desde SQLite (T-02.4), que usa el cliente heredado
+          npm run prisma:generate
           # Licencia efímera para este runner (CI-1): par de claves de usar y tirar; el backend acepta la clave
           # pública de LICENSE_PUBLIC_KEY_PATH solo fuera de producción
           openssl genrsa -out "$RUNNER_TEMP/ci_license_priv.pem" 2048
@@ -475,7 +476,12 @@ jobs:
           npm run build
           nohup npm start > ../backend.log 2>&1 &
           # http-get: wait-on usa HEAD por defecto y el /health del motor (FastAPI) solo admite GET (405)
-          npx --yes wait-on@8 -t 120000 http-get://127.0.0.1:3000/api/health http-get://127.0.0.1:8000/health
+          npx --yes wait-on@8 -t 120000 http-get://127.0.0.1:3001/api/health http-get://127.0.0.1:8000/health
+      - name: Servir la tablet compilada (vite preview, con proxy al backend)
+        working-directory: frontend-tablet
+        run: |
+          nohup npx vite preview --host --port 3000 --strictPort > ../frontend.log 2>&1 &
+          npx --yes wait-on@8 -t 60000 http-get://127.0.0.1:3000/ http-get://127.0.0.1:3000/api/health
       - name: Playwright
         working-directory: e2e-tests
         run: |
@@ -486,7 +492,7 @@ jobs:
           CI: 'true'
       - name: Logs de los servicios
         if: failure()
-        run: tail -n 200 engine.log backend.log
+        run: tail -n 200 engine.log backend.log frontend.log
       - uses: actions/upload-artifact@v5
         if: always()
         with:

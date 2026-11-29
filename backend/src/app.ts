@@ -1,6 +1,5 @@
 import { config } from './config';
 import express from 'express';
-import path from 'path';
 import cors from 'cors';
 import helmet from 'helmet';
 import documentRoutes from './modules/documents/document.routes';
@@ -20,7 +19,7 @@ import verifyRoutes from './routes/verify.routes';
 import apiV1Routes from './routes/api-v1.routes';
 import dataSubjectRoutes from './routes/data-subject.routes';
 import { agentDownloadsDir } from './services/agent-installer.service';
-import { isPrivateNetworkOrigin, isSameHostOrigin } from './lib/origin-policy';
+import { isSameHostOrigin } from './lib/origin-policy';
 import { applyPrivateUmask } from './utils/secure-fs';
 import { isLicenseReadOnly } from './services/license.service';
 import { collectHealth, countTestCertificateDocuments } from './services/health.service';
@@ -34,35 +33,22 @@ export const app = express();
 app.use(requestIdMiddleware);
 
 // ── Seguridad (Fase 9) ──────────────────────────────────────────────────────
-export const isStandalone = config.isStandalone;
-
 // Detrás del proxy nginx (Docker) todas las peticiones llegan desde la IP del proxy; con 'trust proxy'
 // Express toma la IP real de X-Forwarded-For y el limitador cuenta por cliente, no para todo el hospital.
-// Por defecto: 1 salto en producción con proxy; false en standalone/desarrollo (sin proxy, XFF sería falsificable).
+// Por defecto: 1 salto en producción (siempre detrás del proxy); false en desarrollo (sin proxy, XFF sería falsificable).
 // TRUST_PROXY admite: true | false | nº de saltos | lista de IPs/subredes de confianza.
 const trustProxyEnv = config.trustProxy;
 const trustProxy: boolean | number | string =
-  trustProxyEnv === undefined ? (config.isProduction && !isStandalone ? 1 : false)
+  trustProxyEnv === undefined ? (config.isProduction ? 1 : false)
   : trustProxyEnv === 'true' ? true
   : trustProxyEnv === 'false' ? false
   : /^\d+$/.test(trustProxyEnv) ? Number(trustProxyEnv)
   : trustProxyEnv;
 app.set('trust proxy', trustProxy);
 
-if (isStandalone) {
-  // En modo Standalone (Red Local Wi-Fi sin HTTPS), desactivamos políticas que fuercen HTTPS o bloqueen orígenes no confiables
-  app.use(helmet({
-    contentSecurityPolicy: false,
-    crossOriginOpenerPolicy: false,
-    crossOriginResourcePolicy: false,
-    crossOriginEmbedderPolicy: false,
-    hsts: false
-  }));
-} else {
-  app.use(helmet({
-    crossOriginResourcePolicy: { policy: "cross-origin" } // Permite servir PDFs desde /uploads al frontend
-  }));
-}
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: "cross-origin" } // Permite servir PDFs desde /uploads al frontend
+}));
 
 const envOrigins = config.corsOrigins;
 
@@ -75,17 +61,17 @@ const DEV_ORIGINS = [
   'http://127.0.0.1'
 ];
 
-// Producción con proxy: ALLOWED_ORIGINS si está definido. Standalone: desarrollo + ALLOWED_ORIGINS (B3).
-export const allowedOrigins = config.isProduction && !isStandalone && envOrigins.length > 0
+// Producción con proxy: ALLOWED_ORIGINS si está definido. Desarrollo: orígenes locales + ALLOWED_ORIGINS (B3).
+export const allowedOrigins = config.isProduction && envOrigins.length > 0
   ? envOrigins
   : [...DEV_ORIGINS, ...envOrigins];
 
 /**
- * ¿Se admite este Origin de navegador? En standalone (sin proxy) además de la lista se aceptan los
- * orígenes de la red local privada, nunca uno cualquiera (B3). Lo usan CORS y Socket.io (server.ts).
+ * ¿Se admite este Origin de navegador? Solo los de la lista, nunca uno cualquiera (B3).
+ * Lo usan CORS y Socket.io (server.ts).
  */
 export function isOriginAllowed(origin: string): boolean {
-  return allowedOrigins.includes(origin) || (isStandalone && isPrivateNetworkOrigin(origin));
+  return allowedOrigins.includes(origin);
 }
 
 const corsOptions = {
@@ -149,7 +135,6 @@ app.use('/api', (req, res, next) => {
 
 import superadminRoutes from './routes/superadmin.routes';
 import { systemContext } from './middlewares/db-context';
-import { logger } from './lib/logger';
 import { ROLES } from './constants';
 
 // ── Rutas API ──
@@ -209,20 +194,6 @@ app.use('/downloads', express.static(agentDownloadsDir()));
 
 // Cualquier otra ruta /api responde 404 en JSON
 app.use('/api', apiNotFoundHandler);
-
-// ── Standalone Mode: Servir Frontend Estático ──
-if (isStandalone) {
-  const frontendPath = path.join(process.cwd(), '../frontend-tablet/dist');
-  app.use(express.static(frontendPath));
-  
-  // SPA Fallback: Cualquier ruta no-API devuelve el index.html de React
-  app.get('*', (req, res) => {
-    if (!req.path.startsWith('/api')) {
-      res.sendFile(path.join(frontendPath, 'index.html'));
-    }
-  });
-  logger.info(`[Standalone] Sirviendo frontend estático desde: ${ frontendPath } `);
-}
 
 // Debe ser el ÚLTIMO middleware: traduce todos los errores a respuestas seguras
 app.use(errorHandler);

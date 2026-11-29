@@ -2,7 +2,6 @@
   "name": "clinical-signature-backend",
   "version": "1.0.0",
   "description": "Backend para la plataforma híbrida de firma digital clínica",
-  "bin": "dist/server.js",
   "engines": {
     "node": ">=22.12"
   },
@@ -12,7 +11,6 @@
     "start": "node dist/server.js",
     "seed": "ts-node prisma/seed.ts",
     "seed:demo": "SEED_DEMO=true ts-node prisma/seed.ts",
-    "build:exe": "npm run build && pkg . --targets node22-win-x64,node22-macos-x64 --out-path bin --no-bytecode --public-packages \"*\" --public",
     "test": "jest --passWithNoTests",
     "db:test:up": "docker start clinicsign-test-pg 2>/dev/null || docker run -d --name clinicsign-test-pg -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=test postgres:16-alpine",
     "prisma:generate": "prisma generate && prisma generate --schema prisma/legacy-sqlite/schema.prisma",
@@ -21,14 +19,6 @@
     "typecheck:tests": "tsc -p tsconfig.test.json",
     "gen:env-example": "ts-node src/config-env-example.ts",
     "gen:openapi": "ts-node --files src/gen-openapi.ts"
-  },
-  "pkg": {
-    "assets": [
-      "prisma/**/*",
-      "node_modules/@prisma/client/**/*",
-      "node_modules/.prisma/client/**/*",
-      "keys/**/*"
-    ]
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"
@@ -60,7 +50,6 @@
     "@types/multer": "^1.4.11",
     "@types/node": "^22.10.0",
     "@types/supertest": "^6.0.3",
-    "@yao-pkg/pkg": "^6.14.2",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "eslint": "^9.39.5",

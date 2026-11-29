@@ -99,7 +99,7 @@ cd frontend-tablet && npm install --legacy-peer-deps && npm run dev
 
 **Agente Windows** (opcional en desarrollo): `cd windows-agent && npm install && node agent.js` con su `.env` (`AGENT_KEY`, `TENANT_ID`, `API_BASE_URL`).
 
-El modo *standalone* (`start_poc_*`, ejecutable `pkg` con SQLite) se retira con PD-02: el backend necesita PostgreSQL.
+El modo *standalone* (`start_poc_*`, ejecutable `pkg` del backend con SQLite) se retiró con PD-02: el backend necesita PostgreSQL y el despliegue es Docker. En desarrollo la tablet se sirve con Vite (`npm run dev`), que reenvía `/api`, `/socket.io` y `/downloads` al backend.
 
 ## Tests y calidad
 

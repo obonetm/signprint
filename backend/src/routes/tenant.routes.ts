@@ -9,7 +9,7 @@ router.post('/login', createLoginLimiter(), loginTenant);
 // Cambio de la contraseña del departamento (obligatorio en el primer acceso, H-1); mismo limitador que el login
 router.post('/change-password', createLoginLimiter(), changeTenantPassword);
 
-// Endpoint público para que el Agente en Standalone descubra el ID
+// Endpoint público: el departamento por defecto (lo usan el agente sin TENANT_ID y los E2E)
 router.get('/default', getDefaultTenant);
 
 // Endpoint público para listar departamentos en el dropdown de login

@@ -25,8 +25,8 @@ function sanitizePrinterName(name: string): string {
  * Destino de impresión (L8). `lp` habla con un servidor CUPS:
  *  - CUPS_SERVER=host[:puerto] (o ruta a un socket Unix): se usa ese servidor (`lp -h`). Obligatorio en Docker,
  *    donde el contenedor no tiene un CUPS propio ni ve las impresoras del host.
- *  - Sin CUPS_SERVER fuera de Docker (standalone en Linux/macOS): el CUPS local por defecto.
- *  - Windows standalone no tiene `lp`: la impresión la hace el agente de Windows; el servidor responde con un error claro.
+ *  - Sin CUPS_SERVER fuera de Docker (desarrollo en Linux/macOS): el CUPS local por defecto.
+ *  - Sin `lp` (p. ej. desarrollo en Windows): el servidor responde con un error claro.
  */
 const CUPS_SERVER_PATTERN = /^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,252})(?::\d{1,5})?|\[[0-9A-Fa-f:]+\](?::\d{1,5})?|\/[A-Za-z0-9._/-]{1,200})$/;
 

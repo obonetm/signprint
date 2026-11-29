@@ -10,7 +10,7 @@ import { config } from '../config-schema';
  *
  * Todo lo que se escribe en el .bat se valida con listas blancas: la URL base solo puede ser
  * http(s)://host[:puerto] con caracteres de nombre de host (nada de &, ", %, espacios...), y el hash es
- * hexadecimal. La URL sale de PUBLIC_BASE_URL; solo en desarrollo/standalone se deriva (validada) de la
+ * hexadecimal. La URL sale de PUBLIC_BASE_URL; solo en desarrollo se deriva (validada) de la
  * petición. El .bat verifica el SHA-256 del ejecutable descargado antes de instalarlo.
  */
 
@@ -41,12 +41,11 @@ export function resolveBaseUrl(req: Pick<Request, 'headers' | 'protocol'>): stri
     return configured;
   }
 
-  const productionLike = config.isProduction && !config.isStandalone;
-  if (productionLike) {
+  if (config.isProduction) {
     throw new InstallerError('PUBLIC_BASE_URL no está configurada: no se puede generar el instalador.', 503);
   }
 
-  // Desarrollo / modo standalone en LAN: se deriva de la petición, pero solo si es una URL inocua.
+  // Desarrollo: se deriva de la petición, pero solo si es una URL inocua.
   // El esquema sale de req.protocol (Express solo mira X-Forwarded-Proto si 'trust proxy' lo permite).
   const derived = `${req.protocol}://${req.headers.host ?? ''}`;
   if (!isSafeBaseUrl(derived)) {
@@ -133,7 +132,6 @@ echo Configurando conexion con el servidor hospitalario...
 (
     echo API_BASE_URL=${baseUrl}
     echo API_UPLOAD_URL=${baseUrl}/api/documents/upload
-    echo STANDALONE_MODE=false
     echo TENANT_ID=!TENANT_ID!
     echo AGENT_KEY=!AGENT_KEY!
 ) > "!INSTALL_DIR!\\.env"
