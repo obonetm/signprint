@@ -29,6 +29,22 @@ from main import app
 from pdf_canvas import Box, PageCanvas, blank_pdf
 
 
+@pytest.fixture(autouse=True)
+def allow_test_pki(monkeypatch):
+    """Los tests sellan y validan con la PKI de prueba de tests/pki, que el motor rechaza fuera de development
+    (issue #7). Se permite solo en los tests, sin ninguna variable que lo haga posible en un despliegue; los tests
+    del rechazo (test_test_pki_guard.py) la vuelven a prohibir con `production_engine`."""
+    import main
+    monkeypatch.setattr(main, "is_production", lambda: False)
+
+
+@pytest.fixture
+def production_engine(monkeypatch):
+    """El motor como en producción: rechaza la PKI de prueba."""
+    import main
+    monkeypatch.setattr(main, "is_production", lambda: True)
+
+
 @pytest.fixture
 def engine_key():
     return ENGINE_KEY

@@ -201,6 +201,12 @@ Con Docker las migraciones se aplican al arrancar. En desarrollo: `cd backend &&
      - cada documento sellado así queda marcado con «CERTIFICADO DE PRUEBAS» en su evento de firma de la auditoría.
 
      Aunque después se configure un certificado real, el aviso sigue visible, con el número de documentos afectados, mientras el departamento conserve documentos sellados así: hay que volver a firmarlos. Una vez revisados, IT puede pulsar «Marcar como revisado» en el aviso: queda registrado en la auditoría (`TEST_CERTIFICATE_ACKNOWLEDGED`) y el aviso reaparece si se sella otro documento con el certificado de pruebas. El aviso de que el motor *está* sellando con el certificado de pruebas no se puede cerrar. Si una instalación de demo pasa a producción, cambie el certificado (opción 1 o 2) y quite `ENGINE_DEV_CERT`.
+- **La PKI de pruebas del proyecto (`tests/pki`) no sirve en un despliegue.** Sus claves privadas están en el repositorio, así que cualquiera podría falsificar sellos con ellas. Salvo con `ENVIRONMENT=development`, el motor la rechaza:
+  - no arranca si `ENGINE_CERT_FILE` o `PADES_TRUST_ROOTS_FILE` son de esa PKI;
+  - el panel de IT no acepta subirla como certificado del departamento (422);
+  - nunca sella con ella.
+
+  `./scripts/verify-containers.sh` falla si el certificado TLS del proxy es de esa PKI. Se reconocen por la organización «ClinicSign PRUEBAS - SIN VALIDEZ LEGAL». El certificado autofirmado de `ENGINE_DEV_CERT` no se ve afectado: su clave es aleatoria y sigue siendo solo para demos.
 - `certificado_dev.p12` y `generate_cert.py` se eliminaron del repositorio (Q3); si queda una copia antigua de `certificado_dev.p12` en el servidor, bórrela.
 - **El motor valida toda su configuración al arrancar** (`python-pdf-engine/settings.py`): si falta una variable obligatoria (la clave del motor, o la contraseña cuando hay `ENGINE_CERT_FILE`) o alguna tiene un valor no válido (`ENABLE_TSA`, `TSA_URL` sin HTTPS con la TSA activa, `TSA_POLICY`, `PADES_LEVEL`, `PADES_ALLOW_FETCHING`, `PADES_TRUST_ROOTS_FILE` ilegible), el contenedor no arranca. `docker compose logs python-engine` muestra un `SettingsError` con **todos** los problemas a la vez, uno por línea; nunca incluye el valor de la clave ni de la contraseña. Las variables, sus valores por defecto y sus reglas están en la cabecera de ese archivo. Una variable vacía equivale a no definida.
 
