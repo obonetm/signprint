@@ -1,4 +1,4 @@
-# Integración continua (Q6). En cada push y pull request: tipos, lint, tests del backend, del frontend y
+# Integración continua (Q6). En cada pull request: tipos, lint, tests del backend, del frontend y
 # del motor PDF, compilación del frontend y auditoría de dependencias. Los E2E de Playwright necesitan
 # levantar los tres servicios y van en un job manual (Actions → CI → Run workflow).
 #
@@ -6,11 +6,12 @@
 # `main` tiene checks obligatorios (ruleset «Proteger main»): si cambia el nombre de un job, actualice el ruleset.
 #
 # Ahorro de minutos de Actions (GitHub cobra cada job redondeado al minuto hacia arriba):
-# - Una PR o un push que solo cambia documentación (`*.md` y docs/, salvo docs/contracts/) no lanza la CI.
-# - `push` solo en main. Antes cada commit de una PR se ejecutaba dos veces (push y pull_request).
+# - Una PR que solo cambia documentación (`*.md` y docs/, salvo docs/contracts/) no ejecuta más que el filtro.
+# - Sin disparo `push`: lo que se fusiona en main ya pasó la CI en su PR, y repetirla en cada fusión costaba unos
+#   4 minutos por vez. Ese cambio se decidió el 2026-11-29; la ejecución semanal vigila `main`.
 # - Las PR en borrador no ejecutan nada: la CI corre al marcarlas «Ready for review» y en cada commit posterior.
-# - El job `changes` (scripts/ci-changes.sh) decide qué jobs hacen falta según los archivos que cambian, en la PR
-#   y en el push a main; los demás quedan omitidos («skipped»).
+# - El job `changes` (scripts/ci-changes.sh) decide qué jobs hacen falta según los archivos que cambian en la PR;
+#   los demás quedan omitidos («skipped»).
 # - Jest con 2 procesos y transpilación sin comprobar tipos (backend/tsconfig.jest.json); los tipos de los tests los
 #   comprueba `npm run typecheck:tests`. En local: de 93 s a ~35 s.
 # - Licencias reutiliza la caché de node_modules de los jobs del backend y la tablet.
@@ -24,14 +25,6 @@
 name: CI
 
 on:
-  # push a main, solo documentación: no se lanza nada. Los tests sí leen docs/contracts/, que se vuelve a incluir.
-  push:
-    branches: [main]
-    paths:
-      - '**'
-      - '!**/*.md'
-      - '!docs/**'
-      - 'docs/contracts/**'
   # En las PR se lanza siempre (también si solo cambia documentación): los checks obligatorios de main deben informar.
   # El job del filtro (segundos) decide; los jobs que salta cuentan como superados.
   pull_request:
@@ -82,21 +75,13 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           DRAFT: ${{ github.event.pull_request.draft }}
-          BEFORE: ${{ github.event.before }}
         run: |
-          # Ante cualquier duda (commit anterior desconocido, push forzado, error de git) se ejecuta todo
+          # Ante cualquier duda (error de git) se ejecuta todo
           case "$EVENT" in
             pull_request)
               if [ "$DRAFT" = true ]; then
                 scripts/ci-changes.sh --none
               elif files=$(git diff --name-only HEAD^1 HEAD); then
-                printf '%s\n' "$files" | scripts/ci-changes.sh
-              else
-                scripts/ci-changes.sh --all
-              fi ;;
-            push)
-              if [[ ! "$BEFORE" =~ ^0*$ ]] && git fetch -q --depth=1 origin "$BEFORE" \
-                 && files=$(git diff --name-only "$BEFORE" HEAD); then
                 printf '%s\n' "$files" | scripts/ci-changes.sh
               else
                 scripts/ci-changes.sh --all
