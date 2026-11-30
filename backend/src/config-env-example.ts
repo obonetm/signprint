@@ -170,6 +170,8 @@ const LAYOUT: LayoutItem[] = [
   v('UPLOAD_DUPLICATE_WINDOW_MINUTES'),
   "# ADR-0016: horas máximas entre el inicio de sesión con que se firmó sin conexión y la llegada de la firma al servidor",
   v('OFFLINE_SIGNATURE_MAX_HOURS'),
+  "# T-07.2: firmas que una tablet puede guardar sin conexión; con la cola llena no deja firmar hasta volver la red",
+  v('OFFLINE_QUEUE_MAX_SIGNATURES'),
   "# T-05.2b: fecha (AAAA-MM-DD) hasta la que el agente puede seguir usando la AGENT_KEY por departamento; después solo",
   "# vale el certificado de cliente (mTLS). Vacío = sin límite (transición abierta)",
   "# Validez del token de dispositivo de las tablets (30d, 12h…)",

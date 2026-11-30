@@ -163,11 +163,16 @@ interface SignInput {
   /** requireTabletDevice (H-2) */
   tabletId: string | undefined;
   body: Record<string, unknown>;
+  /** La firma llegó de la cola sin conexión (sign-sealed) */
+  offline?: boolean;
 }
 
 /** Firma el documento y responde (200 firmado, 202 pendiente de sello). `onSigned` corre tras tomar la firma. */
 async function signAndRespond(res: Response, id: string, input: SignInput, onSigned?: () => Promise<void>) {
-  const { elements, version, encryptedVector, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision } = input.body;
+  const {
+    elements, version, encryptedVector, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision,
+    documentSha256, deviceTime, clockSkewMs,
+  } = input.body;
   try {
     const { updatedDocument, auditLog, signedRelPath, pending } = await DocumentService.processSignature(
       id,
@@ -182,7 +187,9 @@ async function signAndRespond(res: Response, id: string, input: SignInput, onSig
       signers, // B1: identificación de cada firmante distinto del profesional
       handoff, // B3: cómo fue el turno de cada firmante con la tablet bloqueada
       consentDecision, // B4: negativa del paciente o su representante
-      input.role // T-00.6: el actor de la máquina de estados sale del rol autenticado
+      input.role, // T-00.6: el actor de la máquina de estados sale del rol autenticado
+      // T-07.3: hash del PDF que vio la tablet y su hora declarada (con el desfase medido); offline si llegó sellada
+      { documentSha256, deviceTime, clockSkewMs, offline: input.offline === true }
     );
     if (onSigned) await onSigned();
 
@@ -259,7 +266,7 @@ export const processSealedSignature = async (req: Request, res: Response) => {
       return res.status(200).json({ message: 'La firma ya se había recibido.', alreadyApplied: true });
     }
 
-    return signAndRespond(res, id, { tenantId, operatorId: user.operatorId, role: user.role, tabletId, body: sealed.body }, async () => {
+    return signAndRespond(res, id, { tenantId, operatorId: user.operatorId, role: user.role, tabletId, body: sealed.body, offline: true }, async () => {
       await prisma.document.updateMany({ where: { id, tenantId }, data: { offlineSignatureId: sealed.signatureId } });
     });
   } catch (error: unknown) {
@@ -267,11 +274,24 @@ export const processSealedSignature = async (req: Request, res: Response) => {
   }
 };
 
-/** ADR-0016: clave pública con la que la tablet sella su cola sin conexión (503 si no está configurada). */
+/** T-07.4: desfase máximo entre el reloj de la tablet y el del servidor para dejar firmar sin conexión. */
+export const OFFLINE_MAX_CLOCK_SKEW_MS = 5 * 60_000;
+
+/**
+ * ADR-0016: clave pública con la que la tablet sella su cola sin conexión (503 si no está configurada) y los límites de
+ * la cola que la tablet aplica (T-07.2, T-07.4): firmas guardadas, horas sin contactar con el servidor y desfase de reloj.
+ */
 export const getOfflineQueueKey = (_req: Request, res: Response) => {
   const key = offlineQueuePublicKey();
   if (!key) return res.status(503).json({ error: 'La firma sin conexión no está configurada en el servidor.', code: 'OFFLINE_QUEUE_NOT_CONFIGURED' });
-  return res.status(200).json(key);
+  return res.status(200).json({
+    ...key,
+    limits: {
+      maxSignatures: config.offlineQueueMaxSignatures,
+      maxHours: config.offlineSignatureMaxHours,
+      maxClockSkewMs: OFFLINE_MAX_CLOCK_SKEW_MS,
+    },
+  });
 };
 
 /** ADR-0010: IT reintenta el sellado de un documento en SEAL_ERROR (pasa a PENDING_TIMESTAMP y lo recoge el cron). */

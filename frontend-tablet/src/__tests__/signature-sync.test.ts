@@ -4,10 +4,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const post = vi.fn();
 const add = vi.fn();
 vi.mock('../lib/api', () => ({ default: { post: (...args: unknown[]) => post(...args) }, API_BASE: '' }));
-vi.mock('../lib/db', () => ({ db: { pendingMutations: { add: (...args: unknown[]) => add(...args) } } }));
+const count = vi.fn();
+vi.mock('../lib/db', () => ({ db: { pendingMutations: { add: (...args: unknown[]) => add(...args), count: () => count() } } }));
 // ADR-0016: el sellado real se prueba en offline-queue.test.ts; aquí se comprueba que la cola solo recibe el sobre
 const seal = vi.fn();
-vi.mock('../lib/offline-queue', () => ({ sealForServer: (...args: unknown[]) => seal(...args) }));
+const blockReason = vi.fn();
+vi.mock('../lib/offline-queue', () => ({
+  sealForServer: (...args: unknown[]) => seal(...args),
+  offlineSignBlockReason: (...args: unknown[]) => blockReason(...args),
+  offlineQueueLimits: () => ({ maxSignatures: 20, maxHours: 12, maxClockSkewMs: 300_000 }),
+}));
 
 import { isRetryableSubmitError, SignatureSyncService } from '../features/signatures/services/SignatureSyncService';
 
@@ -24,6 +30,9 @@ describe('SignatureSyncService', () => {
     post.mockReset().mockResolvedValue({ data: {} });
     add.mockReset().mockResolvedValue(1);
     seal.mockReset().mockResolvedValue({ v: 1, signatureId: 'sid', ciphertext: 'CIFRADO' });
+    count.mockReset().mockResolvedValue(0);
+    blockReason.mockReset().mockReturnValue(null);
+    localStorage.setItem('server_clock', JSON.stringify({ skewMs: -1500, lastContactAt: Date.now() }));
     localStorage.setItem('current_tenant_id', 'tenant-1');
     localStorage.setItem('auth_token', 'jwt-del-profesional');
     localStorage.setItem('device_token', 'token-tablet');
@@ -86,6 +95,23 @@ describe('SignatureSyncService', () => {
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
     seal.mockRejectedValue(new Error('La firma sin conexión no está preparada'));
     await expect(SignatureSyncService.submitSignature('doc-6', PAYLOAD)).rejects.toThrow(/no está preparada/);
+    expect(add).not.toHaveBeenCalled();
+  });
+
+it('T-07.3: el cuerpo lleva el hash del PDF mostrado, la hora declarada y el desfase medido', async () => {
+    await SignatureSyncService.submitSignature('doc-7', { ...PAYLOAD, bindingContext: { nonce: 'n', documentSha256: 'a'.repeat(64) } });
+    const body = post.mock.calls[0][1];
+    expect(body).toMatchObject({ documentSha256: 'a'.repeat(64), clockSkewMs: -1500 });
+    expect(Number.isFinite(Date.parse(body.deviceTime))).toBe(true);
+  });
+
+  it('T-07.2/T-07.4: con la cola llena, el reloj desajustado o sin contacto reciente, la firma no se guarda: se avisa', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    count.mockResolvedValue(20);
+    blockReason.mockReturnValue('Ya hay 20 firmas guardadas sin conexión');
+    await expect(SignatureSyncService.submitSignature('doc-8', PAYLOAD)).rejects.toThrow(/20 firmas/);
+    expect(blockReason).toHaveBeenCalledWith(20, { skewMs: -1500, lastContactAt: expect.any(Number) });
+    expect(seal).not.toHaveBeenCalled();
     expect(add).not.toHaveBeenCalled();
   });
 

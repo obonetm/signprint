@@ -11,6 +11,7 @@ import { describeTablet } from './device-registry.service';
 import { FilenameUtils } from '../utils/filename.utils';
 import { appendAuditEntry, withAuditTransaction } from './audit.service';
 import { AppError } from '../errors';
+import { EMPTY_CLIENT_CONTEXT, type SignClientContext } from './sign-client-context';
 import { logger } from '../lib/logger';
 import { DOCUMENT_STATUS, SEAL_VALIDATION_FAILED_CODE, TSA_UNAVAILABLE_CODE } from '../constants';
 import {
@@ -79,7 +80,7 @@ async function loadSignableDocument(
     throw new AppError('Documento no encontrado.', 404);
   }
   if (document.status !== DOCUMENT_STATUS.PROCESSING) {
-    throw new AppError(`El documento no puede ser firmado en este momento. Estado actual: ${document.status}.`, 409);
+    throw new AppError(`El documento no puede ser firmado en este momento. Estado actual: ${document.status}.`, 409, 'DOCUMENT_NOT_SIGNABLE');
   }
   // Solo firma quien reclamó el documento: la firma y su auditoría se atribuyen a ese profesional
   // (no repudio). Otro operador debe liberar el documento y volver a reclamarlo.
@@ -261,7 +262,9 @@ export class SignatureService {
     /** B4: { decision: 'REJECTED', role, reason } si el paciente o su representante deniega el consentimiento */
     consentDecision?: unknown,
     /** T-00.6: rol autenticado de quien firma (`req.currentUser.role`); de él sale el actor de la máquina de estados */
-    actorRole?: string
+    actorRole?: string,
+    /** T-07.3/T-07.4: hash del PDF que vio la tablet, hora declarada y desfase (parseClientContext) */
+    clientContext: SignClientContext = EMPTY_CLIENT_CONTEXT
   ) {
     // T-00.6: el actor sale del rol de la sesión (un rol desconocido o ausente: 403)
     const actorKind = actorForRole(actorRole, operatorId ?? 'UNKNOWN').kind;
@@ -279,6 +282,10 @@ export class SignatureService {
 
     // ── 2.5. Vinculación del vector biométrico (A2) ──
     const originalSha256 = await fileSha256(pdfFullPath);
+    // T-07.3: la tablet firmó otro PDF (el original se reemplazó, por ejemplo mientras estaba sin conexión)
+    if (clientContext.documentSha256 && clientContext.documentSha256 !== originalSha256) {
+      throw new AppError('El documento ha cambiado en el servidor desde que se abrió en la tablet: vuelva a abrirlo y firme de nuevo.', 409, 'DOCUMENT_CHANGED');
+    }
     const imageHashes = signatureHashes(elements);
     const { bindingStatus, evidence, biometricKeyId } = await checkBiometricBinding(document, tenantId, encryptedVector, originalSha256, imageHashes);
 
@@ -351,6 +358,9 @@ export class SignatureService {
       verification,
       consent,
       revokes,
+      deviceClock: clientContext.deviceTime || clientContext.offline
+        ? { declaredTime: clientContext.deviceTime, clockSkewMs: clientContext.clockSkewMs, offline: clientContext.offline }
+        : undefined,
     });
 
     // ── 3-6. Sellado y confirmación. ADR-0010: si ninguna TSA responde, la firma no se pierde: el documento queda
