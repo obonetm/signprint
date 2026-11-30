@@ -69,10 +69,10 @@ export function KioskLayout({ children, onLogout, onRefresh, operatorName }: Kio
  id="btn-open-revocation"
  onClick={() => setRevocationOpen(true)}
  className="flex items-center gap-2 px-4 py-2 rounded-lg text-amber-700 bg-white hover:bg-amber-50 transition-all border border-amber-300 font-semibold"
- title="Revocar un consentimiento firmado"
+ title="El paciente retira un consentimiento ya firmado: se genera un documento de revocación para que lo firme"
  >
  <FileX2 size={20} />
- <span>Revocación</span>
+ <span>Revocar consentimiento</span>
  </button>
  )}
 
