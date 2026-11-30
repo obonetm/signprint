@@ -67,9 +67,8 @@ solución:
 - **Modifica el punto 2 del ADR-0003:** la contraseña del certificado ya no va como Docker secret, sino cifrada en la
   base de datos con `CRYPTO_SECRET` (que sí es un Docker secret). `ENGINE_CERT_PASSWORD` sigue siendo un secret para
   quien use el certificado del motor.
-- Los certificados por departamento ya subidos (`uploads/certs/*.p12` y los ajustes `p12_password`/`p12_not_after`) se
-  dejan de usar. El cron avisa en el log si quedan archivos sin certificado del hospital configurado; IT debe subir el
-  certificado en SuperAdmin y borrar esos archivos.
+- No hay instalaciones en producción: no se migra nada. Los certificados por departamento y los agentes registrados
+  solo existían en entornos de desarrollo.
 
 ### 2. Agente Windows simplificado
 

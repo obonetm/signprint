@@ -301,19 +301,11 @@ describe('M1 · uso del certificado del hospital al firmar', () => {
     expect(Buffer.from(await (form.get('cert_file') as Blob).arrayBuffer()).equals(P12)).toBe(true);
   });
 
-  it('sin certificado del hospital no adjunta nada (usa el del motor), aunque quede uno antiguo de departamento en disco', async () => {
-    const certsDir = path.join(process.cwd(), 'uploads', 'certs');
-    fs.mkdirSync(certsDir, { recursive: true });
-    const legacy = path.join(certsDir, `${t.tenant.id}.p12`);
-    fs.writeFileSync(legacy, P12);
-    try {
-      await sign();
-      const form = fetchSpy.mock.calls[0][1].body as FormData;
-      expect(form.get('cert_file')).toBeNull();
-      expect(form.get('cert_pass')).toBeNull();
-    } finally {
-      fs.rmSync(legacy, { force: true });
-    }
+  it('sin certificado del hospital no adjunta nada (usa el del motor)', async () => {
+    await sign();
+    const form = fetchSpy.mock.calls[0][1].body as FormData;
+    expect(form.get('cert_file')).toBeNull();
+    expect(form.get('cert_pass')).toBeNull();
   });
 
   it('contraseña ilegible (manipulada, de otro contexto o CRYPTO_SECRET distinto) → 422 con instrucciones, sin llamar al motor', async () => {

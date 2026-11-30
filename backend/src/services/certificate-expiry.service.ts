@@ -1,5 +1,3 @@
-import { promises as fsAsync } from 'fs';
-import path from 'path';
 import { logger } from '../lib/logger';
 import { getSealCertificateInfo } from './seal-certificate.service';
 
@@ -15,11 +13,6 @@ export const CERT_EXPIRY_WARNING_DAYS = 30;
 export const CERT_EXPIRY_CRITICAL_DAYS = 7;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** Directorio de los certificados por departamento que se usaban antes del ADR-0018 (ya no se leen). */
-export const legacyCertificatesDir = () => path.join(process.cwd(), 'uploads', 'certs');
-/** Certificado por departamento anterior al ADR-0018: al borrar el departamento se archiva con sus archivos. */
-export const certificatePath = (tenantId: string) => path.join(legacyCertificatesDir(), `${tenantId}.p12`);
 
 export interface CertificateStatus {
   configured: boolean;
@@ -51,30 +44,13 @@ export async function getCertificateStatus(now: Date = new Date()): Promise<Cert
   return { configured: true, subject: info.subject, issuer: info.issuer, uploadedAt: info.uploadedAt, ...describeExpiry(info.notAfter, now) };
 }
 
-/** Certificados por departamento que quedan en disco de antes del ADR-0018. */
-async function legacyCertificateCount(): Promise<number> {
-  try {
-    const files = await fsAsync.readdir(legacyCertificatesDir());
-    return files.filter(f => f.endsWith('.p12')).length;
-  } catch {
-    return 0;
-  }
-}
-
 /**
  * Revisa el certificado del hospital y avisa en el log si caduca en menos de CERT_EXPIRY_WARNING_DAYS días o ya ha
  * caducado. Devuelve el aviso emitido (para tests y métricas) o null.
  */
 export async function checkCertificateExpiry(now: Date = new Date()): Promise<{ daysRemaining: number; expired: boolean } | null> {
   const status = await getCertificateStatus(now);
-  if (!status.configured) {
-    const legacy = await legacyCertificateCount();
-    if (legacy > 0) {
-      logger.error(`[Cron] [CERTIFICADO] Hay ${legacy} certificado(s) por departamento de una versión anterior que ya no se usan, y no hay certificado del hospital en SuperAdmin → Certificado de sello. Súbalo allí y borre uploads/certs.`);
-    }
-    return null;
-  }
-  if (status.notAfter === null) return null;
+  if (!status.configured || status.notAfter === null) return null;
   if (status.expired) {
     logger.error(`[Cron] [CERTIFICADO] El certificado de sello del hospital CADUCÓ el ${status.notAfter.slice(0, 10)}: no se podrá firmar hasta subir uno nuevo en SuperAdmin.`);
     return { daysRemaining: status.daysRemaining!, expired: true };

@@ -6,7 +6,7 @@ import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionF
 import { getTsaPolicy, TSA_UNAVAILABLE_MARK } from '../../services/tsa.service';
 import { verifyAuditChain } from '../../services/audit.service';
 import {
-  certificatePath, checkCertificateExpiry, describeExpiry, getCertificateStatus,
+  checkCertificateExpiry, describeExpiry, getCertificateStatus,
 } from '../../services/certificate-expiry.service';
 import { SEAL_CERTIFICATE_SETTING_KEY, saveSealCertificate } from '../../services/seal-certificate.service';
 import { logger } from '../../lib/logger';
@@ -41,7 +41,6 @@ describe('L7 · firma resiliente', () => {
   afterAll(async () => {
     if (savedPolicy === undefined) delete process.env.TSA_POLICY; else process.env.TSA_POLICY = savedPolicy;
     fs.rmSync(path.join(process.cwd(), 'uploads', t.tenant.id), { recursive: true, force: true });
-    fs.rmSync(certificatePath(t.tenant.id), { force: true });
     await prisma.$disconnect(); removeTestDb();
   });
   beforeEach(() => { fetchSpy = jest.spyOn(global, 'fetch'); });
@@ -198,19 +197,9 @@ describe('L7 · firma resiliente', () => {
       error.mockRestore();
     });
 
-    it('sin certificado del hospital y con certificados antiguos de departamento en disco, el cron lo avisa', async () => {
-      const other = await makeTenant();
-      fs.mkdirSync(path.dirname(certificatePath(other.tenant.id)), { recursive: true });
-      fs.writeFileSync(certificatePath(other.tenant.id), Buffer.from([0x30, 0x01]));
-      const error = jest.spyOn(logger, 'error').mockImplementation(() => {});
-      try {
-        expect(await getCertificateStatus(now)).toMatchObject({ configured: false });
-        expect(await checkCertificateExpiry(now)).toBeNull();
-        expect(logged(error)).toMatch(/ya no se usan.*SuperAdmin/);
-      } finally {
-        error.mockRestore();
-        fs.rmSync(certificatePath(other.tenant.id), { force: true });
-      }
+    it('sin certificado del hospital no hay nada que revisar', async () => {
+      expect(await getCertificateStatus(now)).toMatchObject({ configured: false });
+      expect(await checkCertificateExpiry(now)).toBeNull();
     });
   });
 });
