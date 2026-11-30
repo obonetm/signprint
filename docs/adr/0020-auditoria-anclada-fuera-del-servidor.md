@@ -1,7 +1,8 @@
 # ADR-0020: Auditoría anclada fuera del servidor (PD-08)
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha de la propuesta:** 2026-11-30
+- **Fecha de la decisión:** 2026-11-30
 - **Quién decide:** Responsable del producto (obonetm).
 - **Tareas que bloquea:** T-08.1 a T-08.5 (auditoría anclada). Afecta al contrato del evento de auditoría
   (`docs/contracts/audit-event.schema.json`: formato de la exportación) y a la baja de departamentos.
@@ -61,30 +62,36 @@ una firma ante un tercero, la auditoría tiene que poder demostrarse sin fiarse 
 - Si la TSA no responde, el ancla queda **pendiente** y se reintenta en la siguiente pasada, como los documentos pendientes
   de sello (ADR-0010). Sin TSA configurada, el ancla se guarda sin sello y la pantalla lo avisa.
 
-### 4. Copia fuera del servidor (T-08.3b)
+### 4. Copia de las anclas fuera del servidor (T-08.3b)
 
-- **Syslog con TLS** (RFC 5425, TCP con TLS y la CA del SIEM) en `siem.service.ts`: nueva opción
-  `SIEM_SYSLOG_PROTOCOL=tls` y la CA del colector como secreto. Cada ancla se envía también al SIEM, así el hospital
-  tiene las raíces fuera del servidor aunque no mire los eventos.
-- Las anclas entran en la copia de seguridad diaria (van en la base de datos y `backup.sh` ya la copia).
-- **S3 con Object Lock: aplazado.** Exigiría una dependencia nueva (cliente S3) y un bucket que el hospital hoy no tiene.
-  Se reconsidera si el hospital lo pide.
+Fuera del servidor solo hace falta copiar las **anclas** (24 líneas al día por departamento como máximo), no los eventos:
+quien controla el servidor puede rehacer la cadena y también las anclas que guarda la base de datos, pero no las que ya
+han salido. Una cadena rehecha deja de coincidir con ellas.
+
+- **Syslog con TLS, solo de las anclas y opcional** (RFC 5425: TCP con TLS y la CA del colector) en `siem.service.ts`:
+  nueva opción `SIEM_SYSLOG_PROTOCOL=tls` y la CA del colector como secreto. Si el hospital tiene SIEM o un servidor de
+  syslog, cada ancla se le envía al crearla. El envío de los eventos al SIEM sigue como hoy (opcional, por UDP o TCP).
+- **Sin SIEM**, la copia es la de seguridad diaria al NAS (las anclas van en la base de datos y `backup.sh` ya la copia).
+  Es lo mínimo: la custodia el mismo equipo de IT y entre copia y copia hay hasta 24 h sin copia externa. Queda como riesgo
+  aceptado en la guía de IT.
+- **S3 con Object Lock: aplazado** (decisión del 2026-11-30). Exigiría una dependencia nueva (cliente S3) y un bucket que
+  el hospital hoy no tiene.
 
 ### 5. Exportación verificable y herramienta de verificación (T-08.4 y T-08.5)
 
 - **Exportación** (`GET /api/audit/export`, del SuperAdmin): un ZIP con `events.jsonl` (todos los campos de la cadena,
   incluido `prevHash`), `anchors.jsonl` (con sus tokens de sello de tiempo) y `manifest.json` (departamento, rango,
-  número de eventos, SHA-256 de cada archivo). El manifiesto va **firmado con el certificado de sello del hospital**
-  (ADR-0019) como firma CMS separada (`manifest.json.p7s`). Firma el motor, que es quien tiene el certificado. Se audita
-  con `AUDIT_EXPORTED`. El CSV actual se mantiene para leerlo en una hoja de cálculo.
+  número de eventos y SHA-256 de cada archivo). **Sin firma del manifiesto** (decisión del 2026-11-30): la integridad la
+  dan las anclas selladas por la TSA, y así no hace falta que el motor firme nada nuevo. Se audita con `AUDIT_EXPORTED`.
+  El CSV actual se mantiene para leerlo en una hoja de cálculo.
 - **`tools/audit-verify`** (Python, como `tools/biometric-escrow`; usa `cryptography` y `pyhanko-certvalidator`, ya
   presentes en el motor). Sin conexión con el servidor, comprueba:
-  - la firma del manifiesto y los hash de los archivos;
+  - los hash de los archivos contra el manifiesto;
   - la cadena de eventos (detecta **alteración, borrado e intercalado**);
   - que cada ancla corresponde a la raíz Merkle de su rango y que las anclas están encadenadas (detecta **recadenado**:
     una cadena rehecha no coincide con las raíces selladas antes);
-  - cada token de sello de tiempo, contra las raíces de la TSA.
-
+  - cada token de sello de tiempo, contra las raíces de la TSA;
+  - opcionalmente, que las anclas coinciden con las de una copia externa (las del SIEM o las de una exportación anterior).
   Sale con un informe legible y un código de salida distinto de 0 si algo falla.
 
 ### Lo que no cambia
@@ -102,8 +109,8 @@ Una sola rama y una PR con un commit por tarea, en este orden (cada paso se pued
 | 1 | T-08.1 | Migración (REVOKE y trigger), baja de departamento → desactivar | UPDATE y DELETE de `AuditLog` fallan con los roles de la aplicación (también por SQL directo); un departamento con auditoría no se borra |
 | 2 | T-08.2 | `AuditAnchor`, Merkle RFC 6962, cron horario, `AUDIT_CHAIN_SEALED` | Vectores de prueba de RFC 6962; una pasada sin eventos nuevos no crea ancla; dos instancias no crean la misma ancla |
 | 3 | T-08.3a | `POST /api/pdf/timestamp` en el motor y sellado de anclas, con reintento | Con la TSA de pruebas de `tests/`; TSA caída → pendiente y reintento; sin TSA → sin sello y aviso |
-| 4 | T-08.3b | Syslog con TLS y envío de las anclas al SIEM | Colector TLS de prueba en el test; certificado no válido → no se envía y queda en el log |
-| 5 | T-08.4 | Exportación ZIP con manifiesto firmado | La firma se valida con la PKI de pruebas; sin certificado de sello → 409 con mensaje claro |
+| 4 | T-08.3b | Syslog con TLS (opcional) solo de las anclas | Colector TLS de prueba en el test; certificado no válido → no se envía y queda en el log; sin SIEM no se intenta |
+| 5 | T-08.4 | Exportación ZIP de eventos y anclas con su manifiesto | El ZIP se lee con la herramienta; los hash del manifiesto coinciden; queda AUDIT_EXPORTED |
 | 6 | T-08.5 | `tools/audit-verify` y su job en la CI | Detecta alteración, borrado, intercalado, recadenado y token de sello falso con exportaciones fabricadas en los tests |
 | 7 | — | Guía de IT (cómo verificar una exportación, SIEM con TLS), `.env.example` y `PENDIENTES.md` | — |
 
@@ -131,12 +138,13 @@ falta la TSA contratada y el certificado de sello del hospital, que ya son bloqu
   TSA cualificada ya da valor legal.
 - **Borrar la auditoría con el departamento:** incompatible con una auditoría solo de inserción.
 
-## Decisiones que se piden
-
-1. Aceptar el diseño (anclas Merkle cada hora, selladas por la TSA, copia por syslog con TLS, exportación firmada).
-2. Departamentos con auditoría: **desactivar en lugar de borrar** (recomendado), o un procedimiento de borrado especial.
-3. S3 con Object Lock: **aplazado** (recomendado) o incluirlo ya (dependencia nueva).
-
 ## Decisión
 
-Pendiente de aceptar por el responsable del producto.
+Aceptada por el responsable del producto (obonetm) el 2026-11-30, con estas decisiones:
+
+1. Diseño: anclas Merkle cada hora, selladas por la TSA, y exportación verificable con `tools/audit-verify`.
+2. Un departamento con auditoría se **desactiva** en lugar de borrarse.
+3. S3 con Object Lock, **aplazado**.
+4. Fuera del servidor solo se copian las **anclas**, por syslog con TLS y solo si el hospital tiene SIEM; sin SIEM, la
+   copia diaria (riesgo aceptado).
+5. La exportación **no lleva firma** del manifiesto.

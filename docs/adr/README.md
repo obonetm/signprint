@@ -41,7 +41,7 @@ propuesta ──► aceptada ──► sustituida (por un ADR posterior)
 | [0017](0017-tsa-configurable-desde-la-pantalla.md) | TSA configurable desde la pantalla de la instalación, con credenciales y raíces | aceptada (2026-11-30) | Responsable del producto | T-03.7 (a, b, c, d) |
 | [0018](0018-superadmin-unico-administrador-y-rol-profesional.md) | El SuperAdmin es el IT del hospital, un solo rol «profesional» que firma y una sola pantalla en la tablet | aceptada (2026-11-30) | Responsable del producto | Roles y pantallas |
 | [0019](0019-certificado-unico-y-agente-simplificado.md) | Un único certificado de sello del hospital y un agente Windows sin certificado propio | aceptada (2026-11-30) | Responsable del producto | — |
-| [0020](0020-auditoria-anclada-fuera-del-servidor.md) | Auditoría anclada fuera del servidor: solo inserción, anclas Merkle selladas por la TSA, syslog con TLS y exportación verificable | propuesta | Responsable del producto | T-08.1 a T-08.5 |
+| [0020](0020-auditoria-anclada-fuera-del-servidor.md) | Auditoría anclada fuera del servidor: solo inserción, anclas Merkle selladas por la TSA, syslog con TLS y exportación verificable | aceptada (2026-11-30) | Responsable del producto | T-08.1 a T-08.5 |
 
 El número 0006 no se reutiliza: era el ADR del conector HIS, retirado el 2026-11-29; su decisión está abajo.
 
