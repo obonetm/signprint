@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenFor, makeTenant, makeUser, prisma, sessionFor } from '../helpers';
 import { base32Decode, currentStep, hotp, verifyTotp } from '../../services/totp.service';
+import { DEFAULT_TENANT_SLUG } from '../../constants';
 
 /** E2 · Verificación en dos pasos (TOTP) para IT y SuperAdmin. */
 describe('E2 · TOTP', () => {
@@ -89,5 +90,37 @@ describe('E2 · TOTP', () => {
     const reuse = await login({ totp: codeFor(setup.body.secret) });
     expect([200, 401]).toContain(reuse.status);
     if (reuse.status === 401) expect(reuse.body.code).toBe('TOTP_INVALID');
+  });
+
+  it('SuperAdmin: regenera sus códigos de respaldo con la contraseña y un código, y lo audita sin los códigos', async () => {
+    // auditGlobal escribe en el departamento por defecto
+    if (!(await prisma.tenant.findUnique({ where: { slug: DEFAULT_TENANT_SLUG } }))) await makeTenant({ slug: DEFAULT_TENANT_SLUG });
+    const admin = await prisma.superAdmin.create({ data: { username: `sa-bk-${Date.now()}`, password: await bcrypt.hash('Clave-Super-93!', 4), name: 'SA' } });
+    const token = (await api().post('/api/superadmin/login').send({ username: admin.username, password: 'Clave-Super-93!' })).body.token;
+    const auth = <T extends { set: (k: string, v: string) => T }>(r: T) => r.set('Authorization', `Bearer ${token}`);
+    const regenerate = (body: object) => auth(api().post('/api/superadmin/me/totp/backup-codes')).send(body);
+
+    expect((await regenerate({ password: 'Clave-Super-93!', code: '123456' })).body.code).toBe('TOTP_NOT_ENABLED');
+    const setup = await auth(api().post('/api/superadmin/me/totp/setup'));
+    const enable = await auth(api().post('/api/superadmin/me/totp/enable')).send({ code: codeFor(setup.body.secret) });
+    const oldCodes = enable.body.backupCodes as string[];
+
+    expect((await regenerate({ password: 'otra', code: oldCodes[0] })).body.code).toBe('INVALID_CURRENT_SECRET');
+    expect((await regenerate({ password: 'Clave-Super-93!', code: '000000' })).body.code).toBe('TOTP_INVALID');
+    expect((await api().post('/api/superadmin/me/totp/backup-codes').send({ password: 'Clave-Super-93!', code: oldCodes[0] })).status).toBe(401);
+
+    const res = await regenerate({ password: 'Clave-Super-93!', code: oldCodes[1] });
+    expect(res.status).toBe(200);
+    const newCodes = res.body.backupCodes as string[];
+    expect(newCodes).toHaveLength(10);
+    expect(newCodes.some(c => oldCodes.includes(c))).toBe(false);
+
+    const login = (totp: string) => api().post('/api/superadmin/login').send({ username: admin.username, password: 'Clave-Super-93!', totp });
+    expect((await login(oldCodes[2])).body.code).toBe('TOTP_INVALID'); // los anteriores ya no valen
+    expect((await login(newCodes[0])).status).toBe(200);
+
+    const entry = await prisma.auditLog.findFirst({ where: { operatorId: `SUPERADMIN:${admin.username}`, description: { contains: 'regenerados' } } });
+    expect(entry).not.toBeNull();
+    for (const c of newCodes) expect(entry!.description).not.toContain(c);
   });
 });

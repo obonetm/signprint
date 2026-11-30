@@ -58,10 +58,21 @@ describe('Verificación en dos pasos de SuperAdmin', () => {
     render(<TwoFactorSettings account="superadmin" />);
     fireEvent.change(await screen.findByLabelText('Contraseña'), { target: { value: 'secreta-larga-123' } });
     fireEvent.change(screen.getByLabelText('Código actual'), { target: { value: '123456' } });
-    expect(screen.queryByText('Nuevos códigos de respaldo')).toBeNull(); // sin ruta en el servidor de SuperAdmin
     fireEvent.click(screen.getByText('Desactivar'));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/superadmin/me/totp/disable', { password: 'secreta-larga-123', code: '123456' }));
     expect(get).toHaveBeenCalledWith('/api/superadmin/me/totp');
+  });
+
+  it('SuperAdmin regenera sus códigos de respaldo con la contraseña y los muestra', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({ data: { enabled: true, enabledAt: null, backupCodesLeft: 1, required: true } });
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { backupCodes: ['abcd-efgh', 'ijkl-mnop'] } });
+    render(<TwoFactorSettings account="superadmin" />);
+    fireEvent.change(await screen.findByLabelText('Contraseña'), { target: { value: 'secreta-larga-123' } });
+    fireEvent.change(screen.getByLabelText('Código actual'), { target: { value: '123456' } });
+    expect(screen.queryByText('Desactivar')).toBeNull(); // obligatoria: no se puede desactivar
+    fireEvent.click(screen.getByText('Nuevos códigos de respaldo'));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/superadmin/me/totp/backup-codes', { password: 'secreta-larga-123', code: '123456' }));
+    expect(await screen.findByText('abcd-efgh')).toBeTruthy();
   });
 
   it('IT sigue con sus rutas y el PIN', async () => {

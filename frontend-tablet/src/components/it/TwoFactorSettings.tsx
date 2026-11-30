@@ -14,15 +14,14 @@ interface Status { enabled: boolean; enabledAt: string | null; backupCodesLeft: 
 const input = 'px-3 py-2 rounded-md border border-hairline bg-surface-bg text-sm';
 const btn = 'px-4 py-2 rounded-md bg-brand-500 text-white text-sm font-semibold hover:opacity-90 disabled:opacity-50';
 
-/** Lo que cambia entre cuentas: rutas, secreto que confirma la baja y si se pueden regenerar los códigos. */
+/** Lo que cambia entre cuentas: rutas y secreto que confirma la baja y los códigos nuevos. */
 const ACCOUNTS = {
   it: {
-    base: '/api/users/me/totp', secretField: 'pin', secretLabel: 'PIN', numericSecret: true, canRegenerate: true,
+    base: '/api/users/me/totp', secretField: 'pin', secretLabel: 'PIN', numericSecret: true,
     recommended: 'Recomendada para IT: además del PIN, al iniciar sesión se pide un código de su app de autenticación.',
   },
   superadmin: {
-    // El servidor de SuperAdmin no tiene ruta para regenerar los códigos de respaldo
-    base: '/api/superadmin/me/totp', secretField: 'password', secretLabel: 'Contraseña', numericSecret: false, canRegenerate: false,
+    base: '/api/superadmin/me/totp', secretField: 'password', secretLabel: 'Contraseña', numericSecret: false,
     recommended: 'Recomendada: además de la contraseña, al iniciar sesión se pide un código de su app de autenticación.',
   },
 } as const;
@@ -114,9 +113,7 @@ export function TwoFactorSettings({ account = 'it' }: { account?: TwoFactorAccou
           <div className="flex flex-wrap items-end gap-2 text-sm">
             <label className="flex flex-col gap-1">{cfg.secretLabel}<input type="password" inputMode={cfg.numericSecret ? 'numeric' : undefined} className={`${input} ${cfg.numericSecret ? 'w-28' : 'w-48'}`} value={pin} onChange={e => setPin(e.target.value)} /></label>
             <label className="flex flex-col gap-1">Código actual<input className={`${input} w-36`} maxLength={9} value={code} onChange={e => setCode(e.target.value)} /></label>
-            {cfg.canRegenerate && (
-              <button className={btn} disabled={busy || !pin || !code.trim()} onClick={() => { void regenerate(); }}>Nuevos códigos de respaldo</button>
-            )}
+            <button className={btn} disabled={busy || !pin || !code.trim()} onClick={() => { void regenerate(); }}>Nuevos códigos de respaldo</button>
             {!status.required && (
               <button className="px-4 py-2 rounded-md border border-red-300 text-red-700 text-sm font-semibold disabled:opacity-50" disabled={busy || !pin || !code.trim()} onClick={() => { void disable(); }}>Desactivar</button>
             )}
