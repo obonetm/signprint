@@ -125,6 +125,8 @@ export interface PublicVerification {
   /** E5: nivel PAdES (B-B, B-T, B-LTA) y caducidad del sello de archivo vigente. */
   padesLevel: string | null;
   archiveExpiresAt: string | null;
+  /** ADR-0017: sello de tiempo posterior (el documento se selló sin TSA): prueba que existía en esa fecha, no la hora de la firma. */
+  lateTimestampAt: string | null;
   seal: (SealInfo & { timestamp: TimestampStatus | null }) | null;
   signers: Array<{ order: number; role: string; roleLabel: string; status: string; required: boolean; evidenceLevel: string | null }>;
 }
@@ -165,6 +167,7 @@ async function findPublicVerificationUnscoped(code: string): Promise<PublicVerif
       previousPdfSha256s: true,
       padesLevel: true,
       archiveExpiresAt: true,
+      lateTimestampAt: true,
       sealJson: true,
       consentDecision: true,
       revokedAt: true,
@@ -197,6 +200,7 @@ async function findPublicVerificationUnscoped(code: string): Promise<PublicVerif
     previousPdfSha256s: parseHashList(doc.previousPdfSha256s),
     padesLevel: doc.padesLevel,
     archiveExpiresAt: doc.archiveExpiresAt?.toISOString() ?? null,
+    lateTimestampAt: doc.lateTimestampAt?.toISOString() ?? null,
     seal: parseSealJson(doc.sealJson),
     signers: doc.signatureSlots.map(s => ({
       order: s.order,

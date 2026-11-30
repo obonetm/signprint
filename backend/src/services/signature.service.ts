@@ -5,7 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma';
 import type { SignatureElement } from '../types/signature';
-import { TsaService, TSA_UNAVAILABLE_MARK, TEST_CERTIFICATE_MARK, type SignedPdf } from './tsa.service';
+import { TsaService, TSA_UNAVAILABLE_MARK, TSA_NOT_CONFIGURED_MARK, TEST_CERTIFICATE_MARK, type SignedPdf } from './tsa.service';
 import { buildEvidenceRecord, type BiometricBindingStatus } from './evidence-sheet';
 import { describeTablet } from './device-registry.service';
 import { FilenameUtils } from '../utils/filename.utils';
@@ -577,6 +577,8 @@ async function confirmSeal(
           sealJson: toJson(JSON.stringify({ certificate: seal ?? null, timestamp, validation: validation ?? null })),
           padesLevel: padesLevel ?? null,
           archiveExpiresAt: archiveExpiresAt ?? null,
+          // ADR-0017: sin sello de tiempo (sin TSA configurada, o caída con 'fallback'): recibirá uno posterior
+          lateTimestampPending: timestamp !== 'STAMPED',
           // B4: la negativa se sella igual que el consentimiento; aquí queda el sentido de la decisión
           consentDecision: consent ? consent.decision : null,
           version: { increment: 1 },
@@ -596,6 +598,7 @@ async function confirmSeal(
           `SHA-256 del PDF firmado: ${signedSha256}.`,
           `CSV: ${verificationCode}.`,
           ...(timestamp === 'UNAVAILABLE' ? [TSA_UNAVAILABLE_MARK] : []),
+          ...(timestamp === 'DISABLED' ? [TSA_NOT_CONFIGURED_MARK] : []),
           ...(seal?.testCertificate ? [TEST_CERTIFICATE_MARK] : []),
         ].filter(Boolean).join(' '),
       });

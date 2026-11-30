@@ -7,10 +7,10 @@ import { SocketService, toDocumentEvent } from '../../services/socket.service';
 import type { Test } from 'supertest';
 
 /**
- * Regresión de L1 (la tablet emparejada solo ve los documentos de su grupo) y L4 (eventos de socket con
- * payload mínimo: id, estado y grupo; nunca datos del paciente).
+ * Regresiones: la tablet emparejada solo ve los documentos de su grupo, y los eventos de socket van con
+ * payload mínimo (id, estado y grupo; nunca datos del paciente).
  */
-describe('L1 · filtro por grupo de quiosco y L4 · payloads mínimos de socket', () => {
+describe('filtro por grupo de quiosco y payloads mínimos de socket', () => {
   let t: Awaited<ReturnType<typeof makeTenant>>;
   let nurse: string;
   let itToken: string;
@@ -44,7 +44,7 @@ describe('L1 · filtro por grupo de quiosco y L4 · payloads mínimos de socket'
   });
   beforeEach(() => { emitted.length = 0; });
 
-  describe('L1 · GET /api/documents?deviceGroup', () => {
+  describe('GET /api/documents?deviceGroup', () => {
     it('con grupo devuelve solo los documentos de ese grupo; sin grupo, todos', async () => {
       const g1 = await doc({ deviceGroup: 'Consulta_1' });
       const g2 = await doc({ deviceGroup: 'Consulta_2' });
@@ -81,7 +81,7 @@ describe('L1 · filtro por grupo de quiosco y L4 · payloads mínimos de socket'
     });
   });
 
-  describe('L4 · payloads de los eventos de documento', () => {
+  describe('payloads de los eventos de documento', () => {
     it('document:locked y la liberación (document:updated) llevan solo id, estado y grupo', async () => {
       const d = await doc({ deviceGroup: 'Consulta_2' });
       expect((await as(nurse, api().post(`/api/documents/${d.id}/claim`)).send({ tabletId: 'TAB-1' })).status).toBe(200);

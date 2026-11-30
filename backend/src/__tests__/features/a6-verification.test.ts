@@ -163,6 +163,8 @@ describe('A6 · CSV en la firma y verificación pública', () => {
       previousPdfSha256s: [],
       padesLevel: null,
       archiveExpiresAt: null,
+      // ADR-0017: sellado con sello de tiempo: no hay sello posterior
+      lateTimestampAt: null,
       seal: { ...SEAL, timestamp: 'STAMPED' },
       signers: [{ order: 1, role: 'PATIENT', roleLabel: 'Paciente', status: 'SIGNED', required: true, evidenceLevel: 'N2' }],
     });

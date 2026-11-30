@@ -15,7 +15,7 @@ import { z } from 'zod';
  *     los valores no válidos caen al valor por defecto igual que antes de centralizar (el arranque ya los rechaza).
  *  4. Los valores por defecto están solo en `DEFAULTS`: de ahí salen el comportamiento y el `.env.example`.
  *
- * Origen: AUDITORIA CFG-3 (validación de las variables opcionales) y T-00.7a (centralización y Anexo C).
+ * Origen: AUDITORIA CFG-3 (validación de las variables opcionales) y T-00.7a (centralización).
  */
 
 // ── Validadores ─────────────────────────────────────────────────────────────────────────────────

@@ -1,6 +1,6 @@
 # Pruebas de carga (k6) · T-00.9
 
-Escenarios k6 de los **objetivos no funcionales** del plan (`docs/PLAN_REMEDIACION.md`, «Objetivos no funcionales»).
+Escenarios k6 de los **objetivos no funcionales** (`docs/rendimiento-base.md`, «Objetivos no funcionales»).
 Hoy sirven de **línea base**: los resultados de la última ejecución están en
 [`docs/rendimiento-base.md`](../../docs/rendimiento-base.md). Los umbrales de k6 de cada escenario son los
 objetivos del plan, pero son **informativos**: `run.sh` no falla aunque se crucen (salvo `LOAD_ENFORCE_THRESHOLDS=1`).

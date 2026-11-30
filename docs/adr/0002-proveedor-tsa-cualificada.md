@@ -1,6 +1,6 @@
 # ADR-0002: Proveedor de TSA cualificada (principal y respaldo)
 
-- **Estado:** aceptada
+- **Estado:** aceptada (punto 2 modificado por el ADR-0017 el 2026-11-30)
 - **Fecha de la propuesta:** 2026-11-28
 - **Fecha de la decisión:** 2026-11-28
 - **Quién decide:** Dirección (contrato y coste) con IT (conectividad y operación). **Requiere validación humana**; la contratación es la tarea H-02.
@@ -52,6 +52,7 @@ Dos proveedores, principal y respaldo (opción B). Recomendación, no decisión.
 
 1. **Opción B: dos prestadores cualificados, principal y respaldo** (`TSA_URLS`, lista ordenada). Los candidatos son FNMT y Camerfirma, pero antes hay que confirmarlos en la lista de confianza de la UE y contratarlos (H-02). Este ADR no avala a ningún prestador concreto.
 2. **Si no responde ninguna TSA, se espera.** El documento queda «pendiente de sello» y se reintenta. En producción nunca se entrega un documento sin sello de tiempo (`TSA_REQUIRED=true`). La política `fallback`, que hoy es la predeterminada, queda solo para desarrollo y demo.
+   **Modificado por el ADR-0017 (2026-11-30):** si hay TSA configurada y no responde ninguna, se espera como arriba; si **no hay ninguna TSA configurada**, se puede sellar sin sello de tiempo, con aviso visible y un sello de tiempo posterior al configurarla.
 3. **La TSA por defecto actual (DigiCert) no es cualificada.** No se usa en producción, y T-03.2 cambia el valor predeterminado.
 
 Siguen pendientes, y no bloquean el inicio de T-03.2:

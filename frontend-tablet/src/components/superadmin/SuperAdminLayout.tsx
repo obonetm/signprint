@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { SuperAdminTenantsView } from './SuperAdminTenantsView';
-import { Shield, LayoutDashboard, FileText, LogOut } from 'lucide-react';
+import { SuperAdminTsaView } from './SuperAdminTsaView';
+import { Shield, LayoutDashboard, FileText, LogOut, Clock } from 'lucide-react';
 interface SuperAdminLayoutProps {
   /** El de App: con una segunda instancia de useAuth, cerrar sesión no actualizaba la App (ROB-9). */
   onLogout: () => void;
@@ -8,7 +9,7 @@ interface SuperAdminLayoutProps {
 }
 
 export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ onLogout: handleLogout, loggedOperatorName }) => {
-  const [activeTab, setActiveTab] = useState<'tenants' | 'templates'>('tenants');
+  const [activeTab, setActiveTab] = useState<'tenants' | 'templates' | 'tsa'>('tenants');
 
   return (
     <div className="flex h-screen bg-brand-50">
@@ -42,6 +43,17 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ onLogout: ha
             <FileText size={20} />
             Plantillas Globales
           </button>
+
+          {/* ADR-0017: TSA de toda la instalación */}
+          <button
+            onClick={() => setActiveTab('tsa')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium ${
+              activeTab === 'tsa' ? 'bg-purple-600 text-white shadow-md' : 'text-brand-200 hover:bg-surface-dark-elevated hover:text-white'
+            }`}
+          >
+            <Clock size={20} />
+            Sello de tiempo
+          </button>
         </nav>
 
         <div className="p-4 border-t border-brand-800">
@@ -67,6 +79,7 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ onLogout: ha
       {/* Main Content */}
       <div className="flex-1 overflow-hidden">
         {activeTab === 'tenants' && <SuperAdminTenantsView />}
+        {activeTab === 'tsa' && <SuperAdminTsaView />}
         {activeTab === 'templates' && (
           <div className="p-8 flex items-center justify-center h-full text-text-secondary">
             Módulo de plantillas globales en construcción...

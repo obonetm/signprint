@@ -21,7 +21,7 @@ export function PinVerification({ document, title, subtitle, onSuccess, onCancel
   const [errorMsg, setErrorMsg] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
 
-  // Sin operador identificado no se puede firmar: nunca se usa un operador por defecto (L2)
+  // Sin operador identificado no se puede firmar: nunca se usa un operador por defecto
   const operatorId = sessionStore.get('current_operator_id');
 
   const verify = useCallback((candidate: string) => {

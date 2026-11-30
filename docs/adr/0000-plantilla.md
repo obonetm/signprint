@@ -24,9 +24,9 @@
 - A favor: …
 - En contra: …
 
-## Recomendación del plan
+## Recomendación
 
-<Qué recomienda docs/PLAN_REMEDIACION.md y por qué. Es una recomendación, no una decisión.>
+<Qué se recomienda y por qué. Es una recomendación, no una decisión.>
 
 ## Información que falta para decidir
 

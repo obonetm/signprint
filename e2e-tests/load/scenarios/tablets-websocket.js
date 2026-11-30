@@ -1,10 +1,10 @@
-// Objetivo: «Tablets conectadas por servidor: 150 simultáneas» (docs/PLAN_REMEDIACION.md, Objetivos no funcionales).
+// Objetivo: «Tablets conectadas por servidor: 150 simultáneas» (docs/rendimiento-base.md, Objetivos no funcionales).
 // La orden de T-00.9 decía 40 tablets y la tabla del plan 150: se sube la escalera hasta 150 (por defecto
 // 10, 25, 50, 75, 100, 125 y 150) y se mide en cada escalón dónde empieza a degradarse.
 //
 // Cada tablet mantiene un socket autenticado y, como la real, recarga la bandeja 300 ms después de cada
 // document:new o document:updated PENDING (lib/tablet.js). Con N tablets, cada evento provoca N recargas casi
-// simultáneas: es el efecto «manada» del diseño actual (el evento no lleva datos, L4), y es lo que degrada primero.
+// simultáneas: es el efecto «manada» del diseño actual (el evento no lleva datos), y es lo que degrada primero.
 // Un grupo de 5 tablets observadoras sube un PDF cada 10 s (30 documentos/min) y mide cuándo lo ve (pdf_visible_ms),
 // etiquetado con el escalón (`nivel`) en que ocurrió la subida.
 //

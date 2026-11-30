@@ -42,7 +42,7 @@ describe('useClaimDocument', () => {
     expect(onClaimed).toHaveBeenCalledWith({ id: 'doc-1', signNonce: 'n' });
   });
 
-  it('sin un profesional confirmado con su PIN no reclama nada (L2), aunque haya una sesión abierta', async () => {
+  it('sin un profesional confirmado con su PIN no reclama nada, aunque haya una sesión abierta', async () => {
     const post = vi.spyOn(api, 'post');
     localStorage.setItem('current_operator_id', 'IT-ADMIN');
     const { result } = renderHook(() => useClaimDocument(vi.fn()));

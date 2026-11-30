@@ -9,7 +9,7 @@ export const DEFAULT_TENANT_SLUG = 'departamento-it';
 export const tenantRoom = (tenantId: string): string => `tenant:${tenantId}`;
 
 /**
- * Regla única del PIN de los profesionales (L3): solo dígitos, entre PIN_MIN_LENGTH y PIN_MAX_LENGTH.
+ * Regla única del PIN de los profesionales: solo dígitos, entre PIN_MIN_LENGTH y PIN_MAX_LENGTH.
  * Se aplica en el alta, el cambio y la verificación (login). La UI de la tablet replica estos valores en
  * `frontend-tablet/src/lib/pin.ts`: si se cambian aquí, cambiarlos también allí.
  * Por defecto 4–8 para admitir tanto los PIN actuales de 4 dígitos como los de 6.
@@ -21,7 +21,7 @@ export const PIN_RULE_MESSAGE = `El PIN debe tener entre ${PIN_MIN_LENGTH} y ${P
 export const isValidPin = (pin: unknown): pin is string => typeof pin === 'string' && PIN_PATTERN.test(pin);
 
 /**
- * Bloqueos de firma (L5): un documento en PROCESSING cuyo `lockedAt` sea más antiguo que este umbral se
+ * Bloqueos de firma: un documento en PROCESSING cuyo `lockedAt` sea más antiguo que este umbral se
  * devuelve a PENDING en el cron. Configurable con LOCK_TIMEOUT_MINUTES (por defecto 30 minutos).
  */
 export const lockTimeoutMs = (): number => {
@@ -56,9 +56,9 @@ export const TENANT_PASSWORD_MIN_LENGTH = 10;
 export const SUPERADMIN_PASSWORD_MIN_LENGTH = 12;
 
 /**
- * Estados de un documento (Q2). `Document.status` es un String en la BD (el enum en PostgreSQL está pendiente:
- * T-00.6 en el plan): estos son los únicos valores que escribe el backend. Espejo en `frontend-tablet/src/types/index.ts`: si se
- * cambian aquí, cambiarlos allí. Un estado nuevo exige un ADR (Anexo A del plan).
+ * Estados de un documento (Q2). `Document.status` es el enum `DocumentStatus` de PostgreSQL (T-00.6): estos son los
+ * únicos valores que escribe el backend. Espejo en `frontend-tablet/src/types/index.ts`: si se
+ * cambian aquí, cambiarlos allí. Un estado nuevo exige un ADR (docs/contracts/estados-documento.md).
  *
  * T-00.6: las transiciones, quién puede provocarlas y su auditoría están en `domain/documentState.ts`, que los
  * reexporta como `DocumentState` y es el único que escribe `status` (lo vigila t00-6-document-state.test.ts).
@@ -70,9 +70,9 @@ export const DOCUMENT_STATUS = {
   CANCELLED: 'CANCELLED',
   MARKING_FOR_DELETION: 'MARKING_FOR_DELETION',
   EXPIRED: 'EXPIRED',
-  /** ADR-0010 (Anexo A: PENDIENTE_SELLO_TIEMPO): firmado, ninguna TSA respondió; se reintenta solo */
+  /** ADR-0010 (especificación: PENDIENTE_SELLO_TIEMPO): firmado, ninguna TSA respondió; se reintenta solo */
   PENDING_TIMESTAMP: 'PENDING_TIMESTAMP',
-  /** ADR-0010 (Anexo A: ERROR_SELLADO): el PDF sellado no superó la autovalidación; no se entrega, IT reintenta */
+  /** ADR-0010 (especificación: ERROR_SELLADO): el PDF sellado no superó la autovalidación; no se entrega, IT reintenta */
   SEAL_ERROR: 'SEAL_ERROR',
 } as const;
 export type DocumentStatus = typeof DOCUMENT_STATUS[keyof typeof DOCUMENT_STATUS];

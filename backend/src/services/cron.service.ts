@@ -16,7 +16,7 @@ import { checkCertificateExpiry } from './certificate-expiry.service';
 import { checkServerCertificates } from './server-certificates.service';
 import { logger } from '../lib/logger';
 import { runExclusive } from '../lib/redis';
-import { parsePathList, renewDueArchiveTimestamps } from './archive-renewal.service';
+import { addLateTimestamps, DOCUMENT_TIMESTAMPS_LOCK, parsePathList, renewDueArchiveTimestamps } from './archive-renewal.service';
 
 /** B6: horas de caducidad de un documento según su plantilla. */
 export const expirationHoursOf = (template?: { expirationHours: number | null } | null): number =>
@@ -24,7 +24,7 @@ export const expirationHoursOf = (template?: { expirationHours: number | null } 
 
 /**
  * Caduca los documentos PENDING antiguos (marca MARKING_FOR_DELETION → borra el PDF → EXPIRED).
- * Procesa también los MARKING_FOR_DELETION huérfanos que dejó una ejecución anterior interrumpida (L5):
+ * Procesa también los MARKING_FOR_DELETION huérfanos que dejó una ejecución anterior interrumpida:
  * antes solo se miraban si en esta pasada se marcaba alguno nuevo, y se quedaban atascados para siempre.
  * Devuelve cuántos documentos han pasado a EXPIRED.
  */
@@ -92,7 +92,7 @@ async function expirePendingDocumentsForTenant(tenantId: string, now: Date): Pro
 }
 
 /**
- * Libera los bloqueos de firma abandonados (L5): un documento en PROCESSING con `lockedAt` más antiguo que
+ * Libera los bloqueos de firma abandonados: un documento en PROCESSING con `lockedAt` más antiguo que
  * el umbral (LOCK_TIMEOUT_MINUTES) vuelve a PENDING. Los PROCESSING sin `lockedAt` (anteriores a la
  * migración) también se consideran abandonados. Devuelve cuántos se han liberado.
  */
@@ -197,9 +197,20 @@ export const startCronJobs = () => {
   // E5: renovar los sellos de tiempo de archivo (PAdES B-LTA) que caducan pronto - a las 4:30 diariamente
   cron.schedule('30 4 * * *', async () => {
     try {
-      await runExclusive('cron:renew-archive-timestamps', 120 * 60000, () => renewDueArchiveTimestamps());
+      await runExclusive(DOCUMENT_TIMESTAMPS_LOCK, 120 * 60000, () => renewDueArchiveTimestamps());
     } catch (error) {
       logger.error({ err: error }, '[Cron] Fallo al renovar los sellos de tiempo de archivo');
+    }
+  });
+
+  // ADR-0017: cada hora (a y 20), sello de tiempo posterior de los documentos sellados sin TSA. Sin TSA configurada, el
+  // motor responde 409 y la pasada termina sin hacer nada. Al guardar la TSA en la pantalla se lanza también enseguida
+  cron.schedule('20 * * * *', async () => {
+    try {
+      const result = await runExclusive(DOCUMENT_TIMESTAMPS_LOCK, 120 * 60000, () => addLateTimestamps());
+      if (result && (result.stamped || result.failed)) logger.info(result, '[Cron] Sello de tiempo posterior');
+    } catch (error) {
+      logger.error({ err: error }, '[Cron] Fallo en el sello de tiempo posterior');
     }
   });
 };

@@ -3,7 +3,7 @@
 Firma biométrica de consentimientos y documentos clínicos en tablet, con sellado PAdES, evidencias verificables y despliegue en las instalaciones del hospital. Estado a 2026-11-29.
 
 ## 1. Llegada de documentos
-- **Agente de Windows** en los PC clínicos: vigila una carpeta y envía los PDF al servidor. Se instala desde el propio servidor (`install.bat`, con comprobación de la huella del ejecutable) y se autentica con una clave por departamento.
+- **Agente de Windows** en los PC clínicos: vigila una carpeta y envía los PDF al servidor. Se instala con un MSI como servicio de Windows y se registra con un código de un solo uso (certificado de cliente por equipo, revocable), o con `install.bat` y la clave del departamento mientras dure la transición (`AGENT_KEY_LEGACY_UNTIL`).
 - **API REST v1** para el HIS: crear documentos con plantilla, identificador externo y datos del paciente.
 - **Asignación automática de plantilla**: reglas por PC de origen o palabra clave, y detección por el texto del PDF. Si no se reconoce, el profesional elige la plantilla.
 - **Extracción de datos del paciente** (NHC, DNI, nombre) del texto del PDF.
@@ -76,7 +76,7 @@ Firma biométrica de consentimientos y documentos clínicos en tablet, con sella
 El código, los tests y algunas guías citan las funcionalidades por un identificador (por ejemplo «funcionalidad A3» o
 «Derechos del paciente (F3)»). Vienen del plan de evolución, ya retirado (sigue en el historial de git). Esta tabla
 solo da el nombre de cada uno: lo que está hecho es lo que describe este documento, y el trabajo pendiente está en
-[PLAN_REMEDIACION.md](PLAN_REMEDIACION.md). Las que no aparecen en las secciones anteriores no están implementadas.
+[PENDIENTES.md](PENDIENTES.md). Las que no aparecen en las secciones anteriores no están implementadas.
 
 | Id | Funcionalidad |
 | --- | --- |

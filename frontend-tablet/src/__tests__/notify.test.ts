@@ -7,7 +7,7 @@ async function load() {
   return import('../lib/notify');
 }
 
-describe('avisos no bloqueantes (L2)', () => {
+describe('avisos no bloqueantes', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
