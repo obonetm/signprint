@@ -154,14 +154,18 @@ describe('M10 · servicio de auditoría', () => {
       expect(JSON.stringify(rows)).not.toContain(value);
     });
 
-    it('CERTIFICATE_UPLOADED con el operador del token, sin la contraseña', async () => {
-      const res = await as(itToken, api().post('/api/certificate'))
+    it('CERTIFICATE_UPLOADED (certificado del hospital, ADR-0018) en la auditoría global, con el SuperAdmin y sin la contraseña', async () => {
+      const sa = await prisma.superAdmin.create({ data: { username: 'sa-cert', name: 'Cert', password: await bcrypt.hash('x', 4) } });
+      const saToken = jwt.sign({ userId: sa.id, role: 'SUPERADMIN', name: 'Cert' }, process.env.SUPERADMIN_JWT_SECRET!, {
+        issuer: 'clinicsign-auth', audience: 'clinicsign-tablet', expiresIn: '1h',
+      });
+      const res = await api().post('/api/superadmin/seal-certificate').set('Authorization', `Bearer ${saToken}`)
         .field('password', 'clave-p12-secreta')
         .attach('certificate', Buffer.from([0x30, 0x82, 0x01, 0x00]), { filename: 'c.p12', contentType: 'application/x-pkcs12' });
       expect(res.status).toBe(200);
-      const rows = await logs('CERTIFICATE_UPLOADED');
+      const rows = await logs('CERTIFICATE_UPLOADED', root.tenant.id);
       expect(rows).toHaveLength(1);
-      expect(rows[0].operatorId).toBe('IT-1');
+      expect(rows[0].operatorId).toBe('SUPERADMIN:Cert');
       expect(rows[0].description).not.toContain('clave-p12-secreta');
     });
   });

@@ -2,7 +2,7 @@ import { NextFunction, Request, Response, Router } from 'express';
 import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import { sharedRateLimitStore } from '../lib/redis';
-import { getCertificate, uploadCertificate } from '../controllers/certificate.controller';
+import { getCertificate } from '../controllers/certificate.controller';
 import { checkRole } from '../middlewares/check-role';
 import { ROLES } from '../constants';
 
@@ -20,7 +20,7 @@ const upload = multer({
   },
 });
 
-const certificateLimiter = rateLimit({
+export const certificateLimiter = rateLimit({
   store: sharedRateLimitStore('certificate'), passOnStoreError: true,
   windowMs: 15 * 60 * 1000,
   max: 20,
@@ -30,7 +30,7 @@ const certificateLimiter = rateLimit({
 });
 
 /** Traduce los errores de multer (tamaño, tipo, campos de más) a respuestas 4xx claras. */
-function handleUpload(req: Request, res: Response, next: NextFunction): void {
+export function handleCertificateUpload(req: Request, res: Response, next: NextFunction): void {
   upload.single('certificate')(req, res, (err: unknown) => {
     if (!err) return next();
     if (err instanceof multer.MulterError) {
@@ -46,7 +46,7 @@ function handleUpload(req: Request, res: Response, next: NextFunction): void {
   });
 }
 
+// ADR-0018: IT ve el certificado de sello del hospital en solo lectura; lo sube SuperAdmin (superadmin.routes.ts)
 router.get('/', checkRole([ROLES.IT]), getCertificate);
-router.post('/', checkRole([ROLES.IT]), certificateLimiter, handleUpload, uploadCertificate);
 
 export default router;

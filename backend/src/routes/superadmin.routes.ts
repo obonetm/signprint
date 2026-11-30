@@ -10,6 +10,8 @@ import { createLoginLimiter } from '../middlewares/login-limiter';
 import { config } from '../config-schema';
 import { deleteTrustRoot, getTsaConfig, postTrustRoot, postTsaTest, putTsaConfig } from '../controllers/tsa-config.controller';
 import rateLimit from 'express-rate-limit';
+import { getCertificate, uploadSealCertificate } from '../controllers/certificate.controller';
+import { certificateLimiter, handleCertificateUpload } from './certificate.routes';
 import { sharedRateLimitStore } from '../lib/redis';
 
 const router = Router();
@@ -66,5 +68,9 @@ const tsaTestLimiter = rateLimit({
 router.post('/tsa/test', tsaTestLimiter, postTsaTest);
 router.post('/tsa/roots', postTrustRoot);
 router.delete('/tsa/roots/:sha256', deleteTrustRoot);
+
+// ADR-0018: certificado de sello único del hospital
+router.get('/seal-certificate', getCertificate);
+router.post('/seal-certificate', certificateLimiter, handleCertificateUpload, uploadSealCertificate);
 
 export default router;

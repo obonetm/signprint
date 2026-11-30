@@ -40,7 +40,7 @@ Seguridad del sellado:
 - Certificado de sellado por defecto: NUNCA hay certificado ni contraseña por defecto. Se configura con
   ENGINE_CERT_FILE + ENGINE_CERT_PASSWORD (certificado de la clínica) o, solo para pruebas y de forma
   explícita, ENGINE_DEV_CERT=true (certificado autofirmado generado en memoria con contraseña aleatoria).
-  Los departamentos pueden además subir su propio certificado (se envía con cada petición).
+  El certificado del hospital que sube SuperAdmin (ADR-0018) llega con cada petición y tiene preferencia.
 """
 
 from __future__ import annotations
@@ -541,7 +541,7 @@ def build_default_signer(cert: DefaultCertSettings, *, production: bool) -> sign
 
     logger.warning(
         "Sin certificado de sellado por defecto (ENGINE_CERT_FILE / ENGINE_DEV_CERT). "
-        "Solo se podrá sellar con certificados de departamento."
+        "Solo se podrá sellar con el certificado del hospital que se sube en SuperAdmin."
     )
     return None
 

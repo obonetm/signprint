@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { SuperAdminTenantsView } from './SuperAdminTenantsView';
 import { SuperAdminTsaView } from './SuperAdminTsaView';
-import { Shield, LayoutDashboard, FileText, LogOut, Clock } from 'lucide-react';
+import { SuperAdminSealCertificateView } from './SuperAdminSealCertificateView';
+import { Shield, LayoutDashboard, FileText, LogOut, Clock, FileKey2 } from 'lucide-react';
 interface SuperAdminLayoutProps {
   /** El de App: con una segunda instancia de useAuth, cerrar sesión no actualizaba la App (ROB-9). */
   onLogout: () => void;
@@ -9,7 +10,7 @@ interface SuperAdminLayoutProps {
 }
 
 export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ onLogout: handleLogout, loggedOperatorName }) => {
-  const [activeTab, setActiveTab] = useState<'tenants' | 'templates' | 'tsa'>('tenants');
+  const [activeTab, setActiveTab] = useState<'tenants' | 'templates' | 'tsa' | 'certificate'>('tenants');
 
   return (
     <div className="flex h-screen bg-brand-50">
@@ -54,6 +55,17 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ onLogout: ha
             <Clock size={20} />
             Sello de tiempo
           </button>
+
+          {/* ADR-0018: certificado de sello único del hospital */}
+          <button
+            onClick={() => setActiveTab('certificate')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium ${
+              activeTab === 'certificate' ? 'bg-purple-600 text-white shadow-md' : 'text-brand-200 hover:bg-surface-dark-elevated hover:text-white'
+            }`}
+          >
+            <FileKey2 size={20} />
+            Certificado de sello
+          </button>
         </nav>
 
         <div className="p-4 border-t border-brand-800">
@@ -80,6 +92,7 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ onLogout: ha
       <div className="flex-1 overflow-hidden">
         {activeTab === 'tenants' && <SuperAdminTenantsView />}
         {activeTab === 'tsa' && <SuperAdminTsaView />}
+        {activeTab === 'certificate' && <SuperAdminSealCertificateView />}
         {activeTab === 'templates' && (
           <div className="p-8 flex items-center justify-center h-full text-text-secondary">
             Módulo de plantillas globales en construcción...

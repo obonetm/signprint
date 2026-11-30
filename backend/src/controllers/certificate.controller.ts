@@ -1,26 +1,21 @@
 import { Request, Response } from 'express';
-import { randomUUID } from 'crypto';
-import fs from 'fs';
-import path from 'path';
-import prisma from '../lib/prisma';
-import { encryptString } from '../utils/crypto';
-import { settingContext } from '../services/settings-security';
 import { TsaService } from '../services/tsa.service';
 import { sendError } from '../errors';
-import { audit } from '../services/audit.service';
-import { getCertificateStatus, recordCertificateExpiry } from '../services/certificate-expiry.service';
+import { auditGlobal } from '../services/audit.service';
+import { getCertificateStatus } from '../services/certificate-expiry.service';
+import { saveSealCertificate } from '../services/seal-certificate.service';
 
 const MAX_PASSWORD_LENGTH = 256;
 
 /**
- * POST /api/certificate — el departamento configura su certificado de sellado (.p12/.pfx).
+ * POST /api/superadmin/seal-certificate — SuperAdmin configura el certificado de sello ÚNICO del hospital (.p12/.pfx,
+ * ADR-0018).
  *
- * Nada se guarda hasta que el motor confirma que el certificado sirve: contraseña correcta, clave privada,
- * vigencia, uso de clave y que puede firmar. El archivo llega en memoria (sin temporales en disco), se
- * escribe de forma atómica con permisos 0600 y la contraseña se guarda cifrada (AES-GCM) ligada al departamento.
+ * Nada se guarda hasta que el motor confirma que el certificado sirve: contraseña correcta, clave privada, vigencia, uso
+ * de clave y que puede firmar. El archivo llega en memoria (sin temporales en disco) y se guarda cifrado, con su
+ * contraseña, en la base de datos.
  */
-export const uploadCertificate = async (req: Request, res: Response) => {
-  const tenantId = req.tenantId!;
+export const uploadSealCertificate = async (req: Request, res: Response) => {
   const file = req.file;
   const password = req.body?.password;
 
@@ -45,61 +40,33 @@ export const uploadCertificate = async (req: Request, res: Response) => {
     return sendError(res, error, 'No se pudo validar el certificado');
   }
 
-  const certsDir = path.join(process.cwd(), 'uploads', 'certs');
-  const finalPath = path.join(certsDir, `${tenantId}.p12`);
-  const tempPath = `${finalPath}.${randomUUID()}.tmp`;
-  const settingKey = { tenantId_key: { tenantId, key: 'p12_password' } };
-
   try {
-    await fs.promises.mkdir(certsDir, { recursive: true, mode: 0o700 });
-    await fs.promises.writeFile(tempPath, file.buffer, { mode: 0o600 });
-
-    // Contraseña y archivo se cambian juntos: si algo falla se restaura la contraseña anterior
-    const previous = await prisma.setting.findUnique({ where: settingKey });
-    const encrypted = encryptString(password, settingContext('p12_password', tenantId));
-    await prisma.setting.upsert({
-      where: settingKey,
-      update: { value: encrypted, version: { increment: 1 } },
-      create: { tenantId, key: 'p12_password', value: encrypted },
+    await saveSealCertificate(file.buffer, password, {
+      subject: info.subject, issuer: info.issuer, notAfter: info.not_after, selfSigned: info.self_signed,
     });
-    try {
-      await fs.promises.rename(tempPath, finalPath);
-    } catch (renameError) {
-      if (previous) await prisma.setting.update({ where: settingKey, data: { value: previous.value } });
-      else await prisma.setting.delete({ where: settingKey });
-      throw renameError;
-    }
 
-    // Caducidad para el panel IT y el aviso del cron (ajuste interno, no escribible por la API de ajustes)
-    await recordCertificateExpiry(tenantId, info.not_after);
-
-    await audit({
-      tenantId,
+    await auditGlobal({
       eventType: 'CERTIFICATE_UPLOADED',
-      operatorId: req.operatorId!,
-      description: `Certificado de sellado configurado (sujeto: ${info.subject}; caduca: ${info.not_after}).`,
+      operatorId: `SUPERADMIN:${req.currentUser?.name ?? req.currentUser?.id ?? ''}`,
+      description: `Certificado de sello del hospital configurado (sujeto: ${info.subject}; caduca: ${info.not_after}).`,
     });
 
     return res.json({
       message: 'Certificado configurado exitosamente',
-      certificate: {
-        subject: info.subject,
-        issuer: info.issuer,
-        notAfter: info.not_after,
-        daysRemaining: info.days_remaining,
-        selfSigned: info.self_signed,
-      },
+      certificate: await getCertificateStatus(),
     });
   } catch (error: unknown) {
-    await fs.promises.unlink(tempPath).catch(() => {});
     return sendError(res, error, 'Error interno del servidor al configurar el certificado');
   }
 };
 
-/** GET /api/certificate — estado del certificado del departamento (sin datos secretos): caducidad y aviso. */
-export const getCertificate = async (req: Request, res: Response) => {
+/**
+ * Estado del certificado de sello del hospital (sin datos secretos): sujeto, emisor y caducidad. Lo ven IT
+ * (`GET /api/certificate`, solo lectura) y SuperAdmin (`GET /api/superadmin/seal-certificate`).
+ */
+export const getCertificate = async (_req: Request, res: Response) => {
   try {
-    return res.json(await getCertificateStatus(req.tenantId!));
+    return res.json(await getCertificateStatus());
   } catch (error: unknown) {
     return sendError(res, error, 'No se pudo consultar el certificado');
   }
