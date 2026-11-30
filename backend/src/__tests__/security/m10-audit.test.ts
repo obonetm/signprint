@@ -172,14 +172,14 @@ describe('M10 · servicio de auditoría', () => {
       const saToken = jwt.sign({ userId: sa.id, role: 'SUPERADMIN', name: 'Imp' }, process.env.SUPERADMIN_JWT_SECRET!, {
         issuer: 'clinicsign-auth', audience: 'clinicsign-tablet', expiresIn: '1h',
       });
-      const res = await api().get('/api/settings/agent-key?x=1')
+      const res = await api().get('/api/settings/agents?x=1')
         .set('X-Tenant-Id', t.tenant.id).set('X-Impersonate-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${saToken}`);
       expect(res.status).toBe(200);
 
       const rows = await logs('IMPERSONATION');
       expect(rows).toHaveLength(1);
       expect(rows[0].operatorId).toBe('SUPERADMIN:Imp');
-      expect(rows[0].description).toContain('GET /api/settings/agent-key');
+      expect(rows[0].description).toContain('GET /api/settings/agents');
       expect(rows[0].description).not.toContain('x=1');
     });
   });

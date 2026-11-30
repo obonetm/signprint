@@ -2,7 +2,6 @@ import { Request, Response } from 'express';
 
 import prisma from '../lib/prisma';
 import { DEFAULT_TENANT_SLUG, ROLES } from '../constants';
-import { AGENT_KEY_SETTING, generateAgentKey, hasAgentKey } from '../services/agent-key.service';
 import { SettingView, WRITABLE_SETTING_KEYS, viewSetting } from '../services/settings-security';
 import { REQUIRE_PIN_SIGNED_DOCS_SETTING } from '../services/signed-docs-pin';
 import { sendError } from '../errors';
@@ -31,7 +30,6 @@ export const getSettings = async (req: Request, res: Response): Promise<void> =>
     // Now we also return versions so the frontend can use them
     const role = req.currentUser?.role ?? '';
     const settingsObj = settings.reduce((acc, curr) => {
-      if (curr.key === AGENT_KEY_SETTING) return acc; // el hash de la clave del agente no sale del servidor
       const view = viewSetting(curr, role);           // secretos enmascarados; no-IT solo ven los públicos
       if (view) acc[curr.key] = view;
       return acc;
@@ -48,11 +46,6 @@ export const getSettings = async (req: Request, res: Response): Promise<void> =>
 export const updateSetting = async (req: Request, res: Response): Promise<void> => {
   const { key } = req.params;
   const { value, version } = req.body;
-
-  if (key === AGENT_KEY_SETTING) {
-    res.status(400).json({ error: 'La clave del agente solo se gestiona con POST /api/settings/agent-key.' });
-    return;
-  }
 
   if (!WRITABLE_SETTING_KEYS.has(key)) {
     res.status(400).json({ error: `Ajuste no permitido: ${key}` });
@@ -176,25 +169,3 @@ export const updateTenantProfile = async (req: Request, res: Response): Promise<
   }
 };
 
-// GET /api/settings/agent-key → { configured }
-export const getAgentKeyStatus = async (req: Request, res: Response): Promise<void> => {
-  try {
-    res.json({ configured: await hasAgentKey(req.tenantId) });
-  } catch (error: unknown) {
-    logger.error({ err: error }, 'Error consultando la clave del agente');
-    sendError(res, error, 'Error al consultar la clave del agente');
-  }
-};
-
-// POST /api/settings/agent-key → genera (o rota) la clave; se devuelve en claro UNA sola vez
-export const rotateAgentKey = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const agentKey = await generateAgentKey(req.tenantId);
-    await audit({ tenantId: req.tenantId, eventType: 'SETTING_CHANGED', operatorId: req.operatorId!, description: 'Clave del agente de ingesta generada/rotada.' });
-    res.setHeader('Cache-Control', 'no-store');
-    res.status(201).json({ agentKey });
-  } catch (error: unknown) {
-    logger.error({ err: error }, 'Error generando la clave del agente');
-    sendError(res, error, 'Error al generar la clave del agente');
-  }
-};

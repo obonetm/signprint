@@ -19,8 +19,8 @@ de aquí. Los identificadores T-xx.y se conservan solo porque el código y los t
 
 ### Desarrollo
 
-- **El agente usa su certificado** (mTLS y registro desde el agente) y fijar una fecha real para
-  `AGENT_KEY_LEGACY_UNTIL`; después, retirar la `AGENT_KEY`.
+- **Renovación del certificado del agente:** hoy caduca al año y el agente solo avisa 30 días antes; IT tiene que volver
+  a registrar cada PC a mano. Pendiente de decidir si se automatiza.
 - **Límites de la cola sin conexión (T-07.2):** por departamento, número máximo de firmas pendientes y horas máximas sin
   sincronizar; la tablet bloquea la firma sin conexión al superarlos y purga lo caducado al iniciar y cada 15 min.
 - **Conflictos al sincronizar (T-07.3):** ya hay 409 por versión e idempotencia por id de firma. Falta enviar

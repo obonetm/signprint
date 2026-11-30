@@ -59,7 +59,7 @@ Responsables: **Desarrollo** (equipo del producto), **IT** (sistemas del hospita
 | 5.1 | Tablets reales: prueba de firma con lápiz, cola sin conexión y Wi-Fi del servicio | IT + Desarrollo | Bloqueante |
 | 5.2 | Modo quiosco o MDM en las tablets, y PWA instalada | IT | Recomendado |
 | 5.3 | Inventario: nombre y número de serie de cada tablet en Configuración → Dispositivos (salen en la hoja de evidencias) | IT | Recomendado |
-| 5.4 | Agente de Windows en los PC clínicos del servicio: MSI con código de registro y bioPDF ([guía](GUIA_DESPLIEGUE_AGENTE.md)) o, mientras el MSI no se haya probado, `install.bat` con la clave del agente; prueba de envío (no se ha probado en un Windows real) | IT | Bloqueante |
+| 5.4 | Agente de Windows en los PC clínicos del servicio: MSI con código de registro y bioPDF ([guía](GUIA_DESPLIEGUE_AGENTE.md)); prueba de envío. La CI instala el MSI en un Windows de GitHub, pero no se ha probado en un PC del hospital | IT | Bloqueante |
 | 5.5 | Impresión: servidor CUPS o impresora de planta, si se entrega copia en papel | IT | Recomendado |
 
 ## 6. Integraciones (opcionales en el piloto)

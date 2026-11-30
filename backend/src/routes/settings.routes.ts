@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { checkRole } from '../middlewares/check-role';
 import { requireGlobalAdmin } from '../middlewares/require-global-admin';
-import { getSettings, updateSetting, updateTenantProfile, getAgentKeyStatus, rotateAgentKey } from '../controllers/settings.controller';
+import { getSettings, updateSetting, updateTenantProfile } from '../controllers/settings.controller';
 import { getBiometricKeyStatus, importBiometricKey } from '../controllers/biometric-key.controller';
 import { ROLES, USER_ROLES } from '../constants';
 import { listAgents, revokeAgent } from '../services/agent.service';
@@ -14,8 +14,6 @@ const router = Router();
 router.get('/', checkRole(USER_ROLES), getSettings);
 
 // Clave del agente de ingesta (windows-agent) del departamento: solo IT
-router.get('/agent-key', checkRole([ROLES.IT]), getAgentKeyStatus);
-router.post('/agent-key', checkRole([ROLES.IT]), rotateAgentKey);
 
 // A5: clave pública de custodia del vector biométrico del departamento: solo IT
 router.get('/biometric-key', checkRole([ROLES.IT]), getBiometricKeyStatus);

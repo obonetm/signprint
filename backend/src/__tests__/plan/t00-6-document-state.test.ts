@@ -5,6 +5,7 @@ import path from 'path';
 import ts from 'typescript';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor, jsonOf } from '../helpers';
+import { agentUpload, enrollAgent } from '../agent-helpers';
 import appPrisma from '../../lib/prisma';
 import {
   actorForRole, canTransition, createDocument, CREATION_EVENTS, DOCUMENT_ACTOR_KINDS, DOCUMENT_EVENTS, DOCUMENT_STATES,
@@ -629,10 +630,8 @@ describe('T-00.6 · flujos existentes a través de la máquina de estados', () =
   });
 
   it('ADR-0009: subidas con el operador real: el agente del PC registra INGESTA-LOCAL e IT su operatorId', async () => {
-    const agentKey = (await as(itToken)(api().post('/api/settings/agent-key'))).body.agentKey as string;
-    expect(agentKey).toBeTruthy();
-    const byAgent = await api().post('/api/documents/upload').set('X-Tenant-Id', t.tenant.id).set('X-Local-Agent-Token', agentKey)
-      .field('originPc', 'PC-CLINICO').field('filename', 'agente.pdf').attach('pdf', MINIMAL_PDF, { filename: 'agente.pdf', contentType: 'application/pdf' });
+    const { certificate } = await enrollAgent(itToken, t.tenant.id, 'PC-CLINICO');
+    const byAgent = await agentUpload(certificate, { originPc: 'PC-CLINICO', filename: 'agente.pdf' });
     expect(byAgent.status).toBe(201);
     expect(await events(byAgent.body.document.id)).toEqual([['DOCUMENT_RECEIVED', LOCAL_AGENT_OPERATOR_ID]]);
 
@@ -641,7 +640,7 @@ describe('T-00.6 · flujos existentes a través de la máquina de estados', () =
     expect(byIt.status).toBe(201);
     expect(await events(byIt.body.document.id)).toEqual([['DOCUMENT_RECEIVED', 'T6-IT']]);
 
-    // Una clave de agente incorrecta no da la marca del agente: se exige sesión (401) y no se crea nada
+    // La cabecera de la clave compartida retirada no da la marca del agente: se exige sesión (401) y no se crea nada
     const forged = await api().post('/api/documents/upload').set('X-Tenant-Id', t.tenant.id).set('X-Local-Agent-Token', 'clave-falsa')
       .field('originPc', 'PC-X').field('filename', 'falso.pdf').attach('pdf', MINIMAL_PDF, { filename: 'falso.pdf', contentType: 'application/pdf' });
     expect(forged.status).toBe(401);

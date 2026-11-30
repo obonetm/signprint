@@ -14,7 +14,7 @@ Firma de documentos clínicos en tablet, **on-premise**. Los PC de la clínica �
  PC clínico (Windows)                         Servidor (Docker)
  ┌──────────────────────┐        HTTPS        ┌──────────────────────────────────────────────────┐
  │ windows-agent        │ ──── subida PDF ──▶ │  proxy  (nginx, 80/443, TLS, cabeceras CSP/HSTS) │
- │ vigila una carpeta   │   (AGENT_KEY)       │    │                         │                   │
+ │ vigila una carpeta   │   (mTLS)            │    │                         │                   │
  └──────────────────────┘                     │    ▼ /                       ▼ /api, /socket.io  │
                                               │  frontend                  backend               │
  Tablet (navegador / PWA)                     │  (nginx sin root,          (Node 22 + Express    │
@@ -97,7 +97,7 @@ cd backend && npm install && npx prisma migrate deploy && npm run dev
 cd frontend-tablet && npm ci && npm run dev
 ```
 
-**Agente Windows** (opcional en desarrollo): `cd windows-agent && npm install && node agent.js` con su `.env` (`AGENT_KEY`, `TENANT_ID`, `API_BASE_URL`).
+**Agente Windows** (opcional en desarrollo): `cd windows-agent && npm install`, regístrelo con un código que genera IT (`node agent.js --enroll <código>`, con `API_BASE_URL` en su `.env`) y arránquelo con `node agent.js`. La identidad se guarda cifrada con DPAPI, así que solo funciona en Windows.
 
 El backend necesita PostgreSQL y el despliegue es Docker. En desarrollo la tablet se sirve con Vite (`npm run dev`), que reenvía `/api`, `/socket.io` y `/downloads` al backend.
 

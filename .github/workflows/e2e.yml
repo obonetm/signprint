@@ -42,9 +42,8 @@ jobs:
       # /downloads al backend (3001), como el proxy nginx en Docker
       PORT: '3001'
       API_PROXY_TARGET: http://127.0.0.1:3001
-      # El proxy de Vite reescribe el Host: el instalador del agente usa la URL pública, como en producción
+      # URL pública del servidor (QR de verificación), como en producción
       PUBLIC_BASE_URL: http://localhost:3000
-      E2E_PUBLIC_BASE_URL: http://localhost:3000
       # PostgreSQL efímero del job (PD-02)
       DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/clinicsign
       PYTHON_ENGINE_URL: http://127.0.0.1:8000
@@ -109,10 +108,6 @@ jobs:
             const signature = crypto.sign('sha256', Buffer.from(JSON.stringify(payload)), fs.readFileSync(process.env.RUNNER_TEMP + '/ci_license_priv.pem'));
             fs.writeFileSync('license.key', JSON.stringify({ ...payload, signature: signature.toString('base64') }));
           "
-          # El instalador del agente (/api/agent/install.bat) responde 404 sin el ejecutable, que solo se compila
-          # en Windows con pkg: para el E2E basta un archivo de prueba (el .bat incluye su SHA-256)
-          mkdir -p downloads
-          printf 'MZ ejecutable de prueba del E2E' > downloads/windows-agent.exe
           npx prisma migrate deploy
           npm run seed:demo
           npm run build

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
-import { agentKeyFor, loginAsIT, type E2ESession } from '../helpers/session';
+import { ingestHeaders, loginAsIT, type E2ESession } from '../helpers/session';
 import { API_BASE, FRONTEND_URL } from '../helpers/env';
 
 /**
@@ -83,7 +83,7 @@ test.describe('Pilar de Gestión IT: panel de IT', () => {
   // D3 (ADR-0009): IT no reclama documentos para firma; los abre en una vista previa que no los bloquea
   test('Test 5: IT abre un documento pendiente en la vista previa sin reclamarlo', async ({ page, request }) => {
     const upload = await request.post(`${API_BASE}/api/documents/upload`, {
-      headers: { 'x-tenant-id': session.tenantId, 'x-local-agent-token': await agentKeyFor(request, session.tenantId) },
+      headers: await ingestHeaders(request, session.tenantId),
       multipart: {
         pdf: { name: 'dummy.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(path.join(__dirname, 'dummy.pdf')) },
         filename: 'Doc-e2esign-vista-previa.pdf',

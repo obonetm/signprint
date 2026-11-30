@@ -4,6 +4,7 @@ import path from 'path';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { removeTestDb } from '../test-db';
 import { api, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
+import { agentUpload, enrollAgent } from '../agent-helpers';
 import { DocumentIntelligenceService } from '../../services/document-intelligence.service';
 import { TEMPLATE_MAX_BYTES } from '../../routes/template.routes';
 import { logger } from '../../lib/logger';
@@ -19,14 +20,14 @@ async function textPdf(pages: number): Promise<Buffer> {
 describe('M7 · límites y aislamiento del análisis de PDF', () => {
   let t: Awaited<ReturnType<typeof makeTenant>>;
   let itToken: string;
-  let agentKey: string;
+  let agentCert: string;
   const tenantDir = () => path.join(process.cwd(), 'uploads', t.tenant.id);
 
   beforeAll(async () => {
     t = await makeTenant();
     await makeUser(t.tenant.id, 'IT', { operatorId: 'M7-IT', pin: '1111' });
     itToken = await sessionFor(t.tenant, t.password, 'M7-IT', '1111');
-    agentKey = (await api().post('/api/settings/agent-key').set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${itToken}`)).body.agentKey;
+    agentCert = (await enrollAgent(itToken, t.tenant.id, 'PC-M7')).certificate;
   });
   afterAll(async () => {
     fs.rmSync(tenantDir(), { recursive: true, force: true });
@@ -109,9 +110,7 @@ describe('M7 · límites y aislamiento del análisis de PDF', () => {
       DocumentIntelligenceService.workerSource = 'while (true) {}';
       process.env.PDF_TEXT_TIMEOUT_MS = '300';
       const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
-      const res = await api().post('/api/documents/upload').set('X-Tenant-Id', t.tenant.id).set('X-Local-Agent-Token', agentKey)
-        .field('filename', 'lento.pdf').field('originPc', 'PC-M7')
-        .attach('pdf', await textPdf(1), { filename: 'lento.pdf', contentType: 'application/pdf' });
+      const res = await agentUpload(agentCert, { pdf: await textPdf(1), filename: 'lento.pdf', originPc: 'PC-M7' });
       expect(res.status).toBe(201);
       const doc = await prisma.document.findUniqueOrThrow({ where: { id: res.body.document.id } });
       expect(doc.extractedMetadata).toBeNull();
@@ -119,9 +118,9 @@ describe('M7 · límites y aislamiento del análisis de PDF', () => {
     });
 
     it('con la extracción normal la subida obtiene los metadatos', async () => {
-      const res = await api().post('/api/documents/upload').set('X-Tenant-Id', t.tenant.id).set('X-Local-Agent-Token', agentKey)
-        .field('filename', 'normal.pdf').field('originPc', 'PC-M7')
-        .attach('pdf', await textPdf(1), { filename: 'normal.pdf', contentType: 'application/pdf' });
+      // Otro agente: el mismo PDF del mismo agente sería un duplicado (T-05.3b)
+      const otherAgent = (await enrollAgent(itToken, t.tenant.id, 'PC-M7-B')).certificate;
+      const res = await agentUpload(otherAgent, { pdf: await textPdf(1), filename: 'normal.pdf', originPc: 'PC-M7-B' });
       expect(res.status).toBe(201);
       const doc = await prisma.document.findUniqueOrThrow({ where: { id: res.body.document.id } });
       expect(JSON.stringify(doc.extractedMetadata)).toContain('12345678Z');

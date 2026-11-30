@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { z } from 'zod';
 import { AppError } from '../errors';
-import { agentDownloadsDir } from './agent-installer.service';
+import { config } from '../config-schema';
 
 /**
  * Manifiesto de actualización del agente (PD-05, T-05.5a). Lo FIRMA la publicación (clave Ed25519 fuera del servidor:
@@ -33,7 +33,7 @@ const signedManifestSchema = z.object({
 
 /** Manifiesto firmado tal como lo publicó la release; 404 si no hay ninguno y 500 si el archivo no es válido. */
 export async function readSignedManifest(): Promise<{ payload: string; signature: string }> {
-  const file = path.join(agentDownloadsDir(), AGENT_MANIFEST_NAME);
+  const file = path.join(config.agentDownloadsDir, AGENT_MANIFEST_NAME);
   let raw: string;
   try {
     raw = await fs.promises.readFile(file, 'utf8');

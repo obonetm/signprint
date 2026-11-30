@@ -14,12 +14,10 @@ import telemetryRoutes from './routes/telemetry.routes';
 import cryptoRoutes from './routes/crypto.routes';
 import auditRoutes from './routes/audit.routes';
 import { AppError, apiNotFoundHandler, errorHandler, requestIdMiddleware } from './errors';
-import agentRoutes from './routes/agent.routes';
 import verifyRoutes from './routes/verify.routes';
 import apiV1Routes from './routes/api-v1.routes';
 import agentEnrollmentRoutes from './routes/agent-enrollment.routes';
 import dataSubjectRoutes from './routes/data-subject.routes';
-import { agentDownloadsDir } from './services/agent-installer.service';
 import { isSameHostOrigin } from './lib/origin-policy';
 import { jsonTextReplacer } from './lib/json-column';
 import { applyPrivateUmask } from './utils/secure-fs';
@@ -204,10 +202,9 @@ app.post('/api/health/test-certificate/ack', checkRole([ROLES.IT]), async (req, 
 });
 
 // Instalador del Agente Windows (Zero-Touch IT): URL validada, hash SHA-256 del ejecutable
-app.use('/api/agent', agentRoutes);
 
 // Ruta de descargas (Self-Service para instalación del Agente Windows)
-app.use('/downloads', express.static(agentDownloadsDir()));
+app.use('/downloads', express.static(config.agentDownloadsDir));
 
 // Cualquier otra ruta /api responde 404 en JSON
 app.use('/api', apiNotFoundHandler);

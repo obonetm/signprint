@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { agentKeyFor, openAsDoctor, E2E_DOCTOR } from '../helpers/session';
+import { ingestHeaders, openAsDoctor, E2E_DOCTOR } from '../helpers/session';
 import { API_BASE } from '../helpers/env';
 import { SignaturePage } from '../pages/Signature.page';
 import fs from 'fs';
@@ -19,7 +19,7 @@ test.describe('Pilar Clínico Total: Ciclo de Firma Biométrica', { tag: '@smoke
     // Asumiremos que el flujo de UI maneja su propia auth mediante el PinPad
   });
 
-  test('Paso 1: Ingesta del PDF (Agente de Windows)', async ({ request }) => {
+  test('Paso 1: Ingesta del PDF (subida desde el panel)', async ({ request }) => {
     // 1. Crear PDF Base64
     const dummyPdfPath = path.join(__dirname, 'dummy.pdf');
     if (!fs.existsSync(dummyPdfPath)) {
@@ -27,11 +27,11 @@ test.describe('Pilar Clínico Total: Ciclo de Firma Biométrica', { tag: '@smoke
       fs.writeFileSync(dummyPdfPath, Buffer.from(pdfBase64, 'base64'));
     }
 
-    // El Agente Windows envía el PDF
+    // Se sube el PDF como lo haría IT desde el panel (el agente con certificado lo cubren los tests del backend)
     const tRes = await request.get(`${API_BASE}/api/tenants/default`);
     const tId = (await tRes.json()).id;
     const response = await request.post(`${API_BASE}/api/documents/upload`, {
-      headers: { 'x-tenant-id': tId, 'x-local-agent-token': await agentKeyFor(request, tId) },
+      headers: await ingestHeaders(request, tId),
       multipart: {
         pdf: { name: 'dummy.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(dummyPdfPath) },
         filename: 'Doc-e2esign-ciclo.pdf',

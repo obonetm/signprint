@@ -3,11 +3,15 @@ import { decodeJson } from '../lib/json-column';
 import crypto from 'crypto';
 import prisma from '../lib/prisma';
 import { logger } from '../lib/logger';
-import { isSafeBaseUrl } from './agent-installer.service';
 import { SIGNER_ROLE_LABEL } from './signer-slots';
 import { DOCUMENT_STATUS, PURGED_FILENAME } from '../constants';
 import type { TimestampStatus } from './tsa.service';
 import { config, configFrom } from '../config-schema';
+
+/** URL base segura para el QR: solo http(s)://host[:puerto] con caracteres de nombre de host (nada de &, ", %, espacios…). */
+const LABEL = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
+const BASE_URL_RE = new RegExp(`^https?://${LABEL}(?:\\.${LABEL})*(?::\\d{1,5})?$`);
+export const isSafeBaseUrl = (url: string): boolean => BASE_URL_RE.test(url);
 
 /**
  * Código Seguro de Verificación (funcionalidad A6).

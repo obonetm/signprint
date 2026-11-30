@@ -29,7 +29,7 @@ const os = require('os');
 const crypto = require('crypto');
 const winston = require('winston');
 const {
-  classifyUploadError, retryAfterMs, uniqueDestination, httpsAgentFor, uploadUrl, agentUploadUrl, requiredTenantId,
+  classifyUploadError, retryAfterMs, uniqueDestination, httpsAgentFor, agentUploadUrl,
   maxPdfBytes, inspectPdfFile, idempotencyKey, PersistentQueue,
 } = require('./agent-lib');
 const DailyRotateFile = require('winston-daily-rotate-file');
@@ -68,9 +68,8 @@ const VERSION = require('./package.json').version;
 const identityLib = require('./agent-identity');
 const updater = require('./updater');
 
-// Identidad por certificado (T-05.1/T-05.2): si el agente está registrado, sube por mTLS a /api/v1/agents/upload y el
-// servidor toma departamento y agente del certificado. Si no, modo anterior con AGENT_KEY por departamento (que IT retira
-// con AGENT_KEY_LEGACY_UNTIL cuando todos los PC estén registrados).
+// Identidad por certificado (T-05.1/T-05.2): el agente sube por mTLS a /api/v1/agents/upload y el servidor toma
+// departamento y agente del certificado. Sin registro (windows-agent.exe --enroll <código>) no puede subir nada.
 const DATA_DIR = identityLib.dataDir(process.env);
 let IDENTITY = null;
 try {
@@ -79,15 +78,12 @@ try {
   console.error(`❌ ERROR FATAL: no se pudo leer la identidad del agente en ${DATA_DIR}: ${identityError.message}`);
   process.exit(1);
 }
-const API_UPLOAD_URL = IDENTITY ? agentUploadUrl(process.env) : uploadUrl(process.env);
-let TENANT_ID = process.env.TENANT_ID;
-// Clave del agente de SU departamento (panel IT > Integraciones). LOCAL_AGENT_SECRET se acepta por compatibilidad.
-const AGENT_KEY = IDENTITY ? undefined : (process.env.AGENT_KEY || process.env.LOCAL_AGENT_SECRET);
-if (!IDENTITY && !AGENT_KEY) {
-  // Sin clave el servidor responde 401 a cada subida: antes el agente seguía en un bucle de errores
-  console.error('❌ ERROR FATAL: el agente no está registrado (windows-agent.exe --enroll <código>) y falta AGENT_KEY (clave del agente que genera IT en Configuración → Integraciones).');
+if (!IDENTITY) {
+  // Sin certificado el servidor responde 401 a cada subida: el agente no arranca en lugar de quedarse en un bucle de errores
+  console.error('❌ ERROR FATAL: el agente no está registrado. Pida a IT un código (Configuración → Integraciones → Agentes) y ejecute windows-agent.exe --enroll <código>.');
   process.exit(1);
 }
+const API_UPLOAD_URL = agentUploadUrl(process.env);
 // Tiempo máximo de cada subida (PDF de hasta 20 MB). Antes eran 10 s: con redes lentas la subida se cortaba
 // después de que el servidor ya hubiera creado el documento y el reintento lo duplicaba (AUDITORIA INT-9)
 const UPLOAD_TIMEOUT_MS = Number(process.env.UPLOAD_TIMEOUT_MS) > 0 ? Number(process.env.UPLOAD_TIMEOUT_MS) : 120000;
@@ -109,27 +105,15 @@ function mtlsAgent() {
   return mtlsAgentCache;
 }
 
-// Departamento del agente: lo escribe el instalador en el .env (sin TENANT_ID no se puede subir nada).
-// El modo standalone, que lo resolvía pidiendo el departamento por defecto al backend, se retiró con PD-02.
+// El departamento es el del certificado: no hace falta configurarlo.
 function initAgent() {
-  // Con certificado el departamento es el del certificado: no hace falta TENANT_ID
-  if (IDENTITY) {
-    const left = identityLib.daysUntilExpiry(IDENTITY.meta);
-    if (left < 30) logger.warn(`[!] El certificado del agente caduca en ${left} días: pida a IT un código y vuelva a registrar el equipo.`);
-    return;
-  }
-  try {
-    TENANT_ID = requiredTenantId(process.env);
-  } catch (error) {
-    console.error(`❌ ERROR FATAL: ${error.message}`);
-    process.exit(1);
-  }
+  const left = identityLib.daysUntilExpiry(IDENTITY.meta);
+  if (left < 30) logger.warn(`[!] El certificado del agente caduca en ${left} días: pida a IT un código y vuelva a registrar el equipo.`);
 }
 
-/** Cabeceras de autenticación de una subida: ninguna con certificado (va en el TLS), la clave por departamento si no. */
+/** Cabeceras de una subida: la autenticación va en el TLS (certificado de cliente). */
 function authHeaders() {
-  if (IDENTITY) return { 'X-Agent-Version': VERSION };
-  return { 'X-Tenant-Id': TENANT_ID, 'X-Local-Agent-Token': AGENT_KEY, 'X-Agent-Version': VERSION };
+  return { 'X-Agent-Version': VERSION };
 }
 
 // Carpeta que vigila el agente: SPOOL_DIR (el MSI la fija en C:\ProgramData\ClinicalPrintSign\spool\<departamento>) o,
@@ -275,7 +259,7 @@ async function processFile(filePath) {
           ...authHeaders(),
           'Idempotency-Key': idempotencyKey(info.sha256),
         },
-        ...(IDENTITY ? { httpsAgent: mtlsAgent() } : {}),
+        httpsAgent: mtlsAgent(),
         timeout: UPLOAD_TIMEOUT_MS,
         maxBodyLength: Infinity,
       });
@@ -307,7 +291,7 @@ async function processFile(filePath) {
         // Credenciales del agente o demasiadas peticiones: no es culpa del archivo, se reintenta sin límite
         if (wait && key) QUEUE.set(key, { notBefore: Date.now() + wait });
         logger.warn(status === 401 || status === 403
-          ? `[!] ${hashedFilename}: el servidor deniega al agente (${status}). ${IDENTITY ? 'El certificado del agente puede estar revocado o caducado: pida a IT un código y registre de nuevo el equipo.' : 'Revisa AGENT_KEY (clave del agente generada por IT) y TENANT_ID.'}`
+          ? `[!] ${hashedFilename}: el servidor deniega al agente (${status}). El certificado del agente puede estar revocado o caducado: pida a IT un código y registre de nuevo el equipo.`
           : `[!] ${hashedFilename}: el servidor pide esperar (${status}); se reintenta${wait ? ` en ${Math.round(wait / 1000)} s` : ' más tarde'}.`);
       } else if (error.response) {
         logError(`Error del servidor al subir ${hashedFilename}: ${status}`, error);
@@ -339,7 +323,6 @@ function loadUpdatePublicKey() {
 }
 
 function startUpdater() {
-  if (!IDENTITY) return; // el manifiesto solo se sirve a agentes con certificado
   if (process.env.AGENT_AUTO_UPDATE === 'false') { logger.info('[update] Actualización automática desactivada (AGENT_AUTO_UPDATE=false).'); return; }
   if (!process.pkg) return; // en desarrollo (node agent.js) no hay ejecutable que sustituir
   const publicKeyPem = loadUpdatePublicKey();

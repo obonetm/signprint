@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { agentKeyFor, openAsDoctor } from '../helpers/session';
+import { ingestHeaders, openAsDoctor } from '../helpers/session';
 import { API_BASE, FRONTEND_URL, IT_OPERATOR, IT_PIN, TENANT_PASSWORD, TENANT_SLUG } from '../helpers/env';
 import fs from 'fs';
 import path from 'path';
@@ -28,7 +28,7 @@ test.describe('Pilar de Seguridad: Auth & PinPad', () => {
       const tRes = await request.get(`${API_BASE}/api/tenants/default`);
       const tId = (await tRes.json()).id;
       const uploadRes = await request.post(`${API_BASE}/api/documents/upload`, {
-        headers: { 'x-tenant-id': tId, 'x-local-agent-token': await agentKeyFor(request, tId) },
+        headers: await ingestHeaders(request, tId),
         multipart: {
           pdf: { name: 'dummy.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(path.join(__dirname, 'dummy.pdf')) },
           filename: 'Doc-e2esign-pin.pdf',

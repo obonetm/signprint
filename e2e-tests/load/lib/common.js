@@ -72,8 +72,6 @@ export function provision() {
   prov.itToken = it.token;
   const itHeaders = tenantHeaders(prov, ip, Object.assign({ Authorization: `Bearer ${it.token}` }, JSON_HEADERS));
 
-  prov.agentKey = mustOk(http.post(`${BASE_URL}/api/settings/agent-key`, null, { headers: itHeaders }), 'Clave del agente').agentKey;
-
   // Profesional de carga: alta por IT con PIN inicial y cambio obligatorio del PIN (como en la tablet real)
   const operatorId = `LOAD-${Date.now().toString(36)}`;
   const initialPin = '2468';
@@ -132,8 +130,10 @@ function uploadParts(prov) {
   };
 }
 
+// Subida como IT desde el panel: el agente real sube por mTLS (certificado de cliente) a través de nginx, que estas
+// pruebas no levantan. El coste en el servidor es el mismo (misma ruta de procesado del PDF).
 function agentHeaders(prov, ip) {
-  return { 'X-Tenant-Id': prov.tenantId, 'X-Local-Agent-Token': prov.agentKey, 'X-Forwarded-For': ip };
+  return { 'X-Tenant-Id': prov.tenantId, Authorization: `Bearer ${prov.itToken}`, 'X-Forwarded-For': ip };
 }
 
 export function uploadSync(prov, agentN) {

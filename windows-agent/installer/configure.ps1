@@ -20,7 +20,7 @@ $lines = @(
   "UPDATE_BLOCKED_HOURS=$UpdateBlockedHours"
 )
 if ($CaFile) { $lines += "AGENT_CA_FILE=$CaFile" }
-# Sin AGENT_KEY ni TENANT_ID: el agente se identifica con su certificado (windows-agent.exe --enroll)
+# El agente se identifica con su certificado (windows-agent.exe --enroll): no hay clave ni departamento en el .env
 [IO.File]::WriteAllText((Join-Path $InstallDir '.env'), ($lines -join "`r`n") + "`r`n", (New-Object Text.UTF8Encoding $false))
 
 # La carpeta de impresión la escribe el servicio de cola de impresión (SYSTEM) y la lee el agente: nadie más

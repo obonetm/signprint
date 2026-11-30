@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const { classifyUploadError, retryAfterMs, uniqueDestination, httpsAgentFor, uploadUrl, requiredTenantId } = require('../agent-lib');
+const { classifyUploadError, retryAfterMs, uniqueDestination, httpsAgentFor, agentUploadUrl } = require('../agent-lib');
 
 test('INT-9: un 429 o un 408 no llevan el documento a errores (se espera y se reintenta sin límite)', () => {
   assert.equal(classifyUploadError(429), 'wait');
@@ -39,15 +39,7 @@ test('INT-8: AGENT_CA_FILE debe ser un certificado PEM; sin él no se cambia nad
   assert.throws(() => httpsAgentFor('ca.pem', () => 'no es un certificado'), /PEM/);
 });
 
-test('la URL de subida sale de API_BASE_URL si no se indica otra', () => {
-  assert.equal(uploadUrl({ API_BASE_URL: 'https://firma.hospital.local/' }), 'https://firma.hospital.local/api/documents/upload');
-  assert.equal(uploadUrl({ API_UPLOAD_URL: 'https://x/u', API_BASE_URL: 'https://y' }), 'https://x/u');
-  assert.equal(uploadUrl({}), 'http://127.0.0.1:3000/api/documents/upload');
-});
-
-test('PD-02: sin TENANT_ID el agente no arranca (ya no hay modo standalone que lo resuelva)', () => {
-  assert.throws(() => requiredTenantId({}), /falta TENANT_ID/);
-  assert.throws(() => requiredTenantId({ TENANT_ID: '   ' }), /falta TENANT_ID/);
-  assert.throws(() => requiredTenantId({ TENANT_ID: 'default', STANDALONE_MODE: 'true' }), /formato/);
-  assert.equal(requiredTenantId({ TENANT_ID: ' 3f2b1c9e-0a4d-4e8f-9b1a-2c3d4e5f6a7b ' }), '3f2b1c9e-0a4d-4e8f-9b1a-2c3d4e5f6a7b');
+test('la URL de subida es /api/v1/agents/upload sobre API_BASE_URL', () => {
+  assert.equal(agentUploadUrl({ API_BASE_URL: 'https://firma.hospital.local/' }), 'https://firma.hospital.local/api/v1/agents/upload');
+  assert.equal(agentUploadUrl({}), 'http://127.0.0.1:3000/api/v1/agents/upload');
 });

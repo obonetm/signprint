@@ -126,5 +126,3 @@ el equipo del todo: revóquelo en el panel de IT (Agentes de impresión → Revo
 - **Certificado revocado o caducado (401/403 en los logs):** genere un código nuevo y ejecute
   `windows-agent.exe --enroll <código>` en ese PC (el certificado dura 1 año; el agente avisa 30 días antes).
 - **El código no funciona:** ya se usó o pasaron 15 minutos; genere otro.
-- **`AGENT_KEY` anterior:** mientras `AGENT_KEY_LEGACY_UNTIL` no haya vencido, los PC sin registrar siguen enviando con la
-  clave por departamento. Cuando todos estén registrados, fije esa fecha en el `.env` del servidor.

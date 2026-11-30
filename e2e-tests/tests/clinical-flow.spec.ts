@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
-import { agentKeyFor, openAsDoctor } from '../helpers/session';
+import { ingestHeaders, openAsDoctor } from '../helpers/session';
 import { SignaturePage } from '../pages/Signature.page';
 import fs from 'fs';
 import path from 'path';
@@ -23,7 +23,7 @@ test.describe('Flujo Clínico End-to-End', () => {
     const tRes = await request.get(`${API_BASE}/api/tenants/default`);
     const tId = (await tRes.json()).id;
     const response = await request.post(`${API_BASE}/api/documents/upload`, {
-      headers: { 'x-tenant-id': tId, 'x-local-agent-token': await agentKeyFor(request, tId) },
+      headers: await ingestHeaders(request, tId),
       multipart: {
         pdf: {
           name: 'dummy.pdf',
@@ -55,7 +55,7 @@ test.describe('Flujo Clínico End-to-End', () => {
       const tRes = await request.get(`${API_BASE}/api/tenants/default`);
       const tId = (await tRes.json()).id;
       const uploadRes = await request.post(`${API_BASE}/api/documents/upload`, {
-        headers: { 'x-tenant-id': tId, 'x-local-agent-token': await agentKeyFor(request, tId) },
+        headers: await ingestHeaders(request, tId),
         multipart: {
           pdf: { name: 'dummy.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(path.join(__dirname, 'dummy.pdf')) },
           filename,

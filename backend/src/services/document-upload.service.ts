@@ -26,10 +26,11 @@ interface UploadParams {
    * `INGESTA-LOCAL` para el agente, el operatorId del token en el panel y `API:<clave>` en la API v1).
    */
   actor: DocumentActor;
-  /** T-05.3b: Idempotency-Key del agente ("sha256-<hex>"): activa la comprobación del hash y el rechazo de duplicados */
-  idempotencyKey?: string;
-  /** T-05.2b: agente de origen para detectar duplicados: el agentId del certificado (por defecto, originPc) */
-  sourceAgent?: string;
+  /**
+   * T-05.3b: subida del agente (mTLS): su Idempotency-Key ("sha256-<hex>") activa la comprobación del hash y el rechazo
+   * de duplicados, y `sourceAgent` es el agentId de su certificado. Las subidas del panel y de la API v1 no lo llevan.
+   */
+  agentUpload?: { idempotencyKey: string; sourceAgent: string };
 }
 
 export class DocumentUploadService {
@@ -139,11 +140,11 @@ export class DocumentUploadService {
     // 1b. T-05.3b: con Idempotency-Key el servidor recalcula el SHA-256, comprueba que coincide con el declarado y
     // rechaza (409) el mismo PDF del mismo agente dentro de la ventana de duplicados
     let contentSha256: string | null = null;
-    if (params.idempotencyKey !== undefined) {
-      contentSha256 = await this.verifyIdempotencyKey(params.idempotencyKey, filePath);
+    if (params.agentUpload) {
+      contentSha256 = await this.verifyIdempotencyKey(params.agentUpload.idempotencyKey, filePath);
       const since = new Date(Date.now() - config.uploadDuplicateWindowMinutes * 60_000);
       const duplicate = await prisma.document.findFirst({
-        where: { tenantId, sourceAgent: params.sourceAgent ?? originPc, contentSha256, createdAt: { gte: since } },
+        where: { tenantId, sourceAgent: params.agentUpload.sourceAgent, contentSha256, createdAt: { gte: since } },
         select: { id: true },
       });
       if (duplicate) {
@@ -224,7 +225,7 @@ export class DocumentUploadService {
         deviceGroup,
         externalId: externalId ?? null,
         contentSha256,
-        sourceAgent: contentSha256 ? (params.sourceAgent ?? originPc) : null,
+        sourceAgent: params.agentUpload?.sourceAgent ?? null,
       }, receivedDescription);
       for (const event of followUpEvents) {
         await appendAuditEntry(tx, { ...event, documentId: created.id });

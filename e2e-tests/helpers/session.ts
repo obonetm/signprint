@@ -34,18 +34,19 @@ export async function loginAsIT(request: APIRequestContext): Promise<E2ESession>
   };
 }
 
-let cachedAgentKey: { tenantId: string; key: string } | null = null;
+let cachedIt: { tenantId: string; token: string } | null = null;
 
-/** Clave del agente del departamento (se genera una vez por ejecución y se reutiliza). */
-export async function agentKeyFor(request: APIRequestContext, tenantId: string): Promise<string> {
-  if (cachedAgentKey?.tenantId === tenantId) return cachedAgentKey.key;
-  const session = await loginAsIT(request);
-  const res = await request.post(`${API_BASE}/api/settings/agent-key`, {
-    headers: { 'X-Tenant-Id': tenantId, Authorization: `Bearer ${session.itToken}` },
-  });
-  if (!res.ok()) throw new Error(`No se pudo generar la clave del agente (${res.status()}).`);
-  cachedAgentKey = { tenantId, key: (await res.json()).agentKey };
-  return cachedAgentKey.key;
+/**
+ * Cabeceras para subir un PDF como lo hace IT desde el panel (POST /api/documents/upload). El agente Windows sube por
+ * mTLS a /api/v1/agents/upload con su certificado; esa ruta la cubren los tests del backend (t05-2, t05-3b).
+ */
+export async function ingestHeaders(request: APIRequestContext, tenantId: string): Promise<Record<string, string>> {
+  if (cachedIt?.tenantId !== tenantId) {
+    const session = await loginAsIT(request);
+    if (session.tenantId !== tenantId) throw new Error('El departamento de IT de las pruebas no es el del documento.');
+    cachedIt = { tenantId, token: session.itToken };
+  }
+  return { 'x-tenant-id': tenantId, Authorization: `Bearer ${cachedIt.token}` };
 }
 
 let cachedTemplate: string | null = null;

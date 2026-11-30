@@ -59,7 +59,7 @@ export const uploadDocument = async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'No se ha proporcionado ningún archivo PDF o falta tenant.' });
     }
 
-    // T-00.6 / ADR-0009: el agente (clave del departamento, marca `isLocalAgent`) o un usuario del panel; la
+    // T-00.6 / ADR-0009: el agente (certificado de cliente, marca `isLocalAgent`) o un usuario del panel; la
     // auditoría registra el operador real (INGESTA-LOCAL o el operatorId del token), ya no SYSTEM
     let actor: DocumentActor;
     try {
@@ -70,15 +70,18 @@ export const uploadDocument = async (req: Request, res: Response) => {
       await DocumentUploadService.discardUpload(req.file.path); // multer ya escribió el PDF (L9)
       throw error;
     }
-    // T-05.3b: el agente nuevo envía Idempotency-Key (sha256-<hex> del PDF); los clientes anteriores no la envían
-    const rawKey = req.headers['idempotency-key'];
-    const idempotencyKey = typeof rawKey === 'string' && req.isLocalAgent ? rawKey : undefined;
-    // T-05.2b: con certificado de agente (mTLS) la Idempotency-Key es obligatoria y el agente de origen es el del certificado
-    if (req.agentId && !idempotencyKey) {
-      await DocumentUploadService.discardUpload(req.file.path);
-      return res.status(400).json({ error: 'Falta la cabecera Idempotency-Key (sha256-<hex> del PDF).' });
+    // T-05.2b / T-05.3b: el agente (mTLS) envía siempre Idempotency-Key (sha256-<hex> del PDF) y su agentId sale del
+    // certificado; con ellos se comprueba el hash y se rechazan los duplicados
+    let agentUpload: { idempotencyKey: string; sourceAgent: string } | undefined;
+    if (req.agentId) {
+      const rawKey = req.headers['idempotency-key'];
+      if (typeof rawKey !== 'string' || !rawKey) {
+        await DocumentUploadService.discardUpload(req.file.path);
+        return res.status(400).json({ error: 'Falta la cabecera Idempotency-Key (sha256-<hex> del PDF).' });
+      }
+      agentUpload = { idempotencyKey: rawKey, sourceAgent: req.agentId };
     }
-    const document = await DocumentService.processUpload(req.tenantId, req.body, req.file, actor, { idempotencyKey, sourceAgent: req.agentId });
+    const document = await DocumentService.processUpload(req.tenantId, req.body, req.file, actor, { agentUpload });
 
     return res.status(201).json({
       message: 'Documento subido e inicializado exitosamente.',
@@ -113,11 +116,13 @@ export const assignTemplate = async (req: Request, res: Response) => {
 
 export const claimDocument = async (req: Request, res: Response) => {
   const { id } = req.params;
-  // H-2: con token de dispositivo la tablet es la del token (la que luego tendrá que firmar), no la del cuerpo.
-  // Sin él (clientes anteriores) se acepta la del cuerpo, pero esa tablet no podrá firmar sin su token.
+  // H-2: la tablet es la del token de dispositivo (la que luego tendrá que firmar), nunca la del cuerpo
   const rawDevice = req.headers['x-device-token'];
   const device = typeof rawDevice === 'string' && req.tenant ? decodeDeviceToken(rawDevice, req.tenant) : null;
-  const tabletId = device?.tabletId ?? (typeof req.body?.tabletId === 'string' ? req.body.tabletId.slice(0, 64) : undefined);
+  if (!device) {
+    return res.status(403).json({ error: 'Esta acción solo puede hacerse desde una tablet autorizada del departamento.', code: 'DEVICE_TOKEN_REQUIRED' });
+  }
+  const tabletId = device.tabletId;
   // El operador sale del token (checkRole), no del cuerpo: el cliente no puede suplantarlo en la auditoría
   const operatorId = req.operatorId;
   const tenantId = req.tenantId;

@@ -10,13 +10,13 @@ el historial de git de este archivo.
 | ID | Gravedad | Hallazgo | Corrección | Tests |
 | --- | --- | --- | --- | --- |
 | C1 | Crítica | Lectura de datos de pacientes sin autenticación | Sesión obligatoria y token de dispositivo | `c1-*` |
-| C2 | Crítica | Secreto del agente de ingesta por defecto | Clave por departamento, guardada con hash y rotable | `c2-*` |
+| C2 | Crítica | Secreto del agente de ingesta por defecto | Certificado de cliente por equipo, revocable (T-05.1/T-05.2) | `c2-*` |
 | C3 | Crítica | Credenciales por defecto conocidas | Secretos iniciales aleatorios y `/setup` con token (T-09.1) | `c3-*` |
 | C4 | Crítica | Escalada horizontal entre departamentos (rol IT) | Usuarios y rutas acotados por departamento | `c4-*` |
 | H1 | Alta | Sin límite de intentos ni bloqueo | Bloqueo de cuenta y limitador por IP en los logins | `h1-*` |
 | H2 | Alta | Secretos expuestos a cualquier rol | Ajustes enmascarados y lista blanca de escritura | `h2-*` |
 | H3 | Alta | Firma por un operador distinto del que reclamó | El firmante debe ser quien reclamó | `h3-*` |
-| H4 | Alta | Instalador `install.bat`: inyección y sin integridad | Listas blancas y comprobación del SHA-256 del ejecutable | `h4-*` |
+| H4 | Alta | Instalador `install.bat`: inyección y sin integridad | Instalador retirado; el agente se instala con el MSI | `h4-*` |
 | H5 | Alta | Motor PDF sin autenticación | `X-Engine-Key` obligatoria y sin root | `test_security.py`, `h5-h7-*` |
 | H6 | Alta | Sockets sin autenticación y error de sala | JWT en el handshake y sala por departamento | `h6-*` |
 | H7 | Alta | Sellado degradable en silencio | Sin certificado no se sella; nunca un PDF sin firma | `test_security.py`, `h5-h7-*` |

@@ -20,8 +20,7 @@ export function resolveTenant() {
     '/api/tenants/change-password',
     '/api/tenants/public', 
     '/api/tenants/default', 
-    '/api/tenants/global-settings',
-    '/api/agent/install.bat'
+    '/api/tenants/global-settings'
   ];
 
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {

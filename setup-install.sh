@@ -196,10 +196,6 @@ if [ ! -f license.key ]; then
     echo -e "${YELLOW}⚠️  No se encuentra license.key en $(pwd). El backend no arrancará sin ella.${NC}"
 fi
 
-# El backend sirve el agente de Windows desde ./windows-agent/bin (se compila en un PC con Node: npm run build:exe)
-if [ ! -f windows-agent/bin/windows-agent.exe ]; then
-    echo -e "${YELLOW}⚠️  Falta windows-agent/bin/windows-agent.exe: el instalador del agente (/api/agent/install.bat) responderá 404 hasta copiarlo.${NC}"
-fi
 
 # 5. Crear directorios de volúmenes persistentes
 echo -e "${GREEN}📁 Creando estructura de directorios persistentes...${NC}"

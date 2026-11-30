@@ -3,7 +3,7 @@ const path = require('path');
 
 /**
  * Carga un archivo .env (KEY=VALUE) sin dependencias. No sobrescribe variables ya definidas en el entorno.
- * Busca en el directorio de trabajo y junto al ejecutable (el instalador escribe ahí API_BASE_URL, TENANT_ID y AGENT_KEY).
+ * Busca en el directorio de trabajo y junto al ejecutable (el MSI escribe ahí API_BASE_URL, SPOOL_DIR y AGENT_CA_FILE).
  */
 function parseEnv(text) {
   const out = {};

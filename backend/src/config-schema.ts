@@ -145,7 +145,6 @@ export const envSchema = z.object({
   LOCK_TIMEOUT_MINUTES: positiveInt(1, 24 * 60),
   UPLOAD_DUPLICATE_WINDOW_MINUTES: positiveInt(1, 30 * 24 * 60),
   OFFLINE_SIGNATURE_MAX_HOURS: positiveInt(1, 7 * 24),   // ADR-0016: antigüedad máxima de la sesión con que se firmó sin conexión
-  AGENT_KEY_LEGACY_UNTIL: optional(z.string().refine(v => !Number.isNaN(Date.parse(v)), { message: 'debe ser una fecha ISO (p. ej. 2027-03-31)' })),
   PDF_TEXT_TIMEOUT_MS: positiveInt(1000, 600_000),
   PDF_TEXT_MAX_PAGES: positiveInt(1, 1000),
   PADES_RENEW_BEFORE_DAYS: positiveInt(1, 3650),
@@ -285,13 +284,6 @@ export function createConfig(getEnv: () => NodeJS.ProcessEnv) {
     get lockTimeoutMinutes(): number {
       const minutes = Number(raw('LOCK_TIMEOUT_MINUTES'));
       return Number.isFinite(minutes) && minutes > 0 ? minutes : DEFAULTS.LOCK_TIMEOUT_MINUTES;
-    },
-    /** T-05.2b: fecha (inclusive) hasta la que se acepta la AGENT_KEY por departamento; null = sin límite (transición abierta) */
-    get agentKeyLegacyUntil(): Date | null {
-      const raw_ = raw('AGENT_KEY_LEGACY_UNTIL');
-      const ms = raw_ ? Date.parse(raw_) : NaN;
-      // una fecha sin hora vale hasta el final de ese día (UTC)
-      return Number.isNaN(ms) ? null : new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw_ as string) ? ms + 86_400_000 - 1 : ms);
     },
     /** T-05.3b: ventana en la que el mismo PDF (hash) del mismo agente con Idempotency-Key se rechaza como duplicado */
     /** ADR-0016: horas máximas desde el inicio de la sesión con que se firmó sin conexión hasta que llega el sobre */
