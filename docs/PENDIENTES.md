@@ -8,7 +8,7 @@ de aquí. Los identificadores T-xx.y se conservan solo porque el código y los t
 
 ### Probar lo que ya está escrito
 
-- **Agente Windows** (ADR-0005, ADR-0015, ADR-0018): compilar el MSI con WiX; WinSW real con la cuenta virtual; el
+- **Agente Windows** (ADR-0005, ADR-0015, ADR-0019): compilar el MSI con WiX; WinSW real con la cuenta virtual; el
   ejecutable `pkg`; el workflow `windows-agent-msi.yml`; GPO e Intune (con `TENANT_ID` y `AGENT_KEY`); bioPDF instalado
   (nombre de la impresora y `global.ini` de la cola nueva). Configurar `WINSW_SHA256`.
 - **En Docker:** `verify-containers.sh` sin la CA de agentes, la migración `0009`, el TLS (secretos, endurecimiento y

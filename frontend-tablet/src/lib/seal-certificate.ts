@@ -1,5 +1,5 @@
 /**
- * ADR-0018: certificado de sello ÚNICO del hospital. Lo sube SuperAdmin («Certificado de sello») y el panel de IT lo
+ * ADR-0019: certificado de sello ÚNICO del hospital. Lo sube SuperAdmin («Certificado de sello») y el panel de IT lo
  * muestra en solo lectura. Sin secretos: solo titular, emisor y caducidad.
  */
 export interface SealCertificateStatus {

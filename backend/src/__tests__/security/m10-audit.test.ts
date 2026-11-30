@@ -154,7 +154,7 @@ describe('M10 · servicio de auditoría', () => {
       expect(JSON.stringify(rows)).not.toContain(value);
     });
 
-    it('CERTIFICATE_UPLOADED (certificado del hospital, ADR-0018) en la auditoría global, con el SuperAdmin y sin la contraseña', async () => {
+    it('CERTIFICATE_UPLOADED (certificado del hospital, ADR-0019) en la auditoría global, con el SuperAdmin y sin la contraseña', async () => {
       const sa = await prisma.superAdmin.create({ data: { username: 'sa-cert', name: 'Cert', password: await bcrypt.hash('x', 4) } });
       const saToken = jwt.sign({ userId: sa.id, role: 'SUPERADMIN', name: 'Cert' }, process.env.SUPERADMIN_JWT_SECRET!, {
         issuer: 'clinicsign-auth', audience: 'clinicsign-tablet', expiresIn: '1h',

@@ -188,7 +188,7 @@ export class TsaService {
         if (verification.url) form.append('verification_url', verification.url);
       }
 
-      // ADR-0018: certificado único del hospital (pantalla de SuperAdmin); sin él, el motor usa ENGINE_CERT_FILE
+      // ADR-0019: certificado único del hospital (pantalla de SuperAdmin); sin él, el motor usa ENGINE_CERT_FILE
       const sealCertificate = await sealCertificateForEngine();
       if (sealCertificate) {
         form.append('cert_file', new Blob([sealCertificate.p12], { type: 'application/x-pkcs12' }), 'seal-certificate.p12');

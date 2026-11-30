@@ -1,4 +1,4 @@
--- Reversión de 0009_remove_agent_certificates (ADR-0018). Prisma no la ejecuta: se aplica a mano como app_migrator
+-- Reversión de 0009_remove_agent_certificates (ADR-0019). Prisma no la ejecuta: se aplica a mano como app_migrator
 -- y después se borra la fila de 0009 de _prisma_migrations (o se restaura la copia previa). Recrea las tablas de
 -- 0006_agents vacías: los agentes registrados antes de 0009 no se recuperan (habría que registrarlos de nuevo).
 

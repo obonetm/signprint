@@ -1,5 +1,5 @@
 /**
- * T-06.1 / T-06.5: certificado del propio servidor (TLS del proxy; la CA de agentes se retiró con el ADR-0018). El backend lo informa en
+ * T-06.1 / T-06.5: certificado del propio servidor (TLS del proxy; la CA de agentes se retiró con el ADR-0019). El backend lo informa en
  * GET /api/health/details (solo IT) como `serverCertificates`; el panel de IT avisa a 30 días, de forma crítica a 7 o
  * menos, si ya caducaron, si no se pueden leer y si el TLS es autofirmado.
  */

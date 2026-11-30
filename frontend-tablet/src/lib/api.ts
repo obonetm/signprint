@@ -8,6 +8,13 @@ import { recordServerDate } from './server-clock';
 
 export const API_BASE = '';
 
+/** E2: dónde activa cada cuenta la verificación en dos pasos (IT en Configuración; SuperAdmin en su panel). */
+export function totpEnrollmentNotice(role: string | null): string {
+  return role === ROLES.SUPERADMIN
+    ? 'Active la verificación en dos pasos en la pestaña «Seguridad» del panel de SuperAdmin para seguir administrando.'
+    : 'Active la verificación en dos pasos en Configuración → Seguridad y Firma para seguir administrando.';
+}
+
 /**
  * Instancia de Axios preconfigurada: añade la sesión (Authorization), el token de la tablet y el departamento
  * guardados en localStorage. El operador sale siempre del token en el servidor, nunca de una cabecera.
@@ -58,9 +65,9 @@ api.interceptors.response.use(
     if (error.response?.status === 403 && error.response?.data?.code === MUST_CHANGE_SECRET_CODE) {
       markSecretChangePending();
     }
-    // E2: la instalación exige verificación en dos pasos a IT y esta cuenta aún no la tiene
+    // E2: la instalación exige verificación en dos pasos a IT y SuperAdmin, y esta cuenta aún no la tiene
     if (error.response?.status === 403 && error.response?.data?.code === 'TOTP_ENROLLMENT_REQUIRED') {
-      notify.info('Active la verificación en dos pasos en Configuración → Seguridad y Firma para seguir administrando.');
+      notify.info(totpEnrollmentNotice(sessionStore.get('current_operator_role')));
     }
     // T-07.5: tablet bloqueada o dada de baja en el inventario → se borra lo local y se vuelve a la entrada
     if (error.response?.status === 403 && error.response?.data?.code === DEVICE_BLOCKED_CODE) {

@@ -2,7 +2,8 @@ import { auditGlobal } from '../services/audit.service';
 import bcrypt from 'bcryptjs';
 import prisma from '../lib/prisma';
 import { AppError } from '../errors';
-import { checkSecondFactor, disableTwoFactor, enableTwoFactor, setupTwoFactor, twoFactorStatus } from '../services/two-factor.service';
+import { checkSecondFactor, disableTwoFactor, enableTwoFactor, regenerateBackupCodes, setupTwoFactor, twoFactorStatus } from '../services/two-factor.service';
+import type { Request } from 'express';
 import { Router } from 'express';
 import { loginSuperAdmin, changeSuperAdminPassword, getTenants, createTenant, updateTenant, deleteTenant, getGlobalTemplates } from '../controllers/superadmin.controller';
 import { requireSuperAdmin, requireSuperAdminAllowingPendingChange } from '../middlewares/require-superadmin';
@@ -34,15 +35,31 @@ router.post('/me/totp/enable', saLimiter, requireSuperAdminAllowingPendingChange
     res.json(result);
   } catch (e) { next(e); }
 });
+/** Baja de la 2FA y nuevos códigos de respaldo: se confirman con la contraseña y un código actual (TOTP o de respaldo). */
+async function confirmPasswordAndCode(req: Request, { requireEnabled = false } = {}) {
+  const admin = await prisma.superAdmin.findUnique({ where: { id: req.currentUser!.id } });
+  if (!admin || !(await bcrypt.compare(String(req.body?.password ?? ''), admin.password))) throw new AppError('Contraseña incorrecta.', 400, 'INVALID_CURRENT_SECRET');
+  const second = await checkSecondFactor('superAdmin', admin, req.body?.code);
+  // Códigos de respaldo sin la verificación activada: no hay nada que regenerar (409, como el servicio)
+  if (requireEnabled && second === 'not-enabled') throw new AppError('La verificación en dos pasos no está activada.', 409, 'TOTP_NOT_ENABLED');
+  if (second !== 'ok' && second !== 'ok-backup') throw new AppError('El código de verificación no es correcto.', 400, 'TOTP_INVALID');
+  return admin;
+}
 router.post('/me/totp/disable', saLimiter, requireSuperAdmin, async (req, res, next) => {
   try {
-    const admin = await prisma.superAdmin.findUnique({ where: { id: req.currentUser!.id } });
-    if (!admin || !(await bcrypt.compare(String(req.body?.password ?? ''), admin.password))) throw new AppError('Contraseña incorrecta.', 400, 'INVALID_CURRENT_SECRET');
-    const second = await checkSecondFactor('superAdmin', admin, req.body?.code);
-    if (second !== 'ok' && second !== 'ok-backup') throw new AppError('El código de verificación no es correcto.', 400, 'TOTP_INVALID');
+    const admin = await confirmPasswordAndCode(req);
     await disableTwoFactor('superAdmin', admin.id);
     await auditGlobal({ eventType: 'SECRET_CHANGED', operatorId: `SUPERADMIN:${admin.username}`, description: 'Verificación en dos pasos desactivada.' });
     res.json(await twoFactorStatus('superAdmin', admin.id));
+  } catch (e) { next(e); }
+});
+router.post('/me/totp/backup-codes', saLimiter, requireSuperAdmin, async (req, res, next) => {
+  try {
+    const admin = await confirmPasswordAndCode(req, { requireEnabled: true });
+    const result = await regenerateBackupCodes('superAdmin', admin.id);
+    // Los códigos solo van en la respuesta: nunca en la auditoría ni en el log
+    await auditGlobal({ eventType: 'SECRET_CHANGED', operatorId: `SUPERADMIN:${admin.username}`, description: 'Códigos de respaldo de la verificación en dos pasos regenerados.' });
+    res.json(result);
   } catch (e) { next(e); }
 });
 router.post('/change-password', createLoginLimiter({ max: config.superadminLoginRateLimitMax }), requireSuperAdminAllowingPendingChange, changeSuperAdminPassword);
@@ -69,7 +86,7 @@ router.post('/tsa/test', tsaTestLimiter, postTsaTest);
 router.post('/tsa/roots', postTrustRoot);
 router.delete('/tsa/roots/:sha256', deleteTrustRoot);
 
-// ADR-0018: certificado de sello único del hospital
+// ADR-0019: certificado de sello único del hospital
 router.get('/seal-certificate', getCertificate);
 router.post('/seal-certificate', certificateLimiter, handleCertificateUpload, uploadSealCertificate);
 

@@ -251,7 +251,7 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
     expect(b.environment.CRYPTO_SECRET_FILE).toBe('/run/secrets/crypto_secret');
     expect(b.environment.ENGINE_API_KEY_FILE).toBe('/run/secrets/engine_api_key');
     // T-05.1/T-05.2: CA de agentes en el backend; el proxy solo recibe su certificado (público) para validar mTLS
-    // ADR-0018: sin CA de agentes
+    // ADR-0019: sin CA de agentes
     expect(b.environment.AGENT_CA_KEY_FILE).toBeUndefined();
     expect(b.environment.AGENT_CA_CERT_FILE).toBeUndefined();
     expect(b.environment.FIRST_RUN_TOKEN_FILE).toBe('/run/secrets/first_run_token');
@@ -301,7 +301,7 @@ describe('M11 · instalación y migración de secretos', () => {
       expect(sec('engine_api_key')).toMatch(/^[0-9a-f]{64}$/);    // instalaciones anteriores a H5: se genera
       expect(sec('engine_cert_password')).toBe('');
       expect(sec('pgbackrest_cipher_pass')).toMatch(/^[0-9a-f]{64}$/); // anteriores a T-02.5b: se genera
-      expect(fs.existsSync(path.join(tmp, 'secrets', 'agent_ca_key'))).toBe(false); // ADR-0018: ya no hay CA de agentes
+      expect(fs.existsSync(path.join(tmp, 'secrets', 'agent_ca_key'))).toBe(false); // ADR-0019: ya no hay CA de agentes
       expect(sec('first_run_token')).toMatch(/^[0-9a-f]{64}$/);       // anteriores a T-09.1: se crea el token de /setup
       expect(sec('tls_cert')).toBe('CERTIFICADO-ANTIGUO');            // anteriores a T-06.1: se copia el certificado TLS
       expect(sec('tls_key')).toBe('CLAVE-ANTIGUA');

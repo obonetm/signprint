@@ -23,17 +23,25 @@ export const SuperAdminTsaView: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, TsaTestResult>>({});
+  // Si la carga falla, se ofrece reintentar en lugar de dejar el indicador de carga para siempre
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const apply = (view: TsaConfigView) => {
     setConfig(view);
     setDrafts(view.tsas.map(draftFromView));
   };
 
-  useEffect(() => {
+  const load = () => {
+    setLoadFailed(false);
     api.get<TsaConfigView>(BASE)
       .then(res => apply(res.data))
-      .catch(err => notify.error(apiErrorMessage(err, 'No se pudo cargar la configuración de la TSA.')));
-  }, []);
+      .catch(err => {
+        setLoadFailed(true);
+        notify.error(apiErrorMessage(err, 'No se pudo cargar la configuración de la TSA.'));
+      });
+  };
+
+  useEffect(load, []);
 
   const update = (key: string, patch: Partial<TsaDraft>) =>
     setDrafts(list => list.map(d => (d.key === key ? { ...d, ...patch } : d)));
@@ -95,6 +103,17 @@ export const SuperAdminTsaView: React.FC = () => {
       notify.error(apiErrorMessage(err, 'No se pudo retirar la raíz.'));
     }
   };
+
+  if (!config && loadFailed) {
+    return (
+      <div className="flex flex-col items-center gap-4 py-12 text-text-secondary">
+        <p>No se pudo cargar la configuración de la TSA.</p>
+        <button type="button" onClick={load} className="h-11 px-4 rounded-xl border border-brand-200 bg-surface-base text-brand-600 font-medium">
+          Reintentar
+        </button>
+      </div>
+    );
+  }
 
   if (!config) {
     return <div className="flex justify-center py-12"><Loader2 className="animate-spin text-brand-500" size={32} /></div>;

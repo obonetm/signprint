@@ -4,7 +4,7 @@ import api from '../lib/api';
 import { sealCertificateNeedsAttention, sealCertificateText, type SealCertificateStatus } from '../lib/seal-certificate';
 import { SuperAdminSealCertificateView } from '../components/superadmin/SuperAdminSealCertificateView';
 
-/** ADR-0018: certificado de sello único del hospital, gestionado por SuperAdmin y visible para IT. */
+/** ADR-0019: certificado de sello único del hospital, gestionado por SuperAdmin y visible para IT. */
 const none: SealCertificateStatus = {
   configured: false, subject: null, issuer: null, notAfter: null, daysRemaining: null, expiringSoon: false, expired: false, uploadedAt: null,
 };
@@ -13,7 +13,7 @@ const ok: SealCertificateStatus = {
   expiringSoon: false, expired: false, uploadedAt: '2026-11-30T10:00:00.000Z',
 };
 
-describe('ADR-0018 · texto del estado del certificado', () => {
+describe('ADR-0019 · texto del estado del certificado', () => {
   it('explica cada caso y solo avisa si caduca o caducó', () => {
     expect(sealCertificateText(none)).toMatch(/No hay certificado de sello del hospital.*motor/);
     expect(sealCertificateText(ok)).toBe('Titular: CN=Hospital Ejemplo. Caduca el 2027-06-01 (quedan 180 días).');

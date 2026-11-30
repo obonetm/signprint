@@ -87,7 +87,7 @@ describe('M1 · cifrado AES-GCM', () => {
   });
 });
 
-/** Fila guardada del certificado del hospital (InstallationSetting, ADR-0018). */
+/** Fila guardada del certificado del hospital (InstallationSetting, ADR-0019). */
 const storedRow = () => prisma.installationSetting.findUnique({ where: { key: SEAL_CERTIFICATE_SETTING_KEY } });
 
 async function superAdminToken(): Promise<string> {
@@ -97,7 +97,7 @@ async function superAdminToken(): Promise<string> {
   return token;
 }
 
-describe('M1 · subida del certificado de sello del hospital (SuperAdmin, ADR-0018)', () => {
+describe('M1 · subida del certificado de sello del hospital (SuperAdmin, ADR-0019)', () => {
   let a: Awaited<ReturnType<typeof makeTenant>>;
   let saToken: string; let itA: string;
   let fetchSpy: jest.SpyInstance;

@@ -6,7 +6,7 @@ import { AppError } from '../errors';
 import { CryptoError, decryptString, encryptString } from '../utils/crypto';
 
 /**
- * ADR-0018: certificado de sello ÚNICO del hospital, que sube SuperAdmin («Certificado de sello»).
+ * ADR-0019: certificado de sello ÚNICO del hospital, que sube SuperAdmin («Certificado de sello»).
  *
  * Se guarda en `InstallationSetting` (clave `seal_certificate`, solo app_superadmin por RLS, ADR-0011) como JSON: el
  * .p12 y su contraseña cifrados con CRYPTO_SECRET (cada uno con su contexto) y la ficha pública que devolvió el motor al

@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SuperAdminTenantsView } from './SuperAdminTenantsView';
 import { SuperAdminTsaView } from './SuperAdminTsaView';
 import { SuperAdminSealCertificateView } from './SuperAdminSealCertificateView';
-import { Shield, LayoutDashboard, FileText, LogOut, Clock, FileKey2 } from 'lucide-react';
+import { TwoFactorSettings } from '../it/TwoFactorSettings';
+import api from '../../lib/api';
+import { Shield, LayoutDashboard, FileText, LogOut, Clock, ShieldCheck, FileKey2 } from 'lucide-react';
 interface SuperAdminLayoutProps {
   /** El de App: con una segunda instancia de useAuth, cerrar sesión no actualizaba la App (ROB-9). */
   onLogout: () => void;
@@ -10,7 +12,17 @@ interface SuperAdminLayoutProps {
 }
 
 export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ onLogout: handleLogout, loggedOperatorName }) => {
-  const [activeTab, setActiveTab] = useState<'tenants' | 'templates' | 'tsa' | 'certificate'>('tenants');
+  const [activeTab, setActiveTab] = useState<'tenants' | 'templates' | 'tsa' | 'certificate' | 'security'>('tenants');
+
+  // E2: si la instalación exige la verificación en dos pasos y esta cuenta no la tiene, el resto de pantallas
+  // responden 403; se abre directamente «Seguridad» para activarla
+  useEffect(() => {
+    let cancelled = false;
+    api.get<{ enabled: boolean; required: boolean }>('/api/superadmin/me/totp')
+      .then(({ data }) => { if (!cancelled && data.required && !data.enabled) setActiveTab('security'); })
+      .catch(() => { /* sin estado: se queda en Departamentos */ });
+    return () => { cancelled = true; };
+  }, []);
 
   return (
     <div className="flex h-screen bg-brand-50">
@@ -56,7 +68,7 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ onLogout: ha
             Sello de tiempo
           </button>
 
-          {/* ADR-0018: certificado de sello único del hospital */}
+          {/* ADR-0019: certificado de sello único del hospital */}
           <button
             onClick={() => setActiveTab('certificate')}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium ${
@@ -65,6 +77,17 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ onLogout: ha
           >
             <FileKey2 size={20} />
             Certificado de sello
+          </button>
+
+          {/* E2: verificación en dos pasos de la propia cuenta de SuperAdmin */}
+          <button
+            onClick={() => setActiveTab('security')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium ${
+              activeTab === 'security' ? 'bg-purple-600 text-white shadow-md' : 'text-brand-200 hover:bg-surface-dark-elevated hover:text-white'
+            }`}
+          >
+            <ShieldCheck size={20} />
+            Seguridad
           </button>
         </nav>
 
@@ -93,6 +116,12 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ onLogout: ha
         {activeTab === 'tenants' && <SuperAdminTenantsView />}
         {activeTab === 'tsa' && <SuperAdminTsaView />}
         {activeTab === 'certificate' && <SuperAdminSealCertificateView />}
+        {activeTab === 'security' && (
+          <div className="p-8 max-w-4xl mx-auto h-full overflow-y-auto">
+            <h1 className="text-3xl font-bold text-text-primary">Seguridad</h1>
+            <TwoFactorSettings account="superadmin" />
+          </div>
+        )}
         {activeTab === 'templates' && (
           <div className="p-8 flex items-center justify-center h-full text-text-secondary">
             Módulo de plantillas globales en construcción...

@@ -8,7 +8,7 @@ param(
   [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$InstallDir,
   [ValidatePattern('^([A-Za-z]:\\[^"<>|*?]*)?$')][string]$CaFile = '',
   [ValidatePattern('^[A-Za-z]:\\[^"<>|*?]+$')][string]$SpoolDir = 'C:\ProgramData\ClinicalPrintSign\spool',
-  # ADR-0018: departamento y clave del agente (panel de IT > Integraciones). Vacíos en una actualización: se conservan
+  # ADR-0019: departamento y clave del agente (panel de IT > Integraciones). Vacíos en una actualización: se conservan
   [ValidatePattern('^([0-9a-fA-F-]{36})?$')][string]$TenantId = '',
   [ValidatePattern('^([0-9a-fA-F]{64})?$')][string]$AgentKey = ''
 )

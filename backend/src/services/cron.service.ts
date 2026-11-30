@@ -170,7 +170,7 @@ export const startCronJobs = () => {
     }
   });
 
-  // Cada día a las 7:00: aviso en el log si el certificado de sello del hospital caduca en < 30 días (L7, ADR-0018), y
+  // Cada día a las 7:00: aviso en el log si el certificado de sello del hospital caduca en < 30 días (L7, ADR-0019), y
   // de los certificados del servidor (TLS) a 30 y 7 días (T-06.5); el panel de IT lo muestra también
   cron.schedule('0 7 * * *', async () => {
     try {

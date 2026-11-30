@@ -1,4 +1,4 @@
-# ADR-0018: Un único certificado de sello del hospital y un agente Windows sin certificado propio
+# ADR-0019: Un único certificado de sello del hospital y un agente Windows sin certificado propio
 
 - **Estado:** aceptada
 - **Fecha de la propuesta:** 2026-11-30
@@ -96,10 +96,12 @@ solución:
   reconfigurar sus PC.
 - La clave del agente queda en `.env` junto al ejecutable, con ACL restringida por el instalador.
 - Si un hospital exigiera identidad criptográfica por equipo, habría que reabrir la decisión con un ADR nuevo.
+- Encaja con el ADR-0018 (el SuperAdmin es el IT del hospital): el certificado ya lo gestiona el SuperAdmin. Cuando se
+  implemente el ADR-0018, la vista de solo lectura de IT y la clave del agente pasan al panel del SuperAdmin.
 
 ## Referencias
 
-- ADR-0003, ADR-0005, ADR-0011, ADR-0013, ADR-0014, ADR-0015, ADR-0017
+- ADR-0003, ADR-0005, ADR-0011, ADR-0013, ADR-0014, ADR-0015, ADR-0017, ADR-0018
 - `backend/src/services/seal-certificate.service.ts`, `backend/src/controllers/seal-certificate.controller.ts`
 - `windows-agent/agent.js`, `windows-agent/installer/`
 - `backend/prisma/migrations/0009_remove_agent_certificates/`

@@ -19,7 +19,7 @@ export function GeneralSettingsTab({ isAdmin, tenantName }: GeneralSettingsTabPr
   const [requirePinSaving, setRequirePinSaving] = useState(false);
   const [certStatus, setCertStatus] = useState<SealCertificateStatus | null>(null);
 
-  // ADR-0018: certificado de sello del hospital, en solo lectura (solo IT: el servidor responde 403 a otros roles)
+  // ADR-0019: certificado de sello del hospital, en solo lectura (solo IT: el servidor responde 403 a otros roles)
   const loadCertStatus = useCallback(() => {
     api.get<SealCertificateStatus>('/api/certificate')
       .then((res) => setCertStatus(res.data))

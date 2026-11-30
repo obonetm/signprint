@@ -57,7 +57,7 @@ function logError(msg, error = null) {
 const ORIGIN_PC = os.hostname();
 const VERSION = require('./package.json').version;
 
-// ADR-0018: el agente se autentica con la clave del agente de SU departamento (panel IT > Integraciones), sobre HTTPS.
+// ADR-0019: el agente se autentica con la clave del agente de SU departamento (panel IT > Integraciones), sobre HTTPS.
 // LOCAL_AGENT_SECRET se acepta por compatibilidad.
 const API_UPLOAD_URL = uploadUrl(process.env);
 let TENANT_ID = process.env.TENANT_ID;

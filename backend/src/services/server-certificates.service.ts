@@ -5,7 +5,7 @@ import { logger } from '../lib/logger';
 
 /**
  * Certificado del propio servidor (T-06.1 y T-06.5): el TLS del proxy (`TLS_CERT_FILE`, Docker secret `tls_cert`). La CA
- * de agentes se retiró con el ADR-0018. Solo se leen certificados públicos: la clave TLS la tiene únicamente el
+ * de agentes se retiró con el ADR-0019. Solo se leen certificados públicos: la clave TLS la tiene únicamente el
  * proxy. Se usa `crypto.X509Certificate` de Node (sin dependencias). Si el archivo trae la cadena completa, se describe
  * el primer certificado, que es el del servidor.
  *

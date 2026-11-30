@@ -28,7 +28,7 @@
 
     <!-- Sin servidor no hay instalación: evita un agente que arranca sin saber a dónde enviar -->
     <Launch Condition="SERVER_URL" Message="Falta la propiedad SERVER_URL (https://servidor). Ejemplo: msiexec /i ClinicSignAgent.msi /qn SERVER_URL=https://clinicsign.hospital.local TENANT_ID=... AGENT_KEY=..." />
-    <!-- ADR-0018: el agente se identifica con el departamento y su clave. En una actualización (mismo producto, sin
+    <!-- ADR-0019: el agente se identifica con el departamento y su clave. En una actualización (mismo producto, sin
          propiedades) se conserva el .env existente -->
     <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR (TENANT_ID AND AGENT_KEY)" Message="Faltan las propiedades TENANT_ID y AGENT_KEY (panel de IT > Integraciones > Clave del agente de impresión)." />
 

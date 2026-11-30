@@ -46,7 +46,7 @@ export function handleCertificateUpload(req: Request, res: Response, next: NextF
   });
 }
 
-// ADR-0018: IT ve el certificado de sello del hospital en solo lectura; lo sube SuperAdmin (superadmin.routes.ts)
+// ADR-0019: IT ve el certificado de sello del hospital en solo lectura; lo sube SuperAdmin (superadmin.routes.ts)
 router.get('/', checkRole([ROLES.IT]), getCertificate);
 
 export default router;

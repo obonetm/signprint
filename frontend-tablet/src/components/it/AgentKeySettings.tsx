@@ -9,7 +9,7 @@ import { sessionStore } from '../../lib/session';
  * el servidor solo guarda su hash. Generar una nueva invalida la anterior.
  */
 export function AgentKeySettings() {
-  // ADR-0018: el agente se identifica con el departamento (TENANT_ID del MSI o de install.bat) y esta clave
+  // ADR-0019: el agente se identifica con el departamento (TENANT_ID del MSI o de install.bat) y esta clave
   const tenantId = sessionStore.get('current_tenant_id');
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [newKey, setNewKey] = useState<string | null>(null);

@@ -12,7 +12,7 @@
   El `.env` solo lo leen SYSTEM, la cuenta del servicio y los administradores.
 - La carpeta de impresión (`C:\ProgramData\ClinicalPrintSign\spool` por defecto) la escribe la cola de impresión y la
   lee el agente.
-- El agente se identifica con la **clave del agente de su departamento** sobre HTTPS (ADR-0018): no hay certificado por
+- El agente se identifica con la **clave del agente de su departamento** sobre HTTPS (ADR-0019): no hay certificado por
   equipo ni registro.
 
 ## Requisito previo del hospital: bioPDF (impresora virtual)
@@ -104,7 +104,7 @@ auditoría como `DOCUMENT_RECEIVED` con el nombre del PC. En el PC: logs en `C:\
 
 ## Actualizar
 
-No hay actualización automática (ADR-0018). Despliegue la versión nueva del MSI por GPO o Intune, o instálela encima a mano
+No hay actualización automática (ADR-0019). Despliegue la versión nueva del MSI por GPO o Intune, o instálela encima a mano
 (`SERVER_URL` basta: si omite `TENANT_ID` y `AGENT_KEY` se conservan los del `.env`). Conserva el servicio y la
 configuración.
 

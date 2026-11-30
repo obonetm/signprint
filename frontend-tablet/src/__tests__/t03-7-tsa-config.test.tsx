@@ -81,6 +81,16 @@ describe('SuperAdminTsaView', () => {
     expect(await screen.findByText('Raíz confirmada.')).toBeTruthy();
   });
 
+  it('si la carga falla, ofrece reintentar en lugar de quedarse cargando', async () => {
+    const get = vi.spyOn(api, 'get')
+      .mockRejectedValueOnce(new Error('caído'))
+      .mockResolvedValue({ data: empty });
+    render(<SuperAdminTsaView />);
+    fireEvent.click(await screen.findByText('Reintentar'));
+    expect(await screen.findByText('Añadir TSA')).toBeTruthy();
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
   it('guarda la lista con la versión leída', async () => {
     vi.spyOn(api, 'get').mockResolvedValue({ data: empty });
     const put = vi.spyOn(api, 'put').mockResolvedValue({ data: { ...empty, version: 1, tsas: [{ ...{ id: 'x', url: 'https://tsa.example/tsr', auth: 'none', username: null, headerName: null, passwordSet: false, headerValueSet: false, clientCertSet: false } }] } });

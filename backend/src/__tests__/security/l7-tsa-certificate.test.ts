@@ -143,7 +143,7 @@ describe('L7 · firma resiliente', () => {
     });
   });
 
-  describe('caducidad del certificado de sello del hospital (ADR-0018)', () => {
+  describe('caducidad del certificado de sello del hospital (ADR-0019)', () => {
     const now = new Date('2026-11-01T10:00:00Z');
     const setNotAfter = (notAfter: Date) => saveSealCertificate(Buffer.from([0x30, 0x01]), 'pw', {
       subject: 'CN=Hospital', issuer: 'CN=CA', notAfter: notAfter.toISOString(), selfSigned: false,

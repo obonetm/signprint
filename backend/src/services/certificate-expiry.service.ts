@@ -2,7 +2,7 @@ import { logger } from '../lib/logger';
 import { getSealCertificateInfo } from './seal-certificate.service';
 
 /**
- * Caducidad del certificado de sello del hospital (L7, ADR-0018).
+ * Caducidad del certificado de sello del hospital (L7, ADR-0019).
  *
  * Hay un único certificado para toda la instalación, que sube SuperAdmin. La caducidad la devuelve el motor al
  * validarlo y se guarda con él. El panel de IT la muestra (`GET /api/certificate`), el de SuperAdmin también, y el

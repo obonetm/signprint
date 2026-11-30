@@ -56,7 +56,7 @@ export type AuditEventType =
   | 'CONSENT_REVOKED'           // B5: revocación firmada: el consentimiento del documento queda revocado
   | 'API_KEY_CREATED'           // D1: IT crea una clave de la API v1
   | 'API_KEY_REVOKED'           // D1: IT revoca una clave de la API v1
-  // T-05.1: registro y revocación de agentes. Ya no se emiten (ADR-0018), pero se conservan para los registros antiguos
+  // T-05.1: registro y revocación de agentes. Ya no se emiten (ADR-0019), pero se conservan para los registros antiguos
   | 'AGENT_ENROLLMENT_CODE_CREATED'
   | 'AGENT_ENROLLED'
   | 'AGENT_REVOKED'

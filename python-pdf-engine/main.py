@@ -56,7 +56,7 @@ SETTINGS = load_startup_settings(os.environ)
 
 # ── Seguridad: clave de acceso y certificado por defecto ──
 ENGINE_API_KEY = effective_api_key(SETTINGS.api)
-# Sin certificado por defecto, el motor solo sella con el certificado del hospital que llega en cada petición (ADR-0018)
+# Sin certificado por defecto, el motor solo sella con el certificado del hospital que llega en cada petición (ADR-0019)
 pades_signer = build_default_signer(SETTINGS.default_cert, production=not SETTINGS.api.is_development)
 # SEC-9: el certificado por defecto es el autofirmado de pruebas. Se informa en /health y en X-Seal-Info.
 DEV_CERT_ACTIVE = pades_signer is not None and SETTINGS.default_cert.uses_dev_cert
@@ -123,7 +123,7 @@ def reject_test_pki_signer(signer: signers.SimpleSigner) -> None:
 
 
 def resolve_signer(cert_file: Optional[UploadFile], cert_pass: Optional[str]) -> signers.SimpleSigner:
-    """Certificado con el que sellar: el del hospital (SuperAdmin; llega en la petición, ADR-0018) o, si no, el del motor.
+    """Certificado con el que sellar: el del hospital (SuperAdmin; llega en la petición, ADR-0019) o, si no, el del motor.
     Si no hay ninguno, se rechaza la petición: NUNCA se devuelve un PDF sin sello como si estuviera firmado."""
     if cert_file and cert_pass:
         try:

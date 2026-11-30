@@ -137,7 +137,7 @@ export function allowLocalhostOrAuth(roles: readonly string[]) {
     const agentToken = req.headers['x-local-agent-token'];
 
     // El agente de ingesta se autentica con la clave de SU departamento (generada por IT, ver
-    // agent-key.service). No existe ningún secreto global ni valor por defecto (ADR-0018).
+    // agent-key.service). No existe ningún secreto global ni valor por defecto (ADR-0019).
     if (agentToken && req.tenantId && await verifyAgentKey(req.tenantId, agentToken)) {
       // ADR-0009: marca tipada (no la cadena del operador) y operador de auditoría reservado del agente
       req.isLocalAgent = true;

@@ -10,7 +10,7 @@ const input = 'w-full h-11 px-3 rounded-xl border border-brand-200 bg-surface-ba
 const label = 'block text-sm font-medium text-text-secondary mb-1';
 
 /**
- * ADR-0018: pantalla «Certificado de sello» de SuperAdmin. Un único certificado (.p12/.pfx) para todo el hospital; el
+ * ADR-0019: pantalla «Certificado de sello» de SuperAdmin. Un único certificado (.p12/.pfx) para todo el hospital; el
  * servidor lo valida con el motor antes de guardarlo y lo guarda cifrado. Sustituye al anterior al subir uno nuevo.
  */
 export const SuperAdminSealCertificateView: React.FC = () => {

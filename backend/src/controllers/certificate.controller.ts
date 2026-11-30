@@ -9,7 +9,7 @@ const MAX_PASSWORD_LENGTH = 256;
 
 /**
  * POST /api/superadmin/seal-certificate — SuperAdmin configura el certificado de sello ÚNICO del hospital (.p12/.pfx,
- * ADR-0018).
+ * ADR-0019).
  *
  * Nada se guarda hasta que el motor confirma que el certificado sirve: contraseña correcta, clave privada, vigencia, uso
  * de clave y que puede firmar. El archivo llega en memoria (sin temporales en disco) y se guarda cifrado, con su
