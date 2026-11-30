@@ -11,7 +11,7 @@ import { SignaturePage } from '../pages/Signature.page';
 test.describe('Pilar de Seguridad: Auth & PinPad', () => {
 
   test.describe('Bloqueo Perimetral', () => {
-    test('Test 1: Bloqueo perimetral a rutas administrativas', async ({ browser }) => {
+    test('Test 1: Bloqueo perimetral a rutas administrativas', { tag: '@smoke' }, async ({ browser }) => {
       // Intentamos entrar directamente al Dashboard de Administración sin estar logueados
       const context = await browser.newContext({ storageState: undefined });
       const cleanPage = await context.newPage();
@@ -58,7 +58,7 @@ test.describe('Pilar de Seguridad: Auth & PinPad', () => {
   });
 
 
-  test('Test 3: Login de Administrador IT API', async ({ request }) => {
+  test('Test 3: Login de Administrador IT API', { tag: '@smoke' }, async ({ request }) => {
     const tenantRes = await request.post(`${API_BASE}/api/tenants/login`, {
       data: { slug: TENANT_SLUG, password: TENANT_PASSWORD }
     });

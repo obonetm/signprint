@@ -33,7 +33,7 @@ Componentes revisados (los que se distribuyen) y cómo se obtuvo cada inventario
 | Componente | Ecosistema | Herramienta | Dependencias de producción | De desarrollo |
 | --- | --- | --- | --- | --- |
 | `backend/` | npm | `license-checker-rseidelsohn` 4.3.0 | 147 | 520 |
-| `frontend-tablet/` | npm (`--legacy-peer-deps`) | ídem | 63 | 250 |
+| `frontend-tablet/` | npm | ídem | 63 | 250 |
 | `windows-agent/` | npm | ídem | 72 | 113 |
 | `python-pdf-engine/` | pip | `pip-licenses` 5.5.5 sobre `requirements.txt` instalado en un venv limpio | 55 | n/a (no hay requirements de desarrollo) |
 | `tools/biometric-escrow/` | pip | ídem, sobre `requirements.txt` (sin `requirements-dev.txt`) | 32 | pytest (solo tests; sin copyleft) |

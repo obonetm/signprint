@@ -62,7 +62,7 @@ docker compose up -d --build
 
 - Defina `PUBLIC_BASE_URL` en `.env` (lo usa el instalador del agente Windows).
 - Cargue un certificado de sellado (por departamento desde el panel de IT, o el de la clínica en `volumes/engine-cert`). **Sin certificado el sistema no sella**: nunca devuelve un PDF sin firma.
-- Anote las credenciales iniciales que escribe en su log el servicio `db-migrate` (carga los datos iniciales) en el primer arranque (`docker compose logs db-migrate`) y cámbielas.
+- Haga la configuración inicial en `https://<servidor>/setup` con el token de `secrets/first_run_token` (válido 1 hora; `./scripts/first-run-token.sh --renew` genera otro): ahí se crean el SuperAdmin, la contraseña del departamento de IT y el PIN del perfil IT. Ningún secreto inicial se escribe en el log.
 - Haga copia de `volumes/` (BD y PDF) y, por separado, de `secrets/`. El WAL de la BD se archiva de forma continua en `volumes/pgbackrest` (`PGBACKREST_REPO_PATH`, mejor en otro disco o la NAS). `volumes/keys` solo guarda claves públicas: la privada biométrica la tienen los custodios (guía de IT, «Custodia de la clave biométrica»).
 
 Todo lo de operación (red, egress, copias, agentes, certificados, auditoría, actualizaciones) está en la [guía de despliegue para IT](docs/IT_DEPLOYMENT_GUIDE.md).
@@ -94,7 +94,7 @@ cd backend && npm install && npx prisma migrate deploy && npm run dev
 **Frontend** (Vite, puerto 5173, con proxy de `/api` al backend):
 
 ```bash
-cd frontend-tablet && npm install --legacy-peer-deps && npm run dev
+cd frontend-tablet && npm ci && npm run dev
 ```
 
 **Agente Windows** (opcional en desarrollo): `cd windows-agent && npm install && node agent.js` con su `.env` (`AGENT_KEY`, `TENANT_ID`, `API_BASE_URL`).

@@ -3,7 +3,7 @@ import { API_BASE } from '../helpers/env';
 
 test.describe('Enterprise & IT Features End-to-End', () => {
 
-  test('Test 1: Healthcheck público (/api/health) devuelve solo { status } con 200 o 207 (B1)', async ({ request }) => {
+  test('Test 1: Healthcheck público (/api/health) devuelve solo { status } con 200 o 207 (B1)', { tag: '@smoke' }, async ({ request }) => {
     const response = await request.get(`${API_BASE}/api/health`);
     
     // Puede ser 200 (OK) o 207 (Degradado si falta la licencia o motor Python)

@@ -5,7 +5,8 @@ import { API_BASE, FRONTEND_URL, IT_OPERATOR, IT_PIN, TENANT_PASSWORD, TENANT_SL
 
 const authFile = path.join(__dirname, '../playwright/.auth/it.json');
 
-setup('Autenticación Global del Administrador IT', async ({ page, request }) => {
+// T-09.3: @smoke porque las pruebas de humo dependen de esta sesión (proyecto `setup`)
+setup('Autenticación Global del Administrador IT', { tag: '@smoke' }, async ({ page, request }) => {
   // 1. En lugar de usar la UI, podemos hacer login vía API para ser más rápidos
   // 1. Department Login (Tenant)
   const tenantRes = await request.post(`${API_BASE}/api/tenants/login`, {
