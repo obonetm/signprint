@@ -133,7 +133,7 @@ jobs:
       - name: SDK TypeScript (tipos)
         if: steps.areas.outputs.sdk == 'true'
         run: npx --yes -p typescript@5.9.3 tsc -p sdk/typescript --noEmit
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         if: steps.areas.outputs.sdk == 'true'
         with:
           dotnet-version: '8.0.x'
