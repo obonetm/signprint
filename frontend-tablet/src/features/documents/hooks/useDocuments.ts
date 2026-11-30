@@ -19,7 +19,7 @@ export type DocumentsLoadState = 'idle' | 'loading' | 'error' | 'ready';
 const isActive = isActiveStatus;
 
 /**
- * Fuente única de la bandeja de documentos (L1/L4).
+ * Fuente única de la bandeja de documentos.
  *
  * - Emparejamiento de quiosco: la tablet abierta con `?kioskGroup=X` (ver DeviceMappingManagement) recuerda
  *   su grupo y solo ve los documentos de ese grupo, tanto en la carga como en los eventos de socket.

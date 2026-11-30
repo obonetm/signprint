@@ -9,8 +9,8 @@ import { lockTimeoutMs } from '../../constants';
 import { SocketService } from '../../services/socket.service';
 import type { Test } from 'supertest';
 
-/** Regresión de L5: el cron recoge los MARKING_FOR_DELETION huérfanos y libera los bloqueos PROCESSING abandonados. */
-describe('L5 · cron robusto', () => {
+/** Regresión: el cron recoge los MARKING_FOR_DELETION huérfanos y libera los bloqueos PROCESSING abandonados. */
+describe('cron robusto', () => {
   let t: Awaited<ReturnType<typeof makeTenant>>;
   let nurse: string;
   const HOUR = 60 * 60 * 1000;

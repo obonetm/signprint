@@ -62,7 +62,7 @@ export class UserService {
       throw new AppError(`Rol inválido. Debe ser uno de: ${VALID_ROLES.join(', ')}`, 400);
     }
 
-    // Sin PIN por defecto: un alta sin PIN (o con uno mal formado) se rechaza (L3)
+    // Sin PIN por defecto: un alta sin PIN (o con uno mal formado) se rechaza
     if (!isValidPin(data.pin)) {
       throw new AppError(PIN_RULE_MESSAGE, 400, 'INVALID_PIN');
     }
@@ -105,7 +105,7 @@ export class UserService {
     if (data.role && !VALID_ROLES.includes(data.role)) {
       throw new AppError(`Rol inválido. Debe ser uno de: ${VALID_ROLES.join(', ')}`, 400);
     }
-    // PIN ausente o vacío = no se cambia; cualquier otro valor debe cumplir la regla (L3)
+    // PIN ausente o vacío = no se cambia; cualquier otro valor debe cumplir la regla
     if (data.pin !== undefined && data.pin !== null && data.pin !== '' && !isValidPin(data.pin)) {
       throw new AppError(PIN_RULE_MESSAGE, 400, 'INVALID_PIN');
     }

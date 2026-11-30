@@ -65,7 +65,7 @@ export async function loginUser(req: Request, res: Response): Promise<void> {
     res.status(400).json({ error: 'Falta identificador o pin' });
     return;
   }
-  // Un PIN que no cumple la regla nunca puede ser correcto: se rechaza sin consultar la BD (L3)
+  // Un PIN que no cumple la regla nunca puede ser correcto: se rechaza sin consultar la BD
   if (!isValidPin(String(pin))) {
     res.status(400).json({ error: PIN_RULE_MESSAGE, code: 'INVALID_PIN' });
     return;

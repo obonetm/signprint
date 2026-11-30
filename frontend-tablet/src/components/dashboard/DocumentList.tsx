@@ -32,7 +32,7 @@ interface DocumentListProps {
 
 /**
  * DocumentList — Bandeja de entrada de documentos en tiempo real.
- * Solo presenta: la carga y los eventos de socket viven en useDocuments (L1: un único origen de datos).
+ * Solo presenta: la carga y los eventos de socket viven en useDocuments (un único origen de datos).
  */
 export function DocumentList({ documents, loadState, errorMessage, newIds, activeFilter, onSelectDocument, onRefresh, onRemoved }: DocumentListProps) {
  // Estado para el modal de Fallback

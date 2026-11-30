@@ -34,7 +34,7 @@ function render() {
   return renderHook(() => useDocuments('t-1', 'op-1', false));
 }
 
-describe('useDocuments: filtrado por grupo de quiosco (L1)', () => {
+describe('useDocuments: filtrado por grupo de quiosco', () => {
   beforeEach(() => {
     localStorage.clear();
     handlers.clear();

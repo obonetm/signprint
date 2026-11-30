@@ -1,5 +1,5 @@
 /**
- * Regla del PIN de los profesionales (L3). Copia de la regla del servidor (`backend/src/constants.ts`,
+ * Regla del PIN de los profesionales. Copia de la regla del servidor (`backend/src/constants.ts`,
  * PIN_MIN_LENGTH / PIN_MAX_LENGTH), que es la que manda: si se cambia allí, cambiarla también aquí.
  */
 export const PIN_MIN_LENGTH = 4;

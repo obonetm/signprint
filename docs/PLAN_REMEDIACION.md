@@ -21,7 +21,7 @@ precedidas de una fase −1 de preparación. Las fases −1 y 0 están cerradas;
 
 | Bloque | Fase | Situación | Lo que falta |
 | --- | --- | --- | --- |
-| Preparación | −1 | Cerrada | Prueba de carga sostenida de 1 h (T-00.9); concretar qué falta de T-00.4 |
+| Preparación | −1 | Cerrada | Prueba de carga sostenida de 1 h (T-00.9) |
 | PD-01 Custodia biométrica | 0 | Cerrado | Sustituir el Shamir propio por una librería auditada |
 | PD-03 Valor legal (TSA, PAdES) | 0 | Cerrado | CRL precargadas para instalaciones sin OCSP |
 | PD-02 PostgreSQL y RLS | 1 | Cerrado | — |
@@ -78,7 +78,7 @@ PD-07, porque agentes y tablets confían en la CA interna.
 | --- | --- | --- | --- |
 | T-00.2 | Registro de decisiones | Hecha | `docs/adr/` con plantilla MADR e índice |
 | T-00.3 | PKI de prueba compartida | Hecha | `tests/pki/`: generador, TSA y OCSP de prueba en proceso, fixtures de pytest y `backend/src/__tests__/test-pki.ts` |
-| T-00.4 | CI base | Parcial | Jobs por paquete con caché y filtro por archivos cambiados (`scripts/ci-changes.sh`), ejecución semanal completa y ruleset «Proteger main» con los checks obligatorios. **El plan no dice qué falta: confirmarlo o cerrarla** |
+| T-00.4 | CI base | Hecha | Jobs por paquete con caché y filtro por archivos cambiados (`scripts/ci-changes.sh`), ejecución semanal completa y ruleset «Proteger main» con los checks obligatorios |
 | T-00.5 | Auditoría de licencias | Hecha | `docs/LICENCIAS.md`, `scripts/check-licenses.sh` y job `licenses` |
 | T-00.6 | Máquina de estados del documento | Hecha | `backend/src/domain/documentState.ts` (ADR-0009), enum `DocumentStatus` en PostgreSQL; ver Anexo A |
 | T-00.7a | Configuración validada del backend | Hecha | zod en `backend/src/config-schema.ts`; `.env.example` con `npm run gen:env-example` |
@@ -457,66 +457,62 @@ Estados del Anexo A que aún no existen: `RECIBIDO` y `PENDIENTE_IDENTIFICACION`
 
 ## Anexo B: contratos de datos y API
 
-Estos contratos son vinculantes: no se cambian sin un ADR. T-00.8 los convierte en archivos de `docs/contracts/`
-validados en CI; las diferencias con el código y lo que el ADR-0001 obliga a alinear están en `docs/contracts/README.md`.
+Estos contratos son vinculantes: no se cambian sin un ADR. Los vigentes están en `docs/contracts/` como JSON Schema y
+OpenAPI, validados en la CI (T-00.8); lo que aún no existe está en `docs/contracts/futuro/`. Alineado con el código y con
+el ADR-0001 el 2026-11-30, por decisión del responsable del producto.
 
-### Sobre biométrico v2
+### Sobre biométrico v2 (vigente)
 
-```json
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "biometric-envelope-v2",
-  "type": "object",
-  "required": ["v", "keyId", "alg", "wrappedKey", "iv", "aad", "ciphertext"],
-  "additionalProperties": false,
-  "properties": {
-    "v": { "const": 2 },
-    "keyId": { "type": "string", "pattern": "^bio-[0-9]{4}-[0-9]{2}$" },
-    "alg": { "enum": ["RSA-OAEP-256+A256GCM", "HPKE-X25519+A256GCM"] },
-    "wrappedKey": { "type": "string", "contentEncoding": "base64url" },
-    "iv": { "type": "string", "contentEncoding": "base64url" },
-    "aad": {
-      "type": "object",
-      "required": ["documentId", "documentVersion", "pdfSha256"],
-      "properties": {
-        "documentId": { "type": "string", "format": "uuid" },
-        "documentVersion": { "type": "integer", "minimum": 1 },
-        "pdfSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
-      }
-    },
-    "ciphertext": { "type": "string", "contentEncoding": "base64url" }
-  }
-}
-```
+Contrato: `docs/contracts/biometric-envelope-v2.schema.json` (ADR-0001). JSON `{v: 2, alg, keyId, encryptedKey, iv,
+ciphertext, binding}`, que viaja como `base64(JSON)`:
 
-El AAD real del cifrado GCM es la serialización JSON canónica (RFC 8785) del objeto `aad` más el `keyId`.
+- `alg`: `RSA-OAEP-256+A256GCM` (la tablet siempre lo envía; sin `alg` se lee como ese mismo valor). No forma parte de la
+  AAD. Un `alg` nuevo (por ejemplo, HPKE) exige un ADR.
+- `keyId`: los 16 primeros caracteres hexadecimales del SHA-256 del SPKI de la clave pública de custodia.
+- `encryptedKey`: la clave AES-256-GCM envuelta con RSA-OAEP-SHA256 (claves de 4096 bits; la tablet rechaza menos de
+  3072).
+- `binding`: vínculo con el documento (`documentId`, `documentSha256`, `nonce`, `signatureSha256[]`, `evidence[]`). La
+  AAD de GCM es su forma canónica en texto (`CLINICSIGN-BIO-v2\n…`), definida en `biometric-binding.ts` y probada con
+  `shared/contract-vectors.json`. Un sobre de un documento no se puede descifrar con la AAD de otro.
 
-### Evento de auditoría
+### Evento de auditoría (objetivo de PD-08)
 
-Campos obligatorios: `seq` (entero creciente), `id` (uuid), `tenantId`, `at` (ISO 8601 UTC, hora del servidor), `actor` (`{type: user|agent|device|system, id}`), `action` (catálogo cerrado en código), `resource` (`{type, id}`), `documentSha256` si aplica, `ip`, `prevHash`, `hash` (SHA-256 de la serialización canónica sin `hash`). Prohibido incluir nombre de paciente, contenido clínico o datos biométricos.
+Hoy rige `docs/contracts/audit-event.schema.json` (`AuditLog`, cadena por departamento). Objetivo: campos `seq` (entero
+creciente), `id` (uuid), `tenantId`, `at` (ISO 8601 UTC, hora del servidor), `actor` (`{type: user|agent|device|system,
+id}`), `action` (catálogo cerrado en código), `resource` (`{type, id}`), `documentSha256` si aplica, `ip`, `prevHash`,
+`hash` (SHA-256 de la serialización canónica sin `hash`). Prohibido incluir nombre de paciente, contenido clínico o datos
+biométricos. Cambiar el cálculo del `hash` invalida las cadenas existentes.
 
-### Mensaje outbox
+### Mensaje outbox (objetivo de PD-04, aplazado)
 
-`{id, tenantId, documentId, documentVersion, connector, idempotencyKey, attempts, nextAttemptAt, lastError, status: pending|sent|dead}`; `idempotencyKey` = `documentId:documentVersion:connector`.
+Hoy existe solo la cola de webhooks (`docs/contracts/webhook-delivery.schema.json`). Objetivo: `{id, tenantId, documentId,
+documentVersion, connector, idempotencyKey, attempts, nextAttemptAt, lastError, status: pending|sent|dead}`;
+`idempotencyKey` = `documentId:documentVersion:connector`.
 
-### Endpoints nuevos
+### Endpoints del plan
 
-| Método y ruta | Autenticación | Tarea |
-| --- | --- | --- |
-| `POST /api/v1/integrations/documents` | OAuth2 client credentials o mTLS por tenant | T-04.3 |
-| `POST /api/v1/agents/enrollment-codes` | JWT rol IT | T-05.1 |
-| `POST /api/v1/agents/enroll` | Código de un solo uso | T-05.1 |
-| `POST /api/v1/agents/upload` | mTLS de agente | T-05.2b |
-| `GET /api/v1/agents/manifest` | mTLS de agente | T-05.5a |
-| `GET /api/time` | Ninguna | T-07.4 |
-| `GET /api/v1/patients/{mrn}/documents` | JWT rol IT | T-10.3 |
-| `POST /setup` | Token de primer arranque | T-09.1a |
-| `POST /pdf/extend-lta` (motor, red interna) | X-Engine-Key | T-03.3a |
-| `POST /tsa/timestamp` (motor, red interna) | X-Engine-Key | T-08.3a |
+| Método y ruta | Autenticación | Tarea | Estado |
+| --- | --- | --- | --- |
+| `POST /api/v1/documents` (entrada del HIS; con episodio y tipo documental) | Clave Bearer por departamento | T-04.3 | Existe; faltan los campos nuevos |
+| `POST /api/v1/agents/enrollment-codes` | Sesión de IT | T-05.1 | Existe |
+| `POST /api/v1/agents/enroll` | Código de un solo uso | T-05.1 | Existe |
+| `POST /api/v1/agents/upload` | mTLS de agente | T-05.2 | Existe |
+| `GET /api/v1/agents/manifest` | mTLS de agente | T-05.5 | Existe |
+| `GET /api/setup`, `POST /api/setup` | Token de primer arranque | T-09.1 | Existe |
+| `POST /api/data-subject/search`, `POST /api/data-subject/export` | Sesión de IT | T-10.3 | Existe |
+| `POST /api/pdf/renew-archive-timestamp` (motor, red interna) | `X-Engine-Key` | T-03.3 | Existe |
+| `POST /api/pdf/verify-attachments` (motor, red interna) | `X-Engine-Key` | T-01.3 | Existe |
+| `GET /api/time` (o la cabecera `Date`) | Ninguna | T-07.4 | Pendiente |
+| Sello de tiempo de las anclas, bajo `/api/pdf/*` (motor, red interna) | `X-Engine-Key` | T-08.3 | Pendiente |
 
 ### Errores
 
-Todas las respuestas de error siguen RFC 9457 (`application/problem+json`) con un `type` estable, por ejemplo `/errors/document-conflict` (409), `/errors/tenant-forbidden` (403), `/errors/tsa-unavailable` (503), `/errors/envelope-aad-mismatch` (422), `/errors/agent-revoked` (401).
+- **Backend:** JSON `{error: "texto para el usuario"}` (`backend/src/errors.ts`), con `requestId` en los 5xx inesperados
+  (el detalle queda en el log con esa referencia). La API v1 responde `{error: {code, message}}` (`openapi.json`).
+- **Motor:** los errores que el backend debe distinguir llevan en `detail` un objeto al estilo RFC 9457
+  (`{type, code, title, message}`) con `type` estable: `/errors/tsa-unavailable` (503, ADR-0010) y
+  `/errors/seal-validation-failed`.
+- Un `type` o `code` nuevo se documenta aquí. No se usa `application/problem+json` en las respuestas.
 
 ## Anexo C: catálogo de configuración
 
@@ -568,4 +564,4 @@ decisión) y `METRICS_ENABLED` (T-09.4, aplazada).
 Del catálogo original no se implementan: `BIOMETRIC_PUBLIC_KEYS_FILE` (las públicas están en la BD), `SIGNER_BACKEND` y
 `PKCS11_*` (T-03.5 descartada), `TLS_CHAIN_FILE` (la cadena va en `tls_cert`), `TSA_REQUIRED` (es `TSA_POLICY`),
 `APP_ENV` (backend `NODE_ENV`, motor `ENVIRONMENT`), `AUDIT_ANCHOR_SYSLOG` (se amplía `SIEM_*`) y `DATABASE_URL_FILE`
-(sustituida por `DB_PASSWORD_FILE` y `DB_*`; pendiente de confirmar por una persona).
+(sustituida por `DB_PASSWORD_FILE` y `DB_*`, confirmado el 2026-11-30).

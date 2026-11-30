@@ -10,7 +10,7 @@ Los esquemas de esta carpeta describen **lo que el código hace hoy**. Lo que el
 
 | Contrato | Vigente (hoy) | Futuro (Anexo B) |
 | --- | --- | --- |
-| Sobre biométrico | `biometric-envelope-v2.schema.json` | `futuro/biometric-envelope-anexo-b.schema.json` (ADR-0001 aceptado: manda el sobre v2 actual; el Anexo B y este esquema están pendientes de alinearse con él) |
+| Sobre biométrico | `biometric-envelope-v2.schema.json` | — (ADR-0001: el Anexo B describe ya el sobre actual) |
 | Evento de auditoría | `audit-event.schema.json` | `futuro/audit-event-anexo-b.schema.json` |
 | Mensaje outbox | `webhook-delivery.schema.json` (la cola persistente de webhooks, lo más parecido que hay) | `futuro/outbox-message.schema.json` (no existe cola por documento y conector) |
 | API v1 | `openapi.json` | — |
@@ -52,15 +52,12 @@ Para validar se usa `ajv` 8 y `ajv-formats` (solo desarrollo del backend; MIT).
 
 ## Discrepancias entre el Anexo B y el código actual
 
+El sobre biométrico, los endpoints y los errores del Anexo B se alinearon con el código el 2026-11-30. Quedan los objetivos
+de PD-08 (evento de auditoría) y PD-04 (outbox):
+
 | Anexo B | Código actual | Estado |
 | --- | --- | --- |
-| Sobre `{v: 2, keyId, alg, wrappedKey, iv, aad, ciphertext}` en base64url | `{v: 2, keyId, encryptedKey, iv, ciphertext, binding}` en base64 estándar, con `binding` (documentId, documentSha256, nonce, signatureSha256[], evidence[]) como AAD | Ambos se llaman «v2». ADR-0001 (aceptado): manda el del código, con `alg` |
-| `keyId` = `bio-AAAA-MM` | `keyId` = 16 primeros hex del SHA-256 del SPKI | Futuro |
-| `alg` admite RSA-OAEP-256 y HPKE | Solo RSA-OAEP/SHA-256; la tablet no cifra con menos de 3072 bits (`MIN_RSA_BITS`) y las claves nuevas son de 4096 | ADR-0001 |
-| AAD = JSON canónico (RFC 8785) de `aad` + `keyId` | AAD = texto de líneas (`CLINICSIGN-BIO-v2\n…`), sin JSON | Futuro |
-| `aad.documentVersion` | No existe versión de documento | Futuro |
 | Evento: `seq`, `at`, `actor {type, id}`, `action`, `resource {type, id}`, `documentSha256`, `ip` | `chainSeq`, `timestamp`, `operatorId` (cadena), `eventType`, `documentId`; sin `ip` ni `documentSha256` | Futuro |
 | `hash` = SHA-256 de la serialización canónica sin `hash` | SHA-256 de `JSON.stringify(['v1', id, tenantId, chainSeq, eventType, operatorId, documentId, timestamp, description, prevHash])`; incluye `description` | Cambiarlo invalida las cadenas existentes |
 | `action`: catálogo cerrado | `eventType`: catálogo cerrado en `AuditEventType`; el SIEM cita además `DOCUMENT_DELETED`, que nadie emite | Vigente |
 | Outbox por documento y conector (`documentVersion`, `connector`, `idempotencyKey`, `pending/sent/dead`) | Solo la cola de webhooks (`PENDING/DELIVERED/FAILED`, sin conector ni versión; deduplicación por `X-ClinicSign-Delivery`) | Futuro (decisión sobre el HIS, en el plan) |
-| Errores RFC 9457 (`application/problem+json`) | Ningún `application/problem+json` en el código. La API v1 responde `{error: {code, message}}` (ver `components.schemas.Error` de `openapi.json`) y el resto de la API `{error: "texto"}` (`backend/src/errors.ts`) | Futuro: no cubierto por estos esquemas |

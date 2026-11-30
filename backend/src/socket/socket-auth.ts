@@ -47,7 +47,7 @@ async function authenticateSocketUnscoped(socket: Socket, next: (err?: Error) =>
         return next(authError('AUTH_INVALID', 'Sesión no válida.'));
       }
       // H-1: con el PIN pendiente de cambio no se reciben eventos del departamento. El 2FA pendiente de IT no
-      // impide el socket: los eventos no llevan datos (L4) y el panel lo bloquea por HTTP mientras lo activa.
+      // impide el socket: los eventos no llevan datos y el panel lo bloquea por HTTP mientras lo activa.
       const failure = userGates(user, { allowTotpEnrollment: true });
       if (failure) return next(socketGateError(failure, 'Debe cambiar su PIN antes de continuar.'));
       tenantId = decoded.tenantId;

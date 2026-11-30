@@ -25,7 +25,7 @@ export function useClaimDocument(onClaimed: (doc: Document) => void) {
   const [docToVerify, setDocToVerify] = useState<string | null>(null);
 
   const selectDocument = useCallback(async (id: string, operatorId?: string) => {
-    // Sin un profesional confirmado con su PIN no se reclama nada (L2): nunca un operador por defecto
+    // Sin un profesional confirmado con su PIN no se reclama nada: nunca un operador por defecto
     if (!operatorId) {
       setDocToVerify(id);
       return;
