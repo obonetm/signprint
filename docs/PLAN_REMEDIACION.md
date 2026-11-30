@@ -30,10 +30,10 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | PD-06 | 1 | 3 | 1 | 0 | 1 | Certificado TLS como Docker secret, perfil intermediate de Mozilla con OCSP stapling, guía MDM y avisos de caducidad en el panel y el log; falta el correo SMTP. step-ca aplazado (fuera del piloto). |
 | PD-09 | 1 | 4 | 0 | 0 | 3 | Sin secretos en el log (/setup con token), dependencias sin `--legacy-peer-deps` y Dependabot, E2E de humo en cada PR y nocturno. Observabilidad y SBOM aplazados (fuera del piloto). |
 | PD-04 | 2 | 0 | 4 | 0 | 8 | Reducido a identificar al paciente; la integración con el HIS queda aplazada. |
-| PD-07 | 2 | 0 | 3 | 6 | 0 | Inventario y bloqueo de tablets; la cola offline va en claro. |
+| PD-07 | 2 | 3 | 2 | 4 | 0 | Cola sin conexión sellada para el servidor (ADR-0016), idempotencia por id de firma y borrado local al bloquear la tablet; faltan límites de la cola, desfase de reloj y el resto de conflictos. |
 | PD-08 | 2 | 0 | 2 | 4 | 0 | Cadena de hash por departamento; sin anclaje externo. |
 | PD-10 | 0 a 3 | 3 | 3 | 1 | 0 | Derecho de acceso y EIPD hechos; falta retención por tipo y ENS. |
-| **Total** | | **41** | **17** | **21** | **12** | |
+| **Total** | | **44** | **16** | **19** | **12** | |
 
 Las filas cuentan tareas y subtareas (T-xx.ya) según cómo esté dividido cada bloque, así que los números de bloques
 distintos no son comparables entre sí. Las tareas descartadas o retiradas no se cuentan.
@@ -462,24 +462,24 @@ Service workers, WebCrypto e IndexedDB persistente exigen un contexto seguro. Co
 - IndexedDB ya no guarda PDF ni metadatos de paciente (tabla `documents` retirada) y el service worker no cachea `/api`: lo único local es la cola de firmas, que es lo que hay que cifrar (T-07.1).
 - T-07.2 no encaja: no hay nada descargado para offline. **Decidido:** el modo offline solo encola firmas; T-07.2 se reduce a límites de la cola (número de firmas y tiempo máximo sin sincronizar).
 - T-07.5: el modelo `Device` y el bloqueo ya existen; falta la reacción de la tablet.
-- Al cerrar sesión se borran las firmas pendientes (`db.ts`): choca con el objetivo de 8 h offline si la tablet cambia de profesional. **Decidido:** las firmas pendientes se conservan cifradas con una clave del dispositivo (no del profesional) y se envían al volver la red aunque cambie el turno; solo se borran al revocar la tablet. T-07.1 lo implementa.
+- Al cerrar sesión se borran las firmas pendientes (`db.ts`): choca con el objetivo de 8 h offline si la tablet cambia de profesional. **Decidido:** las firmas pendientes se conservan cifradas y se envían al volver la red aunque cambie el turno; solo se borran al revocar la tablet. **ADR-0016 (aceptado el 2026-11-30):** en lugar de la clave del dispositivo envuelta con el PIN de T-07.1, la cola se sella para el servidor (la tablet no puede abrirla) y la sesión del profesional viaja dentro del sobre, con una ventana de 12 h.
 
 ### Tareas
 
 1. **T-07.0 Reconocimiento.** Orden: «Documenta en docs/historial-tareas/T-07.0.md qué guarda hoy Dexie (tablas, campos), si cifra algo, cuándo borra, y cómo sincroniza la cola offline (orden, reintentos, conflictos).»
    - **Estado (2026-11-29): Pendiente.** Lo esencial ya se sabe (ver Desfases): solo se guarda en local la cola de firmas.
 2. **T-07.1 Almacén cifrado.** Orden: «En frontend-tablet/, crea un módulo `secureStore` sobre Dexie que cifre con AES-256-GCM cada registro usando una clave de dispositivo no extraíble, envuelta con una clave derivada del PIN (PBKDF2-SHA256, 600.000 iteraciones, o Argon2id vía WASM). Migra todas las tablas con datos clínicos a `secureStore`. Al cerrar sesión, caducar o recibir revocación: borrado de la BD y de la clave.»
-   - **Estado (2026-11-29): Pendiente.** La cola de firmas guarda en claro imágenes de firma, firmantes, JWT y token de dispositivo (`frontend-tablet/src/lib/db.ts`, `SignatureSyncService.ts`); solo el vector biométrico va cifrado.
+   - **Estado (2026-11-30): Hecha según el ADR-0016 (falta probarla en tablets reales y en Docker).** `frontend-tablet/src/lib/offline-queue.ts` sella cada firma pendiente (AES-256-GCM con clave nueva + RSA-OAEP-256 con la clave pública de la cola; AAD con departamento, documento e id de firma); en IndexedDB solo quedan documento, departamento, fecha, reintentos y el token de dispositivo (que ya está en localStorage). El JWT y la firma van dentro del sobre. Backend: secreto `offline_queue_key` (RSA-4096, `scripts/offline-queue-key.sh`, nunca se regenera), `GET /api/documents/offline-key` y `POST /api/documents/:id/sign-sealed` (`services/offline-queue.service.ts`): abre el sobre, valida el JWT del sobre (auténtico, mismo departamento, profesional con rol de firma y emitido hace menos de `OFFLINE_SIGNATURE_MAX_HOURS`, 12 h; se admite aunque caducara o se cerrara la sesión) y firma con las mismas reglas que una firma normal. Cerrar sesión ya no borra las firmas selladas; las de una versión anterior en claro se sellan al volver la red. **Desfase con la orden:** no hay clave envuelta con el PIN ni `secureStore` genérico (ADR-0016). Tests: `t07-sealed-signature.test.ts` (backend) y `offline-queue.test.ts`, `signature-sync.test.ts` (tablet).
    - Aceptación: test Vitest que inspecciona IndexedDB y no encuentra texto en claro de un PDF ni del nombre del paciente.
 3. **T-07.2 Límites de caché.** Orden: «Añade configuración por tenant `offlineMaxDocuments`, `offlineTtlHours` y `offlineMaxHoursWithoutSync`. El service worker y la cola respetan los límites y purgan lo caducado al iniciar y cada 15 min.»
    - **Estado (2026-11-29): Pendiente.** Hay que redefinirla: hoy no se descarga ni se cachea nada para offline.
 4. **T-07.3 Sincronización con conflictos.** Orden: «El envío de una firma incluye `documentVersion`, `documentSha256`, `deviceTime` y `clockSkewMs`. El backend acepta solo si el documento está en estado firmable y coinciden versión y hash; si no, responde 409 con motivo y la tablet muestra el conflicto. Toda decisión se audita. La operación es idempotente por id de firma.»
-   - **Estado (2026-11-29): Parcial.** Ya se envía `version` y el servidor responde 409 (`signature.service.ts`); el service worker pasa los 4xx a conflictos. El hash del PDF solo se comprueba dentro del sobre biométrico. Falta `documentSha256`, `deviceTime`/`clockSkewMs`, estado `CONFLICTO`, idempotencia por id de firma y los 4 tests.
+   - **Estado (2026-11-30): Parcial.** Ya se envía `version` y el servidor responde 409 (`signature.service.ts`); el service worker pasa los 4xx a conflictos. **Idempotencia por id de firma hecha** (ADR-0016): `Document.offlineSignatureId` (migración 0007) y un reenvío del mismo sobre responde 200 `alreadyApplied`. Falta `documentSha256` fuera del sobre biométrico, `deviceTime`/`clockSkewMs`, estado `CONFLICTO` y los tests de documento anulado, reemplazado y desfase.
    - Aceptación: tests para documento anulado, documento reemplazado, firma duplicada y desfase excesivo.
 5. **T-07.4 Desfase de reloj.** Orden: «En cada conexión, la tablet mide el desfase con la cabecera Date del servidor (o un endpoint `/api/time`) y lo guarda. Si supera 5 minutos, desactiva la firma offline y lo muestra.»
    - **Estado (2026-11-29): Pendiente.**
 6. **T-07.5 Revocación de dispositivo.** Orden: «Añade el modelo `Device` (registro de tablet, última conexión, estado) y la acción «revocar» en el panel de IT; la tablet revocada borra todo al reconectar y vuelve a la pantalla de registro.»
-   - **Estado (2026-11-29): Parcial.** El modelo `Device` (ACTIVE/BLOCKED/RETIRED, `lastSeenAt`), el bloqueo desde el panel y el 403 `DEVICE_BLOCKED` ya existen. Falta que la tablet borre lo local y vuelva al registro al recibirlo.
+   - **Estado (2026-11-30): Hecha (falta probarla en tablets reales).** Con un 403 `DEVICE_BLOCKED` de la API (interceptor de `api.ts`) o del service worker al sincronizar, la tablet borra la cola y los conflictos, la caché, desempareja el departamento y vuelve a la entrada (`lib/device-blocked.ts`).
 
 ### Pruebas en CI
 
@@ -797,6 +797,8 @@ Toda variable nueva se añade a esta tabla y al esquema de validación (T-00.7a 
 | `AGENT_CA_KEY_FILE`, `AGENT_CA_CERT_FILE` | backend | Para registrar agentes (sin ellas `/enroll` responde 503) | PKI de test (`tests/pki`, solo en tests) | Rutas de la clave (Docker secret) y del certificado de la CA que firma los certificados de agentes (T-05.1) |
 | `FIRST_RUN_TOKEN_FILE` | backend | No (sin ella `/setup` responde 404) | — | Ruta del token de un solo uso de la configuración inicial `/setup` (Docker secret `first_run_token`, lo crea `setup-install.sh`; vale 1 h desde que se escribe) (T-09.1) |
 | `TLS_CERT_FILE` | backend | No (sin ella no hay estado del TLS ni avisos) | — | Ruta del certificado TLS del servidor con su cadena (Docker secret `tls_cert`, lo crea o copia `setup-install.sh`); el backend solo lee el certificado público (T-06.1, T-06.5) |
+| `OFFLINE_QUEUE_KEY_FILE` | backend | No (sin ella la firma sin conexión no está disponible: 503) | — | Clave privada RSA de la cola de firmas sin conexión (Docker secret `offline_queue_key`, lo crea `setup-install.sh`; nunca se regenera) (ADR-0016) |
+| `OFFLINE_SIGNATURE_MAX_HOURS` | backend | No | 12 | Horas máximas entre el inicio de sesión con que se firmó sin conexión y la llegada de la firma al servidor (ADR-0016) |
 | `AGENT_KEY_LEGACY_UNTIL` | backend | Fecha o vacío | Vacío | Fin del periodo de transición desde AGENT\_KEY |
 | `REDIS_URL` | backend | Solo con HA (`redis://redis:6379`; perfil `ha` de compose) | Vacío | Varias instancias: adaptador de Socket.io, límites de peticiones compartidos y cerrojo por trabajo (T-02.6); puede llevar contraseña, no se muestra en los errores |
 | `AUDIT_ANCHOR_SYSLOG` | backend | Recomendada | Vacío | Destino syslog TLS de las anclas (PD-08) |
@@ -957,14 +959,14 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | T-04.5e | Panel de bandeja de salida | T-04.5a | S | No | CI | 2 | Aplazada |
 | T-04.6 | Informe de conciliación | T-04.5b | S | No | CI | 2 | Aplazada |
 | T-07.0 | Reconocimiento del modo offline | — | S | No | CI | 2 | Pendiente |
-| T-07.1 | Almacén cifrado en la tablet | T-07.0, T-01.2a | L | No | SR + H | 2 | Pendiente |
+| T-07.1 | Almacén cifrado en la tablet | T-07.0, T-01.2a | L | No | SR + H | 2 | Hecha |
 | T-07.2a | Límites offline por departamento | T-02.3b | S | Sí | CI | 2 | Pendiente |
 | T-07.2b | Purga y límites en la PWA | T-07.2a, T-07.1 | M | No | CI | 2 | Pendiente |
 | T-07.3a | Sincronización con conflictos (backend) | T-00.6, T-02.3b | M | Sí | SR | 2 | Parcial |
 | T-07.3b | Conflictos en la PWA | T-07.3a | M | No | CI | 2 | Parcial |
 | T-07.4 | Desfase de reloj de la tablet | T-07.3b | S | No | CI | 2 | Pendiente |
-| T-07.5a | Registro y revocación de tablets | T-02.3b | M | Sí | SR | 2 | Parcial |
-| T-07.5b | Borrado local al revocar | T-07.5a, T-07.1 | S | No | SR | 2 | Pendiente |
+| T-07.5a | Registro y revocación de tablets | T-02.3b | M | Sí | SR | 2 | Hecha |
+| T-07.5b | Borrado local al revocar | T-07.5a, T-07.1 | S | No | SR | 2 | Hecha |
 | T-08.1 | Auditoría de solo anexión | T-02.3a | S | Sí | SR | 2 | Pendiente |
 | T-08.2 | Lotes Merkle de auditoría | T-08.1 | M | Sí | SR | 2 | Pendiente |
 | T-08.3a | Endpoint de sello de tiempo en el motor | T-03.1 | S | No | CI | 2 | Pendiente |

@@ -1,8 +1,8 @@
 # ADR-0016: Cola de firmas sin conexión sellada para el servidor
 
-- **Estado:** propuesta
+- **Estado:** aceptada (2026-11-30): opción B, ventana de 12 h
 - **Fecha de la propuesta:** 2026-11-30
-- **Fecha de la decisión:** —
+- **Fecha de la decisión:** 2026-11-30
 - **Quién decide:** obonetm (responsable del producto). Cambia cómo se autentica una firma diferida: requiere validación humana.
 - **Tareas que bloquea:** T-07.1 (almacén cifrado) y, con ella, T-07.2, T-07.3 y T-07.5 (PD-07).
 
@@ -82,11 +82,11 @@ decisión, la opción B es la que cumple los dos objetivos (confidencialidad en 
 
 ## Información que falta para decidir
 
-- [ ] Ventana máxima para enviar una firma sin conexión (`OFFLINE_SIGNATURE_MAX_HOURS`; propuesta: 12 h, un turno largo).
+- [x] Ventana máxima para enviar una firma sin conexión (`OFFLINE_SIGNATURE_MAX_HOURS`): 12 h.
 
 ## Decisión
 
-Pendiente.
+Opción B, aceptada por obonetm el 2026-11-30, con `OFFLINE_SIGNATURE_MAX_HOURS=12` por defecto.
 
 ## Consecuencias
 
