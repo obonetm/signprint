@@ -4,8 +4,8 @@ import { config } from '../config-schema';
 import { logger } from '../lib/logger';
 
 /**
- * Certificados del propio servidor (T-06.1 y T-06.5): el TLS del proxy (`TLS_CERT_FILE`, Docker secret `tls_cert`) y el
- * de la CA de agentes (`AGENT_CA_CERT_FILE`). Solo se leen certificados públicos: la clave TLS la tiene únicamente el
+ * Certificado del propio servidor (T-06.1 y T-06.5): el TLS del proxy (`TLS_CERT_FILE`, Docker secret `tls_cert`). La CA
+ * de agentes se retiró con el ADR-0019. Solo se leen certificados públicos: la clave TLS la tiene únicamente el
  * proxy. Se usa `crypto.X509Certificate` de Node (sin dependencias). Si el archivo trae la cadena completa, se describe
  * el primer certificado, que es el del servidor.
  *
@@ -68,19 +68,16 @@ export function describeCertificateFile(file: string | undefined, now: Date = ne
 
 export interface ServerCertificates {
   tls: ServerCertificateStatus;
-  agentCa: ServerCertificateStatus;
 }
 
 export function serverCertificates(now: Date = new Date()): ServerCertificates {
   return {
     tls: describeCertificateFile(config.tlsCertFile, now),
-    agentCa: describeCertificateFile(config.agentCaCertFile, now),
   };
 }
 
 const LABELS: Record<keyof ServerCertificates, string> = {
   tls: 'El certificado TLS del servidor',
-  agentCa: 'El certificado de la CA de agentes Windows',
 };
 
 /**

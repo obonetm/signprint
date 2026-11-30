@@ -28,7 +28,7 @@ interface UploadParams {
   actor: DocumentActor;
   /** T-05.3b: Idempotency-Key del agente ("sha256-<hex>"): activa la comprobación del hash y el rechazo de duplicados */
   idempotencyKey?: string;
-  /** T-05.2b: agente de origen para detectar duplicados: el agentId del certificado (por defecto, originPc) */
+  /** T-05.3b: agente de origen para detectar duplicados (por defecto, originPc) */
   sourceAgent?: string;
 }
 

@@ -11,7 +11,6 @@ param(
   [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
   [string]$WinSwVersion = 'v2.12.0',
   [string]$WinSwSha256 = $env:WINSW_SHA256,
-  [string]$UpdatePublicKey = $env:UPDATE_PUBLIC_KEY_PEM,
   [string]$OutDir = 'dist'
 )
 $ErrorActionPreference = 'Stop'
@@ -21,17 +20,14 @@ if (Test-Path $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage, (Join-Path $root $OutDir) | Out-Null
 
 if (-not $WinSwSha256) { throw 'Falta WINSW_SHA256: fije el SHA-256 de WinSW-x64.exe tras comprobarlo en la release oficial.' }
-if (-not $UpdatePublicKey) { throw 'Falta UPDATE_PUBLIC_KEY_PEM: clave pública Ed25519 con la que el agente verifica las actualizaciones.' }
 
 # 1. Ejecutable
 Push-Location $root
 npm ci
 npm version $Version --no-git-tag-version --allow-same-version | Out-Null
-Set-Content -Path (Join-Path $root 'update-key.pem') -Value $UpdatePublicKey -Encoding ascii
 npm run build:exe
 Pop-Location
 Copy-Item (Join-Path $root 'bin\windows-agent.exe') $stage
-Copy-Item (Join-Path $root 'update-key.pem') $stage
 
 # 2. WinSW con hash fijado
 $winsw = Join-Path $stage 'WinSW-x64.exe'

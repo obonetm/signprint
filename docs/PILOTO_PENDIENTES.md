@@ -23,7 +23,7 @@ Responsables: **Desarrollo** (equipo del producto), **IT** (sistemas del hospita
 | # | Tarea | Responsable | Prioridad |
 |---|---|---|---|
 | 2.1 | `license.key` del hospital | Desarrollo | Bloqueante |
-| 2.2 | Certificado de sellado del hospital (.p12) cargado en el departamento y comprobado (caducidad, uso de clave) | IT | Bloqueante |
+| 2.2 | Certificado de sello del hospital (.p12) cargado en SuperAdmin → «Certificado de sello» y comprobado (caducidad, uso de clave) | IT | Bloqueante |
 | 2.3 | Servicio de sello de tiempo: dos TSA cualificadas (ADR-0002), `TSA_URLS` y `PADES_TRUST_ROOTS_FILE` | IT + Dirección | Bloqueante |
 | 2.4 | Probar el nivel PAdES elegido (`B-LT` por defecto, o `B-LTA`) con la TSA y la CA reales (solo se ha probado con la PKI de prueba) | IT + Desarrollo | Recomendado |
 | 2.5 | Ceremonia de custodia de la clave biométrica: generar la clave con `tools/biometric-escrow` y entregar 3 partes a 3 custodios (DPO, IT, Dirección) | DPO + IT | Bloqueante |
@@ -59,7 +59,7 @@ Responsables: **Desarrollo** (equipo del producto), **IT** (sistemas del hospita
 | 5.1 | Tablets reales: prueba de firma con lápiz, cola sin conexión y Wi-Fi del servicio | IT + Desarrollo | Bloqueante |
 | 5.2 | Modo quiosco o MDM en las tablets, y PWA instalada | IT | Recomendado |
 | 5.3 | Inventario: nombre y número de serie de cada tablet en Configuración → Dispositivos (salen en la hoja de evidencias) | IT | Recomendado |
-| 5.4 | Agente de Windows en los PC clínicos del servicio: MSI con código de registro y bioPDF ([guía](GUIA_DESPLIEGUE_AGENTE.md)) o, mientras el MSI no se haya probado, `install.bat` con la clave del agente; prueba de envío (no se ha probado en un Windows real) | IT | Bloqueante |
+| 5.4 | Agente de Windows en los PC clínicos del servicio: MSI con el ID del departamento y la clave del agente, y bioPDF ([guía](GUIA_DESPLIEGUE_AGENTE.md)) o, mientras el MSI no se haya probado, `install.bat` con la clave del agente; prueba de envío (no se ha probado en un Windows real) | IT | Bloqueante |
 | 5.5 | Impresión: servidor CUPS o impresora de planta, si se entrega copia en papel | IT | Recomendado |
 
 ## 6. Integraciones (opcionales en el piloto)

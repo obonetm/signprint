@@ -1,9 +1,6 @@
 import { runAsTenant } from '../lib/tenant-context';
 import { promises as fsAsync } from 'fs';
-import path from 'path';
-import prisma from '../lib/prisma';
-import { CryptoError, decryptString } from '../utils/crypto';
-import { settingContext } from './settings-security';
+import { sealCertificateForEngine } from './seal-certificate.service';
 import { AppError } from '../errors';
 import { logger } from '../lib/logger';
 import { errorStatusCode, prop } from '../utils/unknown';
@@ -158,7 +155,7 @@ export class TsaService {
     pdfFileName: string,
     documentId: string,
     elements: SignatureElement[],
-    tenantId: string,
+    _tenantId: string,
     encryptedVector?: string,
     /** A4: registro de evidencias; el motor añade la hoja final y el adjunto evidence.json antes de sellar */
     evidence?: object,
@@ -191,31 +188,11 @@ export class TsaService {
         if (verification.url) form.append('verification_url', verification.url);
       }
 
-      // Cargar certificado del tenant si existe
-      const certPath = path.join(process.cwd(), 'uploads', 'certs', `${tenantId}.p12`);
-      const exists = await fsAsync.access(certPath).then(() => true).catch(() => false);
-      if (exists) {
-        const certPassSetting = await prisma.setting.findUnique({
-          where: { tenantId_key: { tenantId, key: 'p12_password' } }
-        });
-        // Si el departamento tiene certificado propio se usa ESE o la firma falla: nunca se cae en silencio
-        // al certificado por defecto del motor.
-        if (!certPassSetting?.value) {
-          throw new AppError('El departamento tiene un certificado pero falta su contraseña. Vuelva a subir el certificado en Configuración.', 422);
-        }
-        {
-          let pass: string;
-          try {
-            pass = decryptString(certPassSetting.value, settingContext('p12_password', tenantId));
-          } catch (error) {
-            if (!(error instanceof CryptoError)) throw error;
-            throw new AppError('La contraseña guardada del certificado no se puede descifrar (CRYPTO_SECRET distinto o dato dañado). Vuelva a subir el certificado en Configuración.', 422);
-          }
-          const certBuffer = await fsAsync.readFile(certPath);
-          form.append('cert_file', new Blob([certBuffer], { type: 'application/x-pkcs12' }), `${tenantId}.p12`);
-          form.append('cert_pass', pass);
-          logger.info(`[TsaService] Adjuntando certificado propio del tenant para el sellado.`);
-        }
+      // ADR-0019: certificado único del hospital (pantalla de SuperAdmin); sin él, el motor usa ENGINE_CERT_FILE
+      const sealCertificate = await sealCertificateForEngine();
+      if (sealCertificate) {
+        form.append('cert_file', new Blob([sealCertificate.p12], { type: 'application/x-pkcs12' }), 'seal-certificate.p12');
+        form.append('cert_pass', sealCertificate.password);
       }
 
       let response: Response;

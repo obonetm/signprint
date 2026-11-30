@@ -1,6 +1,6 @@
 # ADR-0005: Lenguaje y empaquetado del agente Windows (Node SEA, Go o .NET)
 
-- **Estado:** aceptada
+- **Estado:** aceptada. El ADR-0019 retira la actualización automática (T-05.5b): IT despliega cada versión del MSI
 - **Fecha de la propuesta:** 2026-11-28
 - **Fecha de la decisión:** 2026-11-29
 - **Quién decide:** dirección técnica del producto, con IT del hospital (política de antivirus, GPO e Intune). **Requiere validación humana.**

@@ -6,19 +6,18 @@
 <service>
   <id>ClinicSignAgent</id>
   <name>ClinicSign - Agente de impresión</name>
-  <description>Vigila la carpeta de impresión y envía los PDF clínicos al servidor ClinicSign (mTLS).</description>
+  <description>Vigila la carpeta de impresión y envía los PDF clínicos al servidor ClinicSign (HTTPS, clave del agente del departamento).</description>
   <executable>%BASE%\windows-agent.exe</executable>
   <workingdirectory>%BASE%</workingdirectory>
   <startmode>Automatic</startmode>
-  <!-- Cuenta virtual del servicio: sin contraseña y sin privilegios de administrador. La ACL de la clave del agente la admite
-       junto a SYSTEM (agent-identity.js: restrictDirectory) -->
+  <!-- Cuenta virtual del servicio: sin contraseña y sin privilegios de administrador. La ACL del .env (con la clave del
+       agente) la admite junto a SYSTEM y los administradores (configure.ps1) -->
   <serviceaccount>
     <domain>NT SERVICE</domain>
     <user>ClinicSignAgent</user>
     <allowservicelogon>true</allowservicelogon>
   </serviceaccount>
-  <!-- La actualización firmada sustituye el ejecutable y sale con el código 75: WinSW lo reinicia con la versión nueva.
-       Cualquier otro fallo también se reinicia, con espera creciente -->
+  <!-- Si el agente se detiene por un fallo, WinSW lo reinicia con espera creciente -->
   <onfailure action="restart" delay="10 sec"/>
   <onfailure action="restart" delay="60 sec"/>
   <onfailure action="restart" delay="5 min"/>
