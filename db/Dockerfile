@@ -1,6 +1,6 @@
 # PostgreSQL 16 con pgBackRest para el archivado continuo de WAL y la recuperación a un instante (PD-02, T-02.5b,
 # ADR-0012). pgBackRest viene del repositorio firmado de Alpine (licencia MIT); no se descarga nada más.
-FROM postgres:16-alpine
+FROM postgres:19-alpine
 
 RUN apk add --no-cache pgbackrest
 
