@@ -256,9 +256,10 @@ export const processSealedSignature = async (req: Request, res: Response) => {
     }
     const user = await prisma.user.findFirst({
       where: { id: claims.userId, tenantId },
-      select: { operatorId: true, role: true, tenant: { select: { isActive: true } } },
+      select: { operatorId: true, role: true, isActive: true, tenant: { select: { isActive: true } } },
     });
-    if (!user || !user.tenant.isActive || !(SIGNER_ROLES as readonly string[]).includes(user.role)) {
+    // ADR-0018: un profesional desactivado tampoco firma con lo que dejó en la cola
+    if (!user || !user.isActive || !user.tenant.isActive || !(SIGNER_ROLES as readonly string[]).includes(user.role)) {
       return res.status(403).json({ error: 'El profesional que firmó ya no puede firmar en este departamento.', code: 'OFFLINE_SIGNER_NOT_ALLOWED' });
     }
 

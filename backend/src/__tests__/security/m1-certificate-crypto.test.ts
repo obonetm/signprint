@@ -260,9 +260,11 @@ describe('M1 · subida del certificado de sello del hospital (SuperAdmin, ADR-00
       expect(res.status).toBe(400);
     });
 
-    it('solo SuperAdmin: sin su token es 401 (también con la sesión de IT) y no se llama al motor', async () => {
+    it('solo SuperAdmin: sin su token es 401 (también con la sesión de un profesional) y no se llama al motor', async () => {
       expect((await upload(null)).status).toBe(401);
-      expect((await upload(itA)).status).toBe(401);
+      // ADR-0018: los «IT» de las pruebas son SuperAdmin; el caso a comprobar es el de un profesional del departamento
+      const nurse = await makeUser(a.tenant.id, 'nurse');
+      expect((await upload(await sessionFor(a.tenant, a.password, nurse.user.operatorId, nurse.pin))).status).toBe(401);
       expect(engineCalls()).toHaveLength(0);
     });
   });

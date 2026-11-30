@@ -122,7 +122,7 @@ describe('T-00.6 · tabla de la máquina de estados', () => {
 
 describe('T-00.6 · actor a partir del rol autenticado (M1)', () => {
   it.each([
-    ['IT', 'IT'], ['doctor', 'PROFESSIONAL'], ['nurse', 'PROFESSIONAL'], ['administrative', 'ADMINISTRATIVE'],
+    ['IT', 'IT'], ['professional', 'PROFESSIONAL'], // ADR-0018: un solo rol de profesional
   ])('%s → %s', (role, kind) => {
     expect(actorForRole(role, 'OP')).toEqual({ kind, operatorId: 'OP' });
   });
@@ -132,7 +132,7 @@ describe('T-00.6 · actor a partir del rol autenticado (M1)', () => {
     for (const id of ['IT-ADMIN', 'ENFERMERO-001', 'ENF-SYSTEM', 'SUPERADMIN', 'INGESTA-LOCAL-2', 'API:HIS']) expect({ id, r: isReservedOperatorId(id) }).toEqual({ id, r: false });
   });
 
-  it.each([[undefined], ['SUPERADMIN'], ['admin'], ['Doctor'], ['constructor'], ['__proto__'], ['']])('rol %p: 403, no se asimila a ninguno', (role) => {
+  it.each([[undefined], ['SUPERADMIN'], ['admin'], ['Doctor'], ['doctor'], ['nurse'], ['administrative'], ['constructor'], ['__proto__'], ['']])('rol %p: 403, no se asimila a ninguno', (role) => {
     expect(() => actorForRole(role, 'OP')).toThrow(expect.objectContaining({ statusCode: 403, code: TRANSITION_FORBIDDEN }));
   });
 
@@ -591,7 +591,7 @@ describe('T-00.6 · flujos existentes a través de la máquina de estados', () =
     const row = await prisma.document.findUniqueOrThrow({ where: { id: doc.id } });
     expect(row).toMatchObject({ status: 'CANCELLED', lockedByOperatorId: null, signNonceHash: null });
     expect(await events(doc.id)).toEqual([
-      ['DOCUMENT_LOCKED', 'T6-ENF'], ['DOCUMENT_UNLOCKED', 'T6-IT'], ['DOCUMENT_LOCKED', 'T6-ENF'], ['DOCUMENT_CANCELLED', 'T6-IT'],
+      ['DOCUMENT_LOCKED', 'T6-ENF'], ['DOCUMENT_UNLOCKED', 'SUPERADMIN:T6-IT'], ['DOCUMENT_LOCKED', 'T6-ENF'], ['DOCUMENT_CANCELLED', 'SUPERADMIN:T6-IT'],
     ]);
   });
 
@@ -605,12 +605,12 @@ describe('T-00.6 · flujos existentes a través de la máquina de estados', () =
     const preview = await as(itToken)(api().get(`/api/documents/${doc.id}/download`));
     expect(preview.status).toBe(200);
     expect(await statusOf(doc.id)).toBe('PENDING');
-    expect(await events(doc.id)).toEqual([['DOCUMENT_DOWNLOADED', 'T6-IT']]);
+    expect(await events(doc.id)).toEqual([['DOCUMENT_DOWNLOADED', 'SUPERADMIN:T6-IT']]);
     // Un profesional sigue pudiendo reclamarlo
     expect((await claim(nurse, doc.id)).status).toBe(200);
   });
 
-  it('M1: administrative sube desde el panel y no reclama, libera, firma, cancela ni pide revocaciones', async () => {
+  it('ADR-0018: el administrativo es un profesional más: sube desde el panel, reclama y libera; cancelar sigue siendo de la administración', async () => {
     const up = await as(adminToken)(api().post('/api/documents/upload')).field('originPc', 'PC-ADM').field('filename', 'adm.pdf')
       .attach('pdf', MINIMAL_PDF, { filename: 'adm.pdf', contentType: 'application/pdf' });
     expect(up.status).toBe(201);
@@ -619,13 +619,12 @@ describe('T-00.6 · flujos existentes a través de la máquina de estados', () =
     // ADR-0009: la subida desde el panel registra el operador real del token, ya no SYSTEM
     expect(await events(id)).toEqual([['DOCUMENT_RECEIVED', 'T6-ADM']]);
 
-    expect((await claim(adminToken, id)).status).toBe(403);
-    expect((await as(adminToken)(api().delete(`/api/documents/${id}`))).status).toBe(403);
-    expect((await as(adminToken)(api().post('/api/documents/revocations')).send({ documentId: id })).status).toBe(403);
-    expect((await claim(nurse, id)).status).toBe(200);
-    expect((await as(adminToken)(api().delete(`/api/documents/${id}/claim`))).status).toBe(403);
-    expect((await as(adminToken)(api().post(`/api/documents/${id}/sign`)).set('X-Device-Token', deviceTokenOf(adminToken)).send({ elements: [] })).status).toBe(403);
+    expect((await claim(adminToken, id)).status).toBe(200);
     expect(await statusOf(id)).toBe('PROCESSING');
+    expect((await as(adminToken)(api().delete(`/api/documents/${id}/claim`))).status).toBe(200);
+    expect(await statusOf(id)).toBe('PENDING');
+    expect((await as(adminToken)(api().delete(`/api/documents/${id}`))).status).toBe(403);
+    expect(await statusOf(id)).toBe('PENDING');
   });
 
   it('ADR-0009: subidas con el operador real: el agente del PC registra INGESTA-LOCAL e IT su operatorId', async () => {
@@ -639,7 +638,7 @@ describe('T-00.6 · flujos existentes a través de la máquina de estados', () =
     const byIt = await as(itToken)(api().post('/api/documents/upload')).field('originPc', 'PC-IT').field('filename', 'it.pdf')
       .attach('pdf', MINIMAL_PDF, { filename: 'it.pdf', contentType: 'application/pdf' });
     expect(byIt.status).toBe(201);
-    expect(await events(byIt.body.document.id)).toEqual([['DOCUMENT_RECEIVED', 'T6-IT']]);
+    expect(await events(byIt.body.document.id)).toEqual([['DOCUMENT_RECEIVED', 'SUPERADMIN:T6-IT']]);
 
     // Una clave de agente incorrecta no da la marca del agente: se exige sesión (401) y no se crea nada
     const forged = await api().post('/api/documents/upload').set('X-Tenant-Id', t.tenant.id).set('X-Local-Agent-Token', 'clave-falsa')
@@ -680,9 +679,7 @@ describe('T-00.6 · flujos existentes a través de la máquina de estados', () =
 
   it('M1/B4: la cancelación toma el actor del rol y distingue 403 (actor que nunca cancela) de 409 (estado)', async () => {
     const pending = await pdfDoc();
-    await expect(runAsTenant(t.tenant.id, () => DocumentService.deleteDocument(pending.id, t.tenant.id, actorForRole('doctor', 'T6-ENF'))))
-      .rejects.toMatchObject({ statusCode: 403, code: TRANSITION_FORBIDDEN });
-    await expect(runAsTenant(t.tenant.id, () => DocumentService.deleteDocument(pending.id, t.tenant.id, actorForRole('administrative', 'T6-ADM'))))
+    await expect(runAsTenant(t.tenant.id, () => DocumentService.deleteDocument(pending.id, t.tenant.id, actorForRole('professional', 'T6-ENF'))))
       .rejects.toMatchObject({ statusCode: 403, code: TRANSITION_FORBIDDEN });
     expect(await statusOf(pending.id)).toBe('PENDING');
 

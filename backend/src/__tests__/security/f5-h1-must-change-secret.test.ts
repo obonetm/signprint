@@ -21,12 +21,12 @@ const pendingChange = (res: { status: number; body: { code?: string } }) => {
 };
 
 describe('H-1 · credenciales iniciales del seed', () => {
-  it('fuera de demo, departamento e IT nacen con mustChangeSecret, y el SuperAdmin fijado por variable también', async () => {
+  it('fuera de demo, el departamento nace con mustChangeSecret, sin perfil IT (ADR-0018), y el SuperAdmin fijado por variable también', async () => {
     // T-09.1: sin SUPERADMIN_INITIAL_PASSWORD el SuperAdmin no se crea (lo crea /setup); con ella, queda pendiente de cambio
     await seedInitialData(appPrisma, { env: { SUPERADMIN_INITIAL_PASSWORD: 'fijada-en-el-env-1' } as NodeJS.ProcessEnv });
     const tenant = await prisma.tenant.findUniqueOrThrow({ where: { slug: DEFAULT_TENANT_SLUG } });
     expect(tenant.mustChangeSecret).toBe(true);
-    expect((await prisma.user.findFirstOrThrow({ where: { tenantId: tenant.id, role: 'IT' } })).mustChangeSecret).toBe(true);
+    expect(await prisma.user.count({ where: { tenantId: tenant.id } })).toBe(0);
     expect((await prisma.superAdmin.findFirstOrThrow()).mustChangeSecret).toBe(true);
   });
 });
@@ -93,8 +93,8 @@ describe('H-1 · profesionales (PIN)', () => {
     expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).mustChangeSecret).toBe(true);
   });
 
-  it('un IT con el PIN pendiente tampoco administra (checkRole ni administración global)', async () => {
-    // Departamento por defecto (sembrado arriba): sus IT son administradores globales
+  it('un SuperAdmin con la contraseña pendiente de cambio tampoco administra (checkRole ni administración global)', async () => {
+    // ADR-0018: el «IT» de la prueba es una cuenta SuperAdmin (helpers)
     const root = await prisma.tenant.update({
       where: { slug: DEFAULT_TENANT_SLUG },
       data: { password: await bcrypt.hash('clave-root-1234', 4), mustChangeSecret: false },
@@ -103,7 +103,7 @@ describe('H-1 · profesionales (PIN)', () => {
     const token = await sessionFor(root, 'clave-root-1234', 'IT-PEND', '3141');
     expect((await api().get('/api/global-users').set('Authorization', `Bearer ${token}`)).status).toBe(200);
 
-    await prisma.user.updateMany({ where: { tenantId: root.id, operatorId: 'IT-PEND' }, data: { mustChangeSecret: true } });
+    await prisma.superAdmin.updateMany({ where: { username: 'IT-PEND' }, data: { mustChangeSecret: true } });
     pendingChange(await api().post('/api/users').set('X-Tenant-Id', root.id).set('Authorization', `Bearer ${token}`)
       .send({ operatorId: 'X', name: 'X', category: 'nurse', pin: '1234' }));
     pendingChange(await api().get('/api/global-users').set('Authorization', `Bearer ${token}`));

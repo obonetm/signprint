@@ -55,9 +55,11 @@ describe('M10 · lectura e integridad de la auditoría', () => {
       expect(res.status).toBe(401);
     });
 
-    it('IT de otro departamento no puede consultar el registro ajeno', async () => {
+    it('un profesional de otro departamento no puede consultar el registro ajeno (ADR-0018: el SuperAdmin sí)', async () => {
+      await makeUser(b.tenant.id, 'nurse', { operatorId: 'ENF-B2', pin: '5555' });
+      const nurseB = await sessionFor(b.tenant, b.password, 'ENF-B2', '5555');
       for (const url of ['/api/audit', '/api/audit/verify', '/api/audit/export.csv']) {
-        const res = await as(a.tenant.id, itB, api().get(url));
+        const res = await as(a.tenant.id, nurseB, api().get(url));
         expect(res.status).toBe(403);
       }
     });
@@ -82,18 +84,19 @@ describe('M10 · lectura e integridad de la auditoría', () => {
       for (let i = 0; i < 5; i++) {
         await audit({ tenantId: a.tenant.id, eventType: 'SETTING_CHANGED', operatorId: 'IT-A', description: `Ajuste modificado: k${i}` });
       }
-      const res = await as(a.tenant.id, itA, api().get('/api/audit?pageSize=3&page=1'));
+      // Solo SETTING_CHANGED: cada consulta del SuperAdmin añade un IMPERSONATION que movería las páginas
+      const res = await as(a.tenant.id, itA, api().get('/api/audit?pageSize=3&page=1&eventType=SETTING_CHANGED'));
       expect(res.status).toBe(200);
       expect(res.headers['cache-control']).toBe('no-store');
       expect(res.body.pageSize).toBe(3);
       expect(res.body.items).toHaveLength(3);
-      expect(res.body.total).toBeGreaterThanOrEqual(6);
+      expect(res.body.total).toBeGreaterThanOrEqual(5);
       const times = res.body.items.map((r: AuditRow) => Date.parse(r.timestamp));
       expect([...times].sort((x, y) => y - x)).toEqual(times);
       expect(Object.keys(res.body.items[0]).sort()).toEqual(
         ['chainSeq', 'description', 'documentId', 'eventType', 'hash', 'id', 'operatorId', 'timestamp']);
 
-      const page2 = await as(a.tenant.id, itA, api().get('/api/audit?pageSize=3&page=2'));
+      const page2 = await as(a.tenant.id, itA, api().get('/api/audit?pageSize=3&page=2&eventType=SETTING_CHANGED'));
       const overlap = page2.body.items.filter((r: AuditRow) => res.body.items.some((x: AuditRow) => x.id === r.id));
       expect(overlap).toHaveLength(0);
     });
@@ -135,7 +138,7 @@ describe('M10 · lectura e integridad de la auditoría', () => {
       expect(res.text).not.toMatch(/(^|,)=HYPERLINK/m);
 
       const exported = await prisma.auditLog.findFirst({ where: { tenantId: a.tenant.id, eventType: 'AUDIT_EXPORTED' } });
-      expect(exported?.operatorId).toBe('IT-A');
+      expect(exported?.operatorId).toBe('SUPERADMIN:IT-A');
     });
   });
 
@@ -202,7 +205,9 @@ describe('M10 · lectura e integridad de la auditoría', () => {
     it('el endpoint verify informa del primer registro roto', async () => {
       const { tenant, password } = await makeTenant();
       await makeUser(tenant.id, 'IT', { operatorId: 'IT-T', pin: '4444' });
-      const token = await sessionFor(tenant, password, 'IT-T', '4444');   // LOGIN_OK = registro 1
+      const token = await sessionFor(tenant, password, 'IT-T', '4444');
+      // ADR-0018: el login de SuperAdmin no escribe en este departamento; registro 1 a mano
+      await audit({ tenantId: tenant.id, eventType: 'SETTING_CHANGED', operatorId: 'IT-T', description: 'registro 1' });
       const first = (await chainOf(tenant.id))[0];
       await prisma.auditLog.update({ where: { id: first.id }, data: { timestamp: new Date('2020-01-01') } });
 

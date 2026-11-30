@@ -39,7 +39,8 @@ describe('C1 · lectura sin autenticar', () => {
     const device = await deviceTokenFor(b.tenant.slug, b.password);
     const res = await api().get('/api/users').set('X-Tenant-Id', b.tenant.id).set('X-Device-Token', device);
     expect(res.status).toBe(200);
-    expect(res.body.length).toBe(2);
+    // ADR-0018: el «IT» de la prueba es una cuenta SuperAdmin; en la lista solo aparece el profesional
+    expect(res.body.length).toBe(1);
     for (const u of res.body) {
       expect(Object.keys(u).sort()).toEqual(['id', 'name', 'operatorId']);
     }

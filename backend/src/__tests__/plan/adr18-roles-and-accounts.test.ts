@@ -4,6 +4,7 @@ import path from 'path';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { removeTestDb } from '../test-db';
+import { DEFAULT_TENANT_SLUG } from '../../constants';
 import { api, deviceTokenFor, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
 
 /**
@@ -17,6 +18,8 @@ let admin: string;
 const saLogin = (username: string, password: string) => api().post('/api/superadmin/login').send({ username, password });
 
 beforeAll(async () => {
+  // auditGlobal escribe en el departamento por defecto
+  if (!(await prisma.tenant.findUnique({ where: { slug: DEFAULT_TENANT_SLUG } }))) await makeTenant({ slug: DEFAULT_TENANT_SLUG });
   t = await makeTenant();
   await makeUser(t.tenant.id, 'IT', { operatorId: 'sa-ana', pin: 'Clave-Ana-12345' });
   admin = await sessionFor(t.tenant, t.password, 'sa-ana', 'Clave-Ana-12345');
