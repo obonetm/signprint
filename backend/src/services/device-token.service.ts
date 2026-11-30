@@ -42,7 +42,7 @@ export function signDeviceToken(tenant: { id: string; password: string }, tablet
 }
 
 /** Devuelve el contenido del token si es válido para ese departamento (y su contraseña actual); si no, null. */
-export function decodeDeviceToken(token: string | undefined, tenant: { id: string; password: string }): { tabletId?: string } | null {
+export function decodeDeviceToken(token: string | undefined, tenant: { id: string; password: string }): { tabletId: string } | null {
   if (!token) return null;
   try {
     const decoded = jwt.verify(token, JWT_SECRET, {
@@ -51,12 +51,13 @@ export function decodeDeviceToken(token: string | undefined, tenant: { id: strin
       audience: AUDIENCE,
     }) as { tenantId?: string; kind?: string; pv?: string; tid?: unknown };
 
+    // H-2: todo token de dispositivo lleva la identidad de su tablet (tid)
     const valid = decoded.kind === 'device'
       && decoded.tenantId === tenant.id
-      && decoded.pv === passwordFingerprint(tenant.password);
+      && decoded.pv === passwordFingerprint(tenant.password)
+      && typeof decoded.tid === 'string';
     if (!valid) return null;
-    // Tokens anteriores a H-2 no llevan tid: siguen valiendo para el login, pero no para firmar
-    return { tabletId: typeof decoded.tid === 'string' ? decoded.tid : undefined };
+    return { tabletId: decoded.tid as string };
   } catch {
     return null;
   }

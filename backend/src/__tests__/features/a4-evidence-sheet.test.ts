@@ -6,8 +6,7 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor, jsonOf, jsonRead } from '../helpers';
-import { encryptLikeTablet, PEN_EVIDENCE, initTestServerKey } from '../biometric-helpers';
-import { BiometricKeyService } from '../../services/biometric-key.service';
+import { encryptLikeTablet, PEN_EVIDENCE, addTestCustodyKey, TEST_CUSTODY_KEY } from '../biometric-helpers';
 import { sha256Hex, type BiometricBinding } from '../../services/biometric-binding';
 import { TsaService } from '../../services/tsa.service';
 import type { EvidenceRecord } from '../../services/evidence-sheet';
@@ -34,8 +33,8 @@ describe('A4 · hoja de evidencias', () => {
   beforeAll(async () => {
     keysDir = fs.mkdtempSync(path.join(os.tmpdir(), 'a4-keys-'));
     process.env.BIOMETRIC_KEYS_DIR = keysDir;
-    initTestServerKey();
     t = await makeTenant();
+    await addTestCustodyKey(t.tenant.id);
     await makeUser(t.tenant.id, 'nurse', { operatorId: 'ENF-A4', pin: '8642' });
     nurse = await sessionFor(t.tenant, t.password, 'ENF-A4', '8642');
     tablet = deviceTokenOf(nurse);
@@ -93,7 +92,7 @@ describe('A4 · hoja de evidencias', () => {
       tablet: (jwt.decode(tablet) as { tid: string }).tid,
       fields: [{ field: 1, page: 1, level: 'N2', required: 'N2', imageSha256: sha256Hex(PNG) }],
       override: null,
-      biometric: { status: 'bound', envelopeSha256: sha256Hex(vector), keyId: BiometricKeyService.getServerKey()!.keyId },
+      biometric: { status: 'bound', envelopeSha256: sha256Hex(vector), keyId: TEST_CUSTODY_KEY.keyId },
     });
     expect(new Date(evidence.serverTime).getTime()).not.toBeNaN();
     expect(evidence.auditChain).toEqual({ seq: expect.any(Number), hash: expect.stringMatching(/^[0-9a-f]{64}$/) });

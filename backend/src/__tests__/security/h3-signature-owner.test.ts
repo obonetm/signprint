@@ -91,7 +91,7 @@ describe('H3 · firma por el profesional que reclamó', () => {
     fs.mkdirSync(path.join(process.cwd(), 'uploads', t.tenant.id, 'pending'), { recursive: true });
     fs.writeFileSync(path.join(process.cwd(), 'uploads', rel), MINIMAL_PDF);
     const doc = await prisma.document.create({ data: { tenantId: t.tenant.id, originPc: 'PC', filename: 'f.pdf', pdfFilePath: rel } });
-    await api().post(`/api/documents/${doc.id}/claim`).set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${nurse2}`).send({ tabletId: 'T', operatorId: 'ENF-1' });
+    await api().post(`/api/documents/${doc.id}/claim`).set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${nurse2}`).set('X-Device-Token', deviceTokenOf(nurse2)).send({ tabletId: 'T', operatorId: 'ENF-1' });
     expect((await prisma.document.findUniqueOrThrow({ where: { id: doc.id } })).lockedByOperatorId).toBe('ENF-2');
   });
 });

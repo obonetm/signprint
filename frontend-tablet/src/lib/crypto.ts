@@ -111,12 +111,11 @@ async function importPublicKey(pem: string): Promise<CryptoKey> {
 
 /**
  * Cifrado híbrido: AES-GCM para el payload y RSA-OAEP para la clave AES.
- * Sin binding: base64(JSON{ keyId, encryptedKey, iv, ciphertext }) (sobre v1).
- * Con binding (A2): base64(JSON{ v: 2, alg, keyId, encryptedKey, iv, ciphertext, binding }); el binding
+ * Sobre v2 (A2, ADR-0001): base64(JSON{ v: 2, alg, keyId, encryptedKey, iv, ciphertext, binding }); el binding
  * va en claro para que el servidor lo compruebe sin descifrar, y es la AAD de AES-GCM, así que
  * el texto cifrado no se puede reutilizar con otro binding.
  */
-export async function encryptBiometricData(data: unknown, binding?: BiometricBinding): Promise<string> {
+export async function encryptBiometricData(data: unknown, binding: BiometricBinding): Promise<string> {
   const { keyId, pem } = await getPublicKey();
   const publicKey = await importPublicKey(pem);
 
@@ -129,21 +128,20 @@ export async function encryptBiometricData(data: unknown, binding?: BiometricBin
   );
   const iv = window.crypto.getRandomValues(new Uint8Array(12));
 
-  const gcmParams: AesGcmParams = binding
-    ? { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(bindingAad(binding)) }
-    : { name: 'AES-GCM', iv };
+  const gcmParams: AesGcmParams = { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(bindingAad(binding)) };
   const encryptedPayload = await window.crypto.subtle.encrypt(gcmParams, aesKey, encodedData);
   const rawAesKey = await window.crypto.subtle.exportKey('raw', aesKey);
   const encryptedAesKey = await window.crypto.subtle.encrypt({ name: 'RSA-OAEP' }, publicKey, rawAesKey);
 
   const payload = {
     // `alg` no entra en la AAD (ADR-0001): un valor falso solo haría fallar el descifrado
-    ...(binding ? { v: 2, alg: ENVELOPE_ALG } : {}),
+    v: 2,
+    alg: ENVELOPE_ALG,
     keyId,
     encryptedKey: arrayBufferToBase64(encryptedAesKey),
     iv: arrayBufferToBase64(iv.buffer),
     ciphertext: arrayBufferToBase64(encryptedPayload),
-    ...(binding ? { binding } : {}),
+    binding,
   };
 
   return window.btoa(JSON.stringify(payload));

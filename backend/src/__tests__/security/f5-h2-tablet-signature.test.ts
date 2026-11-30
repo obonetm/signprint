@@ -84,18 +84,24 @@ describe('H-2 · firma ligada a la tablet', () => {
     expect((await sign(d, forged)).body.code).toBe('DEVICE_TOKEN_REQUIRED');
   });
 
-  it('un token de dispositivo anterior a H-2 (sin tablet) pide volver a conectar la tablet', async () => {
+  it('un token de dispositivo sin identidad de tablet no vale ni para reclamar ni para firmar', async () => {
     const d = await claimedDoc(tabletA);
     const { tenantId, kind, pv } = jwt.decode(tabletA) as jwt.JwtPayload;
-    const legacy = { tenantId, kind, pv };
-    const old = jwt.sign(legacy, process.env.JWT_SECRET!, { issuer: 'clinicsign-auth', audience: 'clinicsign-device', expiresIn: '1h' });
-    expect((await sign(d, old)).body.code).toBe('DEVICE_REAUTH_REQUIRED');
+    const withoutTid = jwt.sign({ tenantId, kind, pv }, process.env.JWT_SECRET!, { issuer: 'clinicsign-auth', audience: 'clinicsign-device', expiresIn: '1h' });
+    expect((await sign(d, withoutTid)).body.code).toBe('DEVICE_TOKEN_REQUIRED');
+    const doc = await prisma.document.create({ data: { tenantId: t.tenant.id, originPc: 'PC', filename: 'g.pdf', pdfFilePath: null } });
+    const claim = await api().post(`/api/documents/${doc.id}/claim`).set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${nurse}`)
+      .set('X-Device-Token', withoutTid).send({ tabletId: 'TAB-CUERPO' });
+    expect(claim.status).toBe(403);
   });
 
-  it('un reclamo sin token (cliente antiguo) guarda la tablet del cuerpo, que sin su token no puede firmar', async () => {
-    const d = await claimedDoc(null, 'TAB-ANTIGUA');
-    expect((await prisma.document.findUniqueOrThrow({ where: { id: d.id } })).lockedByTabletId).toBe('TAB-ANTIGUA');
-    expect((await sign(d, tabletA)).body.code).toBe('TABLET_MISMATCH');
+  it('un reclamo sin token de dispositivo se rechaza: la tablet nunca sale del cuerpo', async () => {
+    const doc = await prisma.document.create({ data: { tenantId: t.tenant.id, originPc: 'PC', filename: 'h.pdf', pdfFilePath: null } });
+    const claim = await api().post(`/api/documents/${doc.id}/claim`).set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${nurse}`)
+      .send({ tabletId: 'TAB-ANTIGUA' });
+    expect(claim.status).toBe(403);
+    expect(claim.body.code).toBe('DEVICE_TOKEN_REQUIRED');
+    expect((await prisma.document.findUniqueOrThrow({ where: { id: doc.id } })).lockedByTabletId).toBeNull();
   });
 
   it('desde la tablet que lo reclamó sí se firma', async () => {

@@ -5,7 +5,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor, jsonOf, jsonRead } from '../helpers';
-import { encryptLikeTablet, PEN_EVIDENCE, initTestServerKey } from '../biometric-helpers';
+import { encryptLikeTablet, PEN_EVIDENCE, addTestCustodyKey } from '../biometric-helpers';
 import { sha256Hex, type BiometricBinding } from '../../services/biometric-binding';
 import { TsaService } from '../../services/tsa.service';
 import type { EvidenceRecord } from '../../services/evidence-sheet';
@@ -77,8 +77,8 @@ describe('A6 · CSV en la firma y verificación pública', () => {
     process.env.PUBLIC_BASE_URL = 'https://firma.hospital.local';
     keysDir = fs.mkdtempSync(path.join(os.tmpdir(), 'a6-keys-'));
     process.env.BIOMETRIC_KEYS_DIR = keysDir;
-    initTestServerKey();
     t = await makeTenant();
+    await addTestCustodyKey(t.tenant.id);
     await makeUser(t.tenant.id, 'nurse', { operatorId: 'ENF-A6', pin: '8642' });
     nurse = await sessionFor(t.tenant, t.password, 'ENF-A6', '8642');
     tablet = deviceTokenOf(nurse);

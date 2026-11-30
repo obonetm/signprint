@@ -24,10 +24,7 @@ export interface SignaturePayload {
   version: number;
   /** Registro biométrico de todos los campos de firma (null si no hay trazos). Se cifra antes de salir. */
   biometric: BiometricRecord | null;
-  /**
-   * Sin contexto (documento reclamado antes de A2 o PDF aún sin hash) se envía un sobre v1;
-   * el servidor solo lo acepta si el reclamo no tiene nonce.
-   */
+  /** Vinculación al documento (nonce del reclamo y hash del PDF). Sin ella no se puede enviar biometría (A2). */
   bindingContext: BindingContext | null;
   /** A3: justificación para firmar por debajo del nivel mínimo (solo si la plantilla lo permite). */
   evidenceJustification?: string;
@@ -41,11 +38,13 @@ export interface SignaturePayload {
   consentDecision?: ReturnType<typeof toConsentPayload>;
 }
 
-/** Cifra el registro, vinculado al documento si hay contexto. El binding también va dentro del registro. */
+/** Cifra el registro vinculado al documento (sobre v2). El binding también va dentro del registro. */
 async function encryptRecord(documentId: string, payload: SignaturePayload): Promise<string | undefined> {
   const { biometric, bindingContext, elements } = payload;
   if (!biometric) return undefined;
-  if (!bindingContext) return encryptBiometricData(biometric);
+  if (!bindingContext) {
+    throw new Error('No se pudo vincular la firma al documento. Cierre el documento, ábralo de nuevo y vuelva a firmar.');
+  }
 
   const signatureSha256 = await signatureHashes(elements);
   // A3: un resumen por imagen de firma, en el mismo orden (useDocumentEditor captura en ese orden)
@@ -94,28 +93,6 @@ export async function requestSignatureSync(): Promise<void> {
     });
   }
   (registration.active ?? navigator.serviceWorker.controller)?.postMessage({ type: 'SYNC_SIGNATURES' });
-}
-
-/**
- * ADR-0016: firmas guardadas por una versión anterior (cuerpo y JWT en claro). Se sellan en cuanto la tablet tiene la
- * clave de la cola y se borra la copia en claro. Si no se puede (sin clave aún), se quedan como estaban y el service
- * worker las sigue enviando por la ruta antigua. No lanza.
- */
-export async function sealLegacyPending(): Promise<number> {
-  let sealedCount = 0;
-  const legacy = await db.pendingMutations.filter(m => !m.sealed && !!m.payload && !!m.authToken && !!m.tenantId).toArray().catch(() => []);
-  for (const m of legacy) {
-    try {
-      const envelope = await sealForServer(m.tenantId!, m.documentId, m.authToken!, JSON.parse(m.payload) as unknown);
-      // undefined borra el campo en Dexie: no queda el JWT ni el operador en claro
-      await db.pendingMutations.update(m.localId!, { sealed: JSON.stringify(envelope), payload: '', authToken: undefined, operatorId: undefined });
-      sealedCount++;
-    } catch (err) {
-      console.warn('[SignatureSyncService] No se pudo sellar una firma antigua; se enviará por la ruta anterior.', err);
-      break; // sin clave: las demás fallarían igual
-    }
-  }
-  return sealedCount;
 }
 
 export class SignatureSyncService {

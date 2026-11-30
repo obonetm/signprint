@@ -132,8 +132,8 @@ async function seedInitialDataUnscoped(prisma: DbClient, options: SeedOptions = 
 }
 
 /**
- * Detecta instalaciones antiguas que siguen con las credenciales por defecto conocidas
- * (admin1234 / PIN 1234). No las cambia: avisa para que IT las rote.
+ * Detecta cuentas con las credenciales conocidas de los datos de demostración (admin1234 / PIN 1234), por ejemplo
+ * un servidor real arrancado con SEED_DEMO. No las cambia: avisa para que IT las rote.
  */
 async function detectDefaultCredentialsUnscoped(prisma: DbClient): Promise<string[]> {
   const warnings: string[] = [];

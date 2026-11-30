@@ -14,7 +14,6 @@ import { newTabletId } from './device-token.service';
  *   valer sin cambiar la contraseña del departamento) o dar de BAJA un equipo.
  * - Pads de firma y puestos (C2–C4) se registran a mano y se emparejan pad ↔ puesto.
  * - La hoja de evidencias identifica la tablet por su nombre y nº de serie, no solo por el `tid`.
- * - Tablets con tokens anteriores a C1 (tid sin registro) siguen funcionando.
  */
 
 export const DEVICE_STATUSES = ['ACTIVE', 'BLOCKED', 'RETIRED'] as const;
@@ -43,9 +42,8 @@ export async function registerTabletLogin(tenantId: string, presentedId: unknown
   return id;
 }
 
-/** ¿Puede usarse este tid? true si está activo o no está registrado (tokens anteriores a C1). Con caché corta. */
-export async function isTabletUsable(tenantId: string, tid: string | undefined): Promise<boolean> {
-  if (!tid) return true;
+/** ¿Puede usarse este tid? Solo si está registrado en el inventario del departamento y activo. Con caché corta. */
+export async function isTabletUsable(tenantId: string, tid: string): Promise<boolean> {
   const key = `${tenantId}:${tid}`;
   const cached = statusCache.get(key);
   let status: string | null;
@@ -59,7 +57,7 @@ export async function isTabletUsable(tenantId: string, tid: string | undefined):
       await prisma.device.update({ where: { id: tid }, data: { lastSeenAt: new Date() } }).catch(() => {});
     }
   }
-  return status === null || status === 'ACTIVE';
+  return status === 'ACTIVE';
 }
 
 /** Texto de la tablet para la hoja de evidencias: «Nombre (Fabricante Modelo, nº serie X) · TABLET-…». */

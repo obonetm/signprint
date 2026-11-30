@@ -2,7 +2,7 @@ import '../test-db';
 import fs from 'fs';
 import path from 'path';
 import { removeTestDb } from '../test-db';
-import { api, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
+import { api, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor, deviceTokenOf } from '../helpers';
 import { SocketService, toDocumentEvent } from '../../services/socket.service';
 import type { Test } from 'supertest';
 
@@ -84,7 +84,7 @@ describe('filtro por grupo de quiosco y payloads mínimos de socket', () => {
   describe('payloads de los eventos de documento', () => {
     it('document:locked y la liberación (document:updated) llevan solo id, estado y grupo', async () => {
       const d = await doc({ deviceGroup: 'Consulta_2' });
-      expect((await as(nurse, api().post(`/api/documents/${d.id}/claim`)).send({ tabletId: 'TAB-1' })).status).toBe(200);
+      expect((await as(nurse, api().post(`/api/documents/${d.id}/claim`)).set('X-Device-Token', deviceTokenOf(nurse)).send({ tabletId: 'TAB-1' })).status).toBe(200);
       expect(lastEmit()).toMatchObject({ event: 'document:locked', payload: { id: d.id, status: 'PROCESSING', deviceGroup: 'Consulta_2' } });
       expectMinimal(lastEmit().payload);
 

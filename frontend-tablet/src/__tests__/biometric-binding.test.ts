@@ -100,16 +100,4 @@ describe('vinculación del vector biométrico (A2)', () => {
     await expect(decrypt(token, privateKey)).rejects.toThrow();
   });
 
-  it('sin binding sigue generando el sobre v1 (documentos reclamados antes de A2)', async () => {
-    const { privateKey, pem } = await makeKeyPair();
-    apiGet.mockResolvedValue({ data: { keyId: 'k1', pem } });
-    vi.resetModules();
-    const { encryptBiometricData } = await import('../lib/crypto');
-
-    const token = await encryptBiometricData({ firma: 1 });
-    const env = JSON.parse(atob(token));
-    expect(env.v).toBeUndefined();
-    expect(env.binding).toBeUndefined();
-    await expect(decrypt(token, privateKey)).resolves.toEqual({ firma: 1 });
-  });
 });

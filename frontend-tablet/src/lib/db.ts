@@ -20,10 +20,7 @@ export interface PendingMutation {
   documentId: string;
   /** Type of mutation */
   type: MutationType;
-  /**
-   * Solo mutaciones antiguas (anteriores a ADR-0016): el cuerpo de la firma en claro. Las nuevas lo llevan vacío y
-   * todo va en `sealed`. Las antiguas se sellan al volver la red (`sealLegacyPending`).
-   */
+  /** Siempre vacío: la firma va en `sealed` (el campo se conserva por compatibilidad con el esquema de Dexie). */
   payload: string;
   /** ADR-0016: sobre sellado para el servidor (JSON de SealedEnvelope). La tablet no puede abrirlo. */
   sealed?: string;
@@ -33,9 +30,7 @@ export interface PendingMutation {
   retries: number;
   /** Departamento al que pertenece la mutación (el Service Worker no puede leer localStorage) */
   tenantId?: string;
-  /** Profesional que firmó: su token es el único que puede reenviar la firma (el servidor lo exige) */
-  operatorId?: string;
-  /** JWT con el que reenviar la mutación; la página lo renueva al volver a iniciar sesión */
+  /** Antiguo: los conflictos de versiones previas pueden conservarlo; ya no se escribe. */
   authToken?: string;
   /** Token de dispositivo de ESTA tablet: la firma solo se acepta desde la tablet que reclamó (H-2) */
   deviceToken?: string;
@@ -82,20 +77,6 @@ class ClinicSignDB extends Dexie {
 /** Singleton database instance */
 export const db = new ClinicSignDB();
 
-/** ¿La mutación es antigua (anterior a ADR-0016), con la firma y el JWT en claro? */
-export const isLegacyMutation = (m: PendingMutation): boolean => !m.sealed;
-
-/**
- * Al cerrar sesión (M5-a): las firmas SELLADAS se conservan y se envían al volver la red aunque cambie el turno
- * (ADR-0016): no contienen nada legible. Solo se borran las antiguas en claro (llevan el JWT del profesional) y los
- * JWT que quedaran en conflictos. El token de dispositivo se conserva: es del departamento, no de la persona.
- */
-export async function clearSessionOfflineData(): Promise<void> {
-  await db.transaction('rw', db.pendingMutations, db.conflictMutations, async () => {
-    await db.pendingMutations.filter(isLegacyMutation).delete();
-    await db.conflictMutations.toCollection().modify(m => { delete m.authToken; });
-  });
-}
 
 /** T-07.5: tablet bloqueada o dada de baja: se borra toda la cola local (pendientes y conflictos). */
 export async function wipeOfflineQueue(): Promise<void> {
