@@ -270,3 +270,12 @@ def test_probar_conexion_con_raiz_que_no_corresponde(shared_pki, test_client, tr
 def test_probar_conexion_exige_clave_del_motor(anon_client):
     res = anon_client.post("/api/tsa/test", json={"tsa": {"url": "https://tsa.example"}})
     assert res.status_code == 401
+
+
+def test_health_informa_de_la_tsa_del_entorno(test_client, monkeypatch):
+    """ADR-0017: el backend avisa a IT si no hay TSA ni en la pantalla ni en el entorno del motor."""
+    monkeypatch.setenv("ENABLE_TSA", "false")
+    assert test_client.get("/health").json()["tsa_env"] is False
+    monkeypatch.setenv("ENABLE_TSA", "true")
+    monkeypatch.setenv("TSA_URLS", "https://tsa.example/tsr")
+    assert test_client.get("/health").json()["tsa_env"] is True

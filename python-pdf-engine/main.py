@@ -1091,6 +1091,14 @@ def revocation_form(body: RevocationRequest) -> Response:
 # ── Health check ───────────────────────────────────────────────────────────
 
 
+def _env_tsa_configured() -> bool:
+    try:
+        settings = current_settings()
+    except Exception:  # noqa: BLE001 — /health no debe fallar por la configuración
+        return False
+    return bool(settings.enable_tsa and settings.tsa_url_list)
+
+
 @app.get("/health", summary="Health check del servicio")
 async def health_check() -> dict:
     return {
@@ -1100,6 +1108,8 @@ async def health_check() -> dict:
         "pdf_library": f"pypdf {pypdf.__version__} + reportlab {reportlab.Version}",
         # SEC-9: el backend marca el servicio como degradado y avisa a IT mientras sea true
         "dev_cert": DEV_CERT_ACTIVE,
+        # ADR-0017: hay TSA en el entorno del motor (ENABLE_TSA/TSA_URLS); la de la pantalla la conoce el backend
+        "tsa_env": _env_tsa_configured(),
         "timestamp": datetime.now(tz=timezone.utc).isoformat(),
     }
 

@@ -22,6 +22,10 @@ pydantic-settings (ver docs/historial-tareas/T-00.7b.md).
 | `PADES_ALLOW_FETCHING` | `true` | `true` o `false` |
 | `PADES_TRUST_ROOTS_FILE` | vacío | Si está, debe contener certificados legibles (PEM o DER) |
 
+ADR-0017: la TSA (con credenciales) y sus raíces se configuran normalmente en la pantalla de SuperAdmin y llegan en
+cada petición (`tsa_config`, ver tsa_client.py). Si llegan, mandan sobre `ENABLE_TSA`/`TSA_URLS`; sus raíces se suman a
+las de `PADES_TRUST_ROOTS_FILE`.
+
 Fuera de este módulo, a propósito: `LOG_LEVEL` (engine_logging.py; se configura antes que nada para que los
 avisos de la carga salgan ya redactados; un valor desconocido es `info`, como en el backend) y `ENGINE_HOST`
 (solo al lanzar `python main.py`; en Docker escucha `uvicorn --host 0.0.0.0`).
