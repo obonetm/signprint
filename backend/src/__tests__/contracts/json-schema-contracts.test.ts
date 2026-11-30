@@ -59,7 +59,7 @@ afterAll(async () => { await prisma.$disconnect(); removeTestDb(); });
 
 describe('Contratos JSON Schema · estructura', () => {
   it('hay esquemas vigentes', () => {
-    expect(vigentes.map(f => path.basename(f))).toEqual(['audit-event.schema.json', 'biometric-envelope-v2.schema.json', 'webhook-delivery.schema.json']);
+    expect(vigentes.map(f => path.basename(f))).toEqual(['audit-event.schema.json', 'audit-export.schema.json', 'biometric-envelope-v2.schema.json', 'webhook-delivery.schema.json']);
   });
 
   it.each(vigentes.map(f => [path.relative(CONTRACTS, f), f]))('%s: draft 2020-12, $id único, estado vigente', (_name, file) => {
