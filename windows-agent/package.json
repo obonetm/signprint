@@ -29,6 +29,6 @@
     "winston-daily-rotate-file": "^5.0.0"
   },
   "devDependencies": {
-    "@yao-pkg/pkg": "^6.26.0"
+    "@yao-pkg/pkg": "^6.26.1"
   }
 }
