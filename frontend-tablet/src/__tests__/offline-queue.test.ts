@@ -2,7 +2,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../lib/api', () => ({ default: { get: vi.fn() }, API_BASE: '' }));
 
-import { cachedOfflineQueueKey, offlineAad, sealForServer, OFFLINE_ENVELOPE_ALG } from '../lib/offline-queue';
+import { cachedOfflineQueueKey, offlineAad, offlineSignBlockReason, sealForServer, OFFLINE_ENVELOPE_ALG } from '../lib/offline-queue';
+import { recordServerDate, serverClockState } from '../lib/server-clock';
 
 /**
  * ADR-0016 (T-07.1): la tablet sella cada firma pendiente para el servidor. Aquí se abre el sobre con la clave privada
@@ -71,5 +72,43 @@ describe('ADR-0016 · cola sellada para el servidor', () => {
     expect(cachedOfflineQueueKey()).toBeNull();
     await expect(sealForServer('tenant-1', 'doc-1', 'jwt', BODY)).rejects.toThrow(/no está preparada/);
     localStorage.setItem('offline_queue_key', saved!);
+  });
+});
+
+describe('T-07.2/T-07.4 · límites de la firma sin conexión', () => {
+  const NOW = Date.parse('2026-11-30T10:00:00Z');
+  const fresh = { skewMs: 0, lastContactAt: NOW - 60_000 };
+
+  it('mide el desfase con la cabecera Date del servidor; una cabecera inválida no cambia nada', () => {
+    localStorage.removeItem('server_clock');
+    recordServerDate('Mon, 30 Nov 2026 10:07:00 GMT', NOW);
+    expect(serverClockState()).toEqual({ skewMs: 7 * 60_000, lastContactAt: NOW });
+    recordServerDate('no es una fecha', NOW + 1000);
+    recordServerDate(undefined, NOW + 1000);
+    expect(serverClockState()).toEqual({ skewMs: 7 * 60_000, lastContactAt: NOW });
+  });
+
+  it('se puede firmar sin conexión con reloj ajustado, contacto reciente y sitio en la cola', () => {
+    expect(offlineSignBlockReason(0, fresh, NOW)).toBeNull();
+    expect(offlineSignBlockReason(19, { skewMs: -4 * 60_000, lastContactAt: NOW - 11 * 3600_000 }, NOW)).toBeNull();
+  });
+
+  it('desfase de más de 5 min → firma sin conexión desactivada', () => {
+    expect(offlineSignBlockReason(0, { ...fresh, skewMs: 6 * 60_000 }, NOW)).toMatch(/reloj de la tablet difiere 6 min/);
+    expect(offlineSignBlockReason(0, { ...fresh, skewMs: -6 * 60_000 }, NOW)).toMatch(/difiere 6 min/);
+  });
+
+  it('sin medida del reloj o más de 12 h sin contactar con el servidor → no', () => {
+    expect(offlineSignBlockReason(0, null, NOW)).toMatch(/no ha podido comprobar su hora/);
+    expect(offlineSignBlockReason(0, { skewMs: 0, lastContactAt: NOW - 13 * 3600_000 }, NOW)).toMatch(/más de 12 h sin conectar/);
+  });
+
+  it('cola llena (20 por defecto, o lo que diga el servidor) → no', () => {
+    expect(offlineSignBlockReason(20, fresh, NOW)).toMatch(/máximo 20/);
+    const saved = localStorage.getItem('offline_queue_key')!;
+    localStorage.setItem('offline_queue_key', JSON.stringify({ ...JSON.parse(saved), limits: { maxSignatures: 5, maxHours: 8, maxClockSkewMs: 300_000 } }));
+    expect(offlineSignBlockReason(5, fresh, NOW)).toMatch(/máximo 5/);
+    expect(offlineSignBlockReason(0, { skewMs: 0, lastContactAt: NOW - 9 * 3600_000 }, NOW)).toMatch(/más de 8 h/);
+    localStorage.setItem('offline_queue_key', saved);
   });
 });

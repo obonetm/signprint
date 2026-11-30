@@ -12,15 +12,61 @@
 
 import api from './api';
 import { MIN_ACCEPTED_RSA_BITS } from './crypto';
+import type { ServerClockState } from './server-clock';
 
 const STORAGE_KEY = 'offline_queue_key';
 export const OFFLINE_ENVELOPE_ALG = 'RSA-OAEP-256+A256GCM';
 export const OFFLINE_ENVELOPE_VERSION = 1;
 
+/** T-07.2/T-07.4: límites de la cola que fija el servidor (GET /api/documents/offline-key). */
+export interface OfflineQueueLimits {
+  maxSignatures: number;
+  maxHours: number;
+  maxClockSkewMs: number;
+}
+
+/** Si el servidor no los envía (versión anterior), los mismos valores por defecto que el backend. */
+export const DEFAULT_OFFLINE_LIMITS: OfflineQueueLimits = { maxSignatures: 20, maxHours: 12, maxClockSkewMs: 5 * 60_000 };
+
 export interface OfflineQueueKey {
   keyId: string;
   alg: string;
   publicKeyPem: string;
+  limits?: OfflineQueueLimits;
+}
+
+const positive = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
+
+/** Límites guardados con la clave (o los de por defecto). */
+export function offlineQueueLimits(key: OfflineQueueKey | null = cachedOfflineQueueKey()): OfflineQueueLimits {
+  const l = key?.limits;
+  return {
+    maxSignatures: positive(l?.maxSignatures) ? l.maxSignatures : DEFAULT_OFFLINE_LIMITS.maxSignatures,
+    maxHours: positive(l?.maxHours) ? l.maxHours : DEFAULT_OFFLINE_LIMITS.maxHours,
+    maxClockSkewMs: positive(l?.maxClockSkewMs) ? l.maxClockSkewMs : DEFAULT_OFFLINE_LIMITS.maxClockSkewMs,
+  };
+}
+
+/**
+ * T-07.2/T-07.4: motivo por el que la tablet NO debe guardar ahora una firma sin conexión, o null si puede.
+ * La comprobación definitiva la hace el servidor al recibirla; esto evita que el profesional firme algo que se rechazará.
+ */
+export function offlineSignBlockReason(pendingCount: number, clock: ServerClockState | null, now: number = Date.now()): string | null {
+  const key = cachedOfflineQueueKey();
+  if (!key) return 'La firma sin conexión no está preparada en esta tablet: conéctela a la red e inicie sesión una vez para activarla.';
+  const limits = offlineQueueLimits(key);
+  if (!clock) return 'La tablet no ha podido comprobar su hora con el servidor: conéctela a la red antes de firmar sin conexión.';
+  if (Math.abs(clock.skewMs) > limits.maxClockSkewMs) {
+    const minutes = Math.round(Math.abs(clock.skewMs) / 60_000);
+    return `El reloj de la tablet difiere ${minutes} min del servidor: la firma sin conexión está desactivada. Avise a IT para corregir la hora.`;
+  }
+  if (now - clock.lastContactAt > limits.maxHours * 3600_000) {
+    return `La tablet lleva más de ${limits.maxHours} h sin conectar con el servidor: conéctela a la red para seguir firmando.`;
+  }
+  if (pendingCount >= limits.maxSignatures) {
+    return `Ya hay ${pendingCount} firmas guardadas sin conexión (máximo ${limits.maxSignatures}): conecte la tablet a la red para enviarlas antes de firmar más.`;
+  }
+  return null;
 }
 
 export interface SealedEnvelope {
