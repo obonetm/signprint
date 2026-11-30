@@ -5,7 +5,7 @@ import { appendAuditEntry, currentAuditTransactionTenant, type AuditEventType } 
 import { DOCUMENT_STATUS, ROLES, type DocumentStatus } from '../constants';
 
 /**
- * Máquina de estados del documento (T-00.6, Anexo A de docs/PLAN_REMEDIACION.md).
+ * Máquina de estados del documento (T-00.6; especificación en docs/contracts/estados-documento.md).
  *
  * ÚNICO lugar del backend que escribe `Document.status` (y que crea documentos, porque crear fija el estado
  * inicial). El resto del código cambia el estado con `transition()` y crea con `createDocument()`; el test
@@ -18,10 +18,10 @@ import { DOCUMENT_STATUS, ROLES, type DocumentStatus } from '../constants';
  *      la lectura y la escritura no se toca nada y devuelve `null`, para que quien llama responda como hasta ahora;
  *   3. añade el evento de auditoría a la cadena de hash del departamento, en la misma transacción.
  *
- * Alcance: modela los estados y transiciones que el código usa hoy. Los estados del Anexo A que dependen de
+ * Alcance: modela los estados y transiciones que el código usa hoy. Los estados de la especificación que dependen de
  * tareas futuras o de ADR no aceptados (RECIBIDO/PENDIENTE_IDENTIFICACION, CONFLICTO, SELLANDO,
  * PENDIENTE_SELLO_TIEMPO, ERROR_SELLADO, ENTREGADO, RECHAZADO y PURGADO como estados) NO están aquí: ver
- * docs/historial-tareas/T-00.6.md y la subsección «Estado real» del Anexo A. Un estado nuevo exige un ADR.
+ * docs/historial-tareas/T-00.6.md y el «Estado real» de docs/contracts/estados-documento.md. Un estado nuevo exige un ADR.
  *
  * Esquema: `Document.status` es un enum de PostgreSQL (`DocumentStatus`, migración 0003) con los valores de
  * `DOCUMENT_STATUS`; la BD rechaza cualquier otro valor y un test compara ambas listas. Esto es una red de
@@ -32,9 +32,9 @@ import { DOCUMENT_STATUS, ROLES, type DocumentStatus } from '../constants';
 // ── Estados ─────────────────────────────────────────────────────────────────
 // Los valores se declaran una sola vez en `constants.ts` (`DOCUMENT_STATUS`, Q2): no tiene dependencias, lo
 // importa medio backend y el frontend lleva un espejo comprobado por test. Aquí se reexportan como el enum del
-// dominio. Los valores son los de la BD, la API v1 y los webhooks: no se renombran a los del Anexo A.
+// dominio. Los valores son los de la BD, la API v1 y los webhooks: no se renombran a los de la especificación.
 
-/** Estados del documento. Correspondencia con el Anexo A en la subsección «Estado real» del plan. */
+/** Estados del documento. Correspondencia con la especificación en su «Estado real» (docs/contracts/estados-documento.md). */
 export const DocumentState = DOCUMENT_STATUS;
 export type DocumentState = DocumentStatus;
 
@@ -152,27 +152,27 @@ export interface DocumentTransitionRule {
 const { AGENT, INTEGRATION, PROFESSIONAL, ADMINISTRATIVE, IT, SYSTEM } = DocumentActorKind;
 
 /**
- * Transiciones permitidas. Las marcadas «Dn» no están en el Anexo A: el ADR-0009 (issue #11) las acepta como
+ * Transiciones permitidas. Las marcadas «Dn» no están en la especificación: el ADR-0009 (issue #11) las acepta como
  * comportamiento del producto. D3 (IT no reclama) ya está aplicada. Detalle en docs/historial-tareas/T-00.6.md.
  */
 export const DOCUMENT_TRANSITIONS: readonly DocumentTransitionRule[] = [
-  // Anexo A «PDF subido por agente o API → RECIBIDO». D7: también sube el panel (cualquier rol de USER_ROLES).
+  // Especificación «PDF subido por agente o API → RECIBIDO». D7: también sube el panel (cualquier rol de USER_ROLES).
   // PENDING agrupa RECIBIDO, PENDIENTE_IDENTIFICACION y LISTO_PARA_FIRMA hasta T-04.1.
   { from: null, event: DocumentEvent.UPLOAD, to: DocumentState.PENDING, actors: [AGENT, INTEGRATION, PROFESSIONAL, ADMINISTRATIVE, IT], auditEventType: 'DOCUMENT_RECEIVED' },
   // D6: el documento de revocación B5 lo genera el servidor a petición de un profesional o IT.
   { from: null, event: DocumentEvent.CREATE_REVOCATION, to: DocumentState.PENDING, actors: [PROFESSIONAL, IT], auditEventType: 'DOCUMENT_RECEIVED' },
-  // Anexo A «abierto en tablet y paciente confirmado → EN_FIRMA» (profesional). D3 (ADR-0009): IT no reclama documentos
+  // Especificación «abierto en tablet y paciente confirmado → EN_FIRMA» (profesional). D3 (ADR-0009): IT no reclama documentos
   // para firma; los ve en la vista previa de solo lectura de la tablet (DocumentPreview), que no los bloquea.
   { from: DocumentState.PENDING, event: DocumentEvent.CLAIM, to: DocumentState.PROCESSING, actors: [PROFESSIONAL], auditEventType: 'DOCUMENT_LOCKED' },
-  // Anexo A «cerrado sin firmar → LISTO_PARA_FIRMA» (profesional). D2: IT puede liberar el bloqueo de otro.
+  // Especificación «cerrado sin firmar → LISTO_PARA_FIRMA» (profesional). D2: IT puede liberar el bloqueo de otro.
   { from: DocumentState.PROCESSING, event: DocumentEvent.RELEASE, to: DocumentState.PENDING, actors: [PROFESSIONAL, IT], auditEventType: 'DOCUMENT_UNLOCKED' },
-  // D1: bloqueo abandonado, lo libera el cron. No está en el Anexo A.
+  // D1: bloqueo abandonado, lo libera el cron. No está en la especificación.
   { from: DocumentState.PROCESSING, event: DocumentEvent.RELEASE_STALE_LOCK, to: DocumentState.PENDING, actors: [SYSTEM], auditEventType: 'DOCUMENT_UNLOCKED' },
-  // Anexo A «firma recibida con versión y hash correctos → FIRMADO» (dispositivo). D9: hoy la provoca la sesión
+  // Especificación «firma recibida con versión y hash correctos → FIRMADO» (dispositivo). D9: hoy la provoca la sesión
   // del profesional firmante con el token de la tablet que reclamó (H-2). Firma y sellado son síncronos: el
-  // documento llega ya sellado (Anexo A SELLADO). D8: la negativa del paciente (B4) también acaba aquí.
+  // documento llega ya sellado (SELLADO en la especificación). D8: la negativa del paciente (B4) también acaba aquí.
   { from: DocumentState.PROCESSING, event: DocumentEvent.SIGN, to: DocumentState.COMPLETED, actors: [PROFESSIONAL], auditEventType: 'DOCUMENT_SIGNED' },
-  // Anexo A «anulación → ANULADO» (profesional, IT). Hoy no anula el profesional: solo IT desde el panel y
+  // Especificación «anulación → ANULADO» (profesional, IT). Hoy no anula el profesional: solo IT desde el panel y
   // (D4) la integración por la API v1, esta solo si nadie lo tiene abierto.
   // ADR-0010: sellado pendiente (TSA caída) y error de sellado (autovalidación)
   { from: DocumentState.PROCESSING, event: DocumentEvent.SEAL_PENDING, to: DocumentState.PENDING_TIMESTAMP, actors: [PROFESSIONAL], auditEventType: 'DOCUMENT_SEAL_PENDING' },
@@ -182,7 +182,7 @@ export const DOCUMENT_TRANSITIONS: readonly DocumentTransitionRule[] = [
   { from: DocumentState.SEAL_ERROR, event: DocumentEvent.SEAL_RETRY, to: DocumentState.PENDING_TIMESTAMP, actors: [IT], auditEventType: 'DOCUMENT_SEAL_RETRY' },
   { from: DocumentState.PENDING, event: DocumentEvent.CANCEL, to: DocumentState.CANCELLED, actors: [IT, INTEGRATION], auditEventType: 'DOCUMENT_CANCELLED' },
   { from: DocumentState.PROCESSING, event: DocumentEvent.CANCEL, to: DocumentState.CANCELLED, actors: [IT], auditEventType: 'DOCUMENT_CANCELLED' },
-  // D5: caducidad B6 en dos fases (marcar, borrar el PDF, cerrar). Ni los estados ni los eventos están en el Anexo A.
+  // D5: caducidad B6 en dos fases (marcar, borrar el PDF, cerrar). Ni los estados ni los eventos están en la especificación.
   { from: DocumentState.PENDING, event: DocumentEvent.MARK_EXPIRED, to: DocumentState.MARKING_FOR_DELETION, actors: [SYSTEM], auditEventType: 'DOCUMENT_EXPIRING' },
   { from: DocumentState.MARKING_FOR_DELETION, event: DocumentEvent.EXPIRE, to: DocumentState.EXPIRED, actors: [SYSTEM], auditEventType: 'DOCUMENT_EXPIRED' },
 ];

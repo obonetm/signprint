@@ -222,12 +222,19 @@ describe('T-03.7 · TSA configurable desde la pantalla (ADR-0017)', () => {
       const auth = (r: ReturnType<ReturnType<typeof api>['post']>) => r.set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${nurse}`).set('X-Device-Token', deviceTokenOf(nurse));
       const claim = await auth(api().post(`/api/documents/${doc.id}/claim`)).send({ tabletId: 'TAB-T037' });
       expect(claim.status).toBe(200);
-      fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(new Response(Buffer.from('%PDF-1.7 /ByteRange firmado'), {
-        status: 200, headers: { 'Content-Type': 'application/pdf', 'X-Timestamp-Status': timestampStatus, 'X-Pades-Level': timestampStatus === 'stamped' ? 'B-LT' : 'B-B' },
-      }));
+      // Guardar la TSA lanza en segundo plano el sello posterior (renew-archive-timestamp), que puede coincidir con
+      // esta firma: cada llamada recibe su propia respuesta (un cuerpo solo se lee una vez) y el formulario se toma
+      // de la llamada de sellado (flatten), no de la primera que llegue.
+      fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async (url) => (String(url).endsWith('/api/pdf/flatten')
+        ? new Response(Buffer.from('%PDF-1.7 /ByteRange firmado'), {
+          status: 200, headers: { 'Content-Type': 'application/pdf', 'X-Timestamp-Status': timestampStatus, 'X-Pades-Level': timestampStatus === 'stamped' ? 'B-LT' : 'B-B' },
+        })
+        : new Response('sin TSA', { status: 409 })));
       const signed = await auth(api().post(`/api/documents/${doc.id}/sign`)).send({ elements: ELEMENTS, version: claim.body.document.version });
       expect(signed.status).toBe(200);
-      const form = (fetchSpy.mock.calls[0][1] as RequestInit).body as FormData;
+      const sealCall = fetchSpy.mock.calls.find(([url]) => String(url).endsWith('/api/pdf/flatten'));
+      expect(sealCall).toBeDefined();
+      const form = (sealCall![1] as RequestInit).body as FormData;
       fetchSpy.mockRestore(); fetchSpy = undefined;
       return { doc: await prisma.document.findUniqueOrThrow({ where: { id: doc.id } }), form };
     }

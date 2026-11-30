@@ -120,13 +120,13 @@ La integración continua ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 
 ## Documentación
 
-- [Plan de remediación](docs/PLAN_REMEDIACION.md): estado de cada tarea, alcance del piloto, decisiones y riesgos.
+- [Pendientes](docs/PENDIENTES.md): lo que falta, para el piloto y después, y los riesgos.
 - [Pendientes para el piloto](docs/PILOTO_PENDIENTES.md): lo que deben hacer IT, el DPO y la dirección antes de empezar.
 - [Funcionalidades](docs/FUNCIONALIDADES.md): qué hace el producto e identificadores A1–F7 que citan el código y las guías.
 - [Auditoría de seguridad](docs/SECURITY_AUDIT.md) del 2026-10-27: tabla de hallazgos (C1–C4, H1–H8, M1–M11, B1–B6), todos corregidos, cuyos identificadores citan el código y los tests.
 - [Guía de despliegue para IT](docs/IT_DEPLOYMENT_GUIDE.md): red, secretos, certificados, copias, agentes, auditoría.
 - [Licencias de las dependencias](docs/LICENCIAS.md): inventario, licencias permitidas (sin copyleft fuerte desde el ADR-0008) y chequeo de la CI.
-- [Contratos de datos y API](docs/contracts/README.md): JSON Schema (sobre biométrico, auditoría, webhooks), OpenAPI 3.1 de la API v1 y lo que el Anexo B deja para el futuro; cambiarlos exige un ADR.
+- [Contratos de datos y API](docs/contracts/README.md): máquina de estados del documento, JSON Schema (sobre biométrico, auditoría, webhooks) y OpenAPI 3.1 de la API v1; cambiarlos exige un ADR.
 - [Guía de pruebas](docs/GUIA_PRUEBAS.md): niveles de prueba, de los tests automáticos a la tablet real, y lista de comprobación manual.
 - [Entorno de desarrollo](docs/DESARROLLO.md) (Docker en sesiones en la nube) y [guía de diseño de la tablet](docs/DISENO_TABLET.md).
 - [EIPD de la firma biométrica](docs/EIPD_FIRMA_BIOMETRICA.md) (borrador para el DPD) y [ceremonia de claves](docs/CEREMONIA_CLAVES.md) de la custodia biométrica.

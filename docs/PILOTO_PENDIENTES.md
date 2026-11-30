@@ -1,7 +1,7 @@
 # Pendientes para el piloto
 
-Estado a 2026-11-30. Son las tareas de personas (IT, DPO, Dirección) para arrancar el piloto; las de desarrollo y el
-alcance del piloto están en [PLAN_REMEDIACION.md](PLAN_REMEDIACION.md). **Bloqueante** = sin esto no se puede empezar el piloto. **Recomendado** = conviene tenerlo, pero el piloto puede arrancar sin ello.
+Estado a 2026-11-30. Son las tareas de personas (IT, DPO, Dirección) para arrancar el piloto; las de desarrollo están en
+[PENDIENTES.md](PENDIENTES.md). **Bloqueante** = sin esto no se puede empezar el piloto. **Recomendado** = conviene tenerlo, pero el piloto puede arrancar sin ello.
 
 Responsables: **Desarrollo** (equipo del producto), **IT** (sistemas del hospital), **DPO** (Delegado de Protección de Datos), **Dirección / Servicio** (servicio clínico del piloto).
 

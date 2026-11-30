@@ -6,7 +6,25 @@
 
 Fecha de las mediciones: 2026-11-28 · Escenarios: [`e2e-tests/load/`](../e2e-tests/load/README.md)
 
-Es la **referencia** con la que T-09.6 (CI nocturna) y el criterio de salida de la fase 1 («rendimiento no peor que la línea base en más de un 10 %») comparan. No es un dictamen de capacidad del hospital: se midió en un contenedor en la nube, sin nginx ni límites de recursos (ver «Entorno» y «Límites»).
+Es la **referencia** con la que se comparan las pruebas de carga (T-09.6): el rendimiento no debe empeorar más de un 10 %. No es un dictamen de capacidad del hospital: se midió en un contenedor en la nube, sin nginx ni límites de recursos (ver «Entorno» y «Límites»).
+
+## Objetivos no funcionales
+
+Propuestos para un hospital mediano (un servidor, hasta 150 tablets); hay que confirmarlos con el primer cliente. Los
+escenarios de `e2e-tests/load/` los usan como umbrales.
+
+| Métrica | Objetivo | Cómo se mide |
+| --- | --- | --- |
+| PDF impreso → visible en la tablet | p95 ≤ 3 s | k6 + marca de tiempo en auditoría |
+| Firma enviada → PDF sellado con TSA | p95 ≤ 5 s, p99 ≤ 10 s | k6 contra TSA simulada con 300 ms |
+| Tablets conectadas por servidor | 150 simultáneas | k6 WebSocket |
+| Carga sostenida | 30 documentos por minuto durante 1 h sin errores | k6 |
+| Tamaño máximo de PDF | 20 MB y 100 páginas | Test de límite en backend y motor |
+| Pérdida máxima de datos (RPO) | ≤ 15 min (hoy ~1 min con el WAL) | Archivado WAL + prueba de restauración |
+| Tiempo de recuperación (RTO) | ≤ 4 h con un servidor (ADR-0007) | Simulacro documentado |
+| Disponibilidad en horario asistencial | 99,5 % | Monitorización de `/api/health` |
+| Firma sin conexión | Hasta 12 h (ADR-0016) y el número de firmas que fije T-07.2 | E2E con red cortada |
+| Vulnerabilidades | 0 críticas o altas con arreglo disponible | `npm audit` y `pip-audit` en la CI |
 
 ## Qué se midió
 
@@ -31,9 +49,9 @@ Ejecuciones: `./run.sh all` (pdf-a-tablet, firma-sellado, tablets-websocket, car
 
 La primera ejecución completa se descartó: los escenarios de saturación dejaban peticiones en cola en el motor y contaminaban el siguiente. Desde entonces `run.sh` espera a que el motor y el backend queden ociosos antes de cada escenario.
 
-## Resultado por objetivo del plan
+## Resultado por objetivo
 
-| Objetivo (docs/PLAN_REMEDIACION.md) | Resultado | ¿Cumple? |
+| Objetivo | Resultado | ¿Cumple? |
 | --- | --- | --- |
 | PDF impreso → visible en la tablet, p95 ≤ 3 s | p95 **0,55 s** (p99 0,58 s) con 30 documentos/min y 10 tablets; p95 0,67 s con 150 tablets; p95 1,08 s con 600 | **Sí** (margen ×5) |
 | Firma → PDF sellado con TSA a 300 ms, p95 ≤ 5 s y p99 ≤ 10 s | A 30 firmas/min: p95 **1,35 s**, p99 **1,40 s**, 0 fallos. Hasta 2 firmas/s (120/min): p95 3,1 s, 0 fallos | **Sí** en carga normal; **se degrada a partir de ~2,5 firmas/s** |
