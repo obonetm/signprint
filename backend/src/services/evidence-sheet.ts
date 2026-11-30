@@ -31,7 +31,7 @@ export interface RevocationTarget {
 export const EVIDENCE_FORMAT = 'clinicsign-evidence';
 export const EVIDENCE_VERSION = 1;
 
-export type BiometricBindingStatus = 'bound' | 'legacy' | 'none';
+export type BiometricBindingStatus = 'bound' | 'none';
 
 export interface EvidenceRecord {
   format: typeof EVIDENCE_FORMAT;

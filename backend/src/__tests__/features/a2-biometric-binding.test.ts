@@ -6,7 +6,7 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
-import { encryptLikeTablet, FINGER_EVIDENCE, PEN_EVIDENCE, initTestServerKey, decryptLikeCustodian } from '../biometric-helpers';
+import { encryptLikeTablet, FINGER_EVIDENCE, PEN_EVIDENCE, addTestCustodyKey, decryptLikeCustodian } from '../biometric-helpers';
 import { bindingAad, hashNonce, sha256Hex, type BiometricBinding } from '../../services/biometric-binding';
 
 jest.mock('../../services/tsa.service', () => ({
@@ -29,8 +29,8 @@ describe('A2 · vector biométrico vinculado al documento', () => {
   beforeAll(async () => {
     keysDir = fs.mkdtempSync(path.join(os.tmpdir(), 'a2-keys-'));
     process.env.BIOMETRIC_KEYS_DIR = keysDir;
-    initTestServerKey();
     t = await makeTenant();
+    await addTestCustodyKey(t.tenant.id);
     await makeUser(t.tenant.id, 'nurse', { operatorId: 'ENF-A2', pin: '1357' });
     nurse = await sessionFor(t.tenant, t.password, 'ENF-A2', '1357');
     tablet = deviceTokenOf(nurse);
@@ -146,19 +146,20 @@ describe('A2 · vector biométrico vinculado al documento', () => {
     expect((await row(b.id)).status).toBe('PROCESSING');
   });
 
-  it('un sobre v1 (sin vinculación) en un reclamo con nonce → 422 BIOMETRIC_BINDING_REQUIRED', async () => {
+  it('un sobre sin vinculación (el antiguo v1) se rechaza con 400 y el documento sigue bloqueado', async () => {
     const d = await claimed();
     const res = await sign(d, await encryptLikeTablet(RECORD));
-    expect(res.status).toBe(422);
-    expect(res.body.code).toBe('BIOMETRIC_BINDING_REQUIRED');
+    expect(res.status).toBe(400);
+    expect((await row(d.id)).status).toBe('PROCESSING');
   });
 
-  it('un documento reclamado antes de A2 (sin nonce) admite el sobre v1 y la auditoría lo indica', async () => {
+  it('un documento bloqueado sin sesión de firma (sin nonce) no admite ningún sobre: 409', async () => {
     const tabletId = (jwt.decode(tablet) as { tid: string }).tid;
     const doc = await newDoc({ status: 'PROCESSING', lockedByTabletId: tabletId, lockedByOperatorId: 'ENF-A2', lockedAt: new Date() });
-    const res = await sign({ id: doc.id, version: doc.version }, await encryptLikeTablet(RECORD));
-    expect(res.status).toBe(200);
-    expect((await signedEntry(doc.id)).description).toContain('SIN vinculación (sobre v1');
+    const binding = bindingFor({ id: doc.id, nonce: 'N'.repeat(43) });
+    const res = await sign({ id: doc.id, version: doc.version }, await encryptLikeTablet(RECORD, binding));
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('SIGN_SESSION_MISMATCH');
   });
 
   it('sin vector biométrico la firma sigue siendo posible y la auditoría lo dice', async () => {

@@ -13,10 +13,8 @@ interface KeyRow {
 }
 
 interface CustodyStatus {
-  custody: 'escrow' | 'server' | 'none';
   active: KeyRow | null;
   history: KeyRow[];
-  serverKey: { keyId: string; privateKeyOnServer: boolean } | null;
   graceHours: number;
 }
 
@@ -59,7 +57,7 @@ export function BiometricCustodySettings() {
     }
   };
 
-  const inCustody = status?.custody === 'escrow';
+  const inCustody = !!status?.active;
 
   return (
     <div className="bg-surface-card rounded-xl border border-hairline p-8 md:p-10">
@@ -72,9 +70,8 @@ export function BiometricCustodySettings() {
             <h3 className="text-xl font-semibold text-ink">Custodia de la clave biométrica</h3>
             <p className="text-sm text-text-secondary">
               {status === null && 'No se pudo consultar el estado.'}
-              {status?.custody === 'escrow' && 'Los datos biométricos se cifran con la clave de custodia: el servidor no puede descifrarlos.'}
-              {status?.custody === 'server' && 'Se usa la clave del servidor: quien administre el servidor podría descifrar la biometría. Importe una clave de custodia.'}
-              {status?.custody === 'none' && 'No hay clave: no se pueden guardar datos biométricos de las firmas. Importe una clave de custodia.'}
+              {status && inCustody && 'Los datos biométricos se cifran con la clave de custodia: el servidor no puede descifrarlos.'}
+              {status && !inCustody && 'No hay clave: no se pueden guardar datos biométricos de las firmas. Importe una clave de custodia.'}
             </p>
           </div>
         </div>
@@ -82,11 +79,6 @@ export function BiometricCustodySettings() {
         {status?.active && (
           <p className="text-sm mb-2 text-text-primary">
             Vigente: <code>{status.active.keyId}</code>{status.active.label ? ` · ${status.active.label}` : ''} · desde {formatDate(status.active.createdAt)}
-          </p>
-        )}
-        {status?.serverKey?.privateKeyOnServer && (
-          <p className="text-sm mb-4 text-amber-600">
-            La clave privada del servidor sigue en el equipo. Siga el procedimiento «Custodia de la clave biométrica» de la guía de IT para repartirla y retirarla.
           </p>
         )}
 

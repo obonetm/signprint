@@ -1,12 +1,14 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useTenant } from '../contexts/TenantContext';
 import api from '../lib/api';
-import { db, clearSessionOfflineData, isLegacyMutation } from '../lib/db';
 import { clearSecretChangePending } from '../lib/secret-change';
 import { endOperatorSession, sessionStore } from '../lib/session';
 import { ROLES } from '../types';
 
-/** Borra Cache Storage y los datos offline ligados a la sesión (M5-a) */
+/**
+ * Borra Cache Storage al cerrar sesión (M5-a). Las firmas pendientes se conservan: van selladas para el servidor y no
+ * contienen nada legible (ADR-0016); se envían al volver la red aunque cambie el turno.
+ */
 async function clearSessionStorage(): Promise<void> {
   try {
     if ('caches' in window) {
@@ -15,11 +17,6 @@ async function clearSessionStorage(): Promise<void> {
     }
   } catch (err) {
     console.error('[Auth] Error borrando Cache Storage:', err);
-  }
-  try {
-    await clearSessionOfflineData();
-  } catch (err) {
-    console.error('[Auth] Error vaciando la cola offline:', err);
   }
 }
 
@@ -43,15 +40,6 @@ export function useAuth(onLogout?: () => void) {
   }, []);
 
   const handleLogout = useCallback(async (options?: { clearDepartment?: boolean }) => {
-    // ADR-0016: las firmas selladas se conservan al cerrar sesión y se envían solas al volver la red. Solo se perderían
-    // las de una versión anterior que aún estén en claro (sin clave de la cola): se avisa antes de borrarlas
-    const legacy = await db.pendingMutations.filter(isLegacyMutation).count().catch(() => 0);
-    if (legacy > 0 && !window.confirm(
-      `Hay ${legacy} firma(s) sin sincronizar guardadas con una versión anterior. Si cierra la sesión ahora se perderán.\n\n¿Cerrar sesión de todos modos?`
-    )) {
-      return;
-    }
-
     // Cierre en el servidor: invalida el token aunque alguien lo hubiera copiado (M5-b).
     // Sin red no se puede; el token caduca igualmente a las 4 h.
     if (sessionStore.get('auth_token') && sessionStore.get('current_operator_role') !== ROLES.SUPERADMIN) {

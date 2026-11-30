@@ -93,8 +93,9 @@ async function expirePendingDocumentsForTenant(tenantId: string, now: Date): Pro
 
 /**
  * Libera los bloqueos de firma abandonados: un documento en PROCESSING con `lockedAt` más antiguo que
- * el umbral (LOCK_TIMEOUT_MINUTES) vuelve a PENDING. Los PROCESSING sin `lockedAt` (anteriores a la
- * migración) también se consideran abandonados. Devuelve cuántos se han liberado.
+ * el umbral (LOCK_TIMEOUT_MINUTES) vuelve a PENDING. Un PROCESSING sin `lockedAt` (no debería existir: el reclamo
+ * siempre lo fija) también se considera abandonado, para que nunca quede bloqueado para siempre. Devuelve cuántos se
+ * han liberado.
  */
 async function releaseStaleLocksForTenant(tenantId: string, now: Date, timeoutMs: number): Promise<number> {
   const threshold = new Date(now.getTime() - timeoutMs);

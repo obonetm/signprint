@@ -105,7 +105,7 @@ export function assertBindingMatches(binding: BiometricBinding, expected: Bindin
   if (binding.documentId !== expected.documentId) {
     throw new AppError('El vector biométrico pertenece a otro documento.', 422, 'BIOMETRIC_BINDING_MISMATCH');
   }
-  if (expected.nonceHash !== null && hashNonce(binding.nonce) !== expected.nonceHash) {
+  if (expected.nonceHash === null || hashNonce(binding.nonce) !== expected.nonceHash) {
     throw new AppError('La sesión de firma ya no es válida (el documento se liberó o se volvió a abrir). Abra el documento de nuevo y vuelva a firmar.', 409, 'SIGN_SESSION_MISMATCH');
   }
   if (binding.documentSha256 !== expected.documentSha256) {

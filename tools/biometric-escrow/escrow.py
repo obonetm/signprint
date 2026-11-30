@@ -9,12 +9,9 @@ y hacen falta al menos K (por defecto 2 de 3: DPO, IT y notario/custodio) para r
 Comandos
   generate         Genera un par RSA-4096 (ADR-0001). Escribe la clave PÚBLICA (para importarla en el panel de IT)
                    y las N partes. La privada no se escribe nunca.
-  split-existing   Reparte una privada existente (la del servidor anterior a A5) y escribe su pública.
   rotate           Genera una clave nueva (como generate) y su registro de rotación firmado: prueba de posesión de
                    la nueva y, con --previous-share, aval de la anterior (historial de claves encadenado).
   verify-rotation  Comprueba un registro de rotación (y el aval de la clave anterior si se da su pública).
-  migrate-server-key  Todo el paso a custodia de la clave de un servidor anterior (T-01.1): reparte la privada,
-                   comprueba las partes, deja en la carpeta de claves solo su pública y borra la privada.
   inspect          Sin partes: muestra el registro de evidencias de un PDF firmado y comprueba su integridad.
   decrypt          Con ≥ K partes: descifra el vector biométrico de un PDF firmado, comprueba que está ligado
                    a ese documento y que el resumen de evidencia corresponde a las muestras, exporta las
@@ -22,8 +19,8 @@ Comandos
 
 Formatos compartidos con el servidor (no cambiar sin cambiar también backend/src/services/biometric-*.ts):
   keyId     = SHA-256 del SPKI DER de la clave pública, 16 primeros caracteres hex
-  sobre     = base64(JSON{ v?, keyId, encryptedKey, iv, ciphertext, binding? }); RSA-OAEP-SHA256 + AES-256-GCM
-  AAD (v2)  = forma canónica del binding (binding_aad)
+  sobre     = base64(JSON{ v: 2, alg?, keyId, encryptedKey, iv, ciphertext, binding }); RSA-OAEP-SHA256 + AES-256-GCM
+  AAD       = forma canónica del binding (binding_aad)
 """
 from __future__ import annotations
 
@@ -273,39 +270,6 @@ def verify_rotation_record(record: Dict[str, Any], previous_public_pem: Optional
     return errors
 
 
-SERVER_PRIVATE_FILE = "biometric_private.pem"
-LEGACY_PUBLIC_FILE = "biometric_legacy_public.pem"
-
-
-def migrate_server_key(keys_dir: Path, out_dir: Path, label: str, total: int, threshold: int) -> Dict[str, Any]:
-    """T-01.1: pasa a custodia la privada que generó un servidor anterior, sin perder los vectores ya guardados.
-
-    1. Reparte la privada (como `split-existing`) en `out_dir`.
-    2. Comprueba que con `threshold` partes se reconstruye exactamente esa clave (antes de borrar nada).
-    3. Deja en `keys_dir` solo su pública (`biometric_legacy_public.pem`) y borra la privada.
-    """
-    private_path = keys_dir / SERVER_PRIVATE_FILE
-    legacy_path = keys_dir / LEGACY_PUBLIC_FILE
-    if not private_path.is_file():
-        raise EscrowError(f"No hay {SERVER_PRIVATE_FILE} en {keys_dir}: no hay nada que pasar a custodia.")
-    if out_dir.resolve() == keys_dir.resolve() or keys_dir.resolve() in out_dir.resolve().parents:
-        raise EscrowError("Las partes no pueden quedarse en la carpeta de claves del servidor: use otra carpeta --out.")
-    key = serialization.load_pem_private_key(private_path.read_bytes(), password=None)
-    if not isinstance(key, rsa.RSAPrivateKey):
-        raise EscrowError("La clave no es RSA.")
-    result = write_key_material(key, out_dir, label, total, threshold)
-    recovered, kid, _ = recover_private_key([p.read_text(encoding="utf-8") for p in result["shares"][:threshold]])
-    if kid != result["key_id"] or recovered.private_numbers() != key.private_numbers():
-        raise EscrowError("Las partes no reconstruyen la clave: no se ha borrado nada.")
-    del key, recovered
-    public = public_pem(serialization.load_pem_public_key(result["public"].read_bytes()))
-    if legacy_path.exists() and legacy_path.read_text(encoding="utf-8") != public:
-        raise EscrowError(f"Ya existe {legacy_path} con otra clave: revíselo a mano, no se ha borrado nada.")
-    legacy_path.write_text(public, encoding="utf-8")
-    private_path.unlink()
-    return result
-
-
 def recover_private_key(share_texts: Sequence[str]) -> Tuple[rsa.RSAPrivateKey, str, List[int]]:
     """Reconstruye la privada con ≥ umbral partes y comprueba que es la de su key-id."""
     shares = [parse_share(t) for t in share_texts]
@@ -370,6 +334,9 @@ def parse_envelope(envelope_b64: str) -> Dict[str, Any]:
     for field in ("encryptedKey", "iv", "ciphertext"):
         if not isinstance(env.get(field), str):
             raise EscrowError(f"El sobre biométrico no tiene {field}.")
+    # Solo sobres v2 vinculados al documento (A2, ADR-0001)
+    if env.get("v") != 2 or not isinstance(env.get("binding"), dict):
+        raise EscrowError("El sobre biométrico no es v2 o no está vinculado al documento.")
     # ADR-0001 / T-01.2: sin `alg` (sobres anteriores) es RSA-OAEP-256+A256GCM, el único que se sabe descifrar
     if env.get("alg", ENVELOPE_ALG) != ENVELOPE_ALG:
         raise EscrowError(f"Algoritmo de sobre no soportado: {env.get('alg')!r}.")
@@ -377,13 +344,13 @@ def parse_envelope(envelope_b64: str) -> Dict[str, Any]:
 
 
 def decrypt_envelope(env: Dict[str, Any], private_key: rsa.RSAPrivateKey) -> Dict[str, Any]:
-    """Descifra; con binding (v2) la AAD debe cuadrar o falla la etiqueta GCM."""
+    """Descifra; la AAD (forma canónica del binding) debe cuadrar o falla la etiqueta GCM."""
     try:
         aes_key = private_key.decrypt(
             base64.b64decode(env["encryptedKey"]),
             padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None),
         )
-        aad = binding_aad(env["binding"]).encode("utf-8") if env.get("binding") else None
+        aad = binding_aad(env["binding"]).encode("utf-8")
         plain = AESGCM(aes_key).decrypt(base64.b64decode(env["iv"]), base64.b64decode(env["ciphertext"]), aad)
     except Exception as exc:  # noqa: BLE001 — cualquier fallo criptográfico se informa igual
         raise EscrowError("No se pudo descifrar: clave equivocada, sobre alterado o vinculación (AAD) manipulada.") from exc
@@ -686,13 +653,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     g.add_argument("--shares", type=int, default=3)
     g.add_argument("--threshold", type=int, default=2)
 
-    s = sub.add_parser("split-existing", help="reparte una clave privada existente (la del servidor)")
-    s.add_argument("--private-key", required=True, type=Path)
-    s.add_argument("--label", required=True)
-    s.add_argument("--out", required=True, type=Path)
-    s.add_argument("--shares", type=int, default=3)
-    s.add_argument("--threshold", type=int, default=2)
-
     r = sub.add_parser("rotate", help="genera una clave nueva con su registro de rotación firmado (T-01.4)")
     r.add_argument("--label", required=True)
     r.add_argument("--out", required=True, type=Path)
@@ -704,15 +664,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     vr = sub.add_parser("verify-rotation", help="comprueba un registro de rotación")
     vr.add_argument("--record", required=True, type=Path)
     vr.add_argument("--previous-public", type=Path, help="public.pem de la clave anterior (exige su aval)")
-
-    m = sub.add_parser("migrate-server-key",
-                       help="pasa a custodia la clave privada que generó un servidor anterior (T-01.1)")
-    m.add_argument("--keys-dir", required=True, type=Path,
-                   help="carpeta de claves del servidor (KEYS_VOLUME_PATH, por defecto ./volumes/keys) o una copia")
-    m.add_argument("--out", required=True, type=Path, help="carpeta para public.pem y las partes (fuera del servidor)")
-    m.add_argument("--label", default="Servidor (anterior)")
-    m.add_argument("--shares", type=int, default=3)
-    m.add_argument("--threshold", type=int, default=2)
 
     i = sub.add_parser("inspect", help="muestra el registro de evidencias de un PDF firmado")
     i.add_argument("--pdf", required=True, type=Path)
@@ -731,17 +682,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             result = write_key_material(key, args.out, args.label, args.shares, args.threshold)
             del key
             _print_key_result(result, args)
-            return 0
-        if args.command == "split-existing":
-            key = serialization.load_pem_private_key(args.private_key.read_bytes(), password=None)
-            if not isinstance(key, rsa.RSAPrivateKey):
-                raise EscrowError("La clave no es RSA.")
-            result = write_key_material(key, args.out, args.label, args.shares, args.threshold)
-            del key
-            _print_key_result(result, args)
-            print("Después: en el servidor deje solo la pública como biometric_legacy_public.pem y borre la privada "
-                  "(con ella el backend no arranca). Importe en el panel de IT una clave nueva hecha con `generate` "
-                  "(4096 bits).")
             return 0
         if args.command == "rotate":
             previous = None
@@ -763,13 +703,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             errors = verify_rotation_record(record, previous_pem)
             print("CORRECTO" if not errors else "FALLO: " + "; ".join(errors))
             return 0 if not errors else 2
-        if args.command == "migrate-server-key":
-            result = migrate_server_key(args.keys_dir, args.out, args.label, args.shares, args.threshold)
-            _print_key_result(result, args)
-            print(f"Hecho: {args.keys_dir / LEGACY_PUBLIC_FILE} escrita y {SERVER_PRIVATE_FILE} borrada; el backend ya "
-                  "puede arrancar. Borre también la privada de las copias de seguridad e importe en el panel de IT una "
-                  "clave de custodia nueva hecha con `generate` (4096 bits).")
-            return 0
         if args.command == "inspect":
             print(json.dumps(run_inspect(args.pdf), ensure_ascii=False, indent=2, default=str))
             return 0

@@ -1,11 +1,10 @@
 import '../test-db';
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
-import { encryptLikeTablet, initTestServerKey, PEN_EVIDENCE } from '../biometric-helpers';
+import { encryptLikeTablet, PEN_EVIDENCE } from '../biometric-helpers';
 import { BiometricKeyService, keyIdOf } from '../../services/biometric-key.service';
 import { sha256Hex, type BiometricBinding } from '../../services/biometric-binding';
 
@@ -30,14 +29,10 @@ describe('A5 · custodia de la clave biométrica', () => {
   let nurse: string;
   let it_: string;
   let tablet: string;
-  let keysDir: string;
   let escrowA: ReturnType<typeof custodyKey>;
   let escrowB: ReturnType<typeof custodyKey>;
 
   beforeAll(async () => {
-    keysDir = fs.mkdtempSync(path.join(os.tmpdir(), 'a5-keys-'));
-    process.env.BIOMETRIC_KEYS_DIR = keysDir;
-    initTestServerKey();
     t = await makeTenant();
     other = await makeTenant();
     await makeUser(t.tenant.id, 'nurse', { operatorId: 'ENF-A5', pin: '1593' });
@@ -51,7 +46,6 @@ describe('A5 · custodia de la clave biométrica', () => {
   afterEach(() => { delete process.env.BIOMETRIC_KEY_GRACE_HOURS; });
   afterAll(async () => {
     fs.rmSync(path.join(process.cwd(), 'uploads', t.tenant.id), { recursive: true, force: true });
-    fs.rmSync(keysDir, { recursive: true, force: true });
     await prisma.$disconnect(); removeTestDb();
   });
 
@@ -60,8 +54,8 @@ describe('A5 · custodia de la clave biométrica', () => {
   const importKey = (body: Record<string, unknown>, token = it_) =>
     api().post('/api/settings/biometric-key').set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${token}`).send(body);
 
-  /** Reclama un documento nuevo y firma con un vector cifrado con `key` (por defecto, la del servidor). */
-  const signWith = async (key?: { pem: string; keyId: string }) => {
+  /** Reclama un documento nuevo y firma con un vector cifrado con `key`. */
+  const signWith = async (key: { pem: string; keyId: string }) => {
     const rel = `${t.tenant.id}/pending/a5-${crypto.randomBytes(4).toString('hex')}.pdf`;
     fs.mkdirSync(path.join(process.cwd(), 'uploads', path.dirname(rel)), { recursive: true });
     fs.writeFileSync(path.join(process.cwd(), 'uploads', rel), MINIMAL_PDF);
@@ -76,12 +70,12 @@ describe('A5 · custodia de la clave biométrica', () => {
     return { res, vector };
   };
 
-  it('sin clave de custodia la tablet usa la pública del servidor (en custodia) y el panel lo advierte', async () => {
+  it('sin clave de custodia no hay clave para cifrar (503) y el panel lo muestra', async () => {
     const res = await publicKey(nurse);
-    expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ keyId: BiometricKeyService.getServerKey()!.keyId, custody: 'server' });
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('BIOMETRIC_KEY_MISSING');
     const status = await api().get('/api/settings/biometric-key').set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${it_}`);
-    expect(status.body).toMatchObject({ custody: 'server', serverKey: { privateKeyOnServer: false } });
+    expect(status.body).toMatchObject({ active: null, history: [] });
   });
 
   it('solo IT importa claves, y solo públicas RSA de 4096 bits o más (ADR-0001)', async () => {
@@ -102,20 +96,20 @@ describe('A5 · custodia de la clave biométrica', () => {
   it('al importar la clave de custodia las tablets cifran con ella y queda auditado', async () => {
     const res = await importKey({ publicKeyPem: escrowA.pem, label: 'Cirugía 2026' });
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ keyId: escrowA.keyId, custody: 'escrow' });
+    expect(res.body).toMatchObject({ keyId: escrowA.keyId });
     expect((await importKey({ publicKeyPem: escrowA.pem })).status).toBe(409);
 
-    expect((await publicKey(nurse)).body).toMatchObject({ keyId: escrowA.keyId, custody: 'escrow' });
+    expect((await publicKey(nurse)).body).toMatchObject({ keyId: escrowA.keyId });
     const entry = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: t.tenant.id, eventType: 'BIOMETRIC_KEY_ROTATED' } });
     expect(entry.operatorId).toBe('IT-A5');
     expect(entry.description).toContain(escrowA.keyId);
     expect(entry.description).toContain('Cirugía 2026');
   });
 
-  it('cada departamento tiene su clave: otro departamento sigue con la del servidor', async () => {
+  it('cada departamento tiene su clave: otro departamento sigue sin ninguna', async () => {
     await makeUser(other.tenant.id, 'nurse', { operatorId: 'ENF-OTRO', pin: '2580' });
     const otherNurse = await sessionFor(other.tenant, other.password, 'ENF-OTRO', '2580');
-    expect((await publicKey(otherNurse, other.tenant.id)).body.custody).toBe('server');
+    expect((await publicKey(otherNurse, other.tenant.id)).body.code).toBe('BIOMETRIC_KEY_MISSING');
   });
 
   it('una firma cifrada con la clave de custodia se acepta y el servidor NO puede descifrarla', async () => {
@@ -124,14 +118,6 @@ describe('A5 · custodia de la clave biométrica', () => {
     expect(vector).toBeTruthy();
     // T-01.1: el servidor no tiene ninguna ruta de descifrado
     expect('decrypt' in BiometricKeyService).toBe(false);
-  });
-
-  it('la clave del servidor se acepta durante el periodo de gracia (cola offline) y después no', async () => {
-    expect((await signWith()).res.status).toBe(200);
-    process.env.BIOMETRIC_KEY_GRACE_HOURS = '0';
-    const late = (await signWith()).res;
-    expect(late.status).toBe(422);
-    expect(late.body.code).toBe('BIOMETRIC_KEY_OBSOLETE');
   });
 
   it('rotación: la clave sustituida vale durante la gracia; una clave desconocida nunca', async () => {
@@ -144,20 +130,5 @@ describe('A5 · custodia de la clave biométrica', () => {
     process.env.BIOMETRIC_KEY_GRACE_HOURS = '0';
     expect((await signWith(escrowA)).res.body.code).toBe('BIOMETRIC_KEY_OBSOLETE');
     expect((await signWith(custodyKey())).res.body.code).toBe('BIOMETRIC_KEY_OBSOLETE');
-  });
-
-  it('sin clave del servidor ni de custodia: 503 BIOMETRIC_KEY_MISSING (el servidor ya no genera ninguna)', async () => {
-    const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'a5-none-'));
-    process.env.BIOMETRIC_KEYS_DIR = emptyDir;
-    try {
-      BiometricKeyService.init();
-      await expect(BiometricKeyService.getPublicKey(other.tenant.id)).rejects.toMatchObject({ statusCode: 503, code: 'BIOMETRIC_KEY_MISSING' });
-      // El departamento con clave de custodia no depende de la del servidor
-      await expect(BiometricKeyService.getPublicKey(t.tenant.id)).resolves.toMatchObject({ keyId: escrowB.keyId });
-    } finally {
-      process.env.BIOMETRIC_KEYS_DIR = keysDir;
-      BiometricKeyService.init();
-      fs.rmSync(emptyDir, { recursive: true, force: true });
-    }
   });
 });

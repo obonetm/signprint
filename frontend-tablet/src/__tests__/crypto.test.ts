@@ -2,6 +2,7 @@
 // En jsdom, WebCrypto de Node rechaza los ArrayBuffer creados en el realm de jsdom: este test corre en
 // Node, con `window` apuntando a globalThis y un localStorage en memoria.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { bindingAad, type BiometricBinding } from '../features/signatures/biometrics/binding';
 
 const store = new Map<string, string>();
 vi.stubGlobal('window', globalThis);
@@ -39,12 +40,19 @@ function makeKeyPair(bits = 4096) {
   return keyPairs.get(bits)!;
 }
 
-/** Descifra como lo hace el servidor: RSA-OAEP para la clave AES y AES-GCM para el payload. */
+/** Vinculación de prueba: todo sobre es v2 y la lleva como AAD (A2, ADR-0001). */
+const BINDING: BiometricBinding = {
+  documentId: 'doc-1', documentSha256: 'a'.repeat(64), nonce: 'N'.repeat(43), signatureSha256: ['b'.repeat(64)],
+  evidence: [{ source: 'web-pointer', pointerTypes: ['pen'], sampleCount: 10, sampleRateHz: 60, pressureVaries: true, tiltAvailable: false }],
+};
+
+/** Descifra como el custodio: RSA-OAEP para la clave AES y AES-GCM (con la AAD del binding) para el payload. */
 async function decrypt(token: string, privateKey: CryptoKey) {
   const payload = JSON.parse(atob(token));
   const rawAes = await subtle.decrypt({ name: 'RSA-OAEP' }, privateKey, fromB64(payload.encryptedKey));
   const aesKey = await subtle.importKey('raw', rawAes, 'AES-GCM', false, ['decrypt']);
-  const plain = await subtle.decrypt({ name: 'AES-GCM', iv: fromB64(payload.iv) }, aesKey, fromB64(payload.ciphertext));
+  const additionalData = new TextEncoder().encode(bindingAad(payload.binding));
+  const plain = await subtle.decrypt({ name: 'AES-GCM', iv: fromB64(payload.iv), additionalData }, aesKey, fromB64(payload.ciphertext));
   return { keyId: payload.keyId, data: JSON.parse(new TextDecoder().decode(plain)) };
 }
 
@@ -65,7 +73,7 @@ describe('cifrado del vector biométrico', () => {
     const { encryptBiometricData } = await load();
 
     const vector = { points: [{ x: 1, y: 2, p: 0.5 }], device: 'tablet' };
-    const token = await encryptBiometricData(vector);
+    const token = await encryptBiometricData(vector, BINDING);
 
     expect(token).not.toContain('tablet');
     expect(apiGet).toHaveBeenCalledWith('/api/crypto/public-key');
@@ -76,7 +84,7 @@ describe('cifrado del vector biométrico', () => {
     const { pem } = await makeKeyPair(2048);
     apiGet.mockResolvedValue({ data: { keyId: 'debil', pem } });
     const { encryptBiometricData } = await load();
-    await expect(encryptBiometricData({ a: 1 })).rejects.toThrow(/demasiado débil/);
+    await expect(encryptBiometricData({ a: 1 }, BINDING)).rejects.toThrow(/demasiado débil/);
   });
 
   it('usa la clave en caché (localStorage) sin conexión', async () => {
@@ -84,7 +92,7 @@ describe('cifrado del vector biométrico', () => {
     localStorage.setItem('biometric_public_key', JSON.stringify({ keyId: 'cache', pem }));
     const { encryptBiometricData } = await load();
 
-    const token = await encryptBiometricData({ a: 1 });
+    const token = await encryptBiometricData({ a: 1 }, BINDING);
     expect(apiGet).not.toHaveBeenCalled();
     await expect(decrypt(token, privateKey)).resolves.toEqual({ keyId: 'cache', data: { a: 1 } });
   });
@@ -102,7 +110,7 @@ describe('cifrado del vector biométrico', () => {
   it('sin clave en caché ni red falla con un mensaje claro', async () => {
     apiGet.mockRejectedValue(new Error('Network Error'));
     const { encryptBiometricData } = await load();
-    await expect(encryptBiometricData({})).rejects.toThrow(/Conecte la tablet/);
+    await expect(encryptBiometricData({}, BINDING)).rejects.toThrow(/Conecte la tablet/);
   });
 
   it('una caché corrupta se ignora y se pide de nuevo al servidor', async () => {
@@ -110,7 +118,7 @@ describe('cifrado del vector biométrico', () => {
     localStorage.setItem('biometric_public_key', '{no es json');
     apiGet.mockResolvedValue({ data: { keyId: 'k4', pem } });
     const { encryptBiometricData } = await load();
-    await encryptBiometricData({});
+    await encryptBiometricData({}, BINDING);
     expect(apiGet).toHaveBeenCalledTimes(1);
   });
 

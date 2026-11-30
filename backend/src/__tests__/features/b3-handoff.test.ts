@@ -5,7 +5,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor, jsonOf } from '../helpers';
-import { encryptLikeTablet, PEN_EVIDENCE, initTestServerKey } from '../biometric-helpers';
+import { encryptLikeTablet, PEN_EVIDENCE, addTestCustodyKey } from '../biometric-helpers';
 import { sha256Hex, type BiometricBinding } from '../../services/biometric-binding';
 import { TsaService } from '../../services/tsa.service';
 import type { EvidenceRecord } from '../../services/evidence-sheet';
@@ -96,8 +96,8 @@ describe('B3 · firma con traspaso', () => {
   beforeAll(async () => {
     keysDir = fs.mkdtempSync(path.join(os.tmpdir(), 'b3-keys-'));
     process.env.BIOMETRIC_KEYS_DIR = keysDir;
-    initTestServerKey();
     t = await makeTenant();
+    await addTestCustodyKey(t.tenant.id);
     await makeUser(t.tenant.id, 'nurse', { operatorId: 'ENF-B3', pin: '8642' });
     await makeUser(t.tenant.id, 'IT', { operatorId: 'IT-B3', pin: '9753' });
     nurse = await sessionFor(t.tenant, t.password, 'ENF-B3', '8642');
