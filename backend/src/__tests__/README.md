@@ -6,8 +6,8 @@ documento es:
 
 | Carpeta | Identificadores | Dónde se definen |
 | --- | --- | --- |
-| `security/` | C1–C4, H1–H8, M1–M11, L…, B1–B6 (`f5-b…`, `b6-…`) | [Auditoría de seguridad](../../../docs/SECURITY_AUDIT.md) |
-| `code-audit/` | `aud-fase…`, CFG, Q, SEC, SPA, DUP | Auditoría de código (`docs/archivo/AUDITORIA.md`, histórica) |
+| `security/` | C1–C4, H1–H8, M1–M11, L7–L9, B1–B6 (`f5-b…`, `b6-…`) | [Auditoría de seguridad](../../../docs/SECURITY_AUDIT.md) |
+| `code-audit/` | `aud-fase…`, CFG, Q, SEC, ROB, SPA, DUP | Auditoría de código inicial (`AUDITORIA.md`), retirada: `git show 949a08c:docs/archivo/AUDITORIA.md` |
 | `features/` | A1–F7 | Anexo de [FUNCIONALIDADES.md](../../../docs/FUNCIONALIDADES.md) |
 | `plan/` | T-xx.y | [Plan de remediación](../../../docs/PLAN_REMEDIACION.md) |
 | `contracts/` | — | [Contratos](../../../docs/contracts/README.md): JSON Schema y OpenAPI |

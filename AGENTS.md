@@ -7,18 +7,17 @@ Ante la duda, para y pregunta; nunca improvises en seguridad.
 Estas reglas valen para cualquier persona o sesión de Claude Code que trabaje en el repositorio.
 
 ## Fuentes de verdad
-- Plan y estado de cada tarea: docs/PLAN_REMEDIACION.md. Historial de tareas hechas: docs/historial-tareas/.
+- Plan y estado de cada tarea: docs/PLAN_REMEDIACION.md. Lo ya hecho se consulta en el código, los ADR y el historial de git.
 - Decisiones: docs/adr/. Lo que depende de un ADR no `aceptada` espera a que una persona lo acepte.
 - Contratos: docs/contracts/. No los cambies sin un ADR aceptado (tampoco el Anexo A).
 - Si el plan contradice el código real, no lo fuerces: documenta la discrepancia y pregunta.
 - Entorno de desarrollo (Docker, también en la nube): docs/DESARROLLO.md.
-- docs/archivo/ es histórico y puede estar desactualizado: no lo uses como fuente.
 
 ## Menos papel por tarea
 - Trabaja solo la tarea que una persona te asigna. No abras tareas nuevas ni amplíes el plan por iniciativa propia.
-- Al cerrarla, deja su estado en el plan (pocas líneas). Un archivo en docs/historial-tareas/ solo si hay decisiones o
-  detalles que el plan no recoge; un ADR solo si la decisión cambia la arquitectura, los contratos o la seguridad.
-- Los reconocimientos (T-xx.0) van en su archivo de historial, no en un informe aparte.
+- Al cerrarla, deja su estado en el plan (pocas líneas) y el detalle en el mensaje del commit o en la PR. No crees
+  informes ni diarios aparte. Un ADR solo si la decisión cambia la arquitectura, los contratos o la seguridad.
+- Los reconocimientos (T-xx.0) se resumen en el plan, en las notas de la tarea que los usa.
 
 ## Cambios
 - Rama desde main actualizado y entrada por PR. Nunca hagas push a `main`, `git push --force` ni uses `--admin`.

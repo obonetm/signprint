@@ -10,7 +10,7 @@ Los esquemas de esta carpeta describen **lo que el código hace hoy**. Lo que el
 
 | Contrato | Vigente (hoy) | Futuro (Anexo B) |
 | --- | --- | --- |
-| Sobre biométrico | `biometric-envelope-v2.schema.json` | `futuro/biometric-envelope-anexo-b.schema.json` (T-01.2a; ADR-0001 aceptado: manda el sobre v2 actual, este esquema debe alinearse con él) |
+| Sobre biométrico | `biometric-envelope-v2.schema.json` | `futuro/biometric-envelope-anexo-b.schema.json` (ADR-0001 aceptado: manda el sobre v2 actual; el Anexo B y este esquema están pendientes de alinearse con él) |
 | Evento de auditoría | `audit-event.schema.json` | `futuro/audit-event-anexo-b.schema.json` |
 | Mensaje outbox | `webhook-delivery.schema.json` (la cola persistente de webhooks, lo más parecido que hay) | `futuro/outbox-message.schema.json` (no existe cola por documento y conector) |
 | API v1 | `openapi.json` | — |
@@ -39,7 +39,7 @@ npm run gen:openapi            # reescribe docs/contracts/openapi.json
 npm run gen:openapi -- --check # falla si el archivo versionado no coincide
 ```
 
-`openapi.ts` sigue siendo manual, por eso un test comprueba que cada ruta de la API v1 registrada en Express aparece en el documento y viceversa. Cubre solo la API v1 de integración (claves de departamento); el resto de rutas (`/api/*`, usadas por la tablet y el panel) no están descritas. Los endpoints nuevos del Anexo B (`/api/v1/integrations/documents`, `/api/v1/agents/*`, etc.) no existen todavía y se añadirán con sus tareas.
+`openapi.ts` sigue siendo manual, por eso un test comprueba que cada ruta de la API v1 registrada en Express aparece en el documento y viceversa. Cubre solo la API v1 de integración (claves de departamento); el resto de rutas (`/api/*`, usadas por la tablet y el panel) no están descritas. De los endpoints nuevos del Anexo B, los de agentes (`/api/v1/agents/enrollment-codes`, `enroll`, `upload` y `manifest`) ya existen, pero van en su propio router y no están en este documento: no son API de integración. El resto (`/api/v1/integrations/documents`, etc.) no existe todavía.
 
 ## Validación
 
@@ -54,9 +54,9 @@ Para validar se usa `ajv` 8 y `ajv-formats` (solo desarrollo del backend; MIT).
 
 | Anexo B | Código actual | Estado |
 | --- | --- | --- |
-| Sobre `{v: 2, keyId, alg, wrappedKey, iv, aad, ciphertext}` en base64url | `{v: 2, keyId, encryptedKey, iv, ciphertext, binding}` en base64 estándar, con `binding` (documentId, documentSha256, nonce, signatureSha256[], evidence[]) como AAD | Ambos se llaman «v2». Decide ADR-0001 |
+| Sobre `{v: 2, keyId, alg, wrappedKey, iv, aad, ciphertext}` en base64url | `{v: 2, keyId, encryptedKey, iv, ciphertext, binding}` en base64 estándar, con `binding` (documentId, documentSha256, nonce, signatureSha256[], evidence[]) como AAD | Ambos se llaman «v2». ADR-0001 (aceptado): manda el del código, con `alg` |
 | `keyId` = `bio-AAAA-MM` | `keyId` = 16 primeros hex del SHA-256 del SPKI | Futuro |
-| `alg` admite RSA-OAEP-256 y HPKE | Solo RSA-OAEP/SHA-256 con RSA ≥ 3072 (`MIN_RSA_BITS`); el plan habla de 4096 | ADR-0001 |
+| `alg` admite RSA-OAEP-256 y HPKE | Solo RSA-OAEP/SHA-256; la tablet no cifra con menos de 3072 bits (`MIN_RSA_BITS`) y las claves nuevas son de 4096 | ADR-0001 |
 | AAD = JSON canónico (RFC 8785) de `aad` + `keyId` | AAD = texto de líneas (`CLINICSIGN-BIO-v2\n…`), sin JSON | Futuro |
 | `aad.documentVersion` | No existe versión de documento | Futuro |
 | Evento: `seq`, `at`, `actor {type, id}`, `action`, `resource {type, id}`, `documentSha256`, `ip` | `chainSeq`, `timestamp`, `operatorId` (cadena), `eventType`, `documentId`; sin `ip` ni `documentSha256` | Futuro |

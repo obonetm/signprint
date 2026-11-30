@@ -153,7 +153,7 @@ const { AGENT, INTEGRATION, PROFESSIONAL, ADMINISTRATIVE, IT, SYSTEM } = Documen
 
 /**
  * Transiciones permitidas. Las marcadas «Dn» no están en el Anexo A: el ADR-0009 (issue #11) las acepta como
- * comportamiento del producto, salvo D3 (decidido quitarlo, pendiente de aplicar). Detalle en docs/historial-tareas/T-00.6.md.
+ * comportamiento del producto. D3 (IT no reclama) ya está aplicada. Detalle en docs/historial-tareas/T-00.6.md.
  */
 export const DOCUMENT_TRANSITIONS: readonly DocumentTransitionRule[] = [
   // Anexo A «PDF subido por agente o API → RECIBIDO». D7: también sube el panel (cualquier rol de USER_ROLES).
