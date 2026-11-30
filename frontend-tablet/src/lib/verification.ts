@@ -34,6 +34,8 @@ export interface VerificationResult {
   /** E5: nivel PAdES y caducidad del sello de archivo. */
   padesLevel?: string | null;
   archiveExpiresAt?: string | null;
+  /** ADR-0017: sello de tiempo posterior de un documento sellado sin TSA */
+  lateTimestampAt?: string | null;
   seal: {
     subject: string;
     issuer: string;
@@ -77,10 +79,15 @@ export async function fileSha256(file: Blob): Promise<string> {
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** ADR-0017: texto del sello de tiempo posterior (`day` ya formateado). */
+export function lateTimestampText(day: string): string {
+  return `Sello de tiempo posterior del ${day}: prueba que el documento ya existía en esa fecha, pero no la hora de la firma.`;
+}
+
 export const TIMESTAMP_TEXT: Record<string, string> = {
   STAMPED: 'Incluye sello de tiempo de una autoridad de sellado (TSA): la fecha de la firma es verificable por terceros.',
   UNAVAILABLE: 'Sin sello de tiempo: la autoridad de sellado no respondió al firmar. La fecha es la del servidor del hospital.',
-  DISABLED: 'Sin sello de tiempo (servicio de sellado de tiempo desactivado en esta instalación).',
+  DISABLED: 'Sin sello de tiempo al firmar: la instalación aún no tenía configurado el servicio de sellado de tiempo. La fecha es la del servidor del hospital.',
 };
 
 const DATE_FMT = new Intl.DateTimeFormat('es-ES', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Madrid' });
