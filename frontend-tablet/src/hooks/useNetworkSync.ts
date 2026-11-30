@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { db, type ConflictMutation } from '../lib/db';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { requestSignatureSync } from '../features/signatures/services/SignatureSyncService';
+import { expireStaleQueue, requestSignatureSync } from '../features/signatures/services/SignatureSyncService';
 import { refreshOfflineQueueKey } from '../lib/offline-queue';
 import { handleDeviceBlocked } from '../lib/device-blocked';
 import { notify } from '../lib/notify';
@@ -19,6 +19,8 @@ interface NetworkSyncState {
 
 /** Cada cuánto se reintenta mientras haya firmas pendientes (con wifi pero el servidor caído no hay evento 'online'). */
 const RETRY_INTERVAL_MS = 60_000;
+/** T-07.2: cada cuánto se revisa la caducidad de la cola. */
+const EXPIRY_INTERVAL_MS = 15 * 60_000;
 
 /**
  * Estado de la red y de la cola de firmas pendientes (ROB-7).
@@ -43,6 +45,7 @@ export function useNetworkSync(): NetworkSyncState {
       const currentTenant = sessionStore.get('current_tenant_id');
       // ADR-0016: con sesión y red, la tablet guarda (o renueva) la clave pública de la cola para poder firmar sin conexión
       if (token && navigator.onLine) await refreshOfflineQueueKey();
+      await expireStaleQueue(); // T-07.2: lo que el servidor ya no aceptaría pasa a conflictos sin enviarlo
       const count = await db.pendingMutations.count();
       if (count === 0) return;
       // El token de dispositivo de las firmas del departamento actual (el service worker no puede leer localStorage)
@@ -78,9 +81,11 @@ export function useNetworkSync(): NetworkSyncState {
     document.addEventListener('visibilitychange', handleVisible);
     navigator.serviceWorker?.addEventListener('message', handleMessage);
     const timer = setInterval(() => { if (pendingRef.current > 0 && navigator.onLine) void syncNow(); }, RETRY_INTERVAL_MS);
+    // T-07.2: también sin red, la cola caducada se aparta cada 15 min (y al abrir la aplicación)
+    const expiryTimer = setInterval(() => { void expireStaleQueue(); }, EXPIRY_INTERVAL_MS);
 
     // Al abrir la aplicación, por si quedaron firmas de una sesión anterior
-    if (navigator.onLine) void syncNow();
+    if (navigator.onLine) void syncNow(); else void expireStaleQueue();
 
     return () => {
       window.removeEventListener('online', handleOnline);
@@ -88,6 +93,7 @@ export function useNetworkSync(): NetworkSyncState {
       document.removeEventListener('visibilitychange', handleVisible);
       navigator.serviceWorker?.removeEventListener('message', handleMessage);
       clearInterval(timer);
+      clearInterval(expiryTimer);
     };
   }, []);
 

@@ -87,6 +87,11 @@ export interface EvidenceRecord {
   revokes?: RevocationTarget;
   /** A6: Código Seguro de Verificación (también en el pie de cada página) y URL de /verificar, si está configurada. */
   verification?: { code: string; url: string | null };
+  /**
+   * T-07.3/T-07.4: hora que declaró la tablet al firmar y desfase medido respecto al servidor en su última conexión;
+   * `offline`: la firma se guardó sin conexión y llegó después. La hora legal es la del sello de tiempo, no esta.
+   */
+  deviceClock?: { declaredTime: string | null; clockSkewMs: number | null; offline: boolean };
 }
 
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -123,6 +128,8 @@ export interface EvidenceInput {
   consent?: ConsentDecision | null;
   /** B5: documento cuyo consentimiento revoca */
   revokes?: RevocationTarget | null;
+  /** T-07.3/T-07.4: hora declarada por la tablet (parseClientContext) */
+  deviceClock?: EvidenceRecord['deviceClock'];
   now?: Date;
 }
 
@@ -192,5 +199,6 @@ export async function buildEvidenceRecord(input: EvidenceInput): Promise<Evidenc
     ...(input.verification ? { verification: input.verification } : {}),
     ...(input.consent ? { consent: input.consent } : {}),
     ...(input.revokes ? { revokes: input.revokes } : {}),
+    ...(input.deviceClock ? { deviceClock: input.deviceClock } : {}),
   };
 }

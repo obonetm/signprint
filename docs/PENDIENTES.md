@@ -15,20 +15,15 @@ de aquí. Los identificadores T-xx.y se conservan solo porque el código y los t
 - **En Docker:** registro de agentes y mTLS (`nginx -t`, `verify-containers.sh`, jest con PostgreSQL), el manifiesto de
   actualización, el TLS (secretos, endurecimiento y `openssl s_client`), el primer arranque con `/setup` y la cola de
   firmas sin conexión.
-- **En tablets reales:** la cola sellada sin conexión y el borrado al bloquear la tablet.
+- **En tablets reales:** la cola sellada sin conexión, sus límites (20 firmas, 12 h, reloj a menos de 5 min) y el borrado al bloquear la tablet.
 
 ### Desarrollo
 
 - **Renovación del certificado del agente:** hoy caduca al año y el agente solo avisa 30 días antes; IT tiene que volver
   a registrar cada PC a mano. Pendiente de decidir si se automatiza.
-- **Límites de la cola sin conexión (T-07.2):** por departamento, número máximo de firmas pendientes y horas máximas sin
-  sincronizar; la tablet bloquea la firma sin conexión al superarlos y purga lo caducado al iniciar y cada 15 min.
-- **Conflictos al sincronizar (T-07.3):** ya hay 409 por versión e idempotencia por id de firma. Falta enviar
-  `documentSha256`, `deviceTime` y `clockSkewMs`; aceptar solo si el documento es firmable y coinciden versión y hash;
-  si no, estado `CONFLICTO` (necesita ADR: máquina de estados) con aviso y auditoría. Tests: documento anulado,
-  reemplazado, firma duplicada y desfase excesivo. E2E con la red cortada.
-- **Desfase de reloj de la tablet (T-07.4):** medirlo en cada conexión (cabecera `Date` o `GET /api/time`); si supera
-  5 min, desactivar la firma sin conexión y avisar.
+- **Firma sin conexión, lo que queda:** la E2E de Playwright con la red cortada (firmar sin conexión, anular el
+  documento en el servidor, reconectar y ver el conflicto). Si se quiere un estado de documento CONFLICTO o un evento
+  de auditoría para los rechazos, necesita ADR (hoy el conflicto se muestra en la tablet y el documento no cambia).
 - **Auditoría anclada fuera del servidor (PD-08), una cadena por departamento:**
   - T-08.1: migración que revoca `UPDATE` y `DELETE` sobre `AuditLog` a `app_user`, con trigger que lo impide.
   - T-08.2: trabajo horario que calcula la raíz Merkle (RFC 6962) de los eventos nuevos, la encadena y la guarda.

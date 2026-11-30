@@ -5,6 +5,7 @@ import { PrintService } from '../../services/print.service';
 import { SignatureElement } from '../../types/signature';
 import { SocketService } from '../../services/socket.service';
 import { BiometricKeyService } from '../../services/biometric-key.service';
+import { parseClientContext } from '../../services/sign-client-context';
 import { FilenameUtils } from '../../utils/filename.utils';
 import path from 'path';
 import fs from 'fs';
@@ -86,7 +87,8 @@ export class DocumentService {
     signers?: unknown,
     handoff?: unknown,
     consentDecision?: unknown,
-    actorRole?: string
+    actorRole?: string,
+    clientContext?: unknown
   ) {
     // ── Validaciones de entrada ──────────────────────────────────────
     // B4: con la negativa verbal puede no haber ninguna firma ni valor (pero sí una lista)
@@ -119,7 +121,7 @@ export class DocumentService {
       BiometricKeyService.validateEnvelope(encryptedVector);
     }
 
-    const result = await SignatureService.processSignature(id, tenantId, elements, version, encryptedVector, operatorId, tabletId, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision, actorRole);
+    const result = await SignatureService.processSignature(id, tenantId, elements, version, encryptedVector, operatorId, tabletId, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision, actorRole, parseClientContext(clientContext));
     // ADR-0010: pendiente de sello o con error de sellado no es «completado»: sale de la bandeja igualmente
     SocketService.emitDocument(tenantId, result.pending ? 'document:updated' : 'document:completed', result.updatedDocument);
     return result;

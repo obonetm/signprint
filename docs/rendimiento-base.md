@@ -23,7 +23,7 @@ escenarios de `e2e-tests/load/` los usan como umbrales.
 | Pérdida máxima de datos (RPO) | ≤ 15 min (hoy ~1 min con el WAL) | Archivado WAL + prueba de restauración |
 | Tiempo de recuperación (RTO) | ≤ 4 h con un servidor (ADR-0007) | Simulacro documentado |
 | Disponibilidad en horario asistencial | 99,5 % | Monitorización de `/api/health` |
-| Firma sin conexión | Hasta 12 h (ADR-0016) y el número de firmas que fije T-07.2 | E2E con red cortada |
+| Firma sin conexión | Hasta 12 h (ADR-0016) y 20 firmas (`OFFLINE_QUEUE_MAX_SIGNATURES`) | E2E con red cortada |
 | Vulnerabilidades | 0 críticas o altas con arreglo disponible | `npm audit` y `pip-audit` en la CI |
 
 ## Qué se midió

@@ -10,7 +10,8 @@ import type { toHandoffPayload } from '../handoff';
 import type { toConsentPayload } from '../consent';
 import type { ServiceWorkerRegistrationWithSync, SignatureElement } from '../../../types';
 import { sessionStore } from '../../../lib/session';
-import { sealForServer } from '../../../lib/offline-queue';
+import { offlineQueueLimits, offlineSignBlockReason, sealForServer } from '../../../lib/offline-queue';
+import { serverClockState } from '../../../lib/server-clock';
 
 
 /** Datos para vincular el vector al documento (A2): el nonce del reclamo y el hash del PDF descargado. */
@@ -95,6 +96,31 @@ export async function requestSignatureSync(): Promise<void> {
   (registration.active ?? navigator.serviceWorker.controller)?.postMessage({ type: 'SYNC_SIGNATURES' });
 }
 
+/**
+ * T-07.2: firmas guardadas hace más de la ventana sin conexión (OFFLINE_SIGNATURE_MAX_HOURS). El servidor ya no las
+ * aceptaría: pasan a conflictos (solo documento, fecha y motivo; sin el sobre) para que el profesional lo vea. No lanza.
+ */
+export async function expireStaleQueue(now: number = Date.now()): Promise<number> {
+  const maxAgeMs = offlineQueueLimits().maxHours * 3600_000;
+  try {
+    return await db.transaction('rw', db.pendingMutations, db.conflictMutations, async () => {
+      const stale = await db.pendingMutations.filter(m => now - Date.parse(m.createdAt) > maxAgeMs).toArray();
+      for (const m of stale) {
+        await db.conflictMutations.add({
+          documentId: m.documentId, type: m.type, payload: '', createdAt: m.createdAt, retries: m.retries, tenantId: m.tenantId,
+          error: `La firma se guardó sin conexión hace más de ${maxAgeMs / 3600_000} h y ya no se puede enviar: vuelva a firmar el documento.`,
+          conflictAt: new Date(now).toISOString(),
+        });
+        await db.pendingMutations.delete(m.localId!);
+      }
+      return stale.length;
+    });
+  } catch (err) {
+    console.warn('[SignatureSyncService] No se pudo revisar la caducidad de la cola.', err);
+    return 0;
+  }
+}
+
 export class SignatureSyncService {
   /**
    * Procesa la firma y la envía al servidor o, si no está disponible, la guarda en IndexedDB para enviarla después.
@@ -108,7 +134,12 @@ export class SignatureSyncService {
     const { elements, version, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision } = payload;
     // Ciframos siempre en la tablet (también online: defensa en profundidad antes de la terminación TLS)
     const encryptedVector = await encryptRecord(documentId, payload);
-    const body = { elements, version, encryptedVector, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision };
+    // T-07.3/T-07.4: hash del PDF que se mostró (el servidor rechaza si el original cambió), hora declarada y desfase medido
+    const clock = serverClockState();
+    const body = {
+      elements, version, encryptedVector, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision,
+      documentSha256: payload.bindingContext?.documentSha256, deviceTime: new Date().toISOString(), clockSkewMs: clock?.skewMs,
+    };
 
     if (navigator.onLine) {
       try {
@@ -126,6 +157,9 @@ export class SignatureSyncService {
     const tenantId = sessionStore.get('current_tenant_id');
     const authToken = sessionStore.get('auth_token');
     if (!tenantId || !authToken) throw new Error('La sesión no es válida: vuelva a iniciar sesión para firmar.');
+    // T-07.2/T-07.4: cola llena, reloj desajustado o demasiado tiempo sin servidor → no se guarda (se avisa ahora)
+    const blocked = offlineSignBlockReason(await db.pendingMutations.count(), clock);
+    if (blocked) throw new Error(blocked);
     const envelope = await sealForServer(tenantId, documentId, authToken, body);
     await db.pendingMutations.add({
       documentId,
