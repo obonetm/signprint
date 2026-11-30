@@ -111,7 +111,7 @@ jobs:
         if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
         run: scripts/check-rules.sh
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         if: steps.areas.outputs.agent == 'true' || steps.areas.outputs.sdk == 'true'
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -167,7 +167,7 @@ jobs:
       TEST_DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
       # node_modules completo en caché: si package-lock.json no cambia, no se ejecuta `npm ci`
@@ -202,7 +202,7 @@ jobs:
         working-directory: frontend-tablet
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
       - uses: actions/cache@v4
@@ -280,7 +280,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
       # Mismas claves que los jobs del backend y la tablet: solo se restaura (no se guarda aquí)
