@@ -48,6 +48,7 @@ export const NOT_IN_ENV_EXAMPLE: Readonly<Partial<Record<EnvName, string>>> = {
   AGENT_CA_CERT_FILE: 'la fija docker-compose.yml (secret agent_ca_cert; lo crea setup-install.sh)',
   FIRST_RUN_TOKEN_FILE: 'la fija docker-compose.yml (secret first_run_token; lo crea setup-install.sh)',
   TLS_CERT_FILE: 'la fija docker-compose.yml (secret tls_cert; lo crea o copia setup-install.sh)',
+  OFFLINE_QUEUE_KEY_FILE: 'la fija docker-compose.yml (secret offline_queue_key; lo crea setup-install.sh)',
   SEED_DEMO: 'solo desarrollo y E2E (npm run seed:demo)',
 };
 
@@ -167,6 +168,8 @@ const LAYOUT: LayoutItem[] = [
   v('LOCK_TIMEOUT_MINUTES'),
   "# T-05.3b: minutos en que el mismo PDF (hash) del mismo agente, con Idempotency-Key, se rechaza como duplicado (409)",
   v('UPLOAD_DUPLICATE_WINDOW_MINUTES'),
+  "# ADR-0016: horas máximas entre el inicio de sesión con que se firmó sin conexión y la llegada de la firma al servidor",
+  v('OFFLINE_SIGNATURE_MAX_HOURS'),
   "# T-05.2b: fecha (AAAA-MM-DD) hasta la que el agente puede seguir usando la AGENT_KEY por departamento; después solo",
   "# vale el certificado de cliente (mTLS). Vacío = sin límite (transición abierta)",
   v('AGENT_KEY_LEGACY_UNTIL'),

@@ -10,6 +10,7 @@ import type { toHandoffPayload } from '../handoff';
 import type { toConsentPayload } from '../consent';
 import type { ServiceWorkerRegistrationWithSync, SignatureElement } from '../../../types';
 import { sessionStore } from '../../../lib/session';
+import { sealForServer } from '../../../lib/offline-queue';
 
 
 /** Datos para vincular el vector al documento (A2): el nonce del reclamo y el hash del PDF descargado. */
@@ -95,6 +96,28 @@ export async function requestSignatureSync(): Promise<void> {
   (registration.active ?? navigator.serviceWorker.controller)?.postMessage({ type: 'SYNC_SIGNATURES' });
 }
 
+/**
+ * ADR-0016: firmas guardadas por una versión anterior (cuerpo y JWT en claro). Se sellan en cuanto la tablet tiene la
+ * clave de la cola y se borra la copia en claro. Si no se puede (sin clave aún), se quedan como estaban y el service
+ * worker las sigue enviando por la ruta antigua. No lanza.
+ */
+export async function sealLegacyPending(): Promise<number> {
+  let sealedCount = 0;
+  const legacy = await db.pendingMutations.filter(m => !m.sealed && !!m.payload && !!m.authToken && !!m.tenantId).toArray().catch(() => []);
+  for (const m of legacy) {
+    try {
+      const envelope = await sealForServer(m.tenantId!, m.documentId, m.authToken!, JSON.parse(m.payload) as unknown);
+      // undefined borra el campo en Dexie: no queda el JWT ni el operador en claro
+      await db.pendingMutations.update(m.localId!, { sealed: JSON.stringify(envelope), payload: '', authToken: undefined, operatorId: undefined });
+      sealedCount++;
+    } catch (err) {
+      console.warn('[SignatureSyncService] No se pudo sellar una firma antigua; se enviará por la ruta anterior.', err);
+      break; // sin clave: las demás fallarían igual
+    }
+  }
+  return sealedCount;
+}
+
 export class SignatureSyncService {
   /**
    * Procesa la firma y la envía al servidor o, si no está disponible, la guarda en IndexedDB para enviarla después.
@@ -121,15 +144,21 @@ export class SignatureSyncService {
       }
     }
 
+    // ADR-0016: se guarda SELLADA para el servidor (firma y JWT dentro del sobre); nunca en claro. Si la tablet no
+    // tiene aún la clave de la cola, sealForServer lanza y la firma no se guarda (el profesional lo ve ahora)
+    const tenantId = sessionStore.get('current_tenant_id');
+    const authToken = sessionStore.get('auth_token');
+    if (!tenantId || !authToken) throw new Error('La sesión no es válida: vuelva a iniciar sesión para firmar.');
+    const envelope = await sealForServer(tenantId, documentId, authToken, body);
     await db.pendingMutations.add({
       documentId,
       type: 'SIGN',
-      payload: JSON.stringify(body),
+      payload: '',
+      sealed: JSON.stringify(envelope),
       createdAt: new Date().toISOString(),
       retries: 0,
-      tenantId: sessionStore.get('current_tenant_id') ?? undefined,
-      operatorId: sessionStore.get('current_operator_id') ?? undefined,
-      authToken: sessionStore.get('auth_token') ?? undefined,
+      tenantId,
+      // El service worker lo necesita en la cabecera (no puede leer localStorage); ya está en localStorage en claro
       deviceToken: sessionStore.get('device_token') ?? undefined,
     });
     await requestSignatureSync();

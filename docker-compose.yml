@@ -41,6 +41,8 @@ services:
       - FIRST_RUN_TOKEN_FILE=/run/secrets/first_run_token
       # Certificado TLS del servidor (público): su caducidad y si es autofirmado (T-06.1, T-06.5)
       - TLS_CERT_FILE=/run/secrets/tls_cert
+      # Clave privada de la cola de firmas sin conexión (ADR-0016); la crea setup-install.sh
+      - OFFLINE_QUEUE_KEY_FILE=/run/secrets/offline_queue_key
       - PYTHON_ENGINE_URL=http://python-engine:8000
       # PostgreSQL (PD-02, ADR-0011): rol clinicsign_app, sin privilegios propios y sujeto a RLS.
       # docker-entrypoint.sh compone DATABASE_URL con el secreto db_app_password
@@ -117,6 +119,7 @@ services:
       - agent_ca_cert
       - first_run_token
       - tls_cert
+      - offline_queue_key
     tmpfs:
       - /tmp
     volumes:
@@ -426,6 +429,9 @@ secrets:
     file: ${SECRETS_DIR:-./secrets}/tls_cert
   tls_key:
     file: ${SECRETS_DIR:-./secrets}/tls_key
+  # ADR-0016: clave de la cola de firmas sin conexión (solo el backend; nunca se regenera)
+  offline_queue_key:
+    file: ${SECRETS_DIR:-./secrets}/offline_queue_key
 
 networks:
   clinicsign-network:

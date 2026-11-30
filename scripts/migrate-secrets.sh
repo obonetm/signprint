@@ -9,6 +9,7 @@
 # - Si no existen agent_ca_key y agent_ca_cert (instalaciones anteriores a los agentes con certificado, T-05.1) crea la CA de agentes.
 # - Si no existe first_run_token (instalaciones anteriores a /setup, T-09.1) lo crea: docker-compose.yml lo monta.
 # - Si no existen tls_cert y tls_key (anteriores a T-06.1) copia cert.pem y key.pem de SSL_CERTS_PATH.
+# - Si no existe offline_queue_key (anteriores a PD-07, ADR-0016) la genera.
 # - NO regenera los secretos existentes: CRYPTO_SECRET debe conservarse (cifra las contraseñas de los .p12).
 set -e
 
@@ -20,6 +21,8 @@ set -e
 . "$(dirname "$0")/first-run-token.sh"
 # shellcheck source=scripts/tls-cert.sh
 . "$(dirname "$0")/tls-cert.sh"
+# shellcheck source=scripts/offline-queue-key.sh
+. "$(dirname "$0")/offline-queue-key.sh"
 umask 077   # los secretos nunca existen con permisos de lectura para otros, ni un instante
 
 ENV_FILE="${1:-.env}"
@@ -67,6 +70,8 @@ done
 ensure_agent_ca "$SECRETS_DIR"
 # T-09.1: docker-compose.yml monta first_run_token; en una instalación con SuperAdmin el token no sirve para nada
 ensure_first_run_token "$SECRETS_DIR"
+# ADR-0016: clave de la cola de firmas sin conexión (anteriores a PD-07)
+ensure_offline_queue_key "$SECRETS_DIR"
 # T-06.1: el certificado TLS pasa del bind mount (SSL_CERTS_PATH/cert.pem y key.pem) a los secrets tls_cert y tls_key.
 # Si no hay ninguno, se avisa sin abortar: docker compose no arrancará hasta colocarlo (ver la guía de IT).
 SSL_CERTS_DIR="$(grep -E '^SSL_CERTS_PATH=' "$ENV_FILE" | head -1 | cut -d= -f2- | tr -d '\r"')"
