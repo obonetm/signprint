@@ -88,7 +88,7 @@ proveedor y `./secrets`): `run.sh up` arranca
 
 Secretos: `JWT_SECRET`, `SUPERADMIN_JWT_SECRET`, `CRYPTO_SECRET`, `ENGINE_API_KEY`, la contraseña de PostgreSQL y la del p12 se generan con
 `openssl rand` en cada `up` y solo existen en el entorno de los procesos (nunca en un archivo versionado, ni en
-`./secrets`, ni en `.env`). Las credenciales de demostración (`departamento-it`/`admin1234`, `IT-ADMIN`/`1234`) son las de
+`./secrets`, ni en `.env`). Las credenciales de demostración (`departamento-it`/`admin1234`, SuperAdmin `admin`/`admin1234`) son las de
 los E2E de Playwright. `up` crea `backend/license.key` y `backend/uploads` (ignorados por git) y el contenedor
 `clinicsign-load-pg`; si alguno ya existe, **se niega a arrancar** para no pisar datos de desarrollo, y `down` borra solo lo que creó.
 

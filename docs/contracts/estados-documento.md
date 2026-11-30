@@ -8,6 +8,11 @@ nombre). Cualquier estado nuevo exige un ADR y una migración (`ALTER TYPE … A
 Todo documento sigue esta máquina de estados y solo cambia de estado mediante `documentState.transition()` (T-00.6).
 Cualquier estado nuevo exige un ADR. Cada transición genera un evento de auditoría.
 
+**Actores (ADR-0018):** «IT» es la administración del departamento, que ya solo ejerce el **SuperAdmin** trabajando en él
+(no hay perfiles IT en los departamentos). «Profesional» es cualquier usuario del departamento, sea cual sea su categoría
+(médico, enfermero o administrativo): todos reclaman y firman. El actor «administrativo» del código ya no se asigna a
+ningún rol. Las transiciones no cambian.
+
 | Desde | Evento | Hacia | Quién lo provoca |
 | --- | --- | --- | --- |
 | — | PDF subido por agente o API | `RECIBIDO` | agente, integración |
