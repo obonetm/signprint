@@ -25,14 +25,12 @@ export const isActiveStatus = (status: string): boolean =>
   status === DOCUMENT_STATUS.PENDING || status === DOCUMENT_STATUS.PROCESSING;
 
 /**
- * Roles: espejo de `ROLES` en `backend/src/constants.ts`. La administración del departamento es 'IT'
- * (nunca 'admin'); SUPERADMIN es la administración global.
+ * Roles: espejo de `ROLES` en `backend/src/constants.ts` (ADR-0018). Todos los profesionales tienen el rol
+ * 'professional' y firman; 'IT' es la administración de un departamento y solo la ejerce el SuperAdmin.
  */
 export const ROLES = {
   IT: 'IT',
-  DOCTOR: 'doctor',
-  NURSE: 'nurse',
-  ADMINISTRATIVE: 'administrative',
+  PROFESSIONAL: 'professional',
   SUPERADMIN: 'SUPERADMIN',
 } as const;
 export type Role = typeof ROLES[keyof typeof ROLES];

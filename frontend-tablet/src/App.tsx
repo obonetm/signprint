@@ -211,7 +211,7 @@ export default function App() {
               >
                 <LayoutTemplate size={18} />
               </button>
-              {loggedOperatorRole === ROLES.IT && (
+              {loggedOperatorRole === ROLES.SUPERADMIN && (
                 <button
                   onClick={() => openSettings('audit')}
                   className="w-10 h-10 bg-white rounded-full border border-hairline flex items-center justify-center text-text-neutral hover:text-orange-500 hover:border-orange-500 transition-colors"

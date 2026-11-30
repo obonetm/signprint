@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { agentKeyFor, openAsDoctor } from '../helpers/session';
-import { API_BASE, FRONTEND_URL, IT_OPERATOR, IT_PIN, TENANT_PASSWORD, TENANT_SLUG } from '../helpers/env';
+import { API_BASE, FRONTEND_URL, SA_PASSWORD, SA_USERNAME, TENANT_PASSWORD, TENANT_SLUG } from '../helpers/env';
 import fs from 'fs';
 import path from 'path';
 
@@ -58,7 +58,7 @@ test.describe('Pilar de Seguridad: Auth & PinPad', () => {
   });
 
 
-  test('Test 3: Login de Administrador IT API', { tag: '@smoke' }, async ({ request }) => {
+  test('Test 3: Login de SuperAdmin por la API (ADR-0018)', { tag: '@smoke' }, async ({ request }) => {
     const tenantRes = await request.post(`${API_BASE}/api/tenants/login`, {
       data: { slug: TENANT_SLUG, password: TENANT_PASSWORD }
     });
@@ -66,15 +66,13 @@ test.describe('Pilar de Seguridad: Auth & PinPad', () => {
     const tenantData = await tenantRes.json();
     expect(tenantData).toHaveProperty('id');
 
-    const response = await request.post(`${API_BASE}/api/users/login`, {
-      data: { operatorId: IT_OPERATOR, pin: IT_PIN },
-      headers: { 'x-tenant-id': tenantData.id, 'x-device-token': tenantData.deviceToken }
-    });
-    
+    // ADR-0018: no hay perfiles IT; administra el SuperAdmin
+    const response = await request.post(`${API_BASE}/api/superadmin/login`, { data: { username: SA_USERNAME, password: SA_PASSWORD } });
+
     expect(response.status()).toBe(200);
     const data = await response.json();
     expect(data).toHaveProperty('token');
-    expect(data.user).toHaveProperty('role', 'IT');
+    expect(data.user).toHaveProperty('role', 'SUPERADMIN');
   });
 
 });

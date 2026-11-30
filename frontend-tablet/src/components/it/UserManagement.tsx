@@ -10,6 +10,8 @@ export interface User {
   operatorId: string;
   name: string;
   role: string;
+  /** ADR-0018: médico, enfermero o administrativo */
+  category: string;
   pin: string;
   tenantId: string;
   tenant?: {

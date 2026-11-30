@@ -15,7 +15,6 @@ const fillValid = () => {
   fill(/^Contraseña \(mínimo 12/, 'SuperAdmin-Fuerte-9183');
   fill(/Repita la contraseña/, 'SuperAdmin-Fuerte-9183');
   fill(/Contraseña del departamento/, 'Departamento-7741-x');
-  fill(/PIN del perfil IT/, '583920');
 };
 
 describe('T-09.1 · FirstRunSetup', () => {
@@ -51,7 +50,7 @@ describe('T-09.1 · FirstRunSetup', () => {
 
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     expect(post).toHaveBeenCalledWith('/api/setup', {
-      token: 'a'.repeat(64), username: 'jefa-it', password: 'SuperAdmin-Fuerte-9183', tenantPassword: 'Departamento-7741-x', itPin: '583920',
+      token: 'a'.repeat(64), username: 'jefa-it', password: 'SuperAdmin-Fuerte-9183', tenantPassword: 'Departamento-7741-x',
     });
     fireEvent.click(await screen.findByRole('button', { name: /Ir al acceso global/ }));
     expect(onDone).toHaveBeenCalled();

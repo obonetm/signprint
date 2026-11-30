@@ -47,9 +47,10 @@ function checkName(name: unknown): string {
   return name.trim();
 }
 
-export async function listSuperAdmins(): Promise<SuperAdminAccount[]> {
+/** isSelf: la cuenta de quien consulta (la pantalla no ofrece acciones sobre ella). */
+export async function listSuperAdmins(currentId: string): Promise<Array<SuperAdminAccount & { isSelf: boolean }>> {
   const rows = await prisma.superAdmin.findMany({ select: PUBLIC_SELECT, orderBy: [{ isActive: 'desc' }, { username: 'asc' }] });
-  return rows.map(toPublic);
+  return rows.map(r => ({ ...toPublic(r), isSelf: r.id === currentId }));
 }
 
 /** Alta: la contraseña la elige quien crea la cuenta, así que el técnico debe cambiarla en su primer acceso (H-1). */

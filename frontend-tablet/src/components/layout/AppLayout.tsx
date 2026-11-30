@@ -38,7 +38,7 @@ export function AppLayout({ children, socketConnected, onLogout, onRefresh, oper
     >
       {sessionStore.get('current_operator_role') === ROLES.SUPERADMIN && (
         <div className="bg-purple-600 text-white text-xs font-bold text-center py-1 flex items-center justify-center gap-2">
-          <span>⚠️ Estás actuando bajo suplantación (Impersonation) en este departamento. Las acciones se auditarán a tu nombre.</span>
+          <span>Está administrando este departamento como SuperAdmin. Cada acción queda en la auditoría a su nombre.</span>
           <button 
             onClick={() => {
               sessionStore.remove('current_tenant_id');

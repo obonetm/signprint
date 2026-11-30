@@ -5,7 +5,7 @@ import api from '../../lib/api';
 import { notify } from '../../lib/notify';
 
 /**
- * E2 · Verificación en dos pasos (TOTP) de la propia cuenta de IT o de SuperAdmin.
+ * E2 · Verificación en dos pasos (TOTP) de la propia cuenta SuperAdmin (ADR-0018: ya no hay perfiles IT de departamento).
  * Alta: se muestra la clave (y el enlace otpauth://) para la app de autenticación, se confirma con un
  * código y se entregan 10 códigos de respaldo de un solo uso.
  */
@@ -16,10 +16,6 @@ const btn = 'px-4 py-2 rounded-md bg-brand-500 text-white text-sm font-semibold 
 
 /** Lo que cambia entre cuentas: rutas y secreto que confirma la baja y los códigos nuevos. */
 const ACCOUNTS = {
-  it: {
-    base: '/api/users/me/totp', secretField: 'pin', secretLabel: 'PIN', numericSecret: true,
-    recommended: 'Recomendada para IT: además del PIN, al iniciar sesión se pide un código de su app de autenticación.',
-  },
   superadmin: {
     base: '/api/superadmin/me/totp', secretField: 'password', secretLabel: 'Contraseña', numericSecret: false,
     recommended: 'Recomendada: además de la contraseña, al iniciar sesión se pide un código de su app de autenticación.',
@@ -27,7 +23,7 @@ const ACCOUNTS = {
 } as const;
 export type TwoFactorAccount = keyof typeof ACCOUNTS;
 
-export function TwoFactorSettings({ account = 'it' }: { account?: TwoFactorAccount } = {}) {
+export function TwoFactorSettings({ account = 'superadmin' }: { account?: TwoFactorAccount } = {}) {
   const cfg = ACCOUNTS[account];
   const [status, setStatus] = useState<Status | null>(null);
   const [setup, setSetup] = useState<{ secret: string; otpauthUrl: string } | null>(null);

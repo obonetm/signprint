@@ -45,8 +45,8 @@ export function useUserManagement(isAdmin: boolean) {
     else { setUserOpMsg(msg); setTimeout(() => setUserOpMsg(''), 3500); }
   };
 
-  const createUser = async (payload: { operatorId: string, name: string, role: string, pin: string, tenantId: string }, onSuccess: () => void) => {
-    if (!payload.operatorId || !payload.name || !payload.role || !payload.pin || !payload.tenantId) {
+  const createUser = async (payload: { operatorId: string, name: string, category: string, pin: string, tenantId: string }, onSuccess: () => void) => {
+    if (!payload.operatorId || !payload.name || !payload.category || !payload.pin || !payload.tenantId) {
       flash('Todos los campos son obligatorios.', true);
       return;
     }
@@ -64,7 +64,7 @@ export function useUserManagement(isAdmin: boolean) {
     }
   };
 
-  const updateUser = async (id: string, payload: { tenantId: string, name: string, role: string, pin: string }, onSuccess: () => void) => {
+  const updateUser = async (id: string, payload: { tenantId: string, name: string, category: string, pin: string }, onSuccess: () => void) => {
     if (payload.pin && !isValidPin(payload.pin)) {
       flash(PIN_RULE_MESSAGE, true);
       return;

@@ -71,7 +71,7 @@ router.use(requireSuperAdmin);
 
 // ADR-0018: cuentas SuperAdmin (una por técnico), todas iguales
 const actorOf = (req: Request) => ({ id: req.currentUser!.id, operatorId: `SUPERADMIN:${req.currentUser!.name ?? req.currentUser!.id}` });
-router.get('/admins', async (_req, res, next) => { try { res.json(await listSuperAdmins()); } catch (e) { next(e); } });
+router.get('/admins', async (req, res, next) => { try { res.json(await listSuperAdmins(req.currentUser!.id)); } catch (e) { next(e); } });
 router.post('/admins', async (req, res, next) => {
   try { res.status(201).json(await createSuperAdmin(req.body ?? {}, actorOf(req).operatorId)); } catch (e) { next(e); }
 });
