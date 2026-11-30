@@ -39,6 +39,12 @@ Decidido por el responsable del producto en la sesión del 2026-11-30, en las tr
    revocación. Desaparece la palabra «kiosco» de la interfaz. El acceso de SuperAdmin sigue en la misma URL, pensado para
    usarse desde un PC.
 
+4. **Varias cuentas SuperAdmin, todas iguales** (añadido el 2026-11-30). Cada técnico de informática tiene su cuenta,
+   con su nombre, su contraseña y su verificación en dos pasos. Cualquier SuperAdmin puede crear, desactivar y
+   restablecer (contraseña y verificación en dos pasos) a los demás, **nunca a sí mismo**, y no se puede desactivar la
+   última cuenta activa. La cuenta creada en `/setup` no tiene privilegios especiales. Todo queda en la auditoría global
+   con el nombre de quien lo hizo.
+
 ### Lo que cambia en el contrato de estados (ADR-0009)
 
 Donde `docs/contracts/estados-documento.md` dice «IT» como actor (anular, reintentar el sellado, identificación manual,
@@ -58,10 +64,8 @@ Una migración reversible:
 
 ## Consecuencias
 
-- **Responsabilidad individual (riesgo).** Hoy hay una sola cuenta SuperAdmin. Si la comparten varios técnicos, la
-  auditoría no distingue quién hizo cada cosa (ENS: trazabilidad individual, op.acc.1 y op.exp.8). El modelo
-  `SuperAdmin` ya admite varias filas: **se recomienda una cuenta nominal por técnico**, cada una con su verificación en
-  dos pasos. Crear y dar de baja cuentas SuperAdmin queda como trabajo aparte si se acepta este ADR.
+- **Responsabilidad individual.** Con una sola cuenta compartida la auditoría no distinguiría quién hizo cada cosa (ENS:
+  trazabilidad individual, op.acc.1 y op.exp.8). Por eso hay **una cuenta SuperAdmin por técnico** (punto 4).
 - **Menos superficie en la tablet:** sin vistas de administración, una tablet robada o una sesión abierta no dan acceso
   a usuarios, auditoría ni certificados.
 - **Las PR abiertas #80 y #81** (panel de SuperAdmin) tocan las mismas pantallas: este cambio se implementa después de
@@ -72,7 +76,7 @@ Una migración reversible:
 
 ## Alternativas descartadas
 
-- **Varias cuentas SuperAdmin desde el principio:** mejor trazabilidad, pero amplía el cambio. Queda como recomendación.
+- **Un SuperAdmin principal que gestiona al resto:** descartado; todas las cuentas son iguales (punto 4).
 - **Supervisor de departamento** (gestiona el personal de su planta y además firma): no se necesita ahora; se puede
   añadir más adelante como permiso sobre el rol `professional`.
 - **Mantener los roles médico/enfermero/administrativo con permiso de firma para todos:** conserva una distinción que no
@@ -80,4 +84,4 @@ Una migración reversible:
 
 ## Decisión
 
-Aceptada tal cual por el responsable del producto (obonetm) el 2026-11-30. Las cuentas SuperAdmin nominales por técnico quedan como recomendación, no como parte de esta decisión.
+Aceptada tal cual por el responsable del producto (obonetm) el 2026-11-30. El mismo día añadió el punto 4 (varias cuentas SuperAdmin, todas iguales) y confirmó que los usuarios IT existentes se desactivan, no se borran.
