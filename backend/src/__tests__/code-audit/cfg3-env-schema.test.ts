@@ -23,7 +23,7 @@ describe('CFG-3 · validación de las variables de entorno', () => {
     ['DISPLAY_TIMEZONE', 'Madrid'],          // antes: excepción al escribir la fecha en el PDF
     ['DEVICE_TOKEN_TTL', '30 días'],
     ['TSA_POLICY', 'lenient'],               // antes: strict sin avisar
-    ['SIEM_SYSLOG_PROTOCOL', 'tls'],
+    ['SIEM_SYSLOG_PROTOCOL', 'ssl'],          // ADR-0020: udp, tcp o tls
     ['PORT', '70000'],
     ['PYTHON_ENGINE_URL', 'python-engine:8000'],
     ['LOG_LEVEL', 'verbose'],
