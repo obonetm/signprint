@@ -1,6 +1,6 @@
 ## Qué cambia
 
-<!-- Resumen en dos o tres frases y, si aplica, los ID del plan o de la auditoría (p. ej. SEC-7, ROB-17, L6). -->
+<!-- Resumen en dos o tres frases y, si aplica, los ID del plan o de la auditoría de seguridad (p. ej. T-07.3, M5). -->
 
 ## Por qué
 
@@ -27,7 +27,7 @@ Lo que comprueba la CI, y lo que se ha probado a mano:
 - [ ] Herramienta del custodio: `pytest tests` (si se toca `tools/biometric-escrow` o `shared/`)
 - [ ] SDK (TypeScript y .NET), si se tocan la API v1 o los webhooks
 - [ ] Tests nuevos que fallan sin el cambio
-- [ ] E2E de Playwright (job manual de la CI), si cambia el flujo de firma o de login
+- [ ] E2E de Playwright: humo en la PR; suite completa a mano si cambia el flujo de firma o de login
 - [ ] Probado en navegador o tablet: <!-- qué y dónde -->
 
 ## Seguridad y datos

@@ -4,7 +4,7 @@
 //
 // Cada tablet mantiene un socket autenticado y, como la real, recarga la bandeja 300 ms después de cada
 // document:new o document:updated PENDING (lib/tablet.js). Con N tablets, cada evento provoca N recargas casi
-// simultáneas: es el efecto «manada» del diseño actual (el evento no lleva datos, L4), y es lo que degrada primero.
+// simultáneas: es el efecto «manada» del diseño actual (el evento no lleva datos), y es lo que degrada primero.
 // Un grupo de 5 tablets observadoras sube un PDF cada 10 s (30 documentos/min) y mide cuándo lo ve (pdf_visible_ms),
 // etiquetado con el escalón (`nivel`) en que ocurrió la subida.
 //

@@ -4,7 +4,7 @@ Fecha: 2026-11-29 · Complementa el [plan de remediación](PLAN_REMEDIACION.md).
 funcionalidades (anexo de [FUNCIONALIDADES.md](FUNCIONALIDADES.md)).
 
 Esta guía va de menos a más esfuerzo; cada nivel encuentra fallos distintos. No pase al siguiente hasta que el anterior
-esté en verde. Si algo falla, guarde la salida completa del comando. La CI ejecuta el nivel 1 en cada PR y el 4 a mano.
+esté en verde. Si algo falla, guarde la salida completa del comando. La CI ejecuta el nivel 1 en cada PR; del 4, las pruebas de humo en las PR que tocan backend, tablet o motor, y la suite completa cada noche de lunes a viernes o a mano.
 
 | Nivel | Qué prueba | Necesita | Tiempo |
 |---|---|---|---|
@@ -34,7 +34,7 @@ winget install Git.Git
 winget install Docker.DockerDesktop
 ```
 
-Cierre y vuelva a abrir la terminal después de instalar. Trabaje en una rama propia creada desde `main` (AGENTS.md).
+Cierre y vuelva a abrir la terminal después de instalar. Trabaje en una rama creada desde `main` (AGENTS.md).
 
 > Si `python` no está en el PATH, sustitúyalo en los comandos por la ruta completa, por ejemplo `& "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe"`.
 

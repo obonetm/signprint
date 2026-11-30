@@ -8,15 +8,12 @@ Fecha: 2026-11-28 · Estado: **borrador técnico pendiente de revisión humana**
 
 > **Actualización del 2026-11-29: PyMuPDF retirado (ADR-0008, salida B).** El motor dibuja con reportlab (BSD) y pypdf
 > (BSD-3), con Pillow (MIT-CMU) para leer las firmas PNG; la herramienta del custodio lee los adjuntos con pypdf; los tests
-> usan pypdfium2 (Apache-2.0/BSD). Ya no hay copyleft fuerte en producción y la CI falla si vuelve a entrar. La sección 4
-> se conserva como registro del análisis que llevó a la decisión.
+> usan pypdfium2 (Apache-2.0/BSD). Ya no hay copyleft fuerte en producción y la CI falla si vuelve a entrar.
 
 ## 1. Resumen ejecutivo
 
 | Hallazgo | Componente | Gravedad | Acción |
 | --- | --- | --- | --- |
-| ~~**PyMuPDF (AGPL-3.0 o licencia comercial de Artifex)**~~ | `python-pdf-engine`, `tools/biometric-escrow` | Resuelto | Sustituido por reportlab y pypdf (ADR-0008, 2026-11-29) |
-| ~~`pymupdf4llm` y `pymupdf_layout` 2.0 sin metadatos de licencia~~ | `python-pdf-engine`, `tools/biometric-escrow` | Resuelto | Se fueron con PyMuPDF |
 | `certifi` (MPL-2.0, copyleft débil) | `python-pdf-engine`, `tools/biometric-escrow` | Baja | Se redistribuye sin modificar; confirmar **[VALIDAR]** |
 | `lightningcss` (MPL-2.0, copyleft débil) | `frontend-tablet`, solo desarrollo | Informativa | No se distribuye (herramienta de compilación) |
 | `caniuse-lite` (CC-BY-4.0, datos) | `backend` y `frontend-tablet`, solo desarrollo | Informativa | No se distribuye |
@@ -133,140 +130,12 @@ son código propio que k6 interpreta; no enlazan con k6 ni lo modifican. Por eso
 solo mira dependencias de los paquetes, no lo incluye. **[VALIDAR]** que asesoría jurídica esté de acuerdo en que usar k6 como
 herramienta interna, sin modificarlo ni distribuirlo, no genera obligaciones AGPL para el producto.
 
-## 4. PyMuPDF (AGPL-3.0): el hallazgo principal
+## 4. PyMuPDF (AGPL-3.0): resuelto
 
-### 4.1 Qué se instala realmente
-
-`python-pdf-engine/requirements.txt:3` y `tools/biometric-escrow/requirements.txt:6` fijan `PyMuPDF==2.0`. Parecía un
-error, pero **es una versión real**: en un venv limpio, `pip install PyMuPDF==2.0` instala
-
-- `pymupdf 2.0` (módulos `pymupdf` y `fitz`), que empaqueta MuPDF 1.28.5 (`pymupdf.version` → `('2.0', '1.28.5', None)`),
-  con metadatos `License: Dual Licensed - GNU AFFERO GPL 3.0 or Artifex Commercial License`.
-- Y, **como dependencias obligatorias**, `pymupdf-layout 2.0` y `pymupdf4llm 2.0` (paquetes vacíos, solo existen para evitar un
-  fallo de pip al actualizar desde 1.x, según su propio `METADATA`; el código de ambos ya va dentro de `pymupdf` 2.x), más
-  `onnxruntime`, `numpy`, `networkx`, `psutil`, `pyyaml`, `tabulate`, `flatbuffers` y `protobuf`.
-
-Consecuencias que no estaban en el plan:
-
-1. PyMuPDF 2.x añade unos 116 MB de paquete y 74 MB de `onnxruntime` (modelos ONNX de análisis de maquetación) **que el
-   motor no usa**: solo abre, dibuja y adjunta archivos (ver 4.3). Aumenta superficie de ataque, tamaño de imagen y
-   dependencias que auditar sin aportar nada.
-2. Los modelos `.onnx` del paquete (`pymupdf/layout/resources/onnx/`) llegan bajo la misma licencia dual del paquete
-   (el `COPYING` solo dice «Dual Licensed - GNU AFFERO GPL 3.0 or Artifex Commercial License»). **[VALIDAR]** con Artifex
-   si la licencia comercial los cubre.
-3. `docs/SECURITY_AUDIT.md` (H8) menciona «PyMuPDF 2.0» como actualización de seguridad: coherente con lo anterior. Si se
-   mantiene PyMuPDF, una alternativa menor es fijar la última 1.x (sin layout ni onnxruntime), pero **no cambia la licencia**.
-
-### 4.2 Por qué importa **[VALIDAR]**
-
-AGPL-3.0 es copyleft fuerte y, a diferencia de GPL, también se activa al ofrecer el software como servicio por red (§13).
-El motor es un servicio HTTP (FastAPI) que ClinicSign entrega a cada hospital en una imagen Docker. En términos generales
-(**lo debe confirmar asesoría jurídica**):
-
-- Al entregar el motor al hospital se «transmite» la obra: habría que ofrecer a quien la recibe el código fuente
-  correspondiente completo del motor (`main.py`, `pdf_*.py`...) bajo AGPL, y esa parte no podría quedar cerrada.
-- El plan trata ClinicSign como producto comercial cerrado (`docs/PLAN_REMEDIACION.md:731`), lo que no encaja con AGPL
-  sin licencia comercial.
-- `tools/biometric-escrow` se entrega a los custodios y también depende de PyMuPDF (`escrow.py:331-334`).
-- Que el backend Node hable con el motor solo por HTTP ayuda a argumentar que el backend no es obra derivada, pero no
-  exime al propio motor.
-
-### 4.3 Dónde se usa (inventario de usos, para estimar la sustitución)
-
-Todos los usos usan `import pymupdf as fitz`. No hay ningún renderizado a imagen (`get_pixmap`) ni extracción de texto en el
-código de producción: solo abrir, dibujar, adjuntar archivos y guardar.
-
-| Archivo y línea | Función de PyMuPDF | Para qué | Sustituto propuesto |
-| --- | --- | --- | --- |
-| `python-pdf-engine/main.py:496` | `fitz.open(stream=...)`, `doc.page_count` (497) | Abrir el PDF subido y contar páginas | `pikepdf.open` o `pypdf.PdfReader` (`len(pages)`) |
-| `main.py:371-389` + `pdf_stamps.py:95-107` | `page.rect` | Tamaño de página para escalar coordenadas desde la plantilla (origen arriba a la izquierda) | `mediabox`/`cropbox` y `/Rotate`; **hay que reimplementar la conversión de coordenadas** (el PDF tiene el origen abajo a la izquierda) |
-| `pdf_stamps.py:110-124` | `page.insert_image(rect, stream=png)` | Estampar la firma manuscrita (PNG con transparencia) | `reportlab` (`drawImage`, `mask='auto'`) generando una página de superposición y `pypdf`/`pikepdf` para fusionarla; `Pillow` para el PNG |
-| `pdf_stamps.py:127-149`, `182-...`, `281-...`; `pdf_evidence.py:101,291`; `main.py:744,763` | `page.insert_text(point, text, fontsize, fontname="helv"/"hebo"/"cour", color)` | Texto de campos, pie de auditoría, código CSV, hoja de evidencias, rótulos | `reportlab` con las fuentes base-14 (Helvetica, Helvetica-Bold, Courier). Atención a las tildes y la `ñ` (codificación WinAnsi) |
-| `pdf_stamps.py:152-179`; `main.py:762`; `pdf_evidence.py:99-100` | `page.draw_rect`, `page.draw_line` (con opacidad y guiones) | Casillas, tics, recuadros de firma, banda de «rechazado» | `reportlab` (`rect`, `line`, `setDash`, `setFillAlpha`) |
-| `pdf_stamps.py:237-261` | `page.new_shape()`, `shape.draw_rect`, `finish`, `commit` | Dibujar el QR del código de verificación, módulo a módulo | `reportlab` (mismo bucle con `canvas.rect`) o `reportlab.graphics.barcode.qr` |
-| `pdf_stamps.py:276` | `fitz.get_text_length(text, fontname="cour", fontsize)` | Recortar el texto de la URL al ancho disponible | `reportlab.pdfbase.pdfmetrics.stringWidth` |
-| `pdf_evidence.py:86-102` | `fitz.Font("helv")`, `fitz.TextWriter(opacity)`, `write_text(morph=Matrix(angle))` | Marca de agua diagonal semitransparente «rechazado» | `reportlab` (`saveState`, `translate`, `rotate`, `setFillAlpha`) |
-| `pdf_evidence.py:261-291`; `main.py:736-737` | `doc.new_page(width, height)`, `fitz.paper_rect("a4")`, `doc[-1].rect` | Añadir las páginas de evidencias y crear el documento de revocación desde cero | `reportlab` genera las páginas y `pypdf`/`pikepdf` las añade; A4 = 595×842 pt |
-| `main.py:404` (y tests) | `doc.embfile_add(name, data, filename, desc)` | **Incrustar el sobre biométrico cifrado y el registro de evidencias** | `pikepdf.AttachedFileSpec` (`pdf.attachments[...]`) o `pypdf.PdfWriter.add_attachment` |
-| `main.py:414` | `doc.save(buf, garbage=4, deflate=True, clean=True)` | Serializar y compactar antes del sellado PAdES | `pikepdf.Pdf.save(compress_streams=True, object_stream_mode=...)` |
-| `main.py:765-766` | `doc.tobytes(garbage=4, deflate=True)` | Documento de revocación | ídem |
-| `main.py:682-685` | `fitz.open()`, `new_page()`, `write()` | PDF en blanco para la prueba de firma del certificado | `pikepdf.new()` + página vacía |
-| `main.py:778` | `fitz.version[0]` | Campo `pymupdf_version` de `/health`, que el backend lee en `backend/src/services/health.service.ts:69` | Cambiar el campo (p. ej. `pdf_library`) **y** el backend y sus tests (`f5-b1-b2-health-license.test.ts`); es un contrato entre servicios |
-| `tools/biometric-escrow/escrow.py:331-336` | `fitz.open(stream)`, `embfile_names`, `embfile_get` | Leer los adjuntos del PDF firmado | `pikepdf` (`pdf.attachments`) o `pypdf` (`reader.attachments`) |
-| Tests (`python-pdf-engine/tests/*`, `tools/biometric-escrow/tests/*`; unas 20 llamadas) | `get_text`, `get_drawings`, `embfile_*`, `open`, `new_page` | Comprobar el PDF resultante | `pypdf` (texto y adjuntos); **`pypdfium2` para renderizar y comprobar visualmente** el QR y la posición de los elementos (`get_drawings` no tiene equivalente) |
-
-Discrepancia con el plan: la orden menciona `pypdfium2` «para renderizado», pero el motor **no renderiza**. En producción
-`pypdfium2` no haría falta; solo sería útil en los tests, para sustituir `get_drawings` y validar el aspecto visual. Y
-`pypdf`/`pikepdf` **no dibujan texto ni formas**: hace falta una tercera dependencia para ello (`reportlab`, BSD, o
-escribir los operadores de contenido PDF a mano con `pikepdf`, lo que no se recomienda).
-
-Licencias de las alternativas (comprobadas instalándolas, 2026-11-28; **[VALIDAR]**):
-
-| Paquete | Versión probada | Licencia | Observaciones |
-| --- | --- | --- | --- |
-| `pypdf` | 7.2.0 | BSD-3-Clause | Python puro |
-| `pikepdf` | 10.18.3 | **MPL-2.0** (copyleft débil, por archivo) | Envoltorio de qpdf (Apache-2.0). Usado como biblioteca sin modificarla, MPL-2.0 no contagia el resto del código; confirmar |
-| `pypdfium2` | 5.15.2 | BSD-3-Clause o Apache-2.0 (más las de PDFium y bibliotecas empaquetadas: FreeType, libpng, zlib, ICU, etc., todas permisivas según `licenses/BUILD_LICENSES`) | Solo para tests |
-| `reportlab` | 5.1.2 | BSD | Arrastra `Pillow` (MIT-CMU, permisiva; habría que añadirla a la lista de permitidas) y `charset-normalizer` (MIT) |
-
-### 4.4 Salida A: licencia comercial de Artifex
-
-- **Qué es**: comprar la licencia comercial de MuPDF/PyMuPDF a Artifex, que permite distribuir sin las obligaciones de AGPL.
-  El precio y las condiciones **no son públicos** (se piden por cotización) y dependen del modelo de distribución (número
-  de despliegues, OEM, SaaS). No se estima aquí un importe.
-- **Esfuerzo técnico: mínimo** (menos de 1 día): no cambia el código. Solo documentar la licencia adquirida (nº de contrato,
-  alcance) y retirar la excepción de `scripts/licenses/policy.json`.
-  Opcional y recomendable: fijar PyMuPDF en una 1.x para no arrastrar `onnxruntime` y los modelos de layout.
-- **Esfuerzo no técnico**: negociación y contratación (semanas, en la práctica), y revisión del contrato por asesoría
-  jurídica. Hay que confirmar que cubre: (1) la imagen Docker entregada a cada hospital, (2) `tools/biometric-escrow`
-  entregado a los custodios, (3) los modelos ONNX de la 2.x, (4) a todos los clientes futuros, y (5) qué pasa si Artifex
-  cambia las condiciones o el producto se vende.
-- **Riesgos**: coste recurrente, dependencia de un proveedor, y que sin contrato firmado el uso en producción siga siendo
-  bajo AGPL.
-- **Ventaja**: cero riesgo técnico para las firmas PAdES ya validadas.
-
-### 4.5 Salida B: sustituir PyMuPDF (pypdf/pikepdf + reportlab, y pypdfium2 en tests)
-
-- **Alcance**: tres archivos de producción del motor (`main.py`, `pdf_stamps.py`, `pdf_evidence.py`, 1 383 líneas en
-  total, de las que usan PyMuPDF alrededor de 15 funciones) más `escrow.py` y las pruebas (unas 20 llamadas en 9 archivos).
-  El resto de la pila (FastAPI, pyHanko) no cambia.
-- **Estimación** (criterio del redactor, a confirmar con quien la implemente; una persona senior, sin contar revisión):
-
-| Tarea | Estimación |
-| --- | --- |
-| Capa de dibujo propia (`pdf_draw.py`: texto, formas, imagen, opacidad, rotación, QR) con `reportlab` + fusión de páginas, y conversión de coordenadas (origen, `/Rotate`, `cropbox`) | 3 a 4 días |
-| Adjuntos (`embfile_*`), apertura y serialización, PDF en blanco, documento de revocación y hoja de evidencias | 2 días |
-| `escrow.py` (lectura de adjuntos) y campo `pymupdf_version` de `/health` con su contrato en el backend | 0,5 días |
-| Migrar las pruebas y reconstruir las que usan `get_drawings` con `pypdfium2` (renderizado) | 2 a 3 días |
-| Regresión visual (comparar PDF antes/después) y revalidar la cadena PAdES (B-T/B-LT/B-LTA) y el adjunto cubierto por el sello (T-01.3) | 1 a 2 días |
-| **Total** | **aprox. 8 a 12 días-persona (tamaño L: 3 o más sesiones de agente)** |
-
-- **Riesgos**: (1) cambios sutiles de aspecto (fuentes, tildes, escala) en documentos con valor legal: exigir revisión
-  visual humana; (2) los PDF subidos que ya traen firma o formularios: pikepdf (qpdf) es más tolerante que pypdf, pero la
-  superposición debe hacerse en actualización incremental si hay firmas previas; (3) `pikepdf` es MPL-2.0, aceptable pero
-  **[VALIDAR]**; (4) añadir `reportlab` y `Pillow` (dependencias nuevas; justificar en la PR, AGENTS.md); (5) tocar un
-  contrato (`/health`) exige ADR.
-- **Ventajas**: sin dependencia de Artifex, se eliminan unos 190 MB de `pymupdf` y `onnxruntime`, y toda la pila queda
-  con licencias permisivas (más MPL-2.0 de `pikepdf` y `certifi`).
-- **Dependencias del plan**: una tarea nueva en el motor PDF, con revisión humana; no empezar hasta que el ADR-0008
-  esté `aceptado`.
-
-### 4.6 Comparativa y recomendación a validar
-
-| Criterio | A. Licencia comercial | B. Sustitución |
-| --- | --- | --- |
-| Esfuerzo técnico | < 1 día | 8 a 12 días-persona |
-| Plazo | Depende de la negociación (semanas) | 2 a 3 semanas de calendario con revisión |
-| Coste | Recurrente, por cotización | Solo el de desarrollo |
-| Riesgo técnico en firmas | Ninguno | Medio (regresión visual y PAdES) |
-| Dependencia de terceros | Sí | No |
-| Licencias resultantes | Comerciales + permisivas | Permisivas + MPL-2.0 débil |
-
-Recomendación del redactor (no vinculante, decide la dirección con asesoría jurídica): pedir cotización a Artifex ya, en
-paralelo, para tener un precio real; mientras tanto no entregar el motor a ningún hospital en producción sin una de las
-dos salidas resueltas. Si el precio o las condiciones no son aceptables, ejecutar la salida B.
-
-**Decidido el 2026-11-29 (ADR-0008): salida B, aplicada.** PyMuPDF ya no está en ningún `requirements.txt` ni en la CI.
+El motor y la herramienta del custodio usaban PyMuPDF (AGPL-3.0 o licencia comercial de Artifex). Se comparó comprar la
+licencia comercial (salida A) con sustituirlo (salida B). **Decidido el 2026-11-29 (ADR-0008): salida B, aplicada.** El
+motor dibuja con reportlab y pypdf, y la herramienta del custodio lee los adjuntos con pypdf. PyMuPDF ya no está en
+ningún `requirements.txt` ni en la CI. El análisis completo está en el ADR-0008 y en el historial de git de este archivo.
 
 ## 5. Chequeo automático en la CI
 
@@ -295,7 +164,6 @@ dos salidas resueltas. Si el precio o las condiciones no son aceptables, ejecuta
 2. **Avisos de terceros**: MIT, BSD, ISC y Apache-2.0 exigen conservar el aviso de copyright (Apache-2.0, además, el
    archivo `NOTICE`). Al distribuir el `.exe` del agente y la imagen del frontend (que empaqueta librerías en el JS) hay que
    incluir un fichero de avisos de terceros. Se puede generar con las mismas herramientas; pendiente como tarea.
-3. **MPL-2.0** (`certifi`, y `pikepdf` si se elige la salida B): obliga a ofrecer el código fuente de los archivos MPL
+3. **MPL-2.0** (`certifi`): obliga a ofrecer el código fuente de los archivos MPL
    que se modifiquen, no del resto del producto. Si no se modifican, la obligación es solo conservar el aviso.
-4. ~~**Fuentes web** de `index.css` (sección 3.2)~~: resuelto, la tablet usa las fuentes del sistema.
-5. **Imágenes Docker** (sección 2).
+4. **Imágenes Docker** (sección 2).

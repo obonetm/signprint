@@ -17,7 +17,7 @@ seguridad de la PR #10 dejó esas diferencias (M2) para que decidiera una person
 
 Diferencias (detalle en el diario de T-00.6):
 
-- **D1** el sistema (cron, L5) libera los bloqueos abandonados; **D2** IT libera el bloqueo de otro; **D3** IT puede
+- **D1** el sistema (cron) libera los bloqueos abandonados; **D2** IT libera el bloqueo de otro; **D3** IT puede
   reclamar un documento para firma; **D4** la integración (API v1) cancela; **D5** caducidad B6 con los estados
   `MARKING_FOR_DELETION` y `EXPIRED`; **D6** el servidor crea el documento de revocación (B5) a petición de un
   profesional o IT; **D7** se sube desde el panel; **D8** la negativa del paciente (B4) queda `COMPLETED` sellada, no

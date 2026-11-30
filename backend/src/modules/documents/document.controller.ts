@@ -36,7 +36,7 @@ export const getDocuments = async (req: Request, res: Response) => {
       return res.status(401).json({ error: 'Acceso denegado. Tenant no especificado.' });
     }
 
-    // Grupo de quiosco (L1): una tablet emparejada solo recibe los documentos de su grupo.
+    // Grupo de quiosco: una tablet emparejada solo recibe los documentos de su grupo.
     // SEC-2/CFG-5: estado, tamaño de página y cursor validados
     const query = listQuerySchema.safeParse(req.query);
     if (!query.success) {

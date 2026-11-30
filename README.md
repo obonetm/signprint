@@ -116,14 +116,14 @@ El backend necesita PostgreSQL y el despliegue es Docker. En desarrollo la table
 | De punta a punta (Playwright, con `SEED_DEMO=true`; por defecto contra `http://localhost:3000`, como la CI: con la tablet de `npm run dev`, `E2E_BASE_URL=http://localhost:5173`; ver [guía de pruebas](docs/GUIA_PRUEBAS.md), nivel 4) | `e2e-tests/` | `npm ci && npx playwright install chromium && npx playwright test` |
 | Dependencias | `backend/`, `frontend-tablet/`, `python-pdf-engine/` | `npm audit --omit=dev`, `pip-audit -r requirements.txt` |
 
-La integración continua ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) ejecuta todo lo anterior salvo la integración con TSA; Playwright va en un job que se lanza a mano (*Run workflow*).
+La integración continua ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) ejecuta todo lo anterior salvo la integración con TSA. Playwright ([`e2e.yml`](.github/workflows/e2e.yml)) corre las pruebas de humo (`@smoke`) en las PR que tocan backend, tablet o motor, y la suite completa de lunes a viernes por la noche o a mano (*Run workflow*).
 
 ## Documentación
 
 - [Plan de remediación](docs/PLAN_REMEDIACION.md): estado de cada tarea, alcance del piloto, decisiones y riesgos.
 - [Pendientes para el piloto](docs/PILOTO_PENDIENTES.md): lo que deben hacer IT, el DPO y la dirección antes de empezar.
 - [Funcionalidades](docs/FUNCIONALIDADES.md): qué hace el producto e identificadores A1–F7 que citan el código y las guías.
-- [Auditoría de seguridad](docs/SECURITY_AUDIT.md) del 2026-10-27: hallazgos (C1–C4, H1–H8, M1–M11, L…) que citan el código y los tests (referencia; el estado vigente está en el plan).
+- [Auditoría de seguridad](docs/SECURITY_AUDIT.md) del 2026-10-27: tabla de hallazgos (C1–C4, H1–H8, M1–M11, B1–B6), todos corregidos, cuyos identificadores citan el código y los tests.
 - [Guía de despliegue para IT](docs/IT_DEPLOYMENT_GUIDE.md): red, secretos, certificados, copias, agentes, auditoría.
 - [Licencias de las dependencias](docs/LICENCIAS.md): inventario, licencias permitidas (sin copyleft fuerte desde el ADR-0008) y chequeo de la CI.
 - [Contratos de datos y API](docs/contracts/README.md): JSON Schema (sobre biométrico, auditoría, webhooks), OpenAPI 3.1 de la API v1 y lo que el Anexo B deja para el futuro; cambiarlos exige un ADR.
@@ -135,4 +135,4 @@ La integración continua ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 ## Normas del repositorio
 
 - Nunca se versionan secretos, `.env`, `license.key`, certificados, bases de datos ni PDF (ver [`.gitignore`](.gitignore)); revise `git status` antes de cada commit. Excepciones: la clave **pública** de verificación de licencias (`backend/keys/public_key.pem`) y la PKI de prueba de `tests/pki`, solo para tests.
-- `main` siempre verde; una rama por tarea del plan, con sus tests. Reglas completas en [`AGENTS.md`](AGENTS.md).
+- `main` siempre verde y solo por PR; las tareas relacionadas de un mismo bloque van en una rama y una PR. Reglas completas en [`AGENTS.md`](AGENTS.md).

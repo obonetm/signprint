@@ -1,6 +1,6 @@
 # Pendientes para el piloto
 
-Estado a 2026-11-29. Son las tareas de personas (IT, DPO, Dirección) para arrancar el piloto; las de desarrollo y el
+Estado a 2026-11-30. Son las tareas de personas (IT, DPO, Dirección) para arrancar el piloto; las de desarrollo y el
 alcance del piloto están en [PLAN_REMEDIACION.md](PLAN_REMEDIACION.md). **Bloqueante** = sin esto no se puede empezar el piloto. **Recomendado** = conviene tenerlo, pero el piloto puede arrancar sin ello.
 
 Responsables: **Desarrollo** (equipo del producto), **IT** (sistemas del hospital), **DPO** (Delegado de Protección de Datos), **Dirección / Servicio** (servicio clínico del piloto).
@@ -27,7 +27,7 @@ Responsables: **Desarrollo** (equipo del producto), **IT** (sistemas del hospita
 | 2.3 | Servicio de sello de tiempo: dos TSA cualificadas (ADR-0002), `TSA_URLS` y `PADES_TRUST_ROOTS_FILE` | IT + Dirección | Bloqueante |
 | 2.4 | Probar el nivel PAdES elegido (`B-LT` por defecto, o `B-LTA`) con la TSA y la CA reales (solo se ha probado con la PKI de prueba) | IT + Desarrollo | Recomendado |
 | 2.5 | Ceremonia de custodia de la clave biométrica: generar la clave con `tools/biometric-escrow` y entregar 3 partes a 3 custodios (DPO, IT, Dirección) | DPO + IT | Bloqueante |
-| 2.6 | Cambiar las credenciales iniciales (contraseña del departamento, PIN de IT, SuperAdmin) | IT | Bloqueante |
+| 2.6 | Configuración inicial en `https://<servidor>/setup` con el token de `secrets/first_run_token`: SuperAdmin, contraseña del departamento y PIN de IT | IT | Bloqueante |
 | 2.7 | Decidir `ADMIN_2FA_REQUIRED=true` y activar la verificación en dos pasos en todas las cuentas de IT y en la de SuperAdmin | IT | Recomendado |
 
 ## 3. Legal y protección de datos
@@ -59,7 +59,7 @@ Responsables: **Desarrollo** (equipo del producto), **IT** (sistemas del hospita
 | 5.1 | Tablets reales: prueba de firma con lápiz, cola sin conexión y Wi-Fi del servicio | IT + Desarrollo | Bloqueante |
 | 5.2 | Modo quiosco o MDM en las tablets, y PWA instalada | IT | Recomendado |
 | 5.3 | Inventario: nombre y número de serie de cada tablet en Configuración → Dispositivos (salen en la hoja de evidencias) | IT | Recomendado |
-| 5.4 | Agente de Windows en los PC clínicos del servicio: instalación con `install.bat`, clave del agente y prueba de envío (no se ha probado en un Windows real) | IT | Bloqueante |
+| 5.4 | Agente de Windows en los PC clínicos del servicio: MSI con código de registro y bioPDF ([guía](GUIA_DESPLIEGUE_AGENTE.md)) o, mientras el MSI no se haya probado, `install.bat` con la clave del agente; prueba de envío (no se ha probado en un Windows real) | IT | Bloqueante |
 | 5.5 | Impresión: servidor CUPS o impresora de planta, si se entrega copia en papel | IT | Recomendado |
 
 ## 6. Integraciones (opcionales en el piloto)

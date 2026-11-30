@@ -9,7 +9,7 @@ export const DEFAULT_TENANT_SLUG = 'departamento-it';
 export const tenantRoom = (tenantId: string): string => `tenant:${tenantId}`;
 
 /**
- * Regla única del PIN de los profesionales (L3): solo dígitos, entre PIN_MIN_LENGTH y PIN_MAX_LENGTH.
+ * Regla única del PIN de los profesionales: solo dígitos, entre PIN_MIN_LENGTH y PIN_MAX_LENGTH.
  * Se aplica en el alta, el cambio y la verificación (login). La UI de la tablet replica estos valores en
  * `frontend-tablet/src/lib/pin.ts`: si se cambian aquí, cambiarlos también allí.
  * Por defecto 4–8 para admitir tanto los PIN actuales de 4 dígitos como los de 6.
@@ -21,7 +21,7 @@ export const PIN_RULE_MESSAGE = `El PIN debe tener entre ${PIN_MIN_LENGTH} y ${P
 export const isValidPin = (pin: unknown): pin is string => typeof pin === 'string' && PIN_PATTERN.test(pin);
 
 /**
- * Bloqueos de firma (L5): un documento en PROCESSING cuyo `lockedAt` sea más antiguo que este umbral se
+ * Bloqueos de firma: un documento en PROCESSING cuyo `lockedAt` sea más antiguo que este umbral se
  * devuelve a PENDING en el cron. Configurable con LOCK_TIMEOUT_MINUTES (por defecto 30 minutos).
  */
 export const lockTimeoutMs = (): number => {

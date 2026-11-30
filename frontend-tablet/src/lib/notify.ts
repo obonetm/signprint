@@ -1,5 +1,5 @@
 /**
- * Avisos no bloqueantes (L2): sustituyen a `alert()`, que congela la tablet hasta que alguien pulsa Aceptar.
+ * Avisos no bloqueantes: sustituyen a `alert()`, que congela la tablet hasta que alguien pulsa Aceptar.
  * Cualquier módulo llama a `notify.error(...)`; el componente <Toaster /> (montado en main.tsx) los muestra.
  */
 export type NoticeKind = 'error' | 'info' | 'success';

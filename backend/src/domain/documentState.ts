@@ -58,7 +58,7 @@ export const DocumentEvent = {
   CLAIM: 'CLAIM',
   /** Cerrado sin firmar: libera el bloqueo quien lo reclamó o un IT. */
   RELEASE: 'RELEASE',
-  /** L5: el cron libera un bloqueo abandonado. */
+  /** El cron libera un bloqueo abandonado. */
   RELEASE_STALE_LOCK: 'RELEASE_STALE_LOCK',
   /** Firma recibida (incluye la negativa del paciente B4, que también se sella). */
   SIGN: 'SIGN',
@@ -153,7 +153,7 @@ const { AGENT, INTEGRATION, PROFESSIONAL, ADMINISTRATIVE, IT, SYSTEM } = Documen
 
 /**
  * Transiciones permitidas. Las marcadas «Dn» no están en el Anexo A: el ADR-0009 (issue #11) las acepta como
- * comportamiento del producto, salvo D3 (decidido quitarlo, pendiente de aplicar). Detalle en docs/historial-tareas/T-00.6.md.
+ * comportamiento del producto. D3 (IT no reclama) ya está aplicada. Detalle en docs/historial-tareas/T-00.6.md.
  */
 export const DOCUMENT_TRANSITIONS: readonly DocumentTransitionRule[] = [
   // Anexo A «PDF subido por agente o API → RECIBIDO». D7: también sube el panel (cualquier rol de USER_ROLES).
@@ -166,7 +166,7 @@ export const DOCUMENT_TRANSITIONS: readonly DocumentTransitionRule[] = [
   { from: DocumentState.PENDING, event: DocumentEvent.CLAIM, to: DocumentState.PROCESSING, actors: [PROFESSIONAL], auditEventType: 'DOCUMENT_LOCKED' },
   // Anexo A «cerrado sin firmar → LISTO_PARA_FIRMA» (profesional). D2: IT puede liberar el bloqueo de otro.
   { from: DocumentState.PROCESSING, event: DocumentEvent.RELEASE, to: DocumentState.PENDING, actors: [PROFESSIONAL, IT], auditEventType: 'DOCUMENT_UNLOCKED' },
-  // D1: bloqueo abandonado (L5), lo libera el cron. No está en el Anexo A.
+  // D1: bloqueo abandonado, lo libera el cron. No está en el Anexo A.
   { from: DocumentState.PROCESSING, event: DocumentEvent.RELEASE_STALE_LOCK, to: DocumentState.PENDING, actors: [SYSTEM], auditEventType: 'DOCUMENT_UNLOCKED' },
   // Anexo A «firma recibida con versión y hash correctos → FIRMADO» (dispositivo). D9: hoy la provoca la sesión
   // del profesional firmante con el token de la tablet que reclamó (H-2). Firma y sellado son síncronos: el

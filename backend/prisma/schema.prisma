@@ -147,7 +147,7 @@ model Document {
   extractedMetadata   Json?
   deviceGroup         String?
   lockedByOperatorId  String?
-  // Momento del bloqueo (PROCESSING). El cron libera los bloqueos más antiguos que LOCK_TIMEOUT_MINUTES (L5)
+  // Momento del bloqueo (PROCESSING). El cron libera los bloqueos más antiguos que LOCK_TIMEOUT_MINUTES
   lockedAt            DateTime? @db.Timestamptz(3)
   // A2: hash del nonce de firma de un solo uso emitido al reclamar (el valor solo lo tiene la tablet).
   // Se borra al firmar, liberar o cancelar: un vector biométrico solo vale para ese reclamo.

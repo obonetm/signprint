@@ -24,7 +24,7 @@ export const expirationHoursOf = (template?: { expirationHours: number | null } 
 
 /**
  * Caduca los documentos PENDING antiguos (marca MARKING_FOR_DELETION → borra el PDF → EXPIRED).
- * Procesa también los MARKING_FOR_DELETION huérfanos que dejó una ejecución anterior interrumpida (L5):
+ * Procesa también los MARKING_FOR_DELETION huérfanos que dejó una ejecución anterior interrumpida:
  * antes solo se miraban si en esta pasada se marcaba alguno nuevo, y se quedaban atascados para siempre.
  * Devuelve cuántos documentos han pasado a EXPIRED.
  */
@@ -92,7 +92,7 @@ async function expirePendingDocumentsForTenant(tenantId: string, now: Date): Pro
 }
 
 /**
- * Libera los bloqueos de firma abandonados (L5): un documento en PROCESSING con `lockedAt` más antiguo que
+ * Libera los bloqueos de firma abandonados: un documento en PROCESSING con `lockedAt` más antiguo que
  * el umbral (LOCK_TIMEOUT_MINUTES) vuelve a PENDING. Los PROCESSING sin `lockedAt` (anteriores a la
  * migración) también se consideran abandonados. Devuelve cuántos se han liberado.
  */

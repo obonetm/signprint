@@ -115,7 +115,7 @@ export interface AuditLog {
 }
 
 /**
- * Payload de los eventos WebSocket `document:new|updated|locked|completed` (L4).
+ * Payload de los eventos WebSocket `document:new|updated|locked|completed`.
  * Solo id, estado y grupo de quiosco: nunca datos del paciente. El detalle se pide a la API.
  */
 export interface DocumentEventPayload {

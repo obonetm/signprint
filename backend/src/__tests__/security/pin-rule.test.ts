@@ -4,8 +4,8 @@ import { api, deviceTokenFor, makeTenant, makeUser, prisma, sessionFor } from '.
 import { isValidPin, PIN_MAX_LENGTH, PIN_MIN_LENGTH } from '../../constants';
 import { UserService } from '../../services/user.service';
 
-/** Regresión de L3: el servidor valida el formato del PIN (solo dígitos, longitud configurable) en alta, cambio y login. */
-describe('L3 · regla única del PIN en el servidor', () => {
+/** Regresión: el servidor valida el formato del PIN (solo dígitos, longitud configurable) en alta, cambio y login. */
+describe('regla única del PIN en el servidor', () => {
   let t: Awaited<ReturnType<typeof makeTenant>>;
   let itToken: string;
   let device: string;
