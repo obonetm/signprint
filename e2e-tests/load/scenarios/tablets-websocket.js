@@ -1,4 +1,4 @@
-// Objetivo: «Tablets conectadas por servidor: 150 simultáneas» (docs/rendimiento-base.md, Objetivos no funcionales).
+// Objetivo: «Tablets conectadas por servidor: 150 simultáneas» (docs/DESARROLLO.md, Objetivos no funcionales).
 // La orden de T-00.9 decía 40 tablets y la tabla del plan 150: se sube la escalera hasta 150 (por defecto
 // 10, 25, 50, 75, 100, 125 y 150) y se mide en cada escalón dónde empieza a degradarse.
 //

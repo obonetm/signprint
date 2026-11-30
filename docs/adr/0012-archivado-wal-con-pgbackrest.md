@@ -86,7 +86,7 @@ del proyecto con revisión anual; el volcado diario con `pg_dump` se mantiene co
 
 ## Referencias
 
-- `db/Dockerfile`, `db/pgbackrest.conf`, `scripts/backup.sh`, `scripts/restore-test.sh`, `docs/IT_DEPLOYMENT_GUIDE.md` §3.
-- `docs/historial-tareas/T-02.5b.md`.
+- `db/Dockerfile`, `db/pgbackrest.conf`, `scripts/backup.sh`, `scripts/restore-test.sh`, `docs/GUIA_IT.md` §3.
+- `git show e302611:docs/historial-tareas/T-02.5b.md` (retirado).
 - pgBackRest: https://pgbackrest.org/ y su historial de publicaciones https://pgbackrest.org/release.html
 - WAL-G: https://github.com/wal-g/wal-g y el anuncio de 3.0.8 https://www.postgresql.org/about/news/wal-g-308-released-3219/

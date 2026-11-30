@@ -8,7 +8,6 @@
 #   - `@ts-ignore`, `@ts-nocheck` o `# type: ignore` sin «justificado:» en la misma línea
 # Avisa (sin fallar) si:
 #   - cambia docs/contracts/ y la PR no toca ningún ADR (docs/adr/)
-#   - la PR añade más de una migración de Prisma
 #   - se borra un archivo de tests o se añade un `eslint-disable`/`noqa`
 # Ya los cubren tests propios (no se repiten aquí): escrituras de estado fuera de documentState.ts
 # (t00-6-document-state.test.ts) y fugas entre departamentos por la RLS (t02-3c-tenant-leak.test.ts).
@@ -72,15 +71,9 @@ while IFS= read -r f; do
 done < <(git diff --name-only --no-color --diff-filter=D "$BASE" "$HEAD_REF" -- "${TESTS[@]}")
 
 contracts=$(changed 'docs/contracts/' ':!docs/contracts/README.md' | head -1)
-adr=$(changed 'docs/adr/' ':!docs/adr/README.md' ':!docs/adr/0000-plantilla.md' | head -1)
+adr=$(changed 'docs/adr/' ':!docs/adr/README.md' ':!docs/adr/archivo/0000-plantilla.md' | head -1)
 if [[ -n "$contracts" && -z "$adr" ]]; then
   warning "Cambia docs/contracts/ ($contracts) y la PR no toca ningún ADR. Los contratos exigen un ADR aceptado."
-fi
-
-migrations=$(git diff --name-only --no-color --diff-filter=A "$BASE" "$HEAD_REF" -- 'backend/prisma/migrations/' \
-  | awk -F/ 'NF >= 5 { print $4 }' | sort -u | wc -l | tr -d ' ')
-if [[ "$migrations" -gt 1 ]]; then
-  warning "La PR añade $migrations migraciones; AGENTS.md recomienda una por PR."
 fi
 
 if [[ "$fails" -gt 0 ]]; then

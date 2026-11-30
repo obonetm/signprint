@@ -105,7 +105,7 @@ async function main(argv = process.argv, env = process.env) {
     env,
   });
   if (result.status === 'biopdf-missing') {
-    console.warn('AVISO: bioPDF no está instalado en este PC; no se ha creado la impresora de firma. Lo instala el IT del hospital (ver docs/GUIA_DESPLIEGUE_AGENTE.md) y después se repite: windows-agent.exe --configure-printer --department "<nombre>"');
+    console.warn('AVISO: bioPDF no está instalado en este PC; no se ha creado la impresora de firma. Lo instala el IT del hospital (ver docs/GUIA_IT.md) y después se repite: windows-agent.exe --configure-printer --department "<nombre>"');
     return EXIT_BIOPDF_MISSING;
   }
   console.log(`Impresora '${result.printer}' configurada (${result.iniFile}).`);

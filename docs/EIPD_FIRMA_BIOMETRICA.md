@@ -3,7 +3,7 @@
 Fecha: 2026-11-26 · Funcionalidad F7 · Estado: **borrador técnico para revisión**
 
 Los identificadores entre paréntesis (A1 a F7) son funcionalidades: su nombre está en el anexo de
-[FUNCIONALIDADES.md](FUNCIONALIDADES.md). Los M y L son hallazgos de la [auditoría de seguridad](SECURITY_AUDIT.md).
+[../README.md#funcionalidades](../README.md#funcionalidades). Los M y L son hallazgos de la [auditoría de seguridad](GUIA_IT.md).
 
 > **Qué es y qué no es este documento.** Lo ha preparado el equipo de desarrollo a partir del código. Describe con exactitud qué datos trata el sistema, dónde, cómo los protege y qué límites tiene. **No es asesoramiento jurídico** ni sustituye a la Evaluación de Impacto (EIPD) que debe firmar el responsable del tratamiento con el Delegado de Protección de Datos (DPO), ni al informe de la asesoría jurídica. Las partes que les corresponden están marcadas **[DPO]**, **[Asesoría]** o **[IT]**. Las referencias al código permiten comprobar cada afirmación.
 >

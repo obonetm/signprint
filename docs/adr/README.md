@@ -1,6 +1,6 @@
 # Registro de decisiones de arquitectura (ADR)
 
-Formato MADR en castellano (plantilla: [0000-plantilla.md](0000-plantilla.md)). Un ADR recoge una decisión **difícil de revertir**: criptografía, contratos, modelo de datos, seguridad, cumplimiento o licencias. Lo demás se explica en el commit o en la PR.
+Formato MADR en castellano (plantilla: [0000-plantilla.md](archivo/0000-plantilla.md)). Un ADR recoge una decisión **difícil de revertir**: criptografía, contratos, modelo de datos, seguridad, cumplimiento o licencias. Lo demás se explica en el commit o en la PR.
 
 ## Ciclo de estados
 
@@ -34,8 +34,8 @@ propuesta ──► aceptada ──► sustituida (por un ADR posterior)
 | [0010](0010-estados-de-sellado.md) | Estados de sellado pendiente y error de sellado | aceptada (2026-11-29) | Responsable del producto | T-03.2, T-03.4 |
 | [0011](0011-contexto-de-tenant-y-roles-para-rls.md) | Contexto de tenant por consulta y roles de PostgreSQL para la RLS | aceptada (2026-11-29): opción B | IT | T-02.3a, T-02.3b, T-02.3c |
 | [0012](0012-archivado-wal-con-pgbackrest.md) | Archivado continuo de WAL con pgBackRest para recuperar a un instante | aceptada (2026-11-29): opción A, pgBackRest | IT | T-02.5b |
-| [0013](0013-eventos-de-auditoria-de-agentes.md) | Tres eventos de auditoría nuevos para los agentes Windows | sustituida por ADR-0019 | IT | T-05.1 |
-| [0014](0014-clave-privada-del-agente.md) | Dónde guarda el agente Windows la clave privada de su certificado | sustituida por ADR-0019 | obonetm | T-05.4, T-05.5b |
+| [0013](archivo/0013-eventos-de-auditoria-de-agentes.md) | Tres eventos de auditoría nuevos para los agentes Windows | sustituida por ADR-0019 | IT | T-05.1 |
+| [0014](archivo/0014-clave-privada-del-agente.md) | Dónde guarda el agente Windows la clave privada de su certificado | sustituida por ADR-0019 | obonetm | T-05.4, T-05.5b |
 | [0015](0015-impresora-virtual-del-agente.md) | Impresora virtual con guardado automático para el agente Windows | aceptada (2026-11-29): bioPDF con licencia del hospital | Dirección técnica + IT | T-05.4b (impresora) |
 | [0016](0016-cola-offline-sellada-para-el-servidor.md) | Cola de firmas sin conexión sellada para el servidor | aceptada (2026-11-30): opción B, ventana de 12 h | obonetm | T-07.1 a T-07.3, T-07.5 |
 | [0017](0017-tsa-configurable-desde-la-pantalla.md) | TSA configurable desde la pantalla de la instalación, con credenciales y raíces | aceptada (2026-11-30) | Responsable del producto | T-03.7 (a, b, c, d) |
@@ -48,7 +48,7 @@ El número 0006 no se reutiliza: era el ADR del conector HIS, retirado el 2026-1
 Los ADR hasta el 0017 citan `docs/PLAN_REMEDIACION.md`, retirado el 2026-11-30: lo pendiente está ahora en
 [`docs/PENDIENTES.md`](../PENDIENTES.md), sus Anexos A y B en [`docs/contracts/`](../contracts/README.md), el Anexo C en
 `backend/src/config-schema.ts`, `python-pdf-engine/settings.py` y `.env.example`, y los objetivos no funcionales en
-[`docs/rendimiento-base.md`](../rendimiento-base.md). Los identificadores PD-xx y T-xx.y del plan siguen en el historial de git.
+[`docs/DESARROLLO.md`](../DESARROLLO.md). Los identificadores PD-xx y T-xx.y del plan siguen en el historial de git.
 
 ## Decisiones sin ADR
 

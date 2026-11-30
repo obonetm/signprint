@@ -32,7 +32,7 @@ export function parseCertificateInfo(raw: unknown): CertificateInfo | null {
   };
 }
 
-/** Política ante la caída de la TSA (L7). Ver docs/IT_DEPLOYMENT_GUIDE.md. */
+/** Política ante la caída de la TSA (L7). Ver docs/GUIA_IT.md. */
 export type { TsaPolicy };
 export const DEFAULT_TSA_POLICY: TsaPolicy = DEFAULTS.TSA_POLICY;
 

@@ -12,7 +12,7 @@ El motor firma los PDF con un certificado de sello de la clínica o departamento
 
 - `python-pdf-engine/settings.py:440-475` (`build_default_signer`, `load_default_signer`): carga un `.p12` desde `ENGINE_CERT_FILE` con la contraseña en `ENGINE_CERT_PASSWORD` (puede venir de un Docker secret), usando `SimpleSigner.load_pkcs12_data`. Sin certificado, y solo con `ENGINE_DEV_CERT=true`, genera uno de pruebas (`generate_dev_p12`, línea 410).
 - Por departamento, el backend recibe el `.p12` en `backend/src/controllers/certificate.controller.ts` (línea 16-62): lo guarda como `<tenantId>.p12` (línea 49) y cifra la contraseña con `encryptString` (líneas 59-63).
-- No existe soporte PKCS#11: ni `SIGNER_BACKEND` ni `PKCS11_*` aparecen en el código ni en `docs/IT_DEPLOYMENT_GUIDE.md`. T-03.5 lo añadiría con `pyhanko.sign.pkcs11`.
+- No existe soporte PKCS#11: ni `SIGNER_BACKEND` ni `PKCS11_*` aparecen en el código ni en `docs/GUIA_IT.md`. T-03.5 lo añadiría con `pyhanko.sign.pkcs11`.
 
 Con `.p12`, quien tenga acceso al servidor y a la contraseña puede copiar la clave privada de sellado; con HSM la clave no sale del dispositivo.
 

@@ -1,7 +1,7 @@
-﻿<#
+<#
   Escribe la configuración del agente y prepara las carpetas (PD-05, T-05.4b). Lo ejecuta el MSI como acción personalizada.
   Valida cada parámetro con una lista blanca: los valores vienen de propiedades del MSI (línea de comandos de GPO/Intune).
-  SIN VERIFICAR en un MSI real (ver docs/GUIA_DESPLIEGUE_AGENTE.md).
+  SIN VERIFICAR en un MSI real (ver docs/GUIA_IT.md).
 #>
 param(
   [Parameter(Mandatory)][ValidatePattern('^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$')][string]$ServerUrl,

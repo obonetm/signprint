@@ -21,7 +21,7 @@ import { DOCUMENT_STATUS, ROLES, type DocumentStatus } from '../constants';
  * Alcance: modela los estados y transiciones que el código usa hoy. Los estados de la especificación que dependen de
  * tareas futuras o de ADR no aceptados (RECIBIDO/PENDIENTE_IDENTIFICACION, CONFLICTO, SELLANDO,
  * PENDIENTE_SELLO_TIEMPO, ERROR_SELLADO, ENTREGADO, RECHAZADO y PURGADO como estados) NO están aquí: ver
- * docs/historial-tareas/T-00.6.md y el «Estado real» de docs/contracts/estados-documento.md. Un estado nuevo exige un ADR.
+ * `git show e302611:docs/historial-tareas/T-00.6.md` (retirado) y el «Estado real» de docs/contracts/estados-documento.md. Un estado nuevo exige un ADR.
  *
  * Esquema: `Document.status` es un enum de PostgreSQL (`DocumentStatus`, migración 0003) con los valores de
  * `DOCUMENT_STATUS`; la BD rechaza cualquier otro valor y un test compara ambas listas. Esto es una red de
@@ -151,7 +151,7 @@ const { AGENT, INTEGRATION, PROFESSIONAL, ADMINISTRATIVE, IT, SYSTEM } = Documen
 
 /**
  * Transiciones permitidas. Las marcadas «Dn» no están en la especificación: el ADR-0009 (issue #11) las acepta como
- * comportamiento del producto. D3 (IT no reclama) ya está aplicada. Detalle en docs/historial-tareas/T-00.6.md.
+ * comportamiento del producto. D3 (IT no reclama) ya está aplicada. Detalle en `git show e302611:docs/historial-tareas/T-00.6.md` (retirado).
  */
 export const DOCUMENT_TRANSITIONS: readonly DocumentTransitionRule[] = [
   // Especificación «PDF subido por agente o API → RECIBIDO». D7: también sube el panel (cualquier rol de USER_ROLES).

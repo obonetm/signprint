@@ -61,7 +61,7 @@ Node SEA a corto plazo; Go si pesa el tamaño o el antivirus. Recomendación, no
 
 - Aceptar A: T-05.4a se ajusta al empaquetador elegido (SEA o `pkg`); el resto del plan de PD-05 no cambia.
 - Aceptar B o C: T-05.3 (subida robusta) y las pruebas del agente deberían reescribirse; sube el esfuerzo de PD-05 y se alarga la fase 1.
-- Cualquier opción: se debe actualizar la documentación del agente y `docs/IT_DEPLOYMENT_GUIDE.md`.
+- Cualquier opción: se debe actualizar la documentación del agente y `docs/GUIA_IT.md`.
 
 ## Referencias
 

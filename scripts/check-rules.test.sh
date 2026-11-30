@@ -48,7 +48,8 @@ expect 0 "sin incumplimientos" backend/src/c.ts "// @ts-ignore justificado: la l
 expect 0 "Relaja el lint" backend/src/c.ts "// eslint-disable-next-line no-console"
 expect 0 "no toca ningún ADR" docs/contracts/openapi.json "{}"
 expect 0 "sin incumplimientos" docs/contracts/openapi.json "{}" docs/adr/0100-x.md "# ADR"
-expect 0 "2 migraciones" backend/prisma/migrations/0100_a/migration.sql "-- a" backend/prisma/migrations/0101_b/migration.sql "-- b"
+# Varias migraciones en una PR ya se permiten (una PR por bloque): sin aviso
+expect 0 "sin incumplimientos" backend/prisma/migrations/0100_a/migration.sql "-- a" backend/prisma/migrations/0101_b/migration.sql "-- b"
 
 if [[ "$fails" -gt 0 ]]; then
   echo "$fails caso(s) fallido(s)" >&2

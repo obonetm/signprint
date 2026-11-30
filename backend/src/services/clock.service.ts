@@ -7,7 +7,7 @@ import { logger } from '../lib/logger';
  * T-03.6: control de deriva del reloj. Compara el reloj del servidor con los NTP del hospital (`NTP_SERVERS`) mediante
  * un cliente SNTP mínimo (RFC 4330, UDP 123) hecho con `dgram`: no hay dependencias nuevas ni criptografía.
  *
- * Por qué importa (ver docs/IT_DEPLOYMENT_GUIDE.md): un reloj desviado NO invalida el sello de tiempo de la TSA (lo
+ * Por qué importa (ver docs/GUIA_IT.md): un reloj desviado NO invalida el sello de tiempo de la TSA (lo
  * firma la TSA con su propio reloj), pero sí rompe la coherencia de la auditoría (marcas de tiempo del servidor),
  * la caducidad de tokens y sesiones y la comprobación de caducidad de certificados. Todos los contenedores comparten
  * el reloj del núcleo del host, así que basta con medirlo desde el backend.

@@ -240,7 +240,7 @@ services:
   # ── Redis (T-02.6, perfil ha): estado compartido entre varias réplicas del backend ──
   # Solo estado efímero: eventos de Socket.io, contadores de límites de peticiones y cerrojos de trabajos. No guarda
   # datos de pacientes ni de documentos y puede reiniciarse sin perder nada. Sin puertos y en una red interna.
-  # Se activa con docker compose --profile ha up -d y REDIS_URL=redis://redis:6379 en el .env (docs/IT_DEPLOYMENT_GUIDE.md).
+  # Se activa con docker compose --profile ha up -d y REDIS_URL=redis://redis:6379 en el .env (docs/GUIA_IT.md).
   # Imagen 7.2 a propósito: es la última con licencia BSD-3 (Redis 7.4 y posteriores: RSALv2/SSPL, y 8.x además AGPL).
   redis:
     <<: *hardening
