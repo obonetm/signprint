@@ -28,12 +28,12 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | PD-02 | 1 | 7 | 0 | 0 | 0 | Cerrado. PostgreSQL 16 con RLS forzada y contexto por consulta (ADR-0011), copias con pg_dump y prueba de restauración, archivado WAL con pgBackRest y prueba de PITR (T-02.0 a T-02.5b; ADR-0012). T-02.4 (migración de datos) se retiró: no había ninguna instalación con datos que migrar. jsonb hecho (T-02.1d, migración 0004) y escalado horizontal preparado (T-02.6). |
 | PD-05 | 1 | 4 | 9 | 0 | 0 | Subida robusta, CA de agentes, mTLS, panel, manifiesto firmado, actualizador, servicio WinSW y MSI escritos; falta probarlos en Windows con WiX/WinSW, en Docker y con bioPDF instalado (ADR-0015). |
 | PD-06 | 1 | 0 | 3 | 2 | 0 | TLS 1.2/1.3 y HSTS; sin PKI ni guía MDM. |
-| PD-09 | 1 | 0 | 3 | 5 | 0 | TOTP y logs JSON; credenciales en el log, sin E2E automático. |
+| PD-09 | 1 | 4 | 0 | 0 | 3 | Sin secretos en el log (/setup con token), dependencias sin `--legacy-peer-deps` y Dependabot, E2E de humo en cada PR y nocturno. Observabilidad y SBOM aplazados (fuera del piloto). |
 | PD-04 | 2 | 0 | 4 | 0 | 8 | Reducido a identificar al paciente; la integración con el HIS queda aplazada. |
 | PD-07 | 2 | 0 | 3 | 6 | 0 | Inventario y bloqueo de tablets; la cola offline va en claro. |
 | PD-08 | 2 | 0 | 2 | 4 | 0 | Cadena de hash por departamento; sin anclaje externo. |
 | PD-10 | 0 a 3 | 3 | 3 | 1 | 0 | Derecho de acceso y EIPD hechos; falta retención por tipo y ENS. |
-| **Total** | | **34** | **22** | **28** | **8** | |
+| **Total** | | **38** | **19** | **23** | **11** | |
 
 Las filas cuentan tareas y subtareas (T-xx.ya) según cómo esté dividido cada bloque, así que los números de bloques
 distintos no son comparables entre sí. Las tareas descartadas o retiradas no se cuentan.
@@ -100,7 +100,7 @@ Creó la infraestructura compartida. Todas sus PR están fusionadas; el detalle 
 | --- | --- | --- | --- |
 | T-00.2 | Registro de decisiones | Hecha | `docs/adr/` con plantilla MADR; hoy ADR-0001 a 0012 aceptados, salvo el 0006, retirado (su decisión está en «Alcance del piloto») (índice en `docs/adr/README.md`). |
 | T-00.3 | PKI de prueba compartida | Hecha | `tests/pki/`: generador reproducible, TSA y OCSP de prueba dentro del proceso, fixtures de pytest y helper de jest (`backend/src/__tests__/test-pki.ts`). Solo para tests. |
-| T-00.4 | CI base | Parcial | Jobs por paquete con caché y filtro por archivos cambiados (`scripts/ci-changes.sh`). Optimizada para consumir pocos minutos de Actions (2026-11-29): `push` solo en `main`, sin CI en PR en borrador, comprobaciones de segundos (scripts, agente, SDK) dentro del job del filtro, imágenes Docker solo si cambian Dockerfile, dependencias o configuración copiada, `node_modules` en caché, `timeout-minutes` en todos los jobs y ejecución completa semanal (lunes). El job `e2e-smoke` vacío se ha quitado hasta que lo use T-09.3; el servicio postgres:16 vuelve con T-02.2 (jobs backend y e2e). Minutos: plan de pago decidido el 2026-11-29. `main` sí está protegida (ruleset «Proteger main», comprobado el 2026-11-29, en contra de lo anotado ese mismo día): checks obligatorios corregidos a los jobs actuales (se esperaban tres que ya no existían y bloqueaban las fusiones). Las PR lanzan siempre la CI, también las de solo documentación, para que los checks obligatorios informen; el filtro salta el resto de jobs. Jest con 2 procesos y transpilación sin tipos (`backend/tsconfig.jest.json`). |
+| T-00.4 | CI base | Parcial | Jobs por paquete con caché y filtro por archivos cambiados (`scripts/ci-changes.sh`). Optimizada para consumir pocos minutos de Actions (2026-11-29): `push` solo en `main`, sin CI en PR en borrador, comprobaciones de segundos (scripts, agente, SDK) dentro del job del filtro, imágenes Docker solo si cambian Dockerfile, dependencias o configuración copiada, `node_modules` en caché, `timeout-minutes` en todos los jobs y ejecución completa semanal (lunes). Los E2E van en el workflow reutilizable `e2e.yml` (T-09.3): humo en las PR que tocan backend, tablet o motor, y suite completa a mano y de lunes a viernes por la noche; el servicio postgres:16 vuelve con T-02.2 (jobs backend y e2e). Minutos: plan de pago decidido el 2026-11-29. `main` sí está protegida (ruleset «Proteger main», comprobado el 2026-11-29, en contra de lo anotado ese mismo día): checks obligatorios corregidos a los jobs actuales (se esperaban tres que ya no existían y bloqueaban las fusiones). Las PR lanzan siempre la CI, también las de solo documentación, para que los checks obligatorios informen; el filtro salta el resto de jobs. Jest con 2 procesos y transpilación sin tipos (`backend/tsconfig.jest.json`). |
 | T-00.5 | Auditoría de licencias | Hecha | `docs/LICENCIAS.md`, `scripts/check-licenses.sh` y job `licenses`. ADR-0008 aplicado el 2026-11-29: PyMuPDF retirado, sin copyleft fuerte en producción. |
 | T-00.6 | Máquina de estados del documento | Hecha | `backend/src/domain/documentState.ts`, único que escribe el estado, con test guardián y matriz completa (ADR-0009). D3 aplicada el 2026-11-29 (IT no reclama; vista previa de solo lectura en la tablet). `Document.status` es un enum de PostgreSQL (`DocumentStatus`, migración 0003 con `down.sql`; un test compara sus valores con `DOCUMENT_STATUS`). Un estado nuevo exige ADR + `ALTER TYPE … ADD VALUE`. |
 | T-00.7a | Configuración validada del backend | Hecha | zod en `backend/src/config-schema.ts`; `.env.example` generado con `npm run gen:env-example`. |
@@ -541,7 +541,7 @@ Una cadena de hash detecta cambios sueltos, pero quien tenga escritura en la BD 
 **Solución:** sustituir las credenciales escritas en el log por un asistente de primer arranque. El backend genera un token de configuración de un solo uso (vida 1 h), lo escribe en un archivo con permisos 0600 dentro de `secrets/` y no en el log. La primera visita a `/setup` pide ese token y obliga a crear el SuperAdmin con contraseña robusta y segundo factor (TOTP).
 
 1. **T-09.1** Orden: «Elimina cualquier escritura de credenciales en logs. Implementa `/setup` con token de un solo uso leído de `secrets/first-run-token` (0600). Tras crear el SuperAdmin, borra el token y deshabilita `/setup`. Añade TOTP (RFC 6238) obligatorio para SuperAdmin e IT, con códigos de recuperación.»
-   - **Estado (2026-11-29): Parcial.** TOTP con códigos de respaldo y cambio obligatorio de credenciales iniciales ya existen (TOTP obligatorio solo con `ADMIN_2FA_REQUIRED`). Las credenciales iniciales se siguen imprimiendo (`backend/prisma/seed.ts`); falta `/setup` con token de un solo uso.
+   - **Estado (2026-11-30): Hecha (falta probar el primer arranque en Docker).** Ningún secreto inicial va al log: la siembra (`seed/initial-data.ts`) ya no devuelve ni imprime secretos; el departamento por defecto y el perfil IT nacen con secretos aleatorios que nadie conoce y el SuperAdmin no se crea (salvo demo o `SUPERADMIN_INITIAL_PASSWORD`). `setup-install.sh` (y `migrate-secrets.sh` en las actualizaciones) crea `secrets/first_run_token` (0600, `scripts/first-run-token.sh`), montado como Docker secret (`FIRST_RUN_TOKEN_FILE`). `GET/POST /api/setup` (`services/first-run-setup.service.ts`) y la pantalla `/setup` de la tablet: con el token (comparación en tiempo constante, 1 h desde que se escribe el archivo, `--renew` para otro) se crean el SuperAdmin y se fijan la contraseña del departamento y el PIN de IT en una transacción con cerrojo; en cuanto hay SuperAdmin, 404 para siempre. Auditado como `SECRET_CHANGED` sin secretos. **Desfases con la orden:** el backend no borra el token (es un Docker secret de solo lectura; `/setup` queda deshabilitado al existir el SuperAdmin) y el TOTP sigue obligatorio solo con `ADMIN_2FA_REQUIRED=true` (activarlo por defecto obligaría a todas las instalaciones existentes; decisión del 2026-11-30). Tests: `t09-1-first-run-setup.test.ts` (sin secretos en la salida, token ausente, caducado o incorrecto, secretos débiles, éxito y 404 después), `c3-initial-credentials` y Vitest de la pantalla.
    - Aceptación: test que busca patrones de contraseña en la salida de logs del primer arranque y no encuentra nada; test de `/setup` ya usado (404).
 
 ### Dependencias con `--legacy-peer-deps`
@@ -549,7 +549,7 @@ Una cadena de hash detecta cambios sueltos, pero quien tenga escritura en la BD 
 **Solución:** resolver los conflictos de peer dependencies con React 19 en lugar de ocultarlos, y fijar versiones.
 
 1. **T-09.2** Orden: «En frontend-tablet/, ejecuta `npm install` sin `--legacy-peer-deps`, identifica cada paquete que pide React 18, actualízalo a una versión compatible o sustitúyelo, y documenta en el PR los que no tengan alternativa (con `overrides` explícitos y justificados). Usa `npm ci` en CI y Docker. Activa Renovate o Dependabot con agrupación semanal.»
-   - **Estado (2026-11-29): Pendiente.** `--legacy-peer-deps` sigue en `ci.yml`, `frontend-tablet/Dockerfile` y README; no hay Dependabot ni Renovate.
+   - **Estado (2026-11-30): Hecha.** No había ningún conflicto real de peer dependencies (ningún paquete pide React 18): `npm install` sin la bandera resuelve sin errores y el `package-lock.json` solo cambia en metadatos (`engines`, dos paquetes de tipos `devOptional`). Sin `overrides`. `--legacy-peer-deps` retirado de `ci.yml`, `frontend-tablet/Dockerfile`, README, guía de pruebas y `docs/LICENCIAS.md`; README con `npm ci`. Dependabot (`.github/dependabot.yml`): npm (backend, tablet, agente, E2E, SDK), pip (motor y herramienta del custodio), imágenes Docker y GitHub Actions, semanal (lunes) y agrupando menores y parches en una PR por ecosistema; las mayores llegan aparte. **Sin verificar en local:** `npm ci` desde cero en este equipo (un servidor Vite en marcha bloqueaba un binario); lo verifica la CI.
    - Aceptación: `npm ci` sin banderas funciona; README actualizado.
 
 ### E2E solo a mano
@@ -557,14 +557,14 @@ Una cadena de hash detecta cambios sueltos, pero quien tenga escritura en la BD 
 **Solución:** ejecutar Playwright en cada PR (subconjunto rápido de humo) y la suite completa cada noche, con informe y trazas guardadas.
 
 1. **T-09.3** Orden: «Divide los tests de e2e-tests/ en etiquetas `@smoke` (menos de 5 minutos) y completos. En ci.yml, ejecuta `@smoke` en cada PR levantando el stack con docker compose y `SEED_DEMO=true`. Añade un workflow programado nocturno con la suite completa y la integración con TSA simulada (toxiproxy). Guarda el informe HTML y las trazas como artefactos. Notifica fallos al canal del equipo.»
-   - **Estado (2026-11-29): Pendiente.** Hay un job `e2e` manual; el job `e2e-smoke` vacío se quitó el 2026-11-29 (gastaba un minuto por ejecución): T-09.3 crea el job de humo; ningún test con `@smoke`.
+   - **Estado (2026-11-30): Hecha (falta la primera ejecución en la CI).** Workflow reutilizable `.github/workflows/e2e.yml` (un solo job, sin duplicar pasos): `ci.yml` lo llama en cada PR con `--grep @smoke` solo si cambian backend, tablet o motor y sus jobs no fallaron (job `E2E de humo`), y con la suite completa en la ejecución manual con `e2e`; además se programa de lunes a viernes por la noche con la suite completa. Seis pruebas `@smoke` (sesión de IT, salud, bloqueo perimetral, login de IT y el ciclo completo de ingesta, firma y sellado). Informe HTML y trazas (`test-results`, traza en el primer reintento) como artefactos 7 días; reporter `list` en la CI. **Desfases con la orden:** la integración con la TSA simulada (toxiproxy) no se incluye en el nocturno (el E2E corre con `ENABLE_TSA=false`; queda con T-03.2) y no hay canal del equipo: los fallos del programado los avisa GitHub por correo.
 
 ### Otras mejoras de cierre recomendadas
 
 1. **T-09.4 Observabilidad.** Orden: «Añade logs estructurados JSON (pino) con id de correlación de extremo a extremo (agente → backend → motor), métricas Prometheus (`/metrics` solo en la red interna: documentos por estado, latencia de sellado, errores TSA, cola outbox) y un perfil compose `observability` con Prometheus, Grafana y Loki.»
-   - **Estado (2026-11-29): Parcial.** Logs JSON con pino y `X-Request-Id` en el backend. Falta propagar el id al motor y al agente, `/metrics` y el perfil `observability`.
+   - **Estado (2026-11-30): Aplazada (fuera del piloto, decisión del 2026-11-30).** Ya hay logs JSON con pino y `X-Request-Id` en el backend. Falta propagar el id al motor y al agente, `/metrics` y el perfil `observability`.
 2. **T-09.5 SBOM y escaneo de imágenes.** Orden: «Genera SBOM CycloneDX de los tres servicios en CI y escanea las imágenes con Trivy, fallando con vulnerabilidades críticas corregibles. Firma las imágenes con cosign.»
-   - **Estado (2026-11-29): Pendiente.**
+   - **Estado (2026-11-30): Aplazada (fuera del piloto, decisión del 2026-11-30).**
 
 ## PD-10 Cumplimiento RGPD y ENS
 
@@ -795,6 +795,7 @@ Toda variable nueva se añade a esta tabla y al esquema de validación (T-00.7a 
 | `TLS_CERT_FILE`, `TLS_KEY_FILE`, `TLS_CHAIN_FILE` | proxy | Obligatorias | Certificado de la PKI de test | TLS del servidor (PD-06) |
 | `AGENT_KEY_LEGACY_UNTIL` | backend | No | vacía | Fecha `AAAA-MM-DD` hasta la que vale la `AGENT_KEY` por departamento; después solo el certificado de cliente (T-05.2b) |
 | `AGENT_CA_KEY_FILE`, `AGENT_CA_CERT_FILE` | backend | Para registrar agentes (sin ellas `/enroll` responde 503) | PKI de test (`tests/pki`, solo en tests) | Rutas de la clave (Docker secret) y del certificado de la CA que firma los certificados de agentes (T-05.1) |
+| `FIRST_RUN_TOKEN_FILE` | backend | No (sin ella `/setup` responde 404) | — | Ruta del token de un solo uso de la configuración inicial `/setup` (Docker secret `first_run_token`, lo crea `setup-install.sh`; vale 1 h desde que se escribe) (T-09.1) |
 | `AGENT_KEY_LEGACY_UNTIL` | backend | Fecha o vacío | Vacío | Fin del periodo de transición desde AGENT\_KEY |
 | `REDIS_URL` | backend | Solo con HA (`redis://redis:6379`; perfil `ha` de compose) | Vacío | Varias instancias: adaptador de Socket.io, límites de peticiones compartidos y cerrojo por trabajo (T-02.6); puede llevar contraseña, no se muestra en los errores |
 | `AUDIT_ANCHOR_SYSLOG` | backend | Recomendada | Vacío | Destino syslog TLS de las anclas (PD-08) |
@@ -935,13 +936,13 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | T-06.3 | Endurecimiento TLS | T-06.1 | S | No | SR | 1 | Parcial |
 | T-06.4 | Guía MDM de tablets | T-06.2 | S | No | H | 1 | Pendiente |
 | T-06.5 | Alertas de caducidad de certificados | T-06.1, T-00.7a | S | No | CI | 1 | Parcial |
-| T-09.1a | Asistente de primer arranque y TOTP (backend) | T-02.3b | M | Sí | SR + H | 1 | Parcial |
-| T-09.1b | Pantallas de primer arranque y TOTP | T-09.1a | M | No | SR | 1 | Parcial |
-| T-09.2 | Dependencias sin `--legacy-peer-deps` | T-00.4 | M | No | CI | 1 | Pendiente |
-| T-09.3 | E2E en cada PR y suite nocturna | T-00.4 | M | No | CI | 1 | Pendiente |
-| T-09.4a | Logs estructurados, correlación y métricas | T-00.7a | M | No | CI | 1 | Parcial |
-| T-09.4b | Stack de observabilidad y alertas | T-09.4a | M | No | CI | 1 | Pendiente |
-| T-09.5 | SBOM, escaneo Trivy y firma de imágenes | T-00.4 | S | No | CI | 1 | Pendiente |
+| T-09.1a | Asistente de primer arranque y TOTP (backend) | T-02.3b | M | Sí | SR + H | 1 | Hecha |
+| T-09.1b | Pantallas de primer arranque y TOTP | T-09.1a | M | No | SR | 1 | Hecha |
+| T-09.2 | Dependencias sin `--legacy-peer-deps` | T-00.4 | M | No | CI | 1 | Hecha |
+| T-09.3 | E2E en cada PR y suite nocturna | T-00.4 | M | No | CI | 1 | Hecha |
+| T-09.4a | Logs estructurados, correlación y métricas | T-00.7a | M | No | CI | 1 | Aplazada |
+| T-09.4b | Stack de observabilidad y alertas | T-09.4a | M | No | CI | 1 | Aplazada |
+| T-09.5 | SBOM, escaneo Trivy y firma de imágenes | T-00.4 | S | No | CI | 1 | Aplazada |
 | T-04.0 | Plantilla de preguntas para el HIS | — | S | No | H | 2 | Aplazada |
 | T-04.1 | Modelo de datos de paciente y episodio | T-02.3a | M | Sí | SR | 2 | Parcial |
 | T-04.2a | Estrategias de identificación | T-04.1 | M | No | CI | 2 | Parcial |

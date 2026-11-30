@@ -51,7 +51,7 @@ cd backend; npm ci; npm run db:test:up; npx prisma generate; npx tsc --noEmit; n
 **Tablet:**
 
 ```powershell
-cd frontend-tablet; npm ci --legacy-peer-deps; npx tsc --noEmit; npm run lint; npm test; npm run build
+cd frontend-tablet; npm ci; npx tsc --noEmit; npm run lint; npm test; npm run build
 ```
 
 **Motor PDF:**
@@ -149,10 +149,10 @@ docker compose up -d --build
 ```
 
 ```powershell
-docker compose logs db-migrate
+Get-Content secrets\first_run_token
 ```
 
-Las credenciales iniciales aparecen en el log del servicio `db-migrate` (carga los datos iniciales), una sola vez. En la tablet abra `https://<IP-del-PC>` y acepte el aviso del certificado autofirmado. Procedimiento completo en la [guía de IT](IT_DEPLOYMENT_GUIDE.md).
+Ese es el token de la configuración inicial (válido 1 hora; ningún secreto se escribe en el log). Abra `https://<IP-del-PC>/setup`, acepte el aviso del certificado autofirmado e introduzca el token para crear el SuperAdmin, la contraseña del departamento de IT y el PIN del perfil IT. Procedimiento completo en la [guía de IT](IT_DEPLOYMENT_GUIDE.md).
 
 ---
 

@@ -164,6 +164,7 @@ export const envSchema = z.object({
   AGENT_DOWNLOADS_DIR: text,
   AGENT_CA_KEY_FILE: text,                // T-05.1: ruta de la clave de la CA de agentes (Docker secret)
   AGENT_CA_CERT_FILE: text,               // T-05.1: ruta del certificado de la CA de agentes
+  FIRST_RUN_TOKEN_FILE: text,             // T-09.1: token de un solo uso de /setup (Docker secret first_run_token)
   // Interruptores
   ADMIN_2FA_REQUIRED: bool,
   WEBHOOK_ALLOW_HTTP: bool,
@@ -314,6 +315,8 @@ export function createConfig(getEnv: () => NodeJS.ProcessEnv) {
     /** T-05.1: rutas de la clave y del certificado de la CA de agentes (Docker secrets); undefined si no hay CA */
     get agentCaKeyFile(): string | undefined { return raw('AGENT_CA_KEY_FILE') || undefined; },
     get agentCaCertFile(): string | undefined { return raw('AGENT_CA_CERT_FILE') || undefined; },
+    /** T-09.1: archivo con el token de configuración inicial (/setup); undefined si no está configurado */
+    get firstRunTokenFile(): string | undefined { return raw('FIRST_RUN_TOKEN_FILE') || undefined; },
     get agentDownloadsDir(): string { return raw('AGENT_DOWNLOADS_DIR') || path.join(process.cwd(), 'downloads'); },
 
     /** REDIS_URL (vacía = undefined): con ella varias réplicas comparten Socket.io, límites y cerrojos (lib/redis.ts). */

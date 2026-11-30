@@ -18,7 +18,8 @@ export default defineConfig({
   /* Opt out of parallel tests on CI. */
   workers: 1,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
-  reporter: 'html',
+  // T-09.3: en la CI, informe HTML (artefacto) y salida por líneas en el log del job
+  reporter: process.env.CI ? [['html', { open: 'never' }], ['list']] : 'html',
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     /* Base de `page.goto('/…')`: la tablet (E2E_BASE_URL o E2E_FRONTEND_URL) */

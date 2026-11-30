@@ -21,8 +21,9 @@ const pendingChange = (res: { status: number; body: { code?: string } }) => {
 };
 
 describe('H-1 · credenciales iniciales del seed', () => {
-  it('fuera de demo, departamento, IT y SuperAdmin nacen con mustChangeSecret', async () => {
-    await seedInitialData(appPrisma, { env: {} });
+  it('fuera de demo, departamento e IT nacen con mustChangeSecret, y el SuperAdmin fijado por variable también', async () => {
+    // T-09.1: sin SUPERADMIN_INITIAL_PASSWORD el SuperAdmin no se crea (lo crea /setup); con ella, queda pendiente de cambio
+    await seedInitialData(appPrisma, { env: { SUPERADMIN_INITIAL_PASSWORD: 'fijada-en-el-env-1' } as NodeJS.ProcessEnv });
     const tenant = await prisma.tenant.findUniqueOrThrow({ where: { slug: DEFAULT_TENANT_SLUG } });
     expect(tenant.mustChangeSecret).toBe(true);
     expect((await prisma.user.findFirstOrThrow({ where: { tenantId: tenant.id, role: 'IT' } })).mustChangeSecret).toBe(true);

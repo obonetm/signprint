@@ -5,7 +5,7 @@ WORKDIR /app
 
 COPY package*.json ./
 # Instalación reproducible desde package-lock.json, con las mismas opciones que el CI
-RUN npm ci --legacy-peer-deps
+RUN npm ci
 
 COPY . .
 RUN npm run build

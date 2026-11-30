@@ -1,0 +1,151 @@
+# E2E de Playwright (T-09.3). Un único job, reutilizado:
+# - en cada PR que toca backend, tablet o motor, solo las pruebas de humo `@smoke` (lo llama ci.yml);
+# - de lunes a viernes de madrugada, la suite completa (programado aquí);
+# - a mano (Actions → E2E → Run workflow, o desde CI con la opción e2e), completa o filtrada.
+# El informe HTML y las trazas de los reintentos se guardan como artefactos 7 días. Si la ejecución programada
+# falla, GitHub avisa por correo a quien tenga activadas las notificaciones de Actions del repositorio.
+name: E2E
+
+on:
+  workflow_call:
+    inputs:
+      grep:
+        description: 'Filtro de Playwright (--grep), p. ej. @smoke; vacío = suite completa'
+        type: string
+        default: ''
+  schedule:
+    # Martes a sábado 03:23 UTC = noches de lunes a viernes (hora de Madrid); el lunes ya ejecuta todo ci.yml
+    - cron: '23 3 * * 2-6'
+  workflow_dispatch:
+    inputs:
+      grep:
+        description: 'Filtro de Playwright (--grep), p. ej. @smoke; vacío = suite completa'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22'
+  PYTHON_VERSION: '3.11'
+
+jobs:
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Solo para este job efímero: secretos aleatorios, datos de demostración y certificado de pruebas
+      SEED_DEMO: 'true'
+      # Los tests abren la tablet y la API en localhost:3000: ahí está `vite preview`, que reenvía /api, /socket.io y
+      # /downloads al backend (3001), como el proxy nginx en Docker
+      PORT: '3001'
+      API_PROXY_TARGET: http://127.0.0.1:3001
+      # El proxy de Vite reescribe el Host: el instalador del agente usa la URL pública, como en producción
+      PUBLIC_BASE_URL: http://localhost:3000
+      E2E_PUBLIC_BASE_URL: http://localhost:3000
+      # PostgreSQL efímero del job (PD-02)
+      DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/clinicsign
+      PYTHON_ENGINE_URL: http://127.0.0.1:8000
+      ENGINE_DEV_CERT: 'true'
+      ENABLE_TSA: 'false'
+      GREP: ${{ inputs.grep }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend-tablet/package-lock.json
+            e2e-tests/package-lock.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: python-pdf-engine/requirements.txt
+      - name: Secretos efímeros
+        run: |
+          for name in JWT_SECRET SUPERADMIN_JWT_SECRET CRYPTO_SECRET ENGINE_API_KEY; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+      - name: Compilar el frontend
+        working-directory: frontend-tablet
+        run: npm ci && npm run build
+      - name: Arrancar el motor PDF
+        working-directory: python-pdf-engine
+        run: |
+          pip install -r requirements.txt
+          nohup uvicorn main:app --host 127.0.0.1 --port 8000 > ../engine.log 2>&1 &
+      - name: Arrancar el backend con datos de demostración
+        working-directory: backend
+        run: |
+          npm ci
+          npm run prisma:generate
+          # Licencia efímera para este runner (CI-1): par de claves de usar y tirar; el backend acepta la clave
+          # pública de LICENSE_PUBLIC_KEY_PATH solo fuera de producción
+          openssl genrsa -out "$RUNNER_TEMP/ci_license_priv.pem" 2048
+          openssl rsa -in "$RUNNER_TEMP/ci_license_priv.pem" -pubout -out "$RUNNER_TEMP/ci_license_pub.pem"
+          export LICENSE_PUBLIC_KEY_PATH="$RUNNER_TEMP/ci_license_pub.pem"
+          node -e "
+            const crypto = require('crypto'), fs = require('fs');
+            const payload = { machineId: require('node-machine-id').machineIdSync(), expirationDate: new Date(Date.now() + 86400000).toISOString() };
+            const signature = crypto.sign('sha256', Buffer.from(JSON.stringify(payload)), fs.readFileSync(process.env.RUNNER_TEMP + '/ci_license_priv.pem'));
+            fs.writeFileSync('license.key', JSON.stringify({ ...payload, signature: signature.toString('base64') }));
+          "
+          # El instalador del agente (/api/agent/install.bat) responde 404 sin el ejecutable, que solo se compila
+          # en Windows con pkg: para el E2E basta un archivo de prueba (el .bat incluye su SHA-256)
+          mkdir -p downloads
+          printf 'MZ ejecutable de prueba del E2E' > downloads/windows-agent.exe
+          npx prisma migrate deploy
+          npm run seed:demo
+          npm run build
+          nohup npm start > ../backend.log 2>&1 &
+          # http-get: wait-on usa HEAD por defecto y el /health del motor (FastAPI) solo admite GET (405)
+          npx --yes wait-on@8 -t 120000 http-get://127.0.0.1:3001/api/health http-get://127.0.0.1:8000/health
+      - name: Servir la tablet compilada (vite preview, con proxy al backend)
+        working-directory: frontend-tablet
+        run: |
+          nohup npx vite preview --host --port 3000 --strictPort > ../frontend.log 2>&1 &
+          npx --yes wait-on@8 -t 60000 http-get://127.0.0.1:3000/ http-get://127.0.0.1:3000/api/health
+      - name: Playwright
+        working-directory: e2e-tests
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          if [ -n "$GREP" ]; then
+            npx playwright test --grep "$GREP"
+          else
+            npx playwright test
+          fi
+        env:
+          CI: 'true'
+      - name: Logs de los servicios
+        if: failure()
+        run: tail -n 200 engine.log backend.log frontend.log
+      # Informe HTML y trazas (test-results, con trace en el primer reintento)
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: playwright-report${{ inputs.grep && '-smoke' || '' }}
+          path: |
+            e2e-tests/playwright-report
+            e2e-tests/test-results
+          retention-days: 7
+          if-no-files-found: ignore

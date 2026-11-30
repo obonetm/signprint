@@ -46,6 +46,7 @@ export const NOT_IN_ENV_EXAMPLE: Readonly<Partial<Record<EnvName, string>>> = {
   AGENT_DOWNLOADS_DIR: 'la fija el volumen de docker-compose.yml (/app/downloads)',
   AGENT_CA_KEY_FILE: 'la fija docker-compose.yml (secret agent_ca_key; lo crea setup-install.sh)',
   AGENT_CA_CERT_FILE: 'la fija docker-compose.yml (secret agent_ca_cert; lo crea setup-install.sh)',
+  FIRST_RUN_TOKEN_FILE: 'la fija docker-compose.yml (secret first_run_token; lo crea setup-install.sh)',
   SEED_DEMO: 'solo desarrollo y E2E (npm run seed:demo)',
 };
 
@@ -189,7 +190,8 @@ const LAYOUT: LayoutItem[] = [
   "# Horas durante las que se aceptan firmas offline cifradas con una clave biométrica sustituida",
   v('BIOMETRIC_KEY_GRACE_HOURS'),
   "",
-  "# Credenciales iniciales (opcionales; vacías = se generan al azar y se muestran UNA vez en el log del primer arranque)",
+  "# Credenciales iniciales (opcionales, para instalaciones automatizadas). Vacías = se eligen en https://<servidor>/setup",
+  "# con el token de secrets/first_run_token; nunca se escriben en el log. Con SUPERADMIN_INITIAL_PASSWORD no hay /setup.",
   v('DEFAULT_TENANT_PASSWORD'),
   v('INITIAL_IT_PIN'),
   v('SUPERADMIN_USERNAME'),

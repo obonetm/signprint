@@ -37,6 +37,8 @@ services:
       # CA que firma los certificados de los agentes Windows (T-05.1); la crea setup-install.sh
       - AGENT_CA_KEY_FILE=/run/secrets/agent_ca_key
       - AGENT_CA_CERT_FILE=/run/secrets/agent_ca_cert
+      # Token de un solo uso de la configuración inicial /setup (T-09.1); lo crea setup-install.sh
+      - FIRST_RUN_TOKEN_FILE=/run/secrets/first_run_token
       - PYTHON_ENGINE_URL=http://python-engine:8000
       # PostgreSQL (PD-02, ADR-0011): rol clinicsign_app, sin privilegios propios y sujeto a RLS.
       # docker-entrypoint.sh compone DATABASE_URL con el secreto db_app_password
@@ -111,6 +113,7 @@ services:
       - db_app_password
       - agent_ca_key
       - agent_ca_cert
+      - first_run_token
     tmpfs:
       - /tmp
     volumes:
@@ -408,6 +411,9 @@ secrets:
     file: ${SECRETS_DIR:-./secrets}/agent_ca_key
   agent_ca_cert:
     file: ${SECRETS_DIR:-./secrets}/agent_ca_cert
+  # T-09.1: token de /setup. Tras la configuración inicial ya no sirve, pero el archivo debe seguir existiendo
+  first_run_token:
+    file: ${SECRETS_DIR:-./secrets}/first_run_token
 
 networks:
   clinicsign-network:

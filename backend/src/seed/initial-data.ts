@@ -6,47 +6,49 @@ import { DEFAULT_TENANT_SLUG, isValidPin, PIN_RULE_MESSAGE, ROLES } from '../con
 import { config, configFrom } from '../config-schema';
 
 /**
- * Datos iniciales de la instalación (departamento por defecto, perfil IT y SuperAdmin).
+ * Datos iniciales de la instalación (departamento por defecto, perfil IT y, si procede, SuperAdmin).
  *
- * Sin credenciales por defecto: en el primer arranque se generan secretos aleatorios y se
- * devuelven UNA sola vez para mostrarlos. Se pueden fijar con variables de entorno
- * (DEFAULT_TENANT_PASSWORD, INITIAL_IT_PIN, SUPERADMIN_USERNAME, SUPERADMIN_INITIAL_PASSWORD).
- * Solo con SEED_DEMO=true se usan los valores fijos de demostración y los usuarios de prueba
- * (E2E y demos locales). El seed se ejecuta en cada arranque: nunca modifica lo que ya existe.
- * Salvo en demo, las tres cuentas nacen con `mustChangeSecret` (H-1): el secreto inicial aparece en el log
- * o en el .env, así que hay que cambiarlo en el primer acceso.
+ * T-09.1: ningún secreto inicial se devuelve ni se escribe en el log. Fuera de demo:
+ *  - el departamento por defecto y el perfil IT nacen con secretos aleatorios que nadie conoce; los fija la persona
+ *    que hace la configuración inicial en /setup (ver services/first-run-setup.service.ts);
+ *  - el SuperAdmin NO se crea: lo crea /setup con el token de un solo uso de `secrets/first_run_token`.
+ * Para instalaciones automatizadas se pueden fijar con variables de entorno (DEFAULT_TENANT_PASSWORD, INITIAL_IT_PIN,
+ * SUPERADMIN_USERNAME, SUPERADMIN_INITIAL_PASSWORD); con SUPERADMIN_INITIAL_PASSWORD el SuperAdmin se crea aquí y /setup
+ * deja de estar disponible. Las cuentas con un secreto fijado por variable nacen con `mustChangeSecret` (H-1): ese valor
+ * queda en el .env. Solo con SEED_DEMO=true se usan los valores fijos de demostración y los usuarios de prueba (E2E y
+ * demos locales). El seed se ejecuta en cada arranque: nunca modifica lo que ya existe.
  */
 
 export const DEMO_TENANT_PASSWORD = 'admin1234';
 export const DEMO_PIN = '1234';
 export const DEMO_SUPERADMIN_PASSWORD = 'admin1234';
 
-export interface GeneratedCredential {
-  label: string;
-  username?: string;
-  secret: string;
-}
-
 export interface SeedOptions {
   env?: NodeJS.ProcessEnv;
   log?: (message: string) => void;
+}
+
+/** Resultado de la siembra: nunca lleva secretos. */
+export interface SeedResult {
+  /** No hay SuperAdmin: falta la configuración inicial en /setup. */
+  setupPending: boolean;
 }
 
 const randomPin = () => String(crypto.randomInt(0, 10000)).padStart(4, '0');
 const randomPassword = (bytes: number) => crypto.randomBytes(bytes).toString('base64url');
 const clean = (v: string | undefined) => (v && v.trim() !== '' ? v : undefined);
 
-async function seedInitialDataUnscoped(prisma: DbClient, options: SeedOptions = {}): Promise<GeneratedCredential[]> {
+async function seedInitialDataUnscoped(prisma: DbClient, options: SeedOptions = {}): Promise<SeedResult> {
   const cfg = options.env ? configFrom(options.env) : config;
   const log = options.log ?? (() => {});
   const demo = cfg.seedDemo;
-  const generated: GeneratedCredential[] = [];
 
   // ── Departamento por defecto ──
   let tenant = await prisma.tenant.findUnique({ where: { slug: DEFAULT_TENANT_SLUG } });
   if (!tenant) {
     const fixed = clean(cfg.defaultTenantPassword);
-    const password = fixed ?? (demo ? DEMO_TENANT_PASSWORD : randomPassword(12));
+    // Sin valor fijado: secreto aleatorio que no se muestra nunca (lo sustituye /setup)
+    const password = fixed ?? (demo ? DEMO_TENANT_PASSWORD : randomPassword(24));
     tenant = await prisma.tenant.create({
       data: {
         name: 'Departamento de IT',
@@ -57,7 +59,6 @@ async function seedInitialDataUnscoped(prisma: DbClient, options: SeedOptions = 
         mustChangeSecret: !demo,
       },
     });
-    if (!fixed && !demo) generated.push({ label: `Contraseña del departamento '${DEFAULT_TENANT_SLUG}'`, username: DEFAULT_TENANT_SLUG, secret: password });
     log(`Departamento creado: ${DEFAULT_TENANT_SLUG}`);
   }
 
@@ -68,6 +69,7 @@ async function seedInitialDataUnscoped(prisma: DbClient, options: SeedOptions = 
     if (fixedPin && !isValidPin(fixedPin)) {
       throw new Error(`INITIAL_IT_PIN no es válido. ${PIN_RULE_MESSAGE}`);
     }
+    // Sin valor fijado: PIN aleatorio que no se muestra nunca (lo sustituye /setup)
     const pin = fixedPin ?? (demo ? DEMO_PIN : randomPin());
     await prisma.user.create({
       data: {
@@ -79,7 +81,6 @@ async function seedInitialDataUnscoped(prisma: DbClient, options: SeedOptions = 
         mustChangeSecret: !demo,
       },
     });
-    if (!fixedPin && !demo) generated.push({ label: 'PIN del perfil IT', username: 'IT-ADMIN', secret: pin });
     log('Perfil IT creado: IT-ADMIN');
   }
 
@@ -114,19 +115,20 @@ async function seedInitialDataUnscoped(prisma: DbClient, options: SeedOptions = 
     }
   }
 
-  // ── SuperAdmin inicial: solo si no existe ninguno ──
+  // ── SuperAdmin inicial: solo en demo o con SUPERADMIN_INITIAL_PASSWORD; si no, lo crea /setup (T-09.1) ──
   if ((await prisma.superAdmin.count()) === 0) {
-    const username = clean(cfg.superadminUsername) ?? 'admin';
     const fixed = clean(cfg.superadminInitialPassword);
-    const password = fixed ?? (demo ? DEMO_SUPERADMIN_PASSWORD : randomPassword(15));
-    await prisma.superAdmin.create({
-      data: { username, name: 'Global IT Administrator', password: await bcrypt.hash(password, 10), mustChangeSecret: !demo },
-    });
-    if (!fixed && !demo) generated.push({ label: 'SuperAdmin', username, secret: password });
-    log(`SuperAdmin creado: ${username}`);
+    if (fixed || demo) {
+      const username = clean(cfg.superadminUsername) ?? 'admin';
+      const password = fixed ?? DEMO_SUPERADMIN_PASSWORD;
+      await prisma.superAdmin.create({
+        data: { username, name: 'Global IT Administrator', password: await bcrypt.hash(password, 10), mustChangeSecret: !demo },
+      });
+      log(`SuperAdmin creado: ${username}`);
+    }
   }
 
-  return generated;
+  return { setupPending: (await prisma.superAdmin.count()) === 0 };
 }
 
 /**

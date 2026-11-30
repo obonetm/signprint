@@ -10,6 +10,8 @@ set -e
 . "$(dirname "$0")/scripts/secret-perms.sh"
 # shellcheck source=scripts/agent-ca.sh
 . "$(dirname "$0")/scripts/agent-ca.sh"
+# shellcheck source=scripts/first-run-token.sh
+. "$(dirname "$0")/scripts/first-run-token.sh"
 
 # Colores
 CYAN='\033[1;36m'
@@ -132,6 +134,8 @@ write_secret_once db_app_password
 write_secret_once pgbackrest_cipher_pass
 # CA de agentes Windows (T-05.1): agent_ca_key y agent_ca_cert; no se regenera si ya existe (scripts/agent-ca.sh)
 ensure_agent_ca "$SECRETS_DIR" || exit 1
+# Token de un solo uso de la configuración inicial /setup (T-09.1): las credenciales iniciales ya no van al log
+ensure_first_run_token "$SECRETS_DIR"
 # Contraseña del certificado de la clínica (ENGINE_CERT_FILE): vacío salvo que se configure; no se pisa si ya existe
 if [ ! -f "$SECRETS_DIR/engine_cert_password" ]; then write_secret engine_cert_password ""; fi
 
@@ -222,8 +226,9 @@ echo -e "${CYAN}================================================================
 echo -e "${GREEN}✅ INSTALACIÓN PREPARADA CON ÉXITO${NC}"
 echo -e "${CYAN}======================================================================${NC}"
 echo ""
-echo -e "Al arrancar, el servicio db-migrate prepara PostgreSQL y crea las credenciales iniciales:"
-echo -e "salen una sola vez en su log (docker compose logs db-migrate). Cámbielas en el primer acceso."
+echo -e "Tras arrancar, haga la configuración inicial en https://<servidor>/setup con el token de"
+echo -e "$SECRETS_DIR/first_run_token (sudo cat $SECRETS_DIR/first_run_token). Vale 1 hora; para otro:"
+echo -e "./scripts/first-run-token.sh --renew. Ahí se crean el SuperAdmin, la contraseña del departamento y el PIN de IT."
 echo ""
 echo -e "${YELLOW}Siguiente paso recomendado:${NC}"
 echo -e "   docker compose up -d --build"

@@ -6,7 +6,8 @@ import fs from 'fs';
 import path from 'path';
 
 
-test.describe('Pilar Clínico Total: Ciclo de Firma Biométrica', () => {
+// T-09.3: el ciclo completo (ingesta, firma y sellado) es la prueba de humo principal de cada PR
+test.describe('Pilar Clínico Total: Ciclo de Firma Biométrica', { tag: '@smoke' }, () => {
   // El paso 2 usa el documento que sube el paso 1
   test.describe.configure({ mode: 'serial' });
 
