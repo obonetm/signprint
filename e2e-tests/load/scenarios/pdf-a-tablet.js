@@ -1,4 +1,4 @@
-// Objetivo: «PDF impreso → visible en la tablet» p95 ≤ 3 s (docs/rendimiento-base.md, Objetivos no funcionales).
+// Objetivo: «PDF impreso → visible en la tablet» p95 ≤ 3 s (docs/DESARROLLO.md, Objetivos no funcionales).
 //
 // Modelo: el agente de impresión de una estación sube el PDF (POST /api/documents/upload con la clave del agente);
 // el backend avisa por socket (document:new) a todas las tablets del departamento; cada tablet, como la real

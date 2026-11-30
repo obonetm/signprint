@@ -1,4 +1,4 @@
-// Objetivo: «Carga sostenida: 30 documentos por minuto durante 1 h sin errores» (docs/rendimiento-base.md).
+// Objetivo: «Carga sostenida: 30 documentos por minuto durante 1 h sin errores» (docs/DESARROLLO.md).
 //
 // Ciclo completo de cada documento, a 30 por minuto de forma constante: el agente sube el PDF, la tablet lo reclama
 // y descarga, se firma y el motor sella con la TSA simulada (300 ms). Mientras tanto hay LOAD_K6_TABLETS tablets

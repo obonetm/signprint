@@ -42,7 +42,7 @@ nueva del PDF.
 
 `backend/src/domain/documentState.ts` es el único código que escribe `Document.status` (enum `DocumentStatus` de
 PostgreSQL); lo vigila `backend/src/__tests__/plan/t00-6-document-state.test.ts`, que recorre la matriz completa de
-estados, eventos y actores. Inventario y detalle en `docs/historial-tareas/T-00.6.md`.
+estados, eventos y actores. Inventario y detalle en `git show e302611:docs/historial-tareas/T-00.6.md` (retirado).
 
 | Código (BD y API) | Especificación | Diferencia aceptada |
 | --- | --- | --- |

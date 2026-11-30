@@ -2,7 +2,7 @@
 
 Para el DPO, IT y el custodio externo. **Úsela siempre en un equipo sin red**, nunca en el servidor.
 
-La clave privada con la que se descifra el vector biométrico de las firmas no existe entera en ningún sitio: se reparte en partes (Shamir) y hacen falta 2 de 3 para reconstruirla, solo en memoria y solo durante un descifrado con acta. El servidor solo guarda la clave pública y no puede descifrar. Procedimiento completo en la [guía de IT](../../docs/IT_DEPLOYMENT_GUIDE.md#custodia-de-la-clave-biométrica).
+La clave privada con la que se descifra el vector biométrico de las firmas no existe entera en ningún sitio: se reparte en partes (Shamir) y hacen falta 2 de 3 para reconstruirla, solo en memoria y solo durante un descifrado con acta. El servidor solo guarda la clave pública y no puede descifrar. Procedimiento completo en la [guía de IT](../../docs/GUIA_IT.md#custodia-de-la-clave-biométrica).
 
 ## Instalación
 

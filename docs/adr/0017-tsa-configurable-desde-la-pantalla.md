@@ -127,7 +127,7 @@ configurada con aviso y sello posterior; raíces confirmadas tras «Probar conex
 - La TSA simulada de `tests/pki` tiene que admitir los tres tipos de autenticación para poder probarlos.
 - Riesgo que se acepta: los documentos firmados antes de tener TSA tienen una hora de firma que solo pone el servidor; el
   sello posterior no lo corrige, solo acota la fecha. Hay que explicárselo al hospital antes de empezar sin TSA.
-- `docs/IT_DEPLOYMENT_GUIDE.md`, `.env.example` y el Anexo C cambian: la TSA pasa a configurarse en la pantalla, y las
+- `docs/GUIA_IT.md`, `.env.example` y el Anexo C cambian: la TSA pasa a configurarse en la pantalla, y las
   variables quedan como alternativa.
 
 ## Referencias

@@ -12,7 +12,7 @@ Hoy el producto no admite varias instancias:
 
 - La base de datos es un solo PostgreSQL 16 (PD-02, servicio `db` de `docker-compose.yml`), sin réplicas. Es el requisito previo de cualquier HA.
 - Socket.IO sin adaptador (`backend/package.json`, `socket.io`); no hay Redis. El plan (línea 218) reconoce: «No hay alta disponibilidad ni posibilidad de varias instancias del backend».
-- Las copias son `scripts/backup.sh` y `scripts/restore.sh` (`pg_dump` cifrado y archivado WAL con pgBackRest, ADR-0012; `docs/IT_DEPLOYMENT_GUIDE.md`, sección 3).
+- Las copias son `scripts/backup.sh` y `scripts/restore.sh` (`pg_dump` cifrado y archivado WAL con pgBackRest, ADR-0012; `docs/GUIA_IT.md`, sección 3).
 
 Nota: T-02.6 solo añade el adaptador Redis de Socket.IO y revisa el estado en memoria; **no** implementa la replicación de PostgreSQL ni la conmutación. Si se elige la opción B, hará falta una tarea adicional que hoy no existe.
 
@@ -60,5 +60,5 @@ Un servidor con copias y RTO de 4 h en piloto; HA después. Recomendación, no d
 ## Referencias
 
 - `backend/prisma/schema.prisma:7`, `docker-compose.yml:99`, `scripts/backup.sh`, `scripts/restore.sh`
-- `docs/IT_DEPLOYMENT_GUIDE.md` (sección 3, Backups)
+- `docs/GUIA_IT.md` (sección 3, Backups)
 - `docs/PLAN_REMEDIACION.md` (PD-02, T-02.5, T-02.6, objetivos no funcionales)

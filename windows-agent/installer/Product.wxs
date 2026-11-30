@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   MSI del agente ClinicSign (PD-05, T-05.4b), WiX v4. Se compila con installer/build-msi.ps1 (job de GitHub Actions
-  «windows-agent-msi»). SIN COMPILAR NI PROBAR en este entorno (sin Windows con WiX): ver docs/GUIA_DESPLIEGUE_AGENTE.md.
+  «windows-agent-msi»). SIN COMPILAR NI PROBAR en este entorno (sin Windows con WiX): ver docs/GUIA_IT.md.
 
   Propiedades (instalación silenciosa por GPO o Intune):
     SERVER_URL        https://servidor (obligatoria)

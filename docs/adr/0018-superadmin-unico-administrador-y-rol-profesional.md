@@ -74,7 +74,7 @@ Una migración reversible:
   fusionarlas, en una rama aparte.
 - **Tests:** muchos tests del backend crean usuarios `IT`, `nurse` o `doctor`; se adaptan a los roles nuevos sin quitar
   ninguna comprobación (las de «IT puede / profesional no puede» pasan a «SuperAdmin puede / profesional no puede»).
-- **Documentación:** README, guía de IT, `GUIA_PRUEBAS.md`, `FUNCIONALIDADES.md` y el contrato de estados.
+- **Documentación:** README, guía de IT, `DESARROLLO.md`, `../README.md#funcionalidades` y el contrato de estados.
 
 ## Alternativas descartadas
 

@@ -1,5 +1,5 @@
 // Objetivo: «Firma enviada → PDF sellado con TSA» p95 ≤ 5 s y p99 ≤ 10 s, contra una TSA simulada con 300 ms de
-// latencia (docs/rendimiento-base.md, Objetivos no funcionales).
+// latencia (docs/DESARROLLO.md, Objetivos no funcionales).
 //
 // Cada iteración es el ciclo de una firma en una tablet: el agente sube el PDF, la tablet lo reclama y lo descarga
 // (claim + download) y envía la firma (POST /api/documents/:id/sign). Lo que se mide es esa última petición: desde

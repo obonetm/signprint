@@ -184,7 +184,7 @@ El token lleva además la **identidad de la tablet** (`TABLET-…`, la asigna el
 - **Permisos:** `tls_cert` es público (644, lo leen el proxy y el backend) y `tls_key` pertenece a root y es 600 (solo el proxy). Lo ajusta `scripts/secret-perms.sh`.
 - **TLS del proxy (T-06.3):** solo TLS 1.2 y 1.3; en 1.2 solo suites ECDHE con AEAD (perfil intermediate de Mozilla sin DHE); HSTS de un año sin `preload`; OCSP stapling si el certificado indica un respondedor (con un autofirmado se ignora). `./scripts/verify-containers.sh` comprueba con `openssl s_client` desde el host que se rechazan TLS 1.0/1.1 y las suites débiles.
 - **Estado y avisos (T-06.1, T-06.5):** `/api/health/details` (solo IT) informa de si el TLS es autofirmado y de los días que le quedan; un TLS autofirmado, ilegible o caducado degrada el estado (207). El panel de IT muestra un aviso ámbar a 30 días y rojo a 7 o menos (también si es autofirmado), y el cron diario de las 7:00 lo escribe en el log (aviso a 30 días, error a 7). El certificado de sello del hospital avisa igual, con error a 7 días.
-- **Renovar:** sustituya `secrets/tls_cert` y `secrets/tls_key` y ejecute `docker compose restart proxy backend`. Si cambia la CA raíz, distribúyala antes a las tablets por el MDM ([guía de MDM](GUIA_MDM_TABLETS.md)).
+- **Renovar:** sustituya `secrets/tls_cert` y `secrets/tls_key` y ejecute `docker compose restart proxy backend`. Si cambia la CA raíz, distribúyala antes a las tablets por el MDM ([guía de MDM](GUIA_IT.md)).
 
 ### Bloqueo por intentos fallidos
 - Un profesional o SuperAdmin se **bloquea 15 min tras 5 PIN/contraseñas erróneos** consecutivos (30 min a los 10, hasta 2 h). Restablecer su PIN lo desbloquea.
@@ -242,7 +242,7 @@ Con Docker las migraciones se aplican al arrancar. En desarrollo: `cd backend &&
 - El `.bat` descarga el ejecutable de `/downloads/windows-agent.exe`, **comprueba su SHA-256** y cancela si no coincide. Pide el ID del departamento y la clave del agente (panel IT → Integraciones) y los guarda en `C:\ClinicSign\.env`, accesible solo para el usuario que instala. Si no existe el ejecutable en `downloads/` responde 404.
 - Para firmar el ejecutable con Authenticode (recomendado) hágalo antes de publicarlo en `windows-agent/bin`.
 - **Certificado del servidor (HTTPS).** Si el servidor usa un certificado de la CA interna del hospital (o el autofirmado de `--dev-selfsigned`), el agente no confía en él y no sube nada. Copie el certificado raíz de la CA (o, con el autofirmado, `secrets/tls_cert`) en formato PEM al PC y añada a `C:\ClinicSign\.env` la línea `AGENT_CA_FILE=C:\ClinicSign\ca.pem`. Un certificado de una CA pública no lo necesita. El `curl` del instalador `.bat` tampoco acepta un certificado autofirmado: en ese caso, copie el ejecutable a mano.
-- **Instalación como servicio (T-05.4).** El agente se instala con un MSI (servicio de Windows `ClinicSignAgent` con WinSW): ver [GUIA_DESPLIEGUE_AGENTE.md](GUIA_DESPLIEGUE_AGENTE.md) (propiedades `SERVER_URL`, `TENANT_ID`, `AGENT_KEY`, `CA_FILE`, `SPOOL_DIR` y `DEPARTMENT`, GPO, Intune, actualización y desinstalación). La impresora virtual es **bioPDF con licencia del hospital**, instalada por su IT antes del MSI (ADR-0015); el MSI solo la configura. El agente no se actualiza solo: IT despliega cada versión nueva del MSI (ADR-0019).
+- **Instalación como servicio (T-05.4).** El agente se instala con un MSI (servicio de Windows `ClinicSignAgent` con WinSW): ver [GUIA_IT.md](GUIA_IT.md) (propiedades `SERVER_URL`, `TENANT_ID`, `AGENT_KEY`, `CA_FILE`, `SPOOL_DIR` y `DEPARTMENT`, GPO, Intune, actualización y desinstalación). La impresora virtual es **bioPDF con licencia del hospital**, instalada por su IT antes del MSI (ADR-0015); el MSI solo la configura. El agente no se actualiza solo: IT despliega cada versión nueva del MSI (ADR-0019).
 - **Identidad del agente (ADR-0019).** El agente se autentica con la clave del agente de su departamento sobre HTTPS; no hay CA de agentes, certificados de cliente ni registro por equipo.
 - **Subidas.** Cada subida tiene 120 s de margen (`UPLOAD_TIMEOUT_MS`). Si el servidor pide esperar (429) se respeta su `Retry-After` y el documento no va a `errores`. Un PDF que el servidor ya aceptó pero que no se pudo mover a `procesados` (antivirus, bloqueo) queda apuntado en `.subidos.json` y no se vuelve a subir. Sin `AGENT_KEY` el agente no arranca. Antes de subir, el agente abre el archivo, comprueba que empieza por `%PDF-` y que no supera `MAX_PDF_BYTES` (20 MB por defecto) y calcula su SHA-256, que envía como `Idempotency-Key`; los intentos fallidos y las esperas se guardan en `spooler-mock/.cola.json` y sobreviven a un reinicio. El servidor responde 409 al mismo PDF del mismo equipo dentro de `UPLOAD_DUPLICATE_WINDOW_MINUTES` (60 por defecto) y el agente lo da por entregado; imprimir de nuevo el mismo documento dentro de esa ventana no genera otro.
 
@@ -391,3 +391,260 @@ Estado que vive en la memoria de cada proceso y cómo queda con varias réplicas
 ode-cron) y cola de webhooks | Con REDIS_URL un cerrojo por trabajo hace que solo una réplica lo ejecute en cada turno; si Redis falla, el turno se salta y se reintenta. **Sin REDIS_URL, todas lo ejecutarían: no se admiten varias réplicas sin Redis** |
 | Caché de 30 s del estado de las tablets | No se comparte: bloquear una tablet puede tardar hasta 30 s en verse en cada réplica (igual que hoy en una sola) |
 | Hash del instalador del agente, comprobación de reloj (NTP), cola de envío al SIEM, temporizador de licencia, caché de claves | Por proceso y sin efecto: cada réplica hace lo suyo (cada una envía al SIEM los registros que escribe y verifica la licencia) |
+
+## Anexo A. Despliegue del agente Windows en los PC clínicos
+
+> **Estado: sin verificar en un PC real.** El MSI, WinSW y las acciones personalizadas se escribieron sin acceso a Windows
+> con WiX ni a un servicio de WinSW: pruebe todo en un PC piloto antes de desplegar. Lo que sí se probó en Windows de
+> desarrollo: las ACL con `icacls`, la validación de parámetros de `configure.ps1` y los tests del agente. La impresora virtual usa **bioPDF con licencia del hospital** (ADR-0015, aceptado): su configuración se
+> escribió según la documentación de bioPDF pero **no se ha probado con bioPDF instalado**.
+
+### Qué instala el MSI
+
+- `C:\Program Files\ClinicSign Agent\`: `windows-agent.exe`, el servicio de Windows **ClinicSignAgent** (WinSW), los
+  scripts de configuración y el `.env` con el servidor, el departamento (`TENANT_ID`) y la clave del agente (`AGENT_KEY`).
+  El `.env` solo lo leen SYSTEM, la cuenta del servicio y los administradores.
+- La carpeta de impresión (`C:\ProgramData\ClinicalPrintSign\spool` por defecto) la escribe la cola de impresión y la
+  lee el agente.
+- El agente se identifica con la **clave del agente de su departamento** sobre HTTPS (ADR-0019): no hay certificado por
+  equipo ni registro.
+
+### Requisito previo del hospital: bioPDF (impresora virtual)
+
+El flujo es «imprimir a una carpeta»: el profesional elige la impresora «Firma en tablet - {departamento}» y el PDF aparece,
+sin diálogos y con nombre único, en la carpeta que vigila el agente. Esa impresora usa **bioPDF** (la versión comercial de
+Bullzip PDF Printer) y su **licencia es del hospital**: ClinicSign **no la incluye, no la instala ni redistribuye bioPDF ni
+Ghostscript** (ADR-0015). La versión gratuita de Bullzip solo cubre el uso comercial hasta 10 usuarios; compruebe la
+licencia vigente antes de comprar.
+
+1. IT compra la licencia de bioPDF y **la despliega en los PC antes del MSI**, por GPO o Intune, con su instalador (consulte
+   en la documentación de bioPDF las opciones de instalación desatendida: este proyecto no las ha verificado). bioPDF instala
+   la impresora «PDF Writer - bioPDF»; Ghostscript va con bioPDF y lo instala el hospital como parte de él.
+2. Al instalar el MSI con la propiedad `DEPARTMENT`, el MSI **detecta** esa impresora y crea la cola «Firma en tablet -
+   {DEPARTMENT}» con su mismo controlador y puerto, y le escribe un `global.ini` de guardado automático (formato de la
+   documentación de bioPDF: `Output=<SPOOL_DIR>\<basedocname>_<guid>.pdf`, `ShowSettings=never`, `ShowSaveAs=never`, sin
+   avisos de sobrescritura). El archivo va en `C:\ProgramData\PDF Writer\Firma en tablet - {DEPARTMENT}\global.ini`.
+3. **Si bioPDF no está instalado, el MSI no falla**: no crea la impresora y deja el código de salida 3 en el registro
+   (`/l*v`: «CustomAction ConfigurePrinter returned actual error code 3»). Instale bioPDF y repita en ese PC, como
+   administrador: `"C:\Program Files\ClinicSign Agent\windows-agent.exe" --configure-printer --department "Urgencias"`.
+4. **Sin verificar con bioPDF real** (pruébelo en el PC piloto antes de desplegar): que la cola nueva lea el `global.ini` de
+   su propio nombre y el nombre exacto de la impresora base. Compruébelo con
+   `"C:\Program Files\bioPDF\PDF Writer\gui.exe" printer="Firma en tablet - Urgencias" info` (muestra las rutas de
+   configuración que usa) e imprimiendo un documento: debe aparecer un PDF `<nombre>_<guid>.pdf` en `SPOOL_DIR` sin diálogos.
+   Si el nombre de la impresora base es otro, use `--base-printer "<nombre>"`.
+
+El nombre del PDF conserva el del documento que se imprime (lo usan las reglas de plantilla por palabra clave): si ese nombre
+puede llevar datos del paciente, limpie las carpetas del puesto según la política del centro.
+
+### Antes de desplegar
+
+1. IT genera la **clave del agente** del departamento en el panel (Configuración → Integraciones → «Clave del agente de
+   impresión»). Se muestra una sola vez; en el mismo recuadro aparece el **ID del departamento** (`TENANT_ID`). La misma
+   clave sirve para todos los PC del departamento.
+2. Copie la CA del hospital a los PC si el servidor usa una CA interna (propiedad `CA_FILE`).
+3. Compruebe el SHA-256 de `ClinicSignAgent-X.Y.Z.msi` con `SHA256SUMS.txt` del artefacto de la compilación. Si el hospital
+   usa AppLocker/WDAC y exige ejecutables firmados, hace falta el certificado de firma de código (H-07); sin él el MSI sale
+   sin firmar.
+
+### Instalación silenciosa
+
+Propiedades del MSI:
+
+| Propiedad | Obligatoria | Descripción |
+| --- | --- | --- |
+| `SERVER_URL` | Sí | `https://servidor` (solo HTTPS) |
+| `TENANT_ID` | Sí (al instalar) | ID del departamento (panel de IT → Integraciones → Clave del agente de impresión) |
+| `AGENT_KEY` | Sí (al instalar) | Clave del agente del departamento. Oculta en el registro de `msiexec`. En una actualización se puede omitir junto con `TENANT_ID`: se conservan las del `.env` |
+| `CA_FILE` | No | Ruta en el PC a la CA del hospital (PEM) |
+| `SPOOL_DIR` | No | Carpeta de impresión (por defecto `C:\ProgramData\ClinicalPrintSign\spool`; sin barra final) |
+| `DEPARTMENT` | No | Nombre del departamento (letras, números, espacios, `.`, `-` y `_`; máx. 60). Con bioPDF ya instalado, crea la impresora «Firma en tablet - {DEPARTMENT}». Sin él, no se toca ninguna impresora |
+
+Comando (como administrador o SYSTEM):
+
+```powershell
+msiexec /i ClinicSignAgent-1.0.0.msi /qn /l*v C:\Windows\Temp\clinicsign-agent.log SERVER_URL=https://clinicsign.hospital.local TENANT_ID=<id del departamento> AGENT_KEY=<clave del agente> CA_FILE=C:\ClinicSign\ca.pem DEPARTMENT=Urgencias
+```
+
+`AGENT_KEY` está marcada como oculta: no aparece en el registro de `msiexec`. Aun así es un secreto: no la deje en scripts
+versionados ni en recursos compartidos que pueda leer cualquiera. Si se filtra, genere otra en el panel y vuelva a
+desplegar el MSI con la nueva en los PC del departamento.
+
+#### GPO
+
+Un MSI de GPO (Configuración del equipo → Directivas → Configuración de software) no admite propiedades por línea de
+comandos; use una **transformación** (`.mst`) con `SERVER_URL`, `TENANT_ID`, `AGENT_KEY`, `CA_FILE` y `DEPARTMENT`
+(una por departamento), o un script de inicio del equipo con el comando anterior. Guarde la transformación donde solo
+puedan leerla las cuentas de equipo del departamento: contiene la clave del agente.
+
+#### Intune
+
+Aplicación de línea de negocio (`.msi`) con la línea de comandos de instalación:
+
+```text
+msiexec /i "ClinicSignAgent-1.0.0.msi" /qn SERVER_URL=https://clinicsign.hospital.local TENANT_ID=<id> AGENT_KEY=<clave> CA_FILE=C:\ClinicSign\ca.pem
+```
+
+Regla de detección: «MSI» con el código de producto, o archivo `C:\Program Files\ClinicSign Agent\windows-agent.exe`.
+Asigne la aplicación al grupo de equipos de cada departamento (una por departamento, cada una con su clave).
+
+### Comprobar la instalación
+
+```powershell
+Get-Service ClinicSignAgent
+```
+
+Debe estar `Running`. Imprima un documento de prueba: debe aparecer en la bandeja de las tablets del departamento, y en la
+auditoría como `DOCUMENT_RECEIVED` con el nombre del PC. En el PC: logs en `C:\Program Files\ClinicSign Agent\` (`agent-AAAA-MM-DD.log` y los de WinSW).
+
+### Actualizar
+
+No hay actualización automática (ADR-0019). Despliegue la versión nueva del MSI por GPO o Intune, o instálela encima a mano
+(`SERVER_URL` basta: si omite `TENANT_ID` y `AGENT_KEY` se conservan los del `.env`). Conserva el servicio y la
+configuración.
+
+### Desinstalar
+
+```powershell
+msiexec /x ClinicSignAgent-1.0.0.msi /qn
+```
+
+Detiene y elimina el servicio. **No borra** `C:\ProgramData\ClinicalPrintSign\` (PDF pendientes): bórrela si retira el
+equipo. Un PC concreto no se puede revocar por separado: si un equipo retirado o robado conservaba la clave, genere otra
+en el panel y redepliegue el MSI en el resto de PC del departamento.
+
+### Problemas frecuentes
+
+- **No aparece la impresora «Firma en tablet - …»:** bioPDF no estaba instalado al instalar el MSI (código 3 en el registro) o
+  no se pasó `DEPARTMENT`; instale bioPDF y ejecute `windows-agent.exe --configure-printer --department "<nombre>"`.
+- **El servicio no arranca:** revise `SERVER_URL` y `CA_FILE` en `C:\Program Files\ClinicSign Agent\.env` y el log.
+- **El servidor deniega al agente (401/403 en los logs):** la clave del agente no es la vigente (se generó otra en el
+  panel) o el `TENANT_ID` no es el del departamento. Reinstale el MSI con los valores actuales.
+- **El MSI falla con «Faltan las propiedades TENANT_ID y AGENT_KEY»:** es una instalación nueva; páselas en la línea de
+  comandos o en la transformación.
+
+## Anexo B. Configuración de las tablets con MDM
+
+Para IT del hospital. Cómo preparar las tablets con el MDM del centro (Intune, Jamf, Workspace ONE u otro) para que
+confíen en el certificado del servidor de ClinicSign y queden dedicadas a la firma. La prueba en tablets reales del
+centro está en [PENDIENTES.md](PENDIENTES.md): esta guía describe el procedimiento; los nombres exactos de los menús dependen de la
+versión de cada MDM.
+
+### Por qué hace falta
+
+La tablet usa el service worker, WebCrypto e IndexedDB del navegador, que solo funcionan en un **contexto seguro**
+(HTTPS con un certificado en el que la tablet confía). Con un certificado autofirmado la tablet muestra avisos, el modo
+sin conexión falla de forma intermitente y el personal se acostumbra a aceptar avisos de certificado, lo que facilita
+un ataque de intermediario. Por eso el servidor usa un certificado de la CA del hospital (ADR-0004) y las tablets
+reciben esa CA por el MDM. Nunca se pide al usuario que acepte un aviso de certificado.
+
+### 1. Exportar la raíz de la CA
+
+- **CA del hospital (AD CS, opción preferida del ADR-0004).** Exporte el certificado de la **CA raíz** (no el del
+  servidor) en formato DER (`.cer`) o PEM. Si el certificado del servidor lo emite una CA intermedia, basta con
+  distribuir la raíz: el servidor ya envía la cadena completa (`secrets/tls_cert`).
+- **CA interna propia (T-06.2, si el hospital no tiene AD CS).** Exporte su raíz del mismo modo.
+- Compruebe la huella SHA-256 de la raíz antes de distribuirla y anótela:
+  ```bash
+  openssl x509 -in raiz.pem -noout -fingerprint -sha256
+  ```
+
+### 2. Distribuir la raíz a las tablets
+
+#### iPadOS (Apple Business Manager + MDM)
+
+1. Cree un perfil de configuración con una carga de **certificado** (en Intune: perfil «Certificado de confianza»;
+   en Jamf: carga «Certificate»; o un `.mobileconfig` con una carga `com.apple.security.root`) con la raíz.
+2. Asígnelo al grupo de tablets de firma.
+3. Un certificado raíz instalado por el MDM es de confianza para TLS sin más pasos. Si alguna vez se instala a mano
+   (pruebas), hay que activarlo en Ajustes → General → Información → Ajustes de confianza de certificados.
+
+#### Android Enterprise
+
+1. Cree un perfil de **certificado de confianza** con la raíz (en Intune: «Certificado de confianza» para Android
+   Enterprise, dispositivo dedicado o totalmente gestionado).
+2. Asígnelo al grupo de tablets. Chrome confía en las CA instaladas así para la navegación y para la PWA.
+
+### 3. Tablet dedicada a la firma (modo quiosco)
+
+- **iPadOS:** dispositivos supervisados. Añada un **Web Clip** con la URL del servidor (`https://<servidor>/`) en
+  pantalla completa y bloquee el dispositivo en modo de aplicación única (en Intune: perfil de quiosco; en Jamf:
+  «Single App Mode»), o use Acceso guiado si el centro no supervisa los iPad.
+- **Android Enterprise:** dispositivo dedicado (COSU) con la pantalla de inicio gestionada del MDM (en Intune:
+  Managed Home Screen) en modo de aplicación única con Chrome, o con la PWA instalada desde Chrome.
+- Deshabilite en ambos la instalación de aplicaciones, las capturas de pantalla y el acceso a los ajustes.
+
+### 4. Bloqueo y borrado remotos
+
+- Código de desbloqueo obligatorio y bloqueo automático tras pocos minutos de inactividad (la aplicación además
+  cierra la sesión del profesional por inactividad).
+- Cifrado del dispositivo activado (por defecto en iPadOS y en Android con código).
+- Procedimiento de pérdida o robo: **bloqueo y borrado remotos** desde el MDM y, en el panel de IT de ClinicSign,
+  bloquear la tablet en el inventario (la tablet deja de poder usar la API: 403 `DEVICE_BLOCKED`).
+
+### 5. Comprobaciones tras la distribución
+
+En una tablet de cada modelo, con el perfil ya aplicado:
+
+1. Abra `https://<servidor>/`: el navegador no muestra ningún aviso y el candado indica una conexión segura. Si
+   aparece un aviso, la raíz no llegó o el certificado del servidor no incluye el nombre con el que se accede
+   (revise el SAN del certificado).
+2. Inicie sesión en el departamento y compruebe que se ven los documentos.
+3. **Service worker registrado:** desde un ordenador conectado a la tablet, con el inspector remoto (Safari →
+   Desarrollo en un Mac para iPad; `chrome://inspect` en Chrome para Android), en Aplicación → Service workers debe
+   aparecer el de ClinicSign como activo. En Android también se ve en `chrome://serviceworker-internals`.
+4. Desconecte la red, firme un documento de prueba y vuelva a conectarla: la firma se envía sola (modo offline).
+5. En el panel de IT del servidor, `/api/health/details` no debe avisar de certificado autofirmado
+   (`serverCertificates.tls.selfSigned` en `false`).
+
+### 6. Renovación del certificado del servidor
+
+El panel de IT avisa a 30 días y de forma crítica a 7 días de la caducidad del certificado TLS (T-06.5). Al renovarlo
+con la misma CA raíz, las tablets no necesitan cambios: sustituya `secrets/tls_cert` (cadena completa) y
+`secrets/tls_key` en el servidor y ejecute `docker compose restart proxy backend`. Si cambia la CA raíz, distribuya la
+nueva por el MDM **antes** de cambiar el certificado del servidor.
+
+## Anexo C. Auditoría de seguridad del 2026-10-27
+
+Auditoría del 2026-10-27 sobre `backend/`, `python-pdf-engine/`, `windows-agent/`, `frontend-tablet/`, `docker-compose.yml`,
+`nginx-proxy.conf` y los scripts de instalación, con pruebas de concepto contra una copia aislada. **Todos los hallazgos
+están corregidos.** Este documento se conserva solo como índice: sus identificadores los citan el código, los tests
+(`backend/src/__tests__/security/`) y la EIPD. Lo que falta está en
+[PENDIENTES.md](PENDIENTES.md). El informe completo, con las pruebas y los arreglos de cada hallazgo, está en
+el historial de git de este archivo.
+
+| ID | Gravedad | Hallazgo | Corrección | Tests |
+| --- | --- | --- | --- | --- |
+| C1 | Crítica | Lectura de datos de pacientes sin autenticación | Sesión obligatoria y token de dispositivo | `c1-*` |
+| C2 | Crítica | Secreto del agente de ingesta por defecto | Clave por departamento, guardada con hash y rotable | `c2-*` |
+| C3 | Crítica | Credenciales por defecto conocidas | Secretos iniciales aleatorios y `/setup` con token (T-09.1) | `c3-*` |
+| C4 | Crítica | Escalada horizontal entre departamentos (rol IT) | Usuarios y rutas acotados por departamento | `c4-*` |
+| H1 | Alta | Sin límite de intentos ni bloqueo | Bloqueo de cuenta y limitador por IP en los logins | `h1-*` |
+| H2 | Alta | Secretos expuestos a cualquier rol | Ajustes enmascarados y lista blanca de escritura | `h2-*` |
+| H3 | Alta | Firma por un operador distinto del que reclamó | El firmante debe ser quien reclamó | `h3-*` |
+| H4 | Alta | Instalador `install.bat`: inyección y sin integridad | Listas blancas y comprobación del SHA-256 del ejecutable | `h4-*` |
+| H5 | Alta | Motor PDF sin autenticación | `X-Engine-Key` obligatoria y sin root | `test_security.py`, `h5-h7-*` |
+| H6 | Alta | Sockets sin autenticación y error de sala | JWT en el handshake y sala por departamento | `h6-*` |
+| H7 | Alta | Sellado degradable en silencio | Sin certificado no se sella; nunca un PDF sin firma | `test_security.py`, `h5-h7-*` |
+| H8 | Alta | Dependencias con vulnerabilidades conocidas | Actualizadas; `npm audit` y `pip-audit` en la CI | CI |
+| H-1 | Alta (fase 5) | Secretos iniciales sin cambio obligatorio | `mustChangeSecret` y pantalla de cambio forzoso | `f5-h1-*` |
+| H-2 | Alta (fase 5) | Firma desde una tablet distinta de la que reclamó | Identidad de tablet en el token de dispositivo | `f5-h2-*` |
+| M1 | Media | Cifrado débil de la contraseña del `.p12` | AES-256-GCM con scrypt; validación del certificado al subirlo | `m1-*` |
+| M2 | Media | Errores internos expuestos | Manejador global de errores con referencia por petición | `m2-*` |
+| M3 | Media | Telemetría sin autenticación ni límites | Token de dispositivo, límites de tamaño y de peticiones | `m3-*` |
+| M4 | Media | Plantilla de otro departamento asignable | Comprobación del departamento en la transacción | `m4-*` |
+| M5 | Media | Sesión sin revocación y caché de la API en el service worker | `tokenVersion` y sin caché de `/api/` | `m5-*` |
+| M6 | Media | Cabeceras de seguridad ausentes | CSP, HSTS y cabeceras en nginx | `m6-*` |
+| M7 | Media | DoS por subidas y análisis de PDF | Límites de tamaño y análisis en un worker con tiempo máximo | `m7-*` |
+| M8 | Media | Correo con adjunto a cualquier destinatario | Envío por correo eliminado | `m8-*` |
+| M9 | Media | Datos personales en nombres de archivo; la purga no borraba los PDF | Nombres con UUID (M9-a); la purga borra los PDF (M9-b) | `m9a-*` |
+| M10 | Media | Auditoría insuficiente | Eventos nuevos, cadena de hash por departamento, consulta y exportación | `m10-*` |
+| M11 | Media | Contenedores con root y secretos en variables | Solo lectura, sin capacidades y Docker secrets | `m11-*` |
+| B1 | Baja | `/api/health` público demasiado detallado | Detalle solo para IT en `/api/health/details` | `f5-b1-*` |
+| B2 | Baja | Licencia comprobada solo al arrancar | Comprobación periódica y modo de solo lectura | `f5-b2-*` |
+| B3 | Baja | CORS permisivo en el modo standalone (retirado) | Lista de orígenes y comparación del puerto | `f5-b3-*` |
+| B4 | Baja | Enumeración de usuarios | Resuelto con C1 | `c1-*` |
+| B5 | Baja | Secretos débiles y archivos legibles | umask 077 y permisos de los secretos | `f5-b5-*` |
+| B6 | Baja | Logs con datos personales | Logger único con redacción | `b6-logger`, `test_logging.py` |
+| L7 | Baja | TSA caída sin política definida | `TSA_POLICY` y evento `TSA_UNAVAILABLE` | `l7-*`, `test_tsa_policy.py` |
+| L8 | Baja | `CUPS_SERVER` sin validar | Lista blanca de caracteres | `l8-l9-*` |
+| L9 | Baja | Perfil global modificable por cualquier IT | Solo el administrador global | `l8-l9-*` |

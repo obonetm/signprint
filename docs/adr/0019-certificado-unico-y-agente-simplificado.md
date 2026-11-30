@@ -26,7 +26,7 @@ solución:
    (`agent.service.ts`, ADR-0013), mTLS en nginx (`/api/v1/agents/upload|manifest`), la clave del PC cifrada con DPAPI
    (ADR-0014), retirada programada de la clave del departamento (`AGENT_KEY_LEGACY_UNTIL`) y actualización automática
    con manifiesto firmado Ed25519 (`updater.js`, `agent-manifest.service.ts`). Casi nada de eso se ha probado en un
-   Windows real (docs/GUIA_DESPLIEGUE_AGENTE.md).
+   Windows real (docs/GUIA_IT.md).
 
 ## Factores de decisión
 

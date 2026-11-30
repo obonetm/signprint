@@ -205,7 +205,7 @@ const LAYOUT: LayoutItem[] = [
   "# ── 9. Alta disponibilidad (T-02.6; opcional) ──",
   "# Vacío = un solo backend (el piloto), todo en memoria. Para varias réplicas del backend: arranca el servicio redis con",
   "# `docker compose --profile ha up -d` y pon redis://redis:6379. Comparte eventos de Socket.io, límites de peticiones y",
-  "# cerrojos de los trabajos programados. Ver docs/IT_DEPLOYMENT_GUIDE.md (Alta disponibilidad)",
+  "# cerrojos de los trabajos programados. Ver docs/GUIA_IT.md (Alta disponibilidad)",
   v('REDIS_URL'),
 ];
 

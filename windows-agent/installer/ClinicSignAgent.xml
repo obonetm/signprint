@@ -1,7 +1,7 @@
 <!--
   Configuración del servicio de Windows con WinSW (PD-05, T-05.4a, ADR-0005). WinSW se descarga en la compilación del MSI
   (installer/build-msi.ps1, con SHA-256 fijado) y se instala como ClinicSignAgent.exe junto a este archivo.
-  SIN VERIFICAR en Windows con WinSW real (ver docs/GUIA_DESPLIEGUE_AGENTE.md).
+  SIN VERIFICAR en Windows con WinSW real (ver docs/GUIA_IT.md).
 -->
 <service>
   <id>ClinicSignAgent</id>
