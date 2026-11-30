@@ -10,6 +10,7 @@ import { DocumentPreview } from './features/documents/components/DocumentPreview
 import { ProfessionalLogin } from './components/auth/ProfessionalLogin';
 import { DepartmentLogin } from './components/auth/DepartmentLogin';
 import { SuperAdminLogin } from './components/auth/SuperAdminLogin';
+import { FirstRunSetup } from './components/auth/FirstRunSetup';
 import { useTenant } from './contexts/TenantContext';
 import { LayoutTemplate, FolderCheck, Settings, ClipboardList } from 'lucide-react';
 import type { Document } from './types/index';
@@ -102,6 +103,8 @@ export default function App() {
   }, []);
 
   const [showSuperAdminLogin, setShowSuperAdminLogin] = useState(false);
+  // T-09.1: configuración inicial en /setup (solo disponible mientras no hay SuperAdmin)
+  const [showFirstRunSetup, setShowFirstRunSetup] = useState(() => window.location.pathname.replace(/\/+$/, '') === '/setup');
 
   // H-1: PIN inicial o restablecido por IT pendiente de cambio (lo marca el login o un 403 del servidor)
   const [secretChangePending, setSecretChangePending] = useState(isSecretChangePending);
@@ -118,6 +121,17 @@ export default function App() {
   }
 
   if (!tenantId) {
+    if (showFirstRunSetup) {
+      return (
+        <FirstRunSetup
+          onDone={() => {
+            window.history.replaceState(null, '', '/');
+            setShowFirstRunSetup(false);
+            setShowSuperAdminLogin(true);
+          }}
+        />
+      );
+    }
     if (showSuperAdminLogin) {
       return (
         <SuperAdminLogin 

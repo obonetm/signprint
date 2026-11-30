@@ -5,20 +5,19 @@ import { api, deviceTokenFor, prisma } from '../helpers';
 import appPrisma from '../../lib/prisma';
 import { detectDefaultCredentials, seedInitialData } from '../../seed/initial-data';
 
-const KNOWN_DEFAULTS = ['admin1234', '1234'];
-
-/** Regresión de C3 / PoC P6: ninguna credencial fija conocida en una instalación normal. */
+/** Regresión de C3 / PoC P6: ninguna credencial fija conocida en una instalación normal. T-09.1: ni secretos en el log. */
 afterAll(async () => { await prisma.$disconnect(); removeTestDb(); });
 
 describe('C3 · credenciales iniciales', () => {
 
-  it('genera credenciales aleatorias (distintas de las conocidas) y no usa datos de demostración', async () => {
-    const generated = await seedInitialData(appPrisma, { env: {} });
+  it('T-09.1: crea departamento e IT con secretos que no se devuelven, no crea SuperAdmin ni datos de demo', async () => {
+    const result = await seedInitialData(appPrisma, { env: {} });
 
-    expect(generated.map(g => g.label).join('|')).toMatch(/departamento.*PIN.*SuperAdmin/);
-    for (const g of generated) {
-      expect(KNOWN_DEFAULTS).not.toContain(g.secret);
-    }
+    // El resultado no lleva ningún secreto: solo dice que falta /setup
+    expect(result).toEqual({ setupPending: true });
+    expect(await prisma.superAdmin.count()).toBe(0);
+    expect(await prisma.tenant.count({ where: { slug: 'departamento-it' } })).toBe(1);
+    expect(await prisma.user.count({ where: { operatorId: 'IT-ADMIN' } })).toBe(1);
     expect(await prisma.user.findFirst({ where: { operatorId: 'ENFERMERO-001' } })).toBeNull();
     expect(await prisma.template.count()).toBe(0);
   });
@@ -31,27 +30,25 @@ describe('C3 · credenciales iniciales', () => {
     expect(tenantLogin.status).toBe(401);
   });
 
-  it('las credenciales generadas sí funcionan (departamento → PIN de IT, y SuperAdmin)', async () => {
-    // Se re-siembra en otra BD lógica: aquí se leen las generadas en la primera ejecución vía cambio controlado
+  it('los secretos fijados después (como hace /setup) sí funcionan: departamento → PIN de IT', async () => {
     const tenant = await prisma.tenant.findUniqueOrThrow({ where: { slug: 'departamento-it' } });
     await prisma.tenant.update({ where: { id: tenant.id }, data: { password: await bcrypt.hash('prueba-clave-55', 4), mustChangeSecret: false } });
     const it = await prisma.user.findFirstOrThrow({ where: { tenantId: tenant.id, role: 'IT' } });
-    await prisma.user.update({ where: { id: it.id }, data: { pin: await bcrypt.hash('7392', 4) } });
+    await prisma.user.update({ where: { id: it.id }, data: { pin: await bcrypt.hash('7392', 4), mustChangeSecret: false } });
 
     const device = await deviceTokenFor('departamento-it', 'prueba-clave-55');
     const login = await api().post('/api/users/login').set('X-Tenant-Id', tenant.id).set('X-Device-Token', device).send({ operatorId: 'IT-ADMIN', pin: '7392' });
     expect(login.status).toBe(200);
   });
 
-  it('es idempotente: un segundo arranque no genera ni cambia credenciales', async () => {
+  it('es idempotente: un segundo arranque no cambia credenciales', async () => {
     const before = await prisma.user.findFirstOrThrow({ where: { operatorId: 'IT-ADMIN' } });
-    const sa = await prisma.superAdmin.findFirstOrThrow();
+    const tenantBefore = await prisma.tenant.findUniqueOrThrow({ where: { slug: 'departamento-it' } });
 
-    const second = await seedInitialData(appPrisma, { env: {} });
-    expect(second).toEqual([]);
+    await seedInitialData(appPrisma, { env: {} });
 
     expect((await prisma.user.findFirstOrThrow({ where: { operatorId: 'IT-ADMIN' } })).pin).toBe(before.pin);
-    expect((await prisma.superAdmin.findFirstOrThrow()).password).toBe(sa.password);
+    expect((await prisma.tenant.findUniqueOrThrow({ where: { slug: 'departamento-it' } })).password).toBe(tenantBefore.password);
   });
 
   it('no resucita IT-ADMIN si ya se borró y existe otro perfil IT', async () => {
@@ -69,6 +66,7 @@ describe('C3 · credenciales iniciales', () => {
     await prisma.superAdmin.create({ data: { username: 'viejo', name: 'Viejo', password: await bcrypt.hash('admin1234', 4) } });
     const warnings = await detectDefaultCredentials(appPrisma);
     expect(warnings.some(w => w.includes("SuperAdmin 'viejo'"))).toBe(true);
+    await prisma.superAdmin.deleteMany({ where: { username: 'viejo' } });
   });
 
   it('las variables de entorno fijan los valores y se valida INITIAL_IT_PIN', async () => {
@@ -76,21 +74,28 @@ describe('C3 · credenciales iniciales', () => {
     await prisma.user.deleteMany({});
     await expect(seedInitialData(appPrisma, { env: { INITIAL_IT_PIN: '12' } as NodeJS.ProcessEnv })).rejects.toThrow(/entre 4 y 8 dígitos/);
 
-    const fixed = await seedInitialData(appPrisma, { env: { INITIAL_IT_PIN: '8642' } as NodeJS.ProcessEnv });
-    expect(fixed.find(g => g.label.includes('PIN'))).toBeUndefined(); // lo fijó el operador: no se imprime
+    await seedInitialData(appPrisma, { env: { INITIAL_IT_PIN: '8642' } as NodeJS.ProcessEnv });
     const it = await prisma.user.findFirstOrThrow({ where: { operatorId: 'IT-ADMIN' } });
     expect(await bcrypt.compare('8642', it.pin)).toBe(true);
+  });
+
+  it('con SUPERADMIN_INITIAL_PASSWORD el SuperAdmin se crea en la siembra y /setup deja de estar pendiente', async () => {
+    const result = await seedInitialData(appPrisma, { env: { SUPERADMIN_USERNAME: 'jefa-it', SUPERADMIN_INITIAL_PASSWORD: 'fijada-en-el-env-1' } as NodeJS.ProcessEnv });
+    expect(result).toEqual({ setupPending: false });
+    const sa = await prisma.superAdmin.findUniqueOrThrow({ where: { username: 'jefa-it' } });
+    expect(await bcrypt.compare('fijada-en-el-env-1', sa.password)).toBe(true);
+    expect(sa.mustChangeSecret).toBe(true);
   });
 });
 
 describe('C3 · modo demostración explícito', () => {
-  it('SEED_DEMO=true crea los datos fijos de demo y no imprime credenciales', async () => {
+  it('SEED_DEMO=true crea los datos fijos de demo', async () => {
     for (const clear of [
       () => prisma.auditLog.deleteMany(), () => prisma.templateRule.deleteMany(), () => prisma.template.deleteMany(), () => prisma.setting.deleteMany(),
       () => prisma.user.deleteMany(), () => prisma.superAdmin.deleteMany(), () => prisma.device.deleteMany(), () => prisma.tenant.deleteMany(),
     ]) await clear();
-    const generated = await seedInitialData(appPrisma, { env: { SEED_DEMO: 'true' } as NodeJS.ProcessEnv });
-    expect(generated).toEqual([]);
+    const result = await seedInitialData(appPrisma, { env: { SEED_DEMO: 'true' } as NodeJS.ProcessEnv });
+    expect(result).toEqual({ setupPending: false });
 
     const sa = await prisma.superAdmin.findFirstOrThrow();
     expect(await bcrypt.compare('admin1234', sa.password)).toBe(true);

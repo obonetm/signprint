@@ -7,6 +7,7 @@
 # - Si DB_PASSWORD o DB_APP_PASSWORD no existen (instalaciones anteriores a PostgreSQL, PD-02) las genera.
 # - Si PGBACKREST_CIPHER_PASS no existe (instalaciones anteriores al archivado de WAL, T-02.5b) la genera.
 # - Si no existen agent_ca_key y agent_ca_cert (instalaciones anteriores a los agentes con certificado, T-05.1) crea la CA de agentes.
+# - Si no existe first_run_token (instalaciones anteriores a /setup, T-09.1) lo crea: docker-compose.yml lo monta.
 # - NO regenera los secretos existentes: CRYPTO_SECRET debe conservarse (cifra las contraseñas de los .p12).
 set -e
 
@@ -14,6 +15,8 @@ set -e
 . "$(dirname "$0")/secret-perms.sh"
 # shellcheck source=scripts/agent-ca.sh
 . "$(dirname "$0")/agent-ca.sh"
+# shellcheck source=scripts/first-run-token.sh
+. "$(dirname "$0")/first-run-token.sh"
 umask 077   # los secretos nunca existen con permisos de lectura para otros, ni un instante
 
 ENV_FILE="${1:-.env}"
@@ -59,6 +62,8 @@ for pair in JWT_SECRET:jwt_secret SUPERADMIN_JWT_SECRET:superadmin_jwt_secret CR
 done
 
 ensure_agent_ca "$SECRETS_DIR"
+# T-09.1: docker-compose.yml monta first_run_token; en una instalación con SuperAdmin el token no sirve para nada
+ensure_first_run_token "$SECRETS_DIR"
 
 grep -q '^SECRETS_DIR=' "$ENV_FILE" || printf '\nSECRETS_DIR=%s\n' "$SECRETS_DIR" >> "$ENV_FILE"
 chmod 600 "$ENV_FILE"

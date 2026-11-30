@@ -140,12 +140,18 @@ El vector biométrico de cada firma (presión, inclinación, tiempos) se cifra e
 ## 4. Credenciales iniciales, agentes y bloqueo de cuentas
 
 ### Primer arranque
-Ya **no existen credenciales por defecto**. En el primer arranque el servidor genera al azar la contraseña del departamento `departamento-it`, el PIN del perfil `IT-ADMIN` y la contraseña del SuperAdmin, y las muestra **una sola vez** en el log:
+Ya **no existen credenciales por defecto** y **ningún secreto inicial aparece en el log** (T-09.1). La configuración inicial se hace en la página `/setup`:
 
-```bash
-docker compose logs backend | grep -A8 "CREDENCIALES INICIALES"
-```
-Guárdelas: **las tres son de un solo uso** (H-1). En el primer acceso la tablet pide cambiar la contraseña del departamento (mínimo 10 caracteres) antes de entregar el token de dispositivo, el perfil IT debe cambiar su PIN antes de poder hacer nada más y el SuperAdmin su contraseña (mínimo 12). Lo mismo ocurre con cualquier PIN que IT asigne o restablezca a un profesional y con la contraseña de un departamento creada o restablecida por un administrador: quien la recibe la cambia al entrar. Mientras tanto el servidor responde 403 `MUST_CHANGE_SECRET` a todo salvo el cambio y el cierre de sesión. Las cuentas existentes al actualizar no quedan marcadas. Para fijarlas de antemano, defina en `.env`: `DEFAULT_TENANT_PASSWORD`, `INITIAL_IT_PIN` (4 a 8 dígitos), `SUPERADMIN_USERNAME`, `SUPERADMIN_INITIAL_PASSWORD`. Si el servidor detecta una instalación antigua que aún usa `admin1234` / PIN `1234`, lo avisa en el log en cada arranque.
+1. `setup-install.sh` crea el token de un solo uso `secrets/first_run_token` (0600), que el backend recibe como Docker secret. Léalo en el servidor:
+   ```bash
+   sudo cat secrets/first_run_token
+   ```
+2. Abra `https://<servidor>/setup` e introduzca el token. En el mismo formulario elija el usuario y la contraseña del SuperAdmin (mínimo 12 caracteres), la contraseña del departamento `departamento-it` (mínimo 10) y el PIN del perfil `IT-ADMIN` (4 a 8 dígitos).
+3. En cuanto se crea el SuperAdmin, `/setup` responde 404 para siempre, aunque el archivo del token siga en disco (no lo borre: `docker-compose.yml` lo monta).
+
+El token vale **1 hora** desde que se generó. Si caduca antes de la configuración, genere otro (sin reiniciar): `./scripts/first-run-token.sh --renew`. Si alguien completa `/setup` antes que usted, no podrá entrar con sus credenciales: revise el acceso al servidor.
+
+Lo que IT elige en `/setup` ya es definitivo (no se pide cambiarlo). El resto sigue igual (H-1): cualquier PIN que IT asigne o restablezca a un profesional y la contraseña de un departamento creada o restablecida por un administrador se cambian al entrar; mientras tanto el servidor responde 403 `MUST_CHANGE_SECRET` a todo salvo el cambio y el cierre de sesión. Para instalaciones automatizadas se pueden fijar de antemano en `.env` (`DEFAULT_TENANT_PASSWORD`, `INITIAL_IT_PIN`, `SUPERADMIN_USERNAME`, `SUPERADMIN_INITIAL_PASSWORD`): esas cuentas nacen pendientes de cambio y, con `SUPERADMIN_INITIAL_PASSWORD`, `/setup` no está disponible. Si el servidor detecta una instalación antigua que aún usa `admin1234` / PIN `1234`, lo avisa en el log en cada arranque. La verificación en dos pasos del SuperAdmin y de IT es obligatoria con `ADMIN_2FA_REQUIRED=true` (se activa en el primer acceso).
 
 Solo para demos y pruebas E2E: `SEED_DEMO=true` (en local, `cd backend && npm run seed:demo`) crea las credenciales fijas de demostración. **No lo use en producción.**
 
@@ -337,7 +343,7 @@ En Docker (detrás del proxy) se aceptan el propio host y los orígenes de `ALLO
 - **Formato.** En producción (Docker) el backend escribe **una línea JSON por evento** en la salida estándar (`docker compose logs backend`), con `time`, `level`, `msg` y, si ocurre durante una petición, `requestId`. Ejemplo para filtrar errores: `docker compose logs backend | grep '"level":"error"'`. En desarrollo (`npm run dev`) se ve en texto legible. El motor PDF escribe `fecha [NIVEL] pdf-engine – mensaje`.
 - **Nivel.** Variable `LOG_LEVEL` en el `.env` (Docker la pasa al backend y al motor): `trace`, `debug`, `info`, `warn`, `error`, `fatal` o `silent`; en el motor un valor no reconocido equivale a `info`, que es el valor por defecto; el backend, en cambio, no arranca con un valor no válido (ver *Configuración del backend*). Con `debug` el backend añade las conexiones de sockets y los eventos emitidos; no lo deje activado de forma permanente.
 - **Sin datos personales.** Antes de escribir, el backend y el motor sustituyen por `[REDACTED]` contraseñas, PIN, tokens, cabeceras de autenticación, vectores biométricos y metadatos del paciente; en el texto, los DNI/NIE pasan a `[DNI]`, los NHC y la cadena `DNI_APELLIDOS_NHC…` se ocultan y las rutas de `uploads/` se recortan a `uploads/[REDACTED]`. Los logs pueden contener identificadores internos (documento, departamento, operador) para poder investigar incidencias. Si un recolector de logs centralizado los reenvía fuera del servidor, aplique igualmente la política de retención del centro.
-- **Excepción:** la primera vez que se inicializa la BD, el seed muestra las credenciales iniciales en el log a propósito (ver *Primer arranque*); cámbielas y, si su sistema conserva los logs, purgue esas líneas.
+- **Sin credenciales iniciales en el log** (T-09.1): el primer arranque solo avisa de que falta la configuración inicial en `/setup`; el token está en `secrets/first_run_token`, nunca en el log (ver *Primer arranque*). Si actualiza desde una versión anterior que sí las escribía y su sistema conserva esos logs, purgue esas líneas.
 
 ## 5. Alta disponibilidad: varias réplicas del backend (opcional)
 

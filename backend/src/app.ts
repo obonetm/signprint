@@ -125,6 +125,7 @@ const READ_ONLY_ALLOWED_WRITES = new Set([
   '/api/tenants/change-password',
   '/api/superadmin/login',
   '/api/superadmin/change-password',
+  '/api/setup',
   '/api/telemetry',
 ]);
 export const LICENSE_READ_ONLY_MESSAGE = 'La licencia del software no es válida: el sistema está en modo solo lectura. Contacte con IT o con el proveedor.';
@@ -138,6 +139,7 @@ app.use('/api', (req, res, next) => {
 
 
 import superadminRoutes from './routes/superadmin.routes';
+import setupRoutes from './routes/setup.routes';
 import { systemContext } from './middlewares/db-context';
 import { ROLES } from './constants';
 
@@ -146,6 +148,8 @@ import { ROLES } from './constants';
 app.use('/api/tenants', systemContext('login y gestión de departamentos'), tenantRoutes);
 app.use('/api/global-users', systemContext('usuarios de IT global'), globalUserRoutes);
 app.use('/api/superadmin', systemContext('SuperAdmin'), superadminRoutes);
+// T-09.1: configuración inicial con token de un solo uso (404 en cuanto existe un SuperAdmin)
+app.use('/api/setup', setupRoutes);
 // A6: verificación pública por CSV (sin sesión ni departamento)
 app.use('/api/verify', systemContext('verificación pública por CSV'), verifyRoutes);
 // D1: API v1 para el HIS: la clave de API fija el departamento (no usa X-Tenant-Id ni sesiones)

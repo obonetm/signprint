@@ -2,20 +2,19 @@ import { detectDefaultCredentials, seedInitialData } from '../src/seed/initial-d
 // El mismo cliente que la aplicación (sin departamento en el contexto, la red de seguridad no filtra)
 import prisma from '../src/lib/prisma';
 
+// T-09.1: este script NUNCA escribe secretos en el log. La configuración inicial se hace en /setup con el token de
+// secrets/first_run_token (lo crea setup-install.sh y lo regenera scripts/first-run-token.sh --renew).
 async function main() {
   const demo = process.env.SEED_DEMO === 'true';
   console.log(`[Seed] Datos iniciales${demo ? ' (MODO DEMO: credenciales fijas, no usar en producción)' : ''}...`);
 
-  const generated = await seedInitialData(prisma, { log: (m) => console.log(`  ✓ ${m}`) });
+  const { setupPending } = await seedInitialData(prisma, { log: (m) => console.log(`  ✓ ${m}`) });
 
-  if (generated.length > 0) {
+  if (setupPending) {
     console.log('\n======================================================================');
-    console.log(' CREDENCIALES INICIALES — se muestran UNA sola vez. Guárdelas ahora.');
-    console.log('======================================================================');
-    for (const c of generated) {
-      console.log(` ${c.label}${c.username ? ` [${c.username}]` : ''}: ${c.secret}`);
-    }
-    console.log(' Cámbielas desde el panel de IT tras el primer acceso.');
+    console.log(' CONFIGURACIÓN INICIAL PENDIENTE');
+    console.log(' Abra https://<servidor>/setup e introduzca el token del archivo secrets/first_run_token');
+    console.log(' (válido 1 hora desde que se generó; renovar: ./scripts/first-run-token.sh --renew).');
     console.log('======================================================================\n');
   }
 
