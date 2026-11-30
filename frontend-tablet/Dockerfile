@@ -1,5 +1,5 @@
 # Etapa 1: Compilación de la aplicación React (Vite)
-FROM node:22-alpine AS builder
+FROM node:26-alpine AS builder
 
 WORKDIR /app
 
