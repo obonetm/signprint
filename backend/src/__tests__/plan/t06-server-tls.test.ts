@@ -21,9 +21,9 @@ const DAY = 24 * 60 * 60 * 1000;
 const notAfterOf = (file: string) => new Date(new X509Certificate(fs.readFileSync(file, 'utf8')).validTo);
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clinicsign-tls-'));
-const previous = { tls: process.env.TLS_CERT_FILE, ca: process.env.AGENT_CA_CERT_FILE };
+const previous = { tls: process.env.TLS_CERT_FILE };
 afterAll(async () => {
-  for (const [k, v] of [['TLS_CERT_FILE', previous.tls], ['AGENT_CA_CERT_FILE', previous.ca]] as const) {
+  for (const [k, v] of [['TLS_CERT_FILE', previous.tls]] as const) {
     if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
   fs.rmSync(dir, { recursive: true, force: true });
@@ -67,18 +67,16 @@ describe('T-06.1 · estado del certificado TLS', () => {
 });
 
 describe('T-06.5 · avisos de caducidad de los certificados del servidor', () => {
-  it('avisa del TLS y de la CA de agentes por debajo de 30 días y de forma crítica a 7 o menos', () => {
+  it('avisa del TLS por debajo de 30 días y de forma crítica a 7 o menos', () => {
     process.env.TLS_CERT_FILE = SERVER_CHAIN;
-    process.env.AGENT_CA_CERT_FILE = SERVER_CHAIN;
     const notAfter = notAfterOf(SERVER_CHAIN);
 
     expect(checkServerCertificates(new Date(notAfter.getTime() - 100 * DAY))).toEqual([]);
     expect(checkServerCertificates(new Date(notAfter.getTime() - 20 * DAY)).map(w => [w.certificate, w.level]))
-      .toEqual([['tls', 'warning'], ['agentCa', 'warning']]);
+      .toEqual([['tls', 'warning']]);
     expect(checkServerCertificates(new Date(notAfter.getTime() - 3 * DAY)).every(w => w.level === 'critical')).toBe(true);
     expect(checkServerCertificates(new Date(notAfter.getTime() + DAY)).every(w => w.level === 'expired')).toBe(true);
     delete process.env.TLS_CERT_FILE;
-    delete process.env.AGENT_CA_CERT_FILE;
   });
 });
 

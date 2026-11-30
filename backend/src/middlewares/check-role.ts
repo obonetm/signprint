@@ -4,7 +4,6 @@ import { verifyAgentKey } from '../services/agent-key.service';
 import { audit } from '../services/audit.service';
 import { LOCAL_AGENT_OPERATOR_ID, MUST_CHANGE_SECRET_CODE, MUST_CHANGE_SECRET_MESSAGE, ROLES } from '../constants';
 import { logger } from '../lib/logger';
-import { config } from '../config-schema';
 import {
   bearerToken, checkSuperAdminAccount, sendGateFailure, sessionStillOpen, userGates, verifySuperAdminToken, verifyUserToken,
   type GateOptions,
@@ -138,16 +137,8 @@ export function allowLocalhostOrAuth(roles: readonly string[]) {
     const agentToken = req.headers['x-local-agent-token'];
 
     // El agente de ingesta se autentica con la clave de SU departamento (generada por IT, ver
-    // agent-key.service). No existe ningún secreto global ni valor por defecto.
-    // T-05.2b: retirada progresiva de la AGENT_KEY. Pasada AGENT_KEY_LEGACY_UNTIL solo vale el certificado de cliente
-    // (POST /api/v1/agents/upload); la clave deja de autenticar aunque sea correcta.
-    const legacyUntil = config.agentKeyLegacyUntil;
-    const legacyExpired = legacyUntil !== null && Date.now() > legacyUntil.getTime();
-    if (agentToken && legacyExpired) {
-      logger.warn({ tenantId: req.tenantId }, '[Agente] AGENT_KEY rechazada: la transición terminó (AGENT_KEY_LEGACY_UNTIL); use el certificado de cliente.');
-    }
-
-    if (agentToken && !legacyExpired && req.tenantId && await verifyAgentKey(req.tenantId, agentToken)) {
+    // agent-key.service). No existe ningún secreto global ni valor por defecto (ADR-0018).
+    if (agentToken && req.tenantId && await verifyAgentKey(req.tenantId, agentToken)) {
       // ADR-0009: marca tipada (no la cadena del operador) y operador de auditoría reservado del agente
       req.isLocalAgent = true;
       req.operatorId = LOCAL_AGENT_OPERATOR_ID;

@@ -40,8 +40,8 @@ export interface HealthReport {
      */
     clock: ClockReport;
     /**
-     * T-06.1 / T-06.5: certificado TLS del servidor (autofirmado, días que le quedan) y CA de agentes. Un TLS autofirmado,
-     * ilegible o caducado, o una CA de agentes caducada, degradan el estado (207).
+     * T-06.1 / T-06.5: certificado TLS del servidor (autofirmado, días que le quedan). Un TLS autofirmado, ilegible o
+     * caducado degrada el estado (207).
      */
     serverCertificates: ServerCertificates;
     versions: { backend: string; node: string; pythonEngine?: string };
@@ -162,9 +162,9 @@ export async function collectHealth(tenantId?: string): Promise<HealthReport> {
 
   // SEC-9: sellar con el certificado de pruebas es un estado degradado (los PDF no tienen validez legal).
   // T-03.6: un reloj desviado por encima del umbral también (aviso, no caída: el healthcheck de Docker solo falla con 5xx)
-  // T-06.1: un TLS autofirmado, ilegible o caducado (y una CA de agentes caducada), también
+  // T-06.1: un TLS autofirmado, ilegible o caducado, también
   const certs = serverCertificates();
-  const certsDegraded = certs.tls.selfSigned || certs.tls.unreadable || certs.tls.level === 'expired' || certs.agentCa.level === 'expired';
+  const certsDegraded = certs.tls.selfSigned || certs.tls.unreadable || certs.tls.level === 'expired';
   const httpStatus = database === 'down' ? 503 : (!engine.up || !license.valid || engine.devCert || clock.status === 'drift' || certsDegraded ? 207 : 200);
   return {
     httpStatus,

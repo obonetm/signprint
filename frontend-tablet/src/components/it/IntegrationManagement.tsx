@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { Printer, Check } from 'lucide-react';
 import api from '../../lib/api';
 import { AgentKeySettings } from './AgentKeySettings';
-import { AgentsPanel } from './AgentsPanel';
 import { BiometricCustodySettings } from './BiometricCustodySettings';
 import { ApiIntegrationSettings } from './ApiIntegrationSettings';
 import { notify } from '../../lib/notify';
@@ -37,7 +36,6 @@ export function IntegrationManagement() {
 
   return (
     <div className="flex flex-col gap-6">
-      <AgentsPanel />
       <AgentKeySettings />
       <BiometricCustodySettings />
       <ApiIntegrationSettings />

@@ -5,8 +5,7 @@
 #
 # Variables del repositorio (Settings → Secrets and variables → Actions → Variables), que fija una persona (H-07):
 #   WINSW_SHA256            SHA-256 de WinSW-x64.exe (v2.12.0) comprobado en la release oficial
-#   UPDATE_PUBLIC_KEY_PEM   clave pública Ed25519 con la que el agente verifica las actualizaciones (no es secreta)
-# Secretos (opcionales; sin ellos el MSI sale SIN FIRMAR y el job lo avisa):
+# Secretos (opcionales, solo si el hospital exige la firma Authenticode; sin ellos el MSI sale SIN FIRMAR y el job lo avisa):
 #   CODE_SIGN_PFX_BASE64    certificado de firma de código (.pfx en base64)
 #   CODE_SIGN_PFX_PASSWORD  su contraseña
 # Ningún valor secreto está en este archivo.
@@ -59,7 +58,6 @@ jobs:
         working-directory: windows-agent
         env:
           WINSW_SHA256: ${{ vars.WINSW_SHA256 }}
-          UPDATE_PUBLIC_KEY_PEM: ${{ vars.UPDATE_PUBLIC_KEY_PEM }}
           CODE_SIGN_PFX_BASE64: ${{ secrets.CODE_SIGN_PFX_BASE64 }}
           CODE_SIGN_PFX_PASSWORD: ${{ secrets.CODE_SIGN_PFX_PASSWORD }}
         run: ./installer/build-msi.ps1 -Version '${{ steps.version.outputs.version }}'

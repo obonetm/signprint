@@ -8,8 +8,6 @@ set -e
 # Permisos de los Docker secrets (B5)
 # shellcheck source=scripts/secret-perms.sh
 . "$(dirname "$0")/scripts/secret-perms.sh"
-# shellcheck source=scripts/agent-ca.sh
-. "$(dirname "$0")/scripts/agent-ca.sh"
 # shellcheck source=scripts/first-run-token.sh
 . "$(dirname "$0")/scripts/first-run-token.sh"
 # shellcheck source=scripts/tls-cert.sh
@@ -145,8 +143,6 @@ write_secret_once db_password
 write_secret_once db_app_password
 # Contraseña de cifrado del repositorio de pgBackRest (T-02.5b): la lee el contenedor db. Va también en la copia de claves
 write_secret_once pgbackrest_cipher_pass
-# CA de agentes Windows (T-05.1): agent_ca_key y agent_ca_cert; no se regenera si ya existe (scripts/agent-ca.sh)
-ensure_agent_ca "$SECRETS_DIR" || exit 1
 # Token de un solo uso de la configuración inicial /setup (T-09.1): las credenciales iniciales ya no van al log
 ensure_first_run_token "$SECRETS_DIR"
 # Clave de la cola de firmas sin conexión (ADR-0016): nunca se regenera

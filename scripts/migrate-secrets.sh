@@ -6,7 +6,6 @@
 # - Si ENGINE_API_KEY no existe aún (instalaciones anteriores a la autenticación del motor) la genera.
 # - Si DB_PASSWORD o DB_APP_PASSWORD no existen (instalaciones anteriores a PostgreSQL, PD-02) las genera.
 # - Si PGBACKREST_CIPHER_PASS no existe (instalaciones anteriores al archivado de WAL, T-02.5b) la genera.
-# - Si no existen agent_ca_key y agent_ca_cert (instalaciones anteriores a los agentes con certificado, T-05.1) crea la CA de agentes.
 # - Si no existe first_run_token (instalaciones anteriores a /setup, T-09.1) lo crea: docker-compose.yml lo monta.
 # - Si no existen tls_cert y tls_key (anteriores a T-06.1) copia cert.pem y key.pem de SSL_CERTS_PATH.
 # - Si no existe offline_queue_key (anteriores a PD-07, ADR-0016) la genera.
@@ -15,8 +14,6 @@ set -e
 
 # shellcheck source=scripts/secret-perms.sh
 . "$(dirname "$0")/secret-perms.sh"
-# shellcheck source=scripts/agent-ca.sh
-. "$(dirname "$0")/agent-ca.sh"
 # shellcheck source=scripts/first-run-token.sh
 . "$(dirname "$0")/first-run-token.sh"
 # shellcheck source=scripts/tls-cert.sh
@@ -67,7 +64,6 @@ for pair in JWT_SECRET:jwt_secret SUPERADMIN_JWT_SECRET:superadmin_jwt_secret CR
     secure_secret "$SECRETS_DIR/$file"
 done
 
-ensure_agent_ca "$SECRETS_DIR"
 # T-09.1: docker-compose.yml monta first_run_token; en una instalación con SuperAdmin el token no sirve para nada
 ensure_first_run_token "$SECRETS_DIR"
 # ADR-0016: clave de la cola de firmas sin conexión (anteriores a PD-07)

@@ -145,7 +145,6 @@ export const envSchema = z.object({
   LOCK_TIMEOUT_MINUTES: positiveInt(1, 24 * 60),
   UPLOAD_DUPLICATE_WINDOW_MINUTES: positiveInt(1, 30 * 24 * 60),
   OFFLINE_SIGNATURE_MAX_HOURS: positiveInt(1, 7 * 24),   // ADR-0016: antigüedad máxima de la sesión con que se firmó sin conexión
-  AGENT_KEY_LEGACY_UNTIL: optional(z.string().refine(v => !Number.isNaN(Date.parse(v)), { message: 'debe ser una fecha ISO (p. ej. 2027-03-31)' })),
   PDF_TEXT_TIMEOUT_MS: positiveInt(1000, 600_000),
   PDF_TEXT_MAX_PAGES: positiveInt(1, 1000),
   PADES_RENEW_BEFORE_DAYS: positiveInt(1, 3650),
@@ -164,8 +163,6 @@ export const envSchema = z.object({
   BIOMETRIC_KEY_GRACE_HOURS: positiveInt(0),
   BIOMETRIC_KEYS_DIR: text,
   AGENT_DOWNLOADS_DIR: text,
-  AGENT_CA_KEY_FILE: text,                // T-05.1: ruta de la clave de la CA de agentes (Docker secret)
-  AGENT_CA_CERT_FILE: text,               // T-05.1: ruta del certificado de la CA de agentes
   FIRST_RUN_TOKEN_FILE: text,             // T-09.1: token de un solo uso de /setup (Docker secret first_run_token)
   TLS_CERT_FILE: text,                    // T-06.1: certificado TLS del servidor con su cadena (Docker secret tls_cert)
   OFFLINE_QUEUE_KEY_FILE: text,           // ADR-0016: clave privada de la cola sin conexión (Docker secret offline_queue_key)
@@ -286,13 +283,6 @@ export function createConfig(getEnv: () => NodeJS.ProcessEnv) {
       const minutes = Number(raw('LOCK_TIMEOUT_MINUTES'));
       return Number.isFinite(minutes) && minutes > 0 ? minutes : DEFAULTS.LOCK_TIMEOUT_MINUTES;
     },
-    /** T-05.2b: fecha (inclusive) hasta la que se acepta la AGENT_KEY por departamento; null = sin límite (transición abierta) */
-    get agentKeyLegacyUntil(): Date | null {
-      const raw_ = raw('AGENT_KEY_LEGACY_UNTIL');
-      const ms = raw_ ? Date.parse(raw_) : NaN;
-      // una fecha sin hora vale hasta el final de ese día (UTC)
-      return Number.isNaN(ms) ? null : new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw_ as string) ? ms + 86_400_000 - 1 : ms);
-    },
     /** T-05.3b: ventana en la que el mismo PDF (hash) del mismo agente con Idempotency-Key se rechaza como duplicado */
     /** ADR-0016: horas máximas desde el inicio de la sesión con que se firmó sin conexión hasta que llega el sobre */
     get offlineSignatureMaxHours(): number { return positiveIntOr(raw('OFFLINE_SIGNATURE_MAX_HOURS'), DEFAULTS.OFFLINE_SIGNATURE_MAX_HOURS); },
@@ -320,9 +310,6 @@ export function createConfig(getEnv: () => NodeJS.ProcessEnv) {
     get apiV1RateLimitPerMinute(): number { return Number(raw('API_V1_RATE_LIMIT_PER_MINUTE')) || DEFAULTS.API_V1_RATE_LIMIT_PER_MINUTE; },
     get licenseCheckIntervalMs(): number { return Number(raw('LICENSE_CHECK_INTERVAL_MS')) || DEFAULTS.LICENSE_CHECK_INTERVAL_MS; },
     get licensePublicKeyPath(): string | undefined { return raw('LICENSE_PUBLIC_KEY_PATH') || undefined; },
-    /** T-05.1: rutas de la clave y del certificado de la CA de agentes (Docker secrets); undefined si no hay CA */
-    get agentCaKeyFile(): string | undefined { return raw('AGENT_CA_KEY_FILE') || undefined; },
-    get agentCaCertFile(): string | undefined { return raw('AGENT_CA_CERT_FILE') || undefined; },
     /** T-09.1: archivo con el token de configuración inicial (/setup); undefined si no está configurado */
     get firstRunTokenFile(): string | undefined { return raw('FIRST_RUN_TOKEN_FILE') || undefined; },
     /** T-06.1: certificado TLS del servidor (público); undefined fuera de Docker */

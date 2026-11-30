@@ -38,7 +38,7 @@ export function sealingWarning(status: SealingStatus | null): string | null {
   if (status.testCertificate) {
     return docs > 0
       ? `El servidor está sellando con un CERTIFICADO DE PRUEBAS: los PDF firmados no tienen validez legal. ${affected} y habrá que volver a firmarlos.`
-      : 'El servidor está sellando con un CERTIFICADO DE PRUEBAS: los PDF firmados no tienen validez legal. Configure el certificado del departamento o el de la clínica.';
+      : 'El servidor está sellando con un CERTIFICADO DE PRUEBAS: los PDF firmados no tienen validez legal. Suba el certificado del hospital en SuperAdmin → Certificado de sello.';
   }
   if (docs > 0) {
     return `${affected} con un CERTIFICADO DE PRUEBAS (sin validez legal) y habrá que volver a firmarlos. En Auditoría, los eventos de firma de esos documentos llevan la marca «CERTIFICADO DE PRUEBAS» (también en la exportación).`;
