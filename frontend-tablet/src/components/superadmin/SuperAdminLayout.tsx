@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { SuperAdminTenantsView } from './SuperAdminTenantsView';
 import { SuperAdminTsaView } from './SuperAdminTsaView';
 import { SuperAdminSealCertificateView } from './SuperAdminSealCertificateView';
+import { SuperAdminGlobalTemplatesView } from './SuperAdminGlobalTemplatesView';
 import { TwoFactorSettings } from '../it/TwoFactorSettings';
 import api from '../../lib/api';
 import { Shield, LayoutDashboard, FileText, LogOut, Clock, ShieldCheck, FileKey2 } from 'lucide-react';
@@ -122,11 +123,7 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ onLogout: ha
             <TwoFactorSettings account="superadmin" />
           </div>
         )}
-        {activeTab === 'templates' && (
-          <div className="p-8 flex items-center justify-center h-full text-text-secondary">
-            Módulo de plantillas globales en construcción...
-          </div>
-        )}
+        {activeTab === 'templates' && <SuperAdminGlobalTemplatesView />}
       </div>
     </div>
   );
