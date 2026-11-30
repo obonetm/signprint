@@ -12,7 +12,9 @@ param(
   [string]$WinSwVersion = 'v2.12.0',
   [string]$WinSwSha256 = $env:WINSW_SHA256,
   [string]$UpdatePublicKey = $env:UPDATE_PUBLIC_KEY_PEM,
-  [string]$OutDir = 'dist'
+  [string]$OutDir = 'dist',
+  # Solo para la prueba de humo de la CI (MSI que nunca se publica): sin WINSW_SHA256 usa la huella de lo descargado
+  [switch]$AllowUnpinnedWinSw
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -20,7 +22,7 @@ $stage = Join-Path $root 'installer-staging'
 if (Test-Path $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage, (Join-Path $root $OutDir) | Out-Null
 
-if (-not $WinSwSha256) { throw 'Falta WINSW_SHA256: fije el SHA-256 de WinSW-x64.exe tras comprobarlo en la release oficial.' }
+if (-not $WinSwSha256 -and -not $AllowUnpinnedWinSw) { throw 'Falta WINSW_SHA256: fije el SHA-256 de WinSW-x64.exe tras comprobarlo en la release oficial.' }
 if (-not $UpdatePublicKey) { throw 'Falta UPDATE_PUBLIC_KEY_PEM: clave pública Ed25519 con la que el agente verifica las actualizaciones.' }
 
 # 1. Ejecutable
@@ -37,7 +39,11 @@ Copy-Item (Join-Path $root 'update-key.pem') $stage
 $winsw = Join-Path $stage 'WinSW-x64.exe'
 Invoke-WebRequest -Uri "https://github.com/winsw/winsw/releases/download/$WinSwVersion/WinSW-x64.exe" -OutFile $winsw
 $actual = (Get-FileHash $winsw -Algorithm SHA256).Hash.ToLower()
-if ($actual -ne $WinSwSha256.ToLower()) { throw "SHA-256 de WinSW inesperado ($actual)." }
+if ($WinSwSha256) {
+  if ($actual -ne $WinSwSha256.ToLower()) { throw "SHA-256 de WinSW inesperado ($actual)." }
+} else {
+  Write-Warning "WinSW sin huella fijada (solo prueba de humo, no publicar este MSI): $actual"
+}
 
 foreach ($f in 'ClinicSignAgent.xml', 'configure.ps1', 'install-service.ps1') { Copy-Item (Join-Path $PSScriptRoot $f) $stage }
 

@@ -1,7 +1,11 @@
-# Compilación y firma del MSI del agente Windows (PD-05, T-05.4c).
+# Agente Windows en un runner Windows (PD-05, T-05.4c).
 #
-# Manual (Actions → Windows agent MSI → Run workflow) o al publicar una etiqueta `agent-vX.Y.Z`. No corre en las PR:
-# un runner Windows cuesta el doble de minutos y el MSI solo hace falta al publicar una versión.
+# - `smoke` (en las PR que tocan el agente): tests del agente en Windows (DPAPI, ACL), compila el ejecutable y el MSI,
+#   lo instala en silencio, comprueba el servicio de WinSW con su cuenta virtual, la configuración y que sin registro
+#   el agente no arranca, y lo desinstala. El MSI de esta prueba no se publica. Cuesta el doble de minutos que Linux:
+#   solo corre si cambia windows-agent/ o este archivo.
+# - `windows-agent-msi` (manual, Actions → Windows agent MSI → Run workflow, o etiqueta `agent-vX.Y.Z`): el MSI que se
+#   publica, con WinSW de huella fijada y firma de código.
 #
 # Variables del repositorio (Settings → Secrets and variables → Actions → Variables), que fija una persona (H-07):
 #   WINSW_SHA256            SHA-256 de WinSW-x64.exe (v2.12.0) comprobado en la release oficial
@@ -11,10 +15,15 @@
 #   CODE_SIGN_PFX_PASSWORD  su contraseña
 # Ningún valor secreto está en este archivo.
 #
-# SIN EJECUTAR todavía (no había runner Windows con WiX al escribirlo): el primer disparo manual lo valida.
+# La primera ejecución de cada job lo valida (no había runner Windows con WiX al escribirlo). No es un check obligatorio
+# del ruleset.
 name: Windows agent MSI
 
 on:
+  pull_request:
+    paths:
+      - 'windows-agent/**'
+      - '.github/workflows/windows-agent-msi.yml'
   workflow_dispatch:
     inputs:
       version:
@@ -33,7 +42,80 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  smoke:
+    name: Agente Windows (tests, MSI e instalación de prueba)
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Tests del agente en Windows
+        working-directory: windows-agent
+        run: |
+          npm ci
+          npm test
+
+      - name: Compilar el MSI de prueba
+        working-directory: windows-agent
+        env:
+          WINSW_SHA256: ${{ vars.WINSW_SHA256 }}
+        run: |
+          # Clave de actualización desechable: este MSI no se publica
+          $env:UPDATE_PUBLIC_KEY_PEM = node -e "const { generateKeyPairSync } = require('crypto'); process.stdout.write(generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'pem' }))"
+          ./installer/build-msi.ps1 -Version '0.0.1' -AllowUnpinnedWinSw
+
+      - name: Instalar en silencio
+        run: |
+          $msi = Get-ChildItem windows-agent/dist/*.msi | Select-Object -First 1
+          $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList '/i', "`"$($msi.FullName)`"", '/qn', 'SERVER_URL=https://localhost', '/l*v', "`"$env:RUNNER_TEMP\install.log`""
+          if ($p.ExitCode -ne 0) { throw "msiexec /i terminó con $($p.ExitCode)" }
+
+      - name: Comprobar la instalación
+        run: |
+          $dir = 'C:\Program Files\ClinicSign Agent'
+          foreach ($f in 'windows-agent.exe', 'ClinicSignAgent.exe', 'ClinicSignAgent.xml', 'update-key.pem', '.env') {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "Falta $f en $dir" }
+          }
+          $svc = Get-CimInstance Win32_Service -Filter "Name='ClinicSignAgent'"
+          if (-not $svc) { throw 'El servicio ClinicSignAgent no existe' }
+          if ($svc.StartName -ne 'NT SERVICE\ClinicSignAgent') { throw "Cuenta del servicio inesperada: $($svc.StartName)" }
+          $envText = Get-Content (Join-Path $dir '.env') -Raw
+          if ($envText -notmatch 'API_BASE_URL=https://localhost') { throw ".env inesperado: $envText" }
+          if ($envText -match 'AGENT_KEY|TENANT_ID') { throw '.env no debe llevar AGENT_KEY ni TENANT_ID' }
+          $acl = (Get-Acl 'C:\ProgramData\ClinicalPrintSign\spool').Access | ForEach-Object { $_.IdentityReference.Value }
+          if ($acl -notcontains 'NT SERVICE\ClinicSignAgent') { throw "ACL de la carpeta de impresión: $($acl -join ', ')" }
+
+      - name: Sin registro el agente no arranca
+        run: |
+          $out = & 'C:\Program Files\ClinicSign Agent\windows-agent.exe' 2>&1 | Out-String
+          if ($LASTEXITCODE -eq 0) { throw 'El agente arrancó sin estar registrado' }
+          if ($out -notmatch 'no está registrado') { throw "Mensaje inesperado: $out" }
+
+      - name: Desinstalar
+        run: |
+          $msi = Get-ChildItem windows-agent/dist/*.msi | Select-Object -First 1
+          $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList '/x', "`"$($msi.FullName)`"", '/qn', '/l*v', "`"$env:RUNNER_TEMP\uninstall.log`""
+          if ($p.ExitCode -ne 0) { throw "msiexec /x terminó con $($p.ExitCode)" }
+          if (Get-Service ClinicSignAgent -ErrorAction SilentlyContinue) { throw 'El servicio sigue instalado' }
+
+      - name: Registros de msiexec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: msiexec-logs
+          path: ${{ runner.temp }}/*.log
+          if-no-files-found: ignore
+
   windows-agent-msi:
+    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
