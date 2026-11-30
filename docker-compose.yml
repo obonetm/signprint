@@ -64,6 +64,8 @@ services:
       - SIEM_SYSLOG_HOST=${SIEM_SYSLOG_HOST:-}
       - SIEM_SYSLOG_PORT=${SIEM_SYSLOG_PORT:-514}
       - SIEM_SYSLOG_PROTOCOL=${SIEM_SYSLOG_PROTOCOL:-udp}
+      # ADR-0020: con tls, ruta (dentro del contenedor) de la CA del colector; vacía = las CA del sistema
+      - SIEM_SYSLOG_CA_FILE=${SIEM_SYSLOG_CA_FILE:-}
       - SIEM_INCLUDE_DESCRIPTION=${SIEM_INCLUDE_DESCRIPTION:-false}
       # E5: antelación de la renovación del sello de archivo (días)
       - PADES_RENEW_BEFORE_DAYS=${PADES_RENEW_BEFORE_DAYS:-180}

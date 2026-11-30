@@ -2,7 +2,7 @@ import { runAsTenant } from '../../lib/tenant-context';
 import '../test-db';
 import { removeTestDb } from '../test-db';
 import type { Test } from 'supertest';
-import { api, makeTenant, makeUser, prisma, sessionFor } from '../helpers';
+import { api, makeTenant, makeUser, prisma, sessionFor, asDbSuperuser } from '../helpers';
 import appPrisma from '../../lib/prisma';
 import {
   GENESIS_HASH, appendAuditEntry, audit, computeAuditHash, verifyAuditChain, withAuditTransaction,
@@ -168,7 +168,7 @@ describe('M10 · lectura e integridad de la auditoría', () => {
     it('modificar un registro en la BD hace fallar verify (HASH_MISMATCH)', async () => {
       const tenantId = await freshTenantWithChain(5);
       const target = (await chainOf(tenantId))[2];
-      await prisma.auditLog.update({ where: { id: target.id }, data: { description: 'manipulado' } });
+      await asDbSuperuser(tx => tx.auditLog.update({ where: { id: target.id }, data: { description: 'manipulado' } }));
 
       const result = await verifyAuditChain(tenantId);
       expect(result.ok).toBe(false);
@@ -181,7 +181,7 @@ describe('M10 · lectura e integridad de la auditoría', () => {
       const rows = await chainOf(tenantId);
       const target = rows[1];
       const forged = { ...target, operatorId: 'OTRO', chainSeq: target.chainSeq!, prevHash: target.prevHash! };
-      await prisma.auditLog.update({ where: { id: target.id }, data: { operatorId: 'OTRO', hash: computeAuditHash(forged) } });
+      await asDbSuperuser(tx => tx.auditLog.update({ where: { id: target.id }, data: { operatorId: 'OTRO', hash: computeAuditHash(forged) } }));
 
       const result = await verifyAuditChain(tenantId);
       expect(result.firstBroken).toMatchObject({ id: rows[2].id, reason: 'PREV_HASH_MISMATCH' });
@@ -190,7 +190,7 @@ describe('M10 · lectura e integridad de la auditoría', () => {
     it('borrar un registro intermedio se detecta (SEQUENCE_GAP)', async () => {
       const tenantId = await freshTenantWithChain(4);
       const rows = await chainOf(tenantId);
-      await prisma.auditLog.delete({ where: { id: rows[1].id } });
+      await asDbSuperuser(tx => tx.auditLog.delete({ where: { id: rows[1].id } }));
       const result = await verifyAuditChain(tenantId);
       expect(result.firstBroken).toMatchObject({ id: rows[2].id, reason: 'SEQUENCE_GAP' });
     });
@@ -209,7 +209,7 @@ describe('M10 · lectura e integridad de la auditoría', () => {
       // ADR-0018: el login de SuperAdmin no escribe en este departamento; registro 1 a mano
       await audit({ tenantId: tenant.id, eventType: 'SETTING_CHANGED', operatorId: 'IT-T', description: 'registro 1' });
       const first = (await chainOf(tenant.id))[0];
-      await prisma.auditLog.update({ where: { id: first.id }, data: { timestamp: new Date('2020-01-01') } });
+      await asDbSuperuser(tx => tx.auditLog.update({ where: { id: first.id }, data: { timestamp: new Date('2020-01-01') } }));
 
       const res = await as(tenant.id, token, api().get('/api/audit/verify'));
       expect(res.status).toBe(200);

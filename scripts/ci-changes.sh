@@ -50,7 +50,7 @@ while IFS= read -r f || [[ -n "$f" ]]; do
     python-pdf-engine/*|shared/*|tests/pki/*) run[engine]=true ;;
   esac
   case "$f" in
-    tools/biometric-escrow/*|shared/*|tests/pki/*) run[escrow]=true ;;
+    tools/biometric-escrow/*|tools/audit-verify/*|shared/*|tests/pki/*) run[escrow]=true ;;
   esac
   case "$f" in
     windows-agent/*) run[agent]=true ;;
@@ -61,7 +61,7 @@ while IFS= read -r f || [[ -n "$f" ]]; do
   case "$f" in
     backend/package.json|backend/package-lock.json|frontend-tablet/package.json|frontend-tablet/package-lock.json|\
     windows-agent/package.json|windows-agent/package-lock.json|python-pdf-engine/requirements*.txt|\
-    tools/biometric-escrow/requirements*.txt|sdk/*|scripts/check-licenses.sh|scripts/licenses/*)
+    tools/biometric-escrow/requirements*.txt|tools/audit-verify/requirements*.txt|sdk/*|scripts/check-licenses.sh|scripts/licenses/*)
       run[licenses]=true ;;
   esac
   case "$f" in

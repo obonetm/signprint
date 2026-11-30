@@ -17,6 +17,7 @@ import { checkServerCertificates } from './server-certificates.service';
 import { logger } from '../lib/logger';
 import { runExclusive } from '../lib/redis';
 import { addLateTimestamps, DOCUMENT_TIMESTAMPS_LOCK, parsePathList, renewDueArchiveTimestamps } from './archive-renewal.service';
+import { anchorAllTenants, stampPendingAnchors } from './audit-anchor.service';
 
 /** B6: horas de caducidad de un documento según su plantilla. */
 export const expirationHoursOf = (template?: { expirationHours: number | null } | null): number =>
@@ -204,6 +205,16 @@ export const startCronJobs = () => {
     }
   });
 
+  // ADR-0020 (PD-08): cada hora (a y 45), ancla de la auditoría de cada departamento con eventos nuevos y sello de
+  // tiempo de las anclas pendientes (sin TSA configurada quedan sin sello y se reintentan en la siguiente pasada)
+  cron.schedule('45 * * * *', async () => {
+    try {
+      const result = await runExclusive('cron:audit-anchors', 30 * 60000, async () => ({ ...(await anchorAllTenants()), ...(await stampPendingAnchors()) }));
+      if (result && (result.anchored || result.failed || result.pending)) logger.info(result, '[Cron] Anclas de la auditoría');
+    } catch (error) {
+      logger.error({ err: error }, '[Cron] Fallo en las anclas de la auditoría');
+    }
+  });
   // ADR-0017: cada hora (a y 20), sello de tiempo posterior de los documentos sellados sin TSA. Sin TSA configurada, el
   // motor responde 409 y la pasada termina sin hacer nada. Al guardar la TSA en la pantalla se lanza también enseguida
   cron.schedule('20 * * * *', async () => {

@@ -20,6 +20,7 @@ model Tenant {
   // H-1: contraseña inicial o asignada por otro: hay que cambiarla antes de emitir tokens de dispositivo
   mustChangeSecret Boolean         @default(false)
   auditLogs        AuditLog[]
+  auditAnchors     AuditAnchor[]
   biometricKeys    BiometricKey[]
   deviceMappings   DeviceMapping[]
   documents        Document[]
@@ -233,6 +234,33 @@ model AuditLog {
   @@index([documentId])
 }
 
+/// ADR-0020 (PD-08): ancla horaria de la cadena de auditoría de un departamento. Raíz Merkle (RFC 6962) de los `hash` de
+/// los eventos fromSeq..toSeq, encadenada con el ancla anterior y sellada por la TSA. Solo de inserción: un trigger
+/// impide cambiar lo que no es el sello pendiente y borrarla (migración 0011).
+model AuditAnchor {
+  id               String    @id @default(uuid()) @db.Uuid
+  tenantId         String    @db.Uuid
+  fromSeq          Int
+  toSeq            Int
+  eventCount       Int
+  merkleRoot       String
+  /// anchorHash del ancla anterior del departamento ('0'×64 en la primera)
+  prevAnchorHash   String
+  /// SHA-256 de la forma canónica del ancla (ver audit-anchor.service.ts): es lo que sella la TSA
+  anchorHash       String    @unique
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  /// PENDING (la TSA no respondió: se reintenta), STAMPED o NO_TSA (sin TSA configurada)
+  timestampStatus  String    @default("PENDING")
+  /// Token RFC 3161 completo (DER en base64)
+  timestampToken   String?
+  timestampedAt    DateTime? @db.Timestamptz(3)
+  timestampAttempts Int      @default(0)
+  timestampError   String?
+  tenant           Tenant    @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, toSeq])
+  @@index([tenantId, timestampStatus])
+}
 model Template {
   id              String   @id @default(uuid()) @db.Uuid
   tenantId        String   @db.Uuid

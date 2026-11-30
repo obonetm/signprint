@@ -279,3 +279,30 @@ def test_health_informa_de_la_tsa_del_entorno(test_client, monkeypatch):
     monkeypatch.setenv("ENABLE_TSA", "true")
     monkeypatch.setenv("TSA_URLS", "https://tsa.example/tsr")
     assert test_client.get("/health").json()["tsa_env"] is True
+
+
+# ── ADR-0020: sello de tiempo de un hash (anclas de la auditoría) ──────────────
+
+
+def test_sello_de_un_hash_devuelve_el_token_completo(shared_pki, trust_test_tls, b_lt_without_env_roots):
+    import base64
+    import hashlib
+    from asn1crypto import cms
+
+    digest = hashlib.sha256(b"ancla de prueba").hexdigest()
+    with PkiServices(shared_pki, tls=True) as services:
+        config = json.dumps({"tsas": [{"url": services.tsa_url}], "trustRootsPem": [_root_pem(shared_pki)]})
+        result = main.timestamp_hash(main.TimestampHashRequest(sha256=digest, tsa_config=config))
+    token = cms.ContentInfo.load(base64.b64decode(result["token"]))
+    imprint = token["content"]["encap_content_info"]["content"].parsed["message_imprint"]
+    assert imprint["hashed_message"].native.hex() == digest
+    assert result["genTime"]
+
+
+def test_sello_de_un_hash_sin_tsa_es_409_y_con_un_hash_no_valido_422(b_lt_without_env_roots):
+    with pytest.raises(HTTPException) as no_tsa:
+        main.timestamp_hash(main.TimestampHashRequest(sha256="a" * 64))
+    assert no_tsa.value.status_code == 409
+    with pytest.raises(HTTPException) as bad:
+        main.timestamp_hash(main.TimestampHashRequest(sha256="no-es-un-hash"))
+    assert bad.value.status_code == 422

@@ -1,0 +1,6 @@
+# Verificador de la auditoría (ADR-0020), sin conexión. asn1crypto: leer los sellos de tiempo; pyhanko y
+# pyhanko-certvalidator: validar su firma y la cadena de la TSA. Mismas versiones que python-pdf-engine y
+# tools/biometric-escrow: al actualizar una, actualice las otras.
+cryptography==50.0.2
+pyhanko==0.38.2
+pyhanko-certvalidator==0.33.0

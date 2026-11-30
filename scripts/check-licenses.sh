@@ -2,7 +2,7 @@
 # Chequeo de licencias de un componente (T-00.5, docs/LICENCIAS.md).
 #
 # Uso: scripts/check-licenses.sh <componente> [producción|desarrollo] [csv]
-#   componente: backend | frontend-tablet | windows-agent | python-pdf-engine | biometric-escrow
+#   componente: backend | frontend-tablet | windows-agent | python-pdf-engine | biometric-escrow | audit-verify
 #
 # Requisitos: dependencias ya instaladas en el componente (npm ci / pip install -r requirements.txt en el
 # entorno activo, con `pip-licenses` instalado en ese mismo entorno). Sale con código 1 si hay una licencia
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-COMPONENT="${1:?Falta el componente: backend | frontend-tablet | windows-agent | python-pdf-engine | biometric-escrow}"
+COMPONENT="${1:?Falta el componente: backend | frontend-tablet | windows-agent | python-pdf-engine | biometric-escrow | audit-verify}"
 SCOPE_ES="${2:-producción}"
 CSV="${3:-}"
 CHECKER_VERSION="4.3.0" # license-checker-rseidelsohn; se fija para que la CI sea reproducible
@@ -35,7 +35,7 @@ case "$COMPONENT" in
     python3 "$ROOT/scripts/licenses/check_licenses.py" --format node --input "$TMP" --component "$COMPONENT" \
       --scope "$SCOPE" --exclude "$ROOT_PKG" ${CSV_ARGS[@]+"${CSV_ARGS[@]}"}
     ;;
-  python-pdf-engine | biometric-escrow)
+  python-pdf-engine | biometric-escrow | audit-verify)
     # pip-licenses solo ve el entorno activo: no distingue producción de desarrollo, así que el entorno debe
     # contener únicamente requirements.txt (no requirements-dev.txt).
     pip-licenses --format=json --from=mixed --ignore-packages pip-licenses > "$TMP"
