@@ -73,7 +73,7 @@ jobs:
             backend/package-lock.json
             frontend-tablet/package-lock.json
             e2e-tests/package-lock.json
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
