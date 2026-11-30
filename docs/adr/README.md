@@ -1,6 +1,6 @@
 # Registro de decisiones de arquitectura (ADR)
 
-Formato MADR en castellano (plantilla: [0000-plantilla.md](0000-plantilla.md)). Un ADR recoge una decisión que condiciona el diseño, la seguridad o el cumplimiento, con sus opciones y consecuencias.
+Formato MADR en castellano (plantilla: [0000-plantilla.md](0000-plantilla.md)). Un ADR recoge una decisión **difícil de revertir**: criptografía, contratos, modelo de datos, seguridad, cumplimiento o licencias. Lo demás se explica en el commit o en la PR.
 
 ## Ciclo de estados
 
@@ -9,14 +9,14 @@ propuesta ──► aceptada ──► sustituida (por un ADR posterior)
          └──► rechazada
 ```
 
-- **propuesta**: redactada a partir del plan y del código. Incluye una recomendación, pero **no es una decisión**.
+- **propuesta**: redactada a partir del código y de lo pendiente. Incluye una recomendación, pero **no es una decisión**.
 - **aceptada / rechazada**: **solo las cambia el responsable del producto**, rellenando «Fecha de la decisión» y «Decisión» en el propio ADR y fusionando el PR.
 - **sustituida**: un ADR nuevo reemplaza a uno aceptado; el antiguo se marca «sustituida por ADR-NNNN».
 
 ## Reglas
 
 - Una tarea que depende de un ADR que no está `aceptada` está **bloqueada** hasta que se decida.
-- Los contratos de `docs/contracts/` y el Anexo A del plan no se cambian sin un ADR `aceptada`.
+- Los contratos de `docs/contracts/` (incluida la máquina de estados) no se cambian sin un ADR `aceptada`.
 - Si el código real contradice un ADR, se para y se pregunta; no se «arregla» el ADR.
 
 ## Índice
@@ -40,7 +40,34 @@ propuesta ──► aceptada ──► sustituida (por un ADR posterior)
 | [0016](0016-cola-offline-sellada-para-el-servidor.md) | Cola de firmas sin conexión sellada para el servidor | aceptada (2026-11-30): opción B, ventana de 12 h | obonetm | T-07.1 a T-07.3, T-07.5 |
 | [0017](0017-tsa-configurable-desde-la-pantalla.md) | TSA configurable desde la pantalla de la instalación, con credenciales y raíces | aceptada (2026-11-30) | Responsable del producto | T-03.7 (a, b, c, d) |
 
-El número 0006 no se reutiliza: era el ADR del conector HIS, retirado el 2026-11-29; su decisión está en «Alcance del piloto» del plan.
+El número 0006 no se reutiliza: era el ADR del conector HIS, retirado el 2026-11-29; su decisión está abajo.
 
-Fuente de la lista: sección «Decisiones y riesgos» de [../PLAN_REMEDIACION.md](../PLAN_REMEDIACION.md).
+Los ADR hasta el 0017 citan `docs/PLAN_REMEDIACION.md`, retirado el 2026-11-30: lo pendiente está ahora en
+[`docs/PENDIENTES.md`](../PENDIENTES.md), sus Anexos A y B en [`docs/contracts/`](../contracts/README.md), el Anexo C en
+`backend/src/config-schema.ts`, `python-pdf-engine/settings.py` y `.env.example`, y los objetivos no funcionales en
+[`docs/rendimiento-base.md`](../rendimiento-base.md). Los identificadores PD-xx y T-xx.y del plan siguen en el historial de git.
+
+## Decisiones sin ADR
+
+### Integración con el HIS (2026-11-29)
+
+1. **De momento no se ofrece integración con el HIS a ningún cliente**, así que no se construye ningún conector.
+2. **Cuando un cliente lo necesite:** primero la bandeja de salida (outbox) genérica, que generaliza la cola de webhooks
+   actual, y el conector de carpeta; después FHIR o HL7 v2 según el HIS de ese cliente.
+3. La entrada para integraciones sigue siendo la API v1 actual (`POST /api/v1/documents` con clave Bearer por
+   departamento, OpenAPI y SDK).
+
+### Otras (2026-11-29)
+
+| Asunto | Decisión | Afecta a |
+| --- | --- | --- |
+| Origen de las claves públicas biométricas | La BD por departamento (no un Docker secret) | T-01.1 |
+| Shamir implementado a mano | Sustituirlo por una librería auditada | T-01.4 |
+| Modo standalone (sin Docker) | Retirado al pasar a PostgreSQL | T-02.1 |
+| API de entrada del HIS | Se mantiene `/api/v1/documents` y se amplía con episodio y tipo documental | T-04.3 |
+| Confirmación del paciente en la tablet | Activable desde el panel de IT, nunca fija en el código | T-04.4 |
+| Firmas pendientes al cerrar sesión | Se conservan selladas para el servidor y se envían al volver la red (ADR-0016) | T-07.1 |
+| Alcance del modo offline | Solo encolar firmas; no se descargan documentos | T-07.2 |
+| Significado de «purgar» | Anonimizar conservando la cadena, como hoy | T-10.1 |
+| Raíces Merkle de la auditoría | Una por departamento | T-08.2 |
 

@@ -5,7 +5,7 @@ obligatoria o alguna tiene un valor inválido, el motor NO arranca y el error en
 vez (sin mostrar nunca el valor de un secreto).
 
 Se usa pydantic (ya fijado en requirements.txt) con modelos que validan el `Mapping` del entorno; no se usa
-pydantic-settings (Anexo C de docs/PLAN_REMEDIACION.md).
+pydantic-settings; cada variable se documenta también en .env.example.
 
 | Variable | Por defecto | Regla |
 | --- | --- | --- |

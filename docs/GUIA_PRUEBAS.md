@@ -1,6 +1,6 @@
 # Guía de pruebas
 
-Fecha: 2026-11-29 · Complementa el [plan de remediación](PLAN_REMEDIACION.md). Los identificadores A1–F7 son
+Fecha: 2026-11-29 · Lo que falta está en [PENDIENTES.md](PENDIENTES.md). Los identificadores A1–F7 son
 funcionalidades (anexo de [FUNCIONALIDADES.md](FUNCIONALIDADES.md)).
 
 Esta guía va de menos a más esfuerzo; cada nivel encuentra fallos distintos. No pase al siguiente hasta que el anterior

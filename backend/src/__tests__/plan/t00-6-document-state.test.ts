@@ -27,7 +27,7 @@ jest.mock('../../services/tsa.service', () => ({
 }));
 
 /**
- * T-00.6 · Máquina de estados del documento (Anexo A).
+ * T-00.6 · Máquina de estados del documento (docs/contracts/estados-documento.md).
  *
  * La especificación de este test se escribe aquí a mano (no se deriva del módulo): si alguien cambia la tabla de
  * `domain/documentState.ts`, este test falla y obliga a revisar el cambio (un estado nuevo exige un ADR).

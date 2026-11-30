@@ -7,17 +7,20 @@ Ante la duda, para y pregunta; nunca improvises en seguridad.
 Estas reglas valen para cualquier persona o sesión de Claude Code que trabaje en el repositorio.
 
 ## Fuentes de verdad
-- Plan y estado de cada tarea: docs/PLAN_REMEDIACION.md. Lo ya hecho se consulta en el código, los ADR y el historial de git.
+- Lo que falta: docs/PENDIENTES.md. Lo ya hecho se consulta en el código, los ADR y el historial de git.
 - Decisiones: docs/adr/. Lo que depende de un ADR no `aceptada` espera a que una persona lo acepte.
-- Contratos: docs/contracts/. No los cambies sin un ADR aceptado (tampoco el Anexo A).
-- Si el plan contradice el código real, no lo fuerces: documenta la discrepancia y pregunta.
+- Contratos, incluida la máquina de estados: docs/contracts/. No los cambies sin un ADR aceptado.
+- Si un documento contradice el código real, no lo fuerces: documenta la discrepancia y pregunta.
 - Entorno de desarrollo (Docker, también en la nube): docs/DESARROLLO.md.
 
-## Menos papel por tarea
-- Trabaja solo la tarea que una persona te asigna. No abras tareas nuevas ni amplíes el plan por iniciativa propia.
-- Al cerrarla, deja su estado en el plan (pocas líneas) y el detalle en el mensaje del commit o en la PR. No crees
-  informes ni diarios aparte. Un ADR solo si la decisión cambia la arquitectura, los contratos o la seguridad.
-- Los reconocimientos (T-xx.0) se resumen en el plan, en las notas de la tarea que los usa.
+## Menos papel
+- Trabaja solo lo que una persona te asigna. No añadas tareas a docs/PENDIENTES.md por iniciativa propia.
+- Al terminar, quita la tarea de docs/PENDIENTES.md y deja el detalle en el commit o en la PR. Sin informes, diarios ni
+  planes aparte.
+- ADR solo para decisiones difíciles de revertir: criptografía, contratos, modelo de datos, seguridad, cumplimiento o
+  licencias. Lo demás se explica en el commit o en la PR.
+- No crees identificadores nuevos (fases, PD-xx, T-xx.y, D-n…): describe las cosas por su nombre. Los que ya cita el
+  código se conservan.
 
 ## Cambios
 - Rama desde main actualizado y entrada por PR. Nunca hagas push a `main`, `git push --force` ni uses `--admin`.
@@ -31,7 +34,7 @@ Estas reglas valen para cualquier persona o sesión de Claude Code que trabaje e
 ## Hecho (antes de pedir la fusión)
 - Siempre: la CI en verde (tipos, lint, tests, auditoría y licencias) y tests nuevos para todo comportamiento nuevo.
 - Si tocas el despliegue (Docker, nginx, scripts): `docker compose up -d --build` y `./scripts/verify-containers.sh`.
-- Si cambia algo visible: README, docs/IT_DEPLOYMENT_GUIDE.md, .env.example y Anexo C al día.
+- Si cambia algo visible: README, docs/IT_DEPLOYMENT_GUIDE.md y .env.example al día.
 - Una PR solo de documentación solo ejecuta el filtro de la CI (los demás jobs quedan omitidos) y no necesita lo anterior.
 
 ## Prohibido
@@ -50,8 +53,9 @@ Estas reglas valen para cualquier persona o sesión de Claude Code que trabaje e
 - IT, no «admin», para el rol de administración del sistema. El nombre del producto sale de `PRODUCT_NAME`
   (backend/src/constants.ts y frontend-tablet/src/lib/brand.ts). Tablet: guía de docs/DISENO_TABLET.md, sin modo oscuro.
 - Código (variables, funciones, tipos, archivos) en inglés; comentarios, mensajes al usuario, commits, PR y docs en castellano.
-- Configuración nueva: valídala en backend/src/config-schema.ts (zod) o python-pdf-engine/settings.py (pydantic) y añádela al Anexo C.
-- Estado de documento: solo mediante backend/src/domain/documentState.ts (ADR-0009).
+- Configuración nueva: valídala en backend/src/config-schema.ts (zod) o python-pdf-engine/settings.py (pydantic) y
+  regenera .env.example (`cd backend && npm run gen:env-example`), que es el catálogo para IT.
+- Estado de documento: solo mediante backend/src/domain/documentState.ts (ADR-0009, docs/contracts/estados-documento.md).
 - Base de datos con RLS (ADR-0011): toda consulta necesita contexto. Fuera de una petición HTTP de un departamento, usa
   `runAsTenant(tenantId, fn)` o, solo si cruza departamentos por diseño, `runAsSystem(motivo, fn)` (backend/src/lib/tenant-context.ts).
 - Migraciones reversibles y con nombre descriptivo. Una PR puede llevar varias migraciones si son del mismo bloque

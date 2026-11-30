@@ -3,8 +3,8 @@
 Auditoría del 2026-10-27 sobre `backend/`, `python-pdf-engine/`, `windows-agent/`, `frontend-tablet/`, `docker-compose.yml`,
 `nginx-proxy.conf` y los scripts de instalación, con pruebas de concepto contra una copia aislada. **Todos los hallazgos
 están corregidos.** Este documento se conserva solo como índice: sus identificadores los citan el código, los tests
-(`backend/src/__tests__/security/`) y la EIPD. El estado vigente de la seguridad está en
-[PLAN_REMEDIACION.md](PLAN_REMEDIACION.md). El informe completo, con las pruebas y los arreglos de cada hallazgo, está en
+(`backend/src/__tests__/security/`) y la EIPD. Lo que falta está en
+[PENDIENTES.md](PENDIENTES.md). El informe completo, con las pruebas y los arreglos de cada hallazgo, está en
 el historial de git de este archivo.
 
 | ID | Gravedad | Hallazgo | Corrección | Tests |

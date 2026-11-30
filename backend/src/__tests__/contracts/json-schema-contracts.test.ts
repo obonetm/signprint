@@ -15,13 +15,12 @@ import { buildOpenApiSpec } from '../../services/openapi';
 import { toApiDocument } from '../../services/api-document';
 
 /**
- * T-00.8 · Contratos de docs/contracts/ (Anexo B del plan).
+ * T-00.8 · Contratos de docs/contracts/.
  *
  * 1. Cada JSON Schema es válido (draft 2020-12, modo estricto) y tiene su archivo de ejemplos: los válidos
  *    cumplen el esquema y los inválidos no.
  * 2. Los esquemas VIGENTES no se separan del código: se comprueban contra la salida real de la tablet (réplica
  *    de crypto.ts), de audit.service, del SIEM, de GET /api/audit y de los vectores de shared/contract-vectors.json.
- * 3. Los esquemas FUTUROS (Anexo B, carpeta futuro/) solo se validan a sí mismos y a sus ejemplos.
  *
  * Este test corre en el job Backend de la CI (npx jest): no hace falta tocar el flujo de trabajo.
  */
@@ -46,7 +45,6 @@ function newAjv(): Ajv2020 {
 
 const ajv = newAjv();
 const vigentes = schemaFiles(CONTRACTS);
-const futuros = schemaFiles(path.join(CONTRACTS, 'futuro'));
 const compiled = new Map<string, ValidateFunction>();
 function validatorOf(file: string, def?: string): ValidateFunction {
   const schema = readJson(file);
@@ -56,21 +54,19 @@ function validatorOf(file: string, def?: string): ValidateFunction {
 }
 const schemaPath = (name: string) => path.join(CONTRACTS, `${name}.schema.json`);
 
-beforeAll(() => { for (const f of [...vigentes, ...futuros]) ajv.addSchema(readJson(f)); });
+beforeAll(() => { for (const f of vigentes) ajv.addSchema(readJson(f)); });
 afterAll(async () => { await prisma.$disconnect(); removeTestDb(); });
 
 describe('Contratos JSON Schema · estructura', () => {
-  it('hay esquemas vigentes y futuros', () => {
+  it('hay esquemas vigentes', () => {
     expect(vigentes.map(f => path.basename(f))).toEqual(['audit-event.schema.json', 'biometric-envelope-v2.schema.json', 'webhook-delivery.schema.json']);
-    expect(futuros.map(f => path.basename(f))).toEqual(['audit-event-anexo-b.schema.json', 'outbox-message.schema.json']);
   });
 
-  it.each([...vigentes, ...futuros].map(f => [path.relative(CONTRACTS, f), f]))('%s: draft 2020-12, $id único, estado coherente con la carpeta', (_name, file) => {
+  it.each(vigentes.map(f => [path.relative(CONTRACTS, f), f]))('%s: draft 2020-12, $id único, estado vigente', (_name, file) => {
     const schema = readJson(file as string);
-    const futuro = path.dirname(file as string).endsWith('futuro');
     expect(schema.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
     expect(schema.$id).toMatch(/^urn:clinicsign:contract:/);
-    expect(schema['x-estado']).toBe(futuro ? 'futuro' : 'vigente');
+    expect(schema['x-estado']).toBe('vigente');
     expect(Array.isArray(schema['x-origen']) && (schema['x-origen'] as unknown[]).length > 0).toBe(true);
     expect(typeof schema.description).toBe('string');
     expect(ajv.validateSchema(schema)).toBe(true);
@@ -78,7 +74,7 @@ describe('Contratos JSON Schema · estructura', () => {
   });
 
   it('los $id son distintos entre sí', () => {
-    const ids = [...vigentes, ...futuros].map(f => readJson(f).$id);
+    const ids = vigentes.map(f => readJson(f).$id);
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
@@ -86,7 +82,6 @@ describe('Contratos JSON Schema · estructura', () => {
 describe('Contratos JSON Schema · ejemplos válidos e inválidos', () => {
   const pairs: Array<[string, string, string]> = [
     ...vigentes.map(f => [path.relative(CONTRACTS, f), f, path.join(EXAMPLES, path.basename(f).replace('.schema.json', '.examples.json'))] as [string, string, string]),
-    ...futuros.map(f => [path.relative(CONTRACTS, f), f, path.join(EXAMPLES, 'futuro', path.basename(f).replace('.schema.json', '.examples.json'))] as [string, string, string]),
   ];
 
   it.each(pairs)('%s tiene archivo de ejemplos con casos válidos e inválidos', (_name, _schema, examplesFile) => {

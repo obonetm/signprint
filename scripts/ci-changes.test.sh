@@ -19,7 +19,7 @@ expect() {
 ALL="backend frontend engine escrow agent sdk licenses shell docker"
 
 # Solo documentación: ningún job
-expect "docs/PLAN_REMEDIACION.md README.md AGENTS.md" ""
+expect "docs/PENDIENTES.md README.md AGENTS.md" ""
 # Los contratos sí: los leen los tests del backend y los SDK
 expect "docs/contracts/openapi.yaml" "backend sdk"
 # El código no reconstruye las imágenes: lo compilan los jobs de cada componente

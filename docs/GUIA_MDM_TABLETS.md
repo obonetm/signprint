@@ -2,7 +2,7 @@
 
 Para IT del hospital. Cómo preparar las tablets con el MDM del centro (Intune, Jamf, Workspace ONE u otro) para que
 confíen en el certificado del servidor de ClinicSign y queden dedicadas a la firma. La prueba en tablets reales del
-centro es la tarea H-05 del plan: esta guía describe el procedimiento; los nombres exactos de los menús dependen de la
+centro está en [PENDIENTES.md](PENDIENTES.md): esta guía describe el procedimiento; los nombres exactos de los menús dependen de la
 versión de cada MDM.
 
 ## Por qué hace falta

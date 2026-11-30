@@ -1,31 +1,32 @@
 # Contratos de ClinicSign (docs/contracts/)
 
-Esta carpeta fija, en archivos que una máquina puede validar, los contratos de datos y de API del Anexo B de `docs/PLAN_REMEDIACION.md` (tarea T-00.8).
+Contratos de datos y de API, en archivos que una máquina puede validar (antes, Anexos A y B del plan de remediación).
 
-**Cambiar cualquiera de estos archivos exige un ADR aceptado** (`docs/adr/`, regla de `AGENTS.md`). Esto vale tanto para los esquemas como para `openapi.json` y los ejemplos. Lo que sí se puede hacer sin ADR es corregir un esquema para que describa mejor lo que el código ya hace, y el test de cada contrato avisa si divergen.
+**Cambiar cualquiera de estos archivos exige un ADR aceptado** (`docs/adr/`, regla de `AGENTS.md`): esquemas,
+`openapi.json`, ejemplos y la [máquina de estados](estados-documento.md). Sin ADR solo se puede corregir un esquema para
+que describa mejor lo que el código ya hace; el test de cada contrato avisa si divergen.
 
-## Qué describe cada archivo: vigente frente a futuro
+| Contrato | Archivo |
+| --- | --- |
+| Máquina de estados del documento | [`estados-documento.md`](estados-documento.md) |
+| Sobre biométrico | `biometric-envelope-v2.schema.json` |
+| Evento de auditoría | `audit-event.schema.json` |
+| Entrega de webhook | `webhook-delivery.schema.json` |
+| API v1 | `openapi.json` |
 
-Los esquemas de esta carpeta describen **lo que el código hace hoy**. Lo que el Anexo B pide y todavía no existe está en `futuro/`, copiado fielmente (sin campos inventados) y marcado con `"x-estado": "futuro"`. Cada esquema declara en `x-origen` el código del que sale.
+Los esquemas describen **lo que el código hace hoy** (JSON Schema 2020-12) y declaran en `x-origen` el código del que
+salen. Sus ejemplos válidos e inválidos están en `examples/<nombre>.examples.json`; cada caso inválido lleva en `motivo`
+el defecto que lo hace inválido.
 
-| Contrato | Vigente (hoy) | Futuro (Anexo B) |
-| --- | --- | --- |
-| Sobre biométrico | `biometric-envelope-v2.schema.json` | — (ADR-0001: el Anexo B describe ya el sobre actual) |
-| Evento de auditoría | `audit-event.schema.json` | `futuro/audit-event-anexo-b.schema.json` |
-| Mensaje outbox | `webhook-delivery.schema.json` (la cola persistente de webhooks, lo más parecido que hay) | `futuro/outbox-message.schema.json` (no existe cola por documento y conector) |
-| API v1 | `openapi.json` | — |
-
-Los esquemas usan JSON Schema 2020-12. Los ejemplos válidos e inválidos de cada uno están en `examples/<nombre>.examples.json` (y `examples/futuro/`): cada caso inválido lleva en `motivo` el defecto que lo hace inválido.
-
-### Sobre biométrico v2 (vigente)
+### Sobre biométrico v2
 
 Sale de `frontend-tablet/src/lib/crypto.ts` (lo produce), `backend/src/services/biometric-key.service.ts`, `biometric-binding.ts` y `evidence-level.ts` (lo validan) y `tools/biometric-escrow/escrow.py` (lo lee el custodio). Es el JSON `{v: 2, keyId, encryptedKey, iv, ciphertext, binding}`; en la red y en la base de datos viaja como `base64(JSON)`. RSA-OAEP (SHA-256) envuelve la clave de AES-256-GCM, y la AAD de GCM es la forma canónica (no JSON) del `binding`, definida en `biometric-binding.ts` y probada con `shared/contract-vectors.json`. El sobre v1 (sin `v` ni `binding`) queda fuera: el servidor solo lo acepta para documentos reclamados antes de A2.
 
-### Evento de auditoría (vigente)
+### Evento de auditoría
 
 Sale de `backend/src/services/audit.service.ts` (tabla `AuditLog`, cadena de hash por departamento). El archivo define el registro encadenado (raíz) y dos vistas: `$defs/apiView` (lo que devuelve `GET /api/audit`) y `$defs/siemMessage` (el mensaje JSON de la línea syslog al SIEM). El catálogo `eventType` es la unión `AuditEventType` del código: un test falla si se añade un evento en un lado y no en el otro. Quien añada un evento (p. ej. `DOCUMENT_EXPIRING` de T-00.6) actualiza ambos.
 
-### Entrega de webhook (vigente)
+### Entrega de webhook
 
 Sale de `backend/prisma/schema.prisma` (`WebhookDelivery`) y `backend/src/services/webhook.service.ts`. Raíz: la fila que lista IT en `GET /api/settings/webhook-deliveries`. `$defs/payload`: el cuerpo que se firma y se envía al receptor.
 
@@ -39,25 +40,61 @@ npm run gen:openapi            # reescribe docs/contracts/openapi.json
 npm run gen:openapi -- --check # falla si el archivo versionado no coincide
 ```
 
-`openapi.ts` sigue siendo manual, por eso un test comprueba que cada ruta de la API v1 registrada en Express aparece en el documento y viceversa. Cubre solo la API v1 de integración (claves de departamento); el resto de rutas (`/api/*`, usadas por la tablet y el panel) no están descritas. De los endpoints nuevos del Anexo B, los de agentes (`/api/v1/agents/enrollment-codes`, `enroll`, `upload` y `manifest`) ya existen, pero van en su propio router y no están en este documento: no son API de integración. El resto (`/api/v1/integrations/documents`, etc.) no existe todavía.
+`openapi.ts` sigue siendo manual, por eso un test comprueba que cada ruta de la API v1 registrada en Express aparece en el documento y viceversa. Cubre solo la API v1 de integración (claves de departamento); el resto de rutas (`/api/*`, usadas por la tablet y el panel) no están descritas. Los endpoints de agentes (`/api/v1/agents/*`) van en su propio router y no están en este documento: no son API de integración.
 
 ## Validación
 
 Los tests viven en `backend/src/__tests__/contracts/` y corren con `npx jest` (el job Backend de la CI):
 
-- `json-schema-contracts.test.ts`: cada esquema es válido (modo estricto) y tiene ejemplos; los válidos cumplen y los inválidos no; los esquemas vigentes se contrastan con el código real (un sobre cifrado como lo hace la tablet, registros de `audit()`, `GET /api/audit`, el mensaje del SIEM, `shared/contract-vectors.json`).
+- `json-schema-contracts.test.ts`: cada esquema es válido (modo estricto) y tiene ejemplos; los válidos cumplen y los inválidos no; los esquemas se contrastan con el código real (un sobre cifrado como lo hace la tablet, registros de `audit()`, `GET /api/audit`, el mensaje del SIEM, `shared/contract-vectors.json`).
 - `openapi-contract.test.ts`: el archivo versionado es lo generado y las rutas coinciden.
 
 Para validar se usa `ajv` 8 y `ajv-formats` (solo desarrollo del backend; MIT).
 
-## Discrepancias entre el Anexo B y el código actual
+## Objetivos que aún no existen
 
-El sobre biométrico, los endpoints y los errores del Anexo B se alinearon con el código el 2026-11-30. Quedan los objetivos
-de PD-08 (evento de auditoría) y PD-04 (outbox):
+No tienen esquema: se escribe cuando se implementan, con su ADR.
 
-| Anexo B | Código actual | Estado |
-| --- | --- | --- |
-| Evento: `seq`, `at`, `actor {type, id}`, `action`, `resource {type, id}`, `documentSha256`, `ip` | `chainSeq`, `timestamp`, `operatorId` (cadena), `eventType`, `documentId`; sin `ip` ni `documentSha256` | Futuro |
-| `hash` = SHA-256 de la serialización canónica sin `hash` | SHA-256 de `JSON.stringify(['v1', id, tenantId, chainSeq, eventType, operatorId, documentId, timestamp, description, prevHash])`; incluye `description` | Cambiarlo invalida las cadenas existentes |
-| `action`: catálogo cerrado | `eventType`: catálogo cerrado en `AuditEventType`; el SIEM cita además `DOCUMENT_DELETED`, que nadie emite | Vigente |
-| Outbox por documento y conector (`documentVersion`, `connector`, `idempotencyKey`, `pending/sent/dead`) | Solo la cola de webhooks (`PENDING/DELIVERED/FAILED`, sin conector ni versión; deduplicación por `X-ClinicSign-Delivery`) | Futuro (decisión sobre el HIS, en el plan) |
+### Evento de auditoría (PD-08)
+
+Hoy rige `docs/contracts/audit-event.schema.json` (`AuditLog`, cadena por departamento). Objetivo: campos `seq` (entero
+creciente), `id` (uuid), `tenantId`, `at` (ISO 8601 UTC, hora del servidor), `actor` (`{type: user|agent|device|system,
+id}`), `action` (catálogo cerrado en código), `resource` (`{type, id}`), `documentSha256` si aplica, `ip`, `prevHash`,
+`hash` (SHA-256 de la serialización canónica sin `hash`). Prohibido incluir nombre de paciente, contenido clínico o datos
+biométricos. Cambiar el cálculo del `hash` invalida las cadenas existentes.
+
+Diferencias del evento de auditoría actual con el objetivo: hoy son `chainSeq`, `timestamp`, `operatorId` (cadena),
+`eventType` y `documentId`, sin `ip` ni `documentSha256`; el `hash` es el SHA-256 de
+`JSON.stringify(['v1', id, tenantId, chainSeq, eventType, operatorId, documentId, timestamp, description, prevHash])`.
+El SIEM cita además `DOCUMENT_DELETED`, que nadie emite.
+
+### Mensaje outbox (PD-04, aplazado)
+
+Hoy existe solo la cola de webhooks (`docs/contracts/webhook-delivery.schema.json`). Objetivo: `{id, tenantId, documentId,
+documentVersion, connector, idempotencyKey, attempts, nextAttemptAt, lastError, status: pending|sent|dead}`;
+`idempotencyKey` = `documentId:documentVersion:connector`.
+
+## Endpoints previstos y su estado
+
+| Método y ruta | Autenticación | Tarea | Estado |
+| --- | --- | --- | --- |
+| `POST /api/v1/documents` (entrada del HIS; con episodio y tipo documental) | Clave Bearer por departamento | T-04.3 | Existe; faltan los campos nuevos |
+| `POST /api/v1/agents/enrollment-codes` | Sesión de IT | T-05.1 | Existe |
+| `POST /api/v1/agents/enroll` | Código de un solo uso | T-05.1 | Existe |
+| `POST /api/v1/agents/upload` | mTLS de agente | T-05.2 | Existe |
+| `GET /api/v1/agents/manifest` | mTLS de agente | T-05.5 | Existe |
+| `GET /api/setup`, `POST /api/setup` | Token de primer arranque | T-09.1 | Existe |
+| `POST /api/data-subject/search`, `POST /api/data-subject/export` | Sesión de IT | T-10.3 | Existe |
+| `POST /api/pdf/renew-archive-timestamp` (motor, red interna) | `X-Engine-Key` | T-03.3 | Existe |
+| `POST /api/pdf/verify-attachments` (motor, red interna) | `X-Engine-Key` | T-01.3 | Existe |
+| `GET /api/time` (o la cabecera `Date`) | Ninguna | T-07.4 | Pendiente |
+| Sello de tiempo de las anclas, bajo `/api/pdf/*` (motor, red interna) | `X-Engine-Key` | T-08.3 | Pendiente |
+
+## Errores
+
+- **Backend:** JSON `{error: "texto para el usuario"}` (`backend/src/errors.ts`), con `requestId` en los 5xx inesperados
+  (el detalle queda en el log con esa referencia). La API v1 responde `{error: {code, message}}` (`openapi.json`).
+- **Motor:** los errores que el backend debe distinguir llevan en `detail` un objeto al estilo RFC 9457
+  (`{type, code, title, message}`) con `type` estable: `/errors/tsa-unavailable` (503, ADR-0010) y
+  `/errors/seal-validation-failed`.
+- Un `type` o `code` nuevo se documenta aquí. No se usa `application/problem+json` en las respuestas.
