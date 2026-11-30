@@ -39,7 +39,7 @@ propuesta ──► aceptada ──► sustituida (por un ADR posterior)
 | [0015](0015-impresora-virtual-del-agente.md) | Impresora virtual con guardado automático para el agente Windows | aceptada (2026-11-29): bioPDF con licencia del hospital | Dirección técnica + IT | T-05.4b (impresora) |
 | [0016](0016-cola-offline-sellada-para-el-servidor.md) | Cola de firmas sin conexión sellada para el servidor | aceptada (2026-11-30): opción B, ventana de 12 h | obonetm | T-07.1 a T-07.3, T-07.5 |
 | [0017](0017-tsa-configurable-desde-la-pantalla.md) | TSA configurable desde la pantalla de la instalación, con credenciales y raíces | aceptada (2026-11-30) | Responsable del producto | T-03.7 (a, b, c, d) |
-| [0018](0018-superadmin-unico-administrador-y-rol-profesional.md) | El SuperAdmin es el IT del hospital, un solo rol «profesional» que firma y una sola pantalla en la tablet | propuesta | Responsable del producto | Roles y pantallas |
+| [0018](0018-superadmin-unico-administrador-y-rol-profesional.md) | El SuperAdmin es el IT del hospital, un solo rol «profesional» que firma y una sola pantalla en la tablet | aceptada (2026-11-30) | Responsable del producto | Roles y pantallas |
 
 El número 0006 no se reutiliza: era el ADR del conector HIS, retirado el 2026-11-29; su decisión está abajo.
 

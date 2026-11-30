@@ -1,7 +1,8 @@
 # ADR-0018: El SuperAdmin es el IT del hospital, un solo rol «profesional» que firma y una sola pantalla en la tablet
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha de la propuesta:** 2026-11-30
+- **Fecha de la decisión:** 2026-11-30
 - **Quién decide:** Responsable del producto (obonetm).
 - **Modifica:** el reparto de actores de `docs/contracts/estados-documento.md` (ADR-0009: «IT» pasa a ser el SuperAdmin)
   y los roles de la aplicación (`ROLES` en `backend/src/constants.ts`). No cambia la RLS del ADR-0011.
@@ -79,4 +80,4 @@ Una migración reversible:
 
 ## Decisión
 
-Pendiente de aceptar por el responsable del producto.
+Aceptada tal cual por el responsable del producto (obonetm) el 2026-11-30. Las cuentas SuperAdmin nominales por técnico quedan como recomendación, no como parte de esta decisión.
