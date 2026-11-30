@@ -168,7 +168,7 @@ def evidence_lines(ev: Dict[str, Any]) -> List[Tuple[str, str]]:
         ("p", f"Hora del servidor (UTC): {_txt(ev.get('serverTime'))}"),
         ("p", f"Sello de tiempo: política «{_txt(ev.get('tsaPolicy'))}». El sello de tiempo de la TSA, si se obtuvo, "
               "está dentro de la firma PAdES de este PDF."),
-        ("p", f"Profesional responsable: {_txt(prof.get('name'))} ({_txt(prof.get('operatorId'))}, {_txt(prof.get('role'))})"),
+        ("p", f"Profesional responsable: {_txt(prof.get('name'))} ({_txt(prof.get('operatorId'))}, {_txt(prof.get('category') or prof.get('role'))})"),
         ("p", f"Tableta: {_txt(ev.get('tablet'))}"),
         ("h", "Firmas manuscritas"),
     ]

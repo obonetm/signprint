@@ -650,7 +650,7 @@ describe('T-00.6 · flujos existentes a través de la máquina de estados', () =
   it.each([
     ['INGESTA-LOCAL'], ['ingesta-local'], [' INGESTA-LOCAL '], ['SYSTEM'], ['SYSTEM_CRON'], ['system-x'], ['SUPERADMIN:root'], ['superadmin:ana'],
   ])('ADR-0009: IT no puede crear un profesional con el operatorId reservado %p', async (operatorId) => {
-    const res = await as(itToken)(api().post('/api/users')).send({ operatorId, name: 'Suplantador', role: 'nurse', pin: '135790' });
+    const res = await as(itToken)(api().post('/api/users')).send({ operatorId, name: 'Suplantador', category: 'nurse', pin: '135790' });
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('RESERVED_OPERATOR_ID');
     expect(await prisma.user.count({ where: { tenantId: t.tenant.id, name: 'Suplantador' } })).toBe(0);
@@ -658,7 +658,7 @@ describe('T-00.6 · flujos existentes a través de la máquina de estados', () =
 
   it('ADR-0009: los operatorId parecidos que no están reservados se siguen admitiendo', async () => {
     for (const operatorId of ['ENF-SYSTEM', 'SUPERADMIN', 'INGESTA', 'ADMIN-01']) {
-      const res = await as(itToken)(api().post('/api/users')).send({ operatorId, name: `Válido ${operatorId}`, role: 'nurse', pin: '135790' });
+      const res = await as(itToken)(api().post('/api/users')).send({ operatorId, name: `Válido ${operatorId}`, category: 'nurse', pin: '135790' });
       expect({ operatorId, status: res.status }).toEqual({ operatorId, status: 201 });
     }
   });

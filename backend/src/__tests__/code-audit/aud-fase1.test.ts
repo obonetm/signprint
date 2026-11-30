@@ -139,12 +139,5 @@ describe('AUDITORÍA · fase 1 (backend)', () => {
       expect(entries[0].description).toBe('Documento pendiente cancelado por la API v1.');
     });
 
-    it('la cuenta TOTP de IT se etiqueta con su operador y su departamento, no con «@»', async () => {
-      const s = await itSession();
-      const setup = await api().post('/api/users/me/totp/setup').set('X-Tenant-Id', s.tenant.id).set('Authorization', `Bearer ${s.token}`);
-      expect(setup.status).toBe(200);
-      const url = decodeURIComponent(setup.body.otpauthUrl as string);
-      expect(url).toContain(`${s.user.operatorId}@${s.tenant.name}`);
-    });
   });
 });

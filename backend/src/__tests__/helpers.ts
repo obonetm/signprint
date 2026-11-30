@@ -1,3 +1,4 @@
+import type { User } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { Prisma, PrismaClient } from '@prisma/client';
@@ -31,10 +32,23 @@ export async function makeTenant(opts: { slug?: string; password?: string } = {}
   return { tenant, password };
 }
 
+/**
+ * ADR-0018: «nurse», «doctor» y «administrative» son la categoría de un profesional (rol `professional`, todos firman).
+ * «IT» ya no es un usuario del departamento: crea una cuenta SuperAdmin cuyo usuario es `operatorId` y cuya contraseña
+ * es `pin`; sessionFor la reconoce e inicia sesión como SuperAdmin, que administra el departamento de la petición.
+ */
 export async function makeUser(tenantId: string, role: string, opts: { operatorId?: string; pin?: string } = {}) {
   const pin = opts.pin ?? '4821';
+  const operatorId = opts.operatorId ?? unique(role);
+  if (role === 'IT') {
+    const admin = await prisma.superAdmin.create({ data: { username: operatorId, name: operatorId, password: await bcrypt.hash(pin, 4) } });
+    // Forma de User para los tests que solo usan id y operatorId; no es una fila de User (no tiene PIN ni tokenVersion)
+    const user = { id: admin.id, tenantId, operatorId, name: admin.name, role: 'IT', mustChangeSecret: false, tokenVersion: 0 } as unknown as User;
+    return { user, pin };
+  }
+  const category = role === 'professional' ? 'nurse' : role;
   const user = await prisma.user.create({
-    data: { tenantId, operatorId: opts.operatorId ?? unique(role), name: `U ${role}`, role, pin: await bcrypt.hash(pin, 4) },
+    data: { tenantId, operatorId, name: `U ${role}`, role: 'professional', category, pin: await bcrypt.hash(pin, 4) },
   });
   return { user, pin };
 }
@@ -59,6 +73,14 @@ export function deviceTokenOf(token: string): string {
 /** Login de profesional completo (departamento + PIN) → JWT */
 export async function sessionFor(tenant: { id: string; slug: string }, tenantPassword: string, operatorId: string, pin: string): Promise<string> {
   const deviceToken = await deviceTokenFor(tenant.slug, tenantPassword);
+  // ADR-0018: los «IT» de los tests son cuentas SuperAdmin (makeUser): inician sesión como tales
+  const admin = await prisma.superAdmin.findUnique({ where: { username: operatorId }, select: { id: true } });
+  if (admin) {
+    const sa = await api().post('/api/superadmin/login').send({ username: operatorId, password: pin });
+    if (sa.status !== 200) throw new Error(`login de SuperAdmin falló: ${sa.status} ${JSON.stringify(sa.body)}`);
+    tabletOfSession.set(sa.body.token, deviceToken);
+    return sa.body.token;
+  }
   const res = await api().post('/api/users/login').set('X-Tenant-Id', tenant.id).set('X-Device-Token', deviceToken).send({ operatorId, pin });
   if (res.status !== 200) throw new Error(`login de profesional falló: ${res.status} ${JSON.stringify(res.body)}`);
   tabletOfSession.set(res.body.token, deviceToken);

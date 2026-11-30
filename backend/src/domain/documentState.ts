@@ -95,14 +95,14 @@ export const DocumentActorKind = {
   AGENT: 'AGENT',
   /** Sistema externo con una clave de la API v1 (HIS). */
   INTEGRATION: 'INTEGRATION',
-  /** Profesional sanitario con sesión: doctor o nurse (los que reclaman, liberan y firman en la tablet). */
+  /** Profesional con sesión (rol `professional`, cualquier categoría): reclama, libera y firma en la tablet. */
   PROFESSIONAL: 'PROFESSIONAL',
   /**
-   * Personal administrativo con sesión (rol `administrative`). Por las rutas, hoy solo sube PDF desde el panel
-   * (`USER_ROLES`); no reclama, libera, firma, cancela ni pide revocaciones, y la tabla lo reproduce.
+   * Personal administrativo sin permiso de firma. Desde el ADR-0018 ningún rol se asimila a él (el administrativo es
+   * un profesional más, con categoría «administrative»); se conserva en el contrato de estados para no cambiarlo.
    */
   ADMINISTRATIVE: 'ADMINISTRATIVE',
-  /** Perfil IT del departamento (o SuperAdmin suplantándolo). */
+  /** Administración del departamento: el SuperAdmin trabajando en él (ADR-0018). */
   IT: 'IT',
   /** Tareas automáticas del servidor (cron). */
   SYSTEM: 'SYSTEM',
@@ -118,10 +118,8 @@ export interface DocumentActor {
 }
 
 const ACTOR_BY_ROLE: Readonly<Record<string, DocumentActorKind>> = {
-  [ROLES.IT]: DocumentActorKind.IT,          // también el SuperAdmin que suplanta a IT (checkRole le pone el rol IT)
-  [ROLES.DOCTOR]: DocumentActorKind.PROFESSIONAL,
-  [ROLES.NURSE]: DocumentActorKind.PROFESSIONAL,
-  [ROLES.ADMINISTRATIVE]: DocumentActorKind.ADMINISTRATIVE,
+  [ROLES.IT]: DocumentActorKind.IT,          // ADR-0018: el SuperAdmin administrando el departamento (checkRole le pone el rol IT)
+  [ROLES.PROFESSIONAL]: DocumentActorKind.PROFESSIONAL, // ADR-0018: todos los profesionales, sea cual sea su categoría
 };
 
 /**

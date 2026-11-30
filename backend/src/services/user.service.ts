@@ -2,10 +2,11 @@ import bcrypt from 'bcryptjs';
 import prisma from '../lib/prisma';
 import { Prisma } from '@prisma/client';
 import { AppError } from '../errors';
-import { isReservedOperatorId, isValidPin, PIN_RULE_MESSAGE, RESERVED_OPERATOR_ID_MESSAGE, ROLES, USER_ROLES } from '../constants';
+import {
+  isProfessionalCategory, isReservedOperatorId, isValidPin, PIN_RULE_MESSAGE, PROFESSIONAL_CATEGORIES, RESERVED_OPERATOR_ID_MESSAGE, ROLES,
+} from '../constants';
 
-/** Roles válidos de un profesional (alias de USER_ROLES para las comprobaciones con cualquier texto). */
-export const VALID_ROLES: readonly string[] = USER_ROLES;
+const CATEGORY_MESSAGE = `Categoría inválida. Debe ser una de: ${PROFESSIONAL_CATEGORIES.join(', ')}`;
 
 // Nunca se devuelve el hash del PIN ni los contadores de bloqueo al cliente
 const SAFE_USER_SELECT = {
@@ -14,6 +15,7 @@ const SAFE_USER_SELECT = {
   operatorId: true,
   name: true,
   role: true,
+  category: true,
   createdAt: true,
 } satisfies Prisma.UserSelect;
 
@@ -26,21 +28,22 @@ export class UserService {
   static async getUsers(tenantId?: string, minimal = false) {
     if (minimal) {
       return prisma.user.findMany({
-        where: tenantId ? { tenantId } : undefined,
+        where: { isActive: true, ...(tenantId ? { tenantId } : {}) },
         select: { id: true, operatorId: true, name: true },
         orderBy: { name: 'asc' },
       });
     }
 
     return prisma.user.findMany({
-      where: tenantId ? { tenantId } : undefined,
+      // ADR-0018: los perfiles desactivados (los IT anteriores) no aparecen
+      where: { isActive: true, ...(tenantId ? { tenantId } : {}) },
       select: {
         ...SAFE_USER_SELECT,
         ...(tenantId ? {} : { tenant: { select: { name: true } } })
       },
       orderBy: tenantId
-        ? [{ role: 'asc' }, { name: 'asc' }]
-        : [{ tenantId: 'asc' }, { role: 'asc' }, { name: 'asc' }],
+        ? [{ category: 'asc' }, { name: 'asc' }]
+        : [{ tenantId: 'asc' }, { category: 'asc' }, { name: 'asc' }],
     });
   }
 
@@ -57,9 +60,10 @@ export class UserService {
     return prisma.user.findFirst({ where: { id, ...(scopeTenantId ? { tenantId: scopeTenantId } : {}) } });
   }
 
-  static async createUser(data: { tenantId: string, operatorId: string, name: string, role: string, pin?: string }) {
-    if (!VALID_ROLES.includes(data.role)) {
-      throw new AppError(`Rol inválido. Debe ser uno de: ${VALID_ROLES.join(', ')}`, 400);
+  /** ADR-0018: todos los profesionales tienen el rol de firma; la categoría es obligatoria. */
+  static async createUser(data: { tenantId: string, operatorId: string, name: string, category: unknown, pin?: string }) {
+    if (!isProfessionalCategory(data.category)) {
+      throw new AppError(CATEGORY_MESSAGE, 400, 'INVALID_CATEGORY');
     }
 
     // Sin PIN por defecto: un alta sin PIN (o con uno mal formado) se rechaza
@@ -84,7 +88,8 @@ export class UserService {
         tenantId: data.tenantId,
         operatorId: data.operatorId,
         name: data.name,
-        role: data.role,
+        role: ROLES.PROFESSIONAL,
+        category: data.category,
         pin: hashedPin,
         // H-1: el PIN lo eligió IT, no el profesional: debe cambiarlo en su primer acceso
         mustChangeSecret: true,
@@ -99,11 +104,11 @@ export class UserService {
    */
   static async updateUser(
     id: string,
-    data: { tenantId?: string, name?: string, role?: string, pin?: string },
+    data: { tenantId?: string, name?: string, category?: unknown, pin?: string },
     scopeTenantId?: string
   ) {
-    if (data.role && !VALID_ROLES.includes(data.role)) {
-      throw new AppError(`Rol inválido. Debe ser uno de: ${VALID_ROLES.join(', ')}`, 400);
+    if (data.category !== undefined && data.category !== null && data.category !== '' && !isProfessionalCategory(data.category)) {
+      throw new AppError(CATEGORY_MESSAGE, 400, 'INVALID_CATEGORY');
     }
     // PIN ausente o vacío = no se cambia; cualquier otro valor debe cumplir la regla
     if (data.pin !== undefined && data.pin !== null && data.pin !== '' && !isValidPin(data.pin)) {
@@ -113,7 +118,7 @@ export class UserService {
     const updateData: Prisma.UserUncheckedUpdateManyInput = {
       ...(!scopeTenantId && data.tenantId && { tenantId: data.tenantId }),
       ...(data.name && { name: data.name }),
-      ...(data.role && { role: data.role }),
+      ...(isProfessionalCategory(data.category) && { category: data.category }),
     };
 
     if (data.pin) {
@@ -128,7 +133,8 @@ export class UserService {
     }
 
     const { count } = await prisma.user.updateMany({
-      where: { id, ...(scopeTenantId ? { tenantId: scopeTenantId } : {}) },
+      // Un perfil desactivado (IT anterior al ADR-0018) no se edita: no se puede reactivar por aquí
+      where: { id, isActive: true, ...(scopeTenantId ? { tenantId: scopeTenantId } : {}) },
       data: updateData,
     });
     if (count === 0) {
@@ -171,14 +177,6 @@ export class UserService {
     const userToDelete = await this.getUserById(id, scopeTenantId);
     if (!userToDelete) {
       throw new AppError('Profesional no encontrado', 404);
-    }
-
-    if (userToDelete.role === ROLES.IT) {
-      // Cada departamento debe conservar al menos un perfil IT
-      const itCount = await prisma.user.count({ where: { role: ROLES.IT, tenantId: userToDelete.tenantId } });
-      if (itCount <= 1) {
-        throw new AppError('No se puede eliminar el último perfil IT del departamento', 400);
-      }
     }
 
     await prisma.user.deleteMany({ where: { id, ...(scopeTenantId ? { tenantId: scopeTenantId } : {}) } });

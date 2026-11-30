@@ -18,15 +18,15 @@ export async function getGlobalUsers(req: Request, res: Response): Promise<void>
 
 // POST /api/global-users
 export async function createGlobalUser(req: Request, res: Response): Promise<void> {
-  const { tenantId, operatorId, name, role, pin } = req.body;
+  const { tenantId, operatorId, name, category, pin } = req.body;
 
-  if (!tenantId || !operatorId || !name || !role) {
+  if (!tenantId || !operatorId || !name || !category) {
     res.status(400).json({ error: 'Faltan campos obligatorios' });
     return;
   }
 
   try {
-    const user = await UserService.createUser({ tenantId, operatorId, name, role, pin });
+    const user = await UserService.createUser({ tenantId, operatorId, name, category, pin });
     res.status(201).json(user);
   } catch (error: unknown) {
     sendError(res, error, 'Error al crear el profesional global');
@@ -36,10 +36,10 @@ export async function createGlobalUser(req: Request, res: Response): Promise<voi
 // PUT /api/global-users/:id
 export async function updateGlobalUser(req: Request, res: Response): Promise<void> {
   const { id } = req.params;
-  const { tenantId, name, role, pin } = req.body;
+  const { tenantId, name, category, pin } = req.body;
 
   try {
-    const user = await UserService.updateUser(id, { tenantId, name, role, pin });
+    const user = await UserService.updateUser(id, { tenantId, name, category, pin });
     res.json(user);
   } catch (error: unknown) {
     sendError(res, error, 'Error al actualizar el profesional global');

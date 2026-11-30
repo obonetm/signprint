@@ -1,7 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { DOCUMENT_STATUS, ROLES, USER_ROLES } from '../../constants';
-import { VALID_ROLES } from '../../services/user.service';
+import { DOCUMENT_STATUS, PROFESSIONAL_CATEGORIES, ROLES, SIGNER_ROLES, USER_ROLES } from '../../constants';
 
 const ROOT = path.resolve(__dirname, '../../../..');
 const frontendTypes = fs.readFileSync(path.join(ROOT, 'frontend-tablet/src/types/index.ts'), 'utf8');
@@ -22,12 +21,13 @@ describe('Q2 · constantes compartidas', () => {
     expect(mirror('ROLES')).toEqual(ROLES);
   });
 
-  it('los roles de profesional válidos no incluyen SUPERADMIN ni el antiguo "admin"', () => {
-    expect(VALID_ROLES).toEqual(USER_ROLES);
-    expect(VALID_ROLES).not.toContain('admin');
-    expect(VALID_ROLES).not.toContain(ROLES.SUPERADMIN);
+  it('ADR-0018: un solo rol de profesional, que firma; la categoría no es un rol', () => {
+    expect(USER_ROLES).toEqual([ROLES.IT, ROLES.PROFESSIONAL]);
+    expect(SIGNER_ROLES).toEqual([ROLES.PROFESSIONAL]);
+    expect(USER_ROLES).not.toContain('admin');
+    expect(USER_ROLES).not.toContain(ROLES.SUPERADMIN);
+    expect(PROFESSIONAL_CATEGORIES).toEqual(['doctor', 'nurse', 'administrative']);
   });
-
   it('ninguna ruta acepta el rol "admin" (la administración es IT)', () => {
     const offenders: string[] = [];
     const walk = (dir: string) => {

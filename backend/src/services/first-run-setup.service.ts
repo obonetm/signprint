@@ -7,7 +7,7 @@ import { config } from '../config-schema';
 import { AppError } from '../errors';
 import { auditGlobal } from './audit.service';
 import {
-  DEFAULT_TENANT_SLUG, isValidPin, PIN_RULE_MESSAGE, ROLES, SUPERADMIN_PASSWORD_MIN_LENGTH, TENANT_PASSWORD_MIN_LENGTH,
+  DEFAULT_TENANT_SLUG, SUPERADMIN_PASSWORD_MIN_LENGTH, TENANT_PASSWORD_MIN_LENGTH,
 } from '../constants';
 
 /**
@@ -70,11 +70,10 @@ export interface SetupInput {
   username: unknown;
   password: unknown;
   tenantPassword: unknown;
-  itPin: unknown;
 }
 
-function validate(input: SetupInput): { username: string; password: string; tenantPassword: string; itPin: string } {
-  const { username, password, tenantPassword, itPin } = input;
+function validate(input: SetupInput): { username: string; password: string; tenantPassword: string } {
+  const { username, password, tenantPassword } = input;
   if (typeof username !== 'string' || !SUPERADMIN_USERNAME_RE.test(username)) {
     throw new AppError('El usuario del SuperAdmin debe tener de 3 a 64 caracteres: letras, números, punto, guion o guion bajo.', 400, 'VALIDATION_ERROR');
   }
@@ -87,14 +86,11 @@ function validate(input: SetupInput): { username: string; password: string; tena
   if (tenantPassword === password) {
     throw new AppError('La contraseña del departamento no puede ser la misma que la del SuperAdmin.', 400, 'WEAK_SECRET');
   }
-  if (!isValidPin(itPin)) {
-    throw new AppError(`PIN del perfil IT no válido. ${PIN_RULE_MESSAGE}`, 400, 'VALIDATION_ERROR');
-  }
-  return { username, password, tenantPassword, itPin };
+  return { username, password, tenantPassword };
 }
 
 /**
- * Crea el SuperAdmin y fija los secretos del departamento por defecto y del perfil IT, todo en una transacción.
+ * Crea el SuperAdmin y fija el secreto del departamento por defecto, en una transacción (ADR-0018: sin perfil IT).
  * 404 si /setup ya no está disponible (ya hay SuperAdmin, o el token falta o caducó); 403 si el token no coincide.
  */
 export async function completeSetup(input: SetupInput, now = new Date()): Promise<{ username: string }> {
@@ -104,9 +100,7 @@ export async function completeSetup(input: SetupInput, now = new Date()): Promis
     throw new AppError('El token de configuración no es válido.', 403, SETUP_INVALID_TOKEN);
   }
   const data = validate(input);
-  const [passwordHash, tenantHash, pinHash] = await Promise.all([
-    bcrypt.hash(data.password, 10), bcrypt.hash(data.tenantPassword, 10), bcrypt.hash(data.itPin, 10),
-  ]);
+  const [passwordHash, tenantHash] = await Promise.all([bcrypt.hash(data.password, 10), bcrypt.hash(data.tenantPassword, 10)]);
 
   await runAsSystem('configuración inicial (/setup)', () => prisma.$transaction(async (tx) => {
     // Dos peticiones simultáneas: la segunda espera aquí y después ya ve el SuperAdmin creado
@@ -121,19 +115,13 @@ export async function completeSetup(input: SetupInput, now = new Date()): Promis
     });
     await tx.tenant.update({ where: { id: tenant.id }, data: { password: tenantHash, mustChangeSecret: false } });
 
-    const it = await tx.user.findFirst({ where: { tenantId: tenant.id, role: ROLES.IT }, orderBy: { operatorId: 'asc' }, select: { id: true } });
-    if (it) {
-      await tx.user.update({ where: { id: it.id }, data: { pin: pinHash, mustChangeSecret: false } });
-    } else {
-      await tx.user.create({ data: { tenantId: tenant.id, operatorId: 'IT-ADMIN', name: 'Administrador de Sistemas', role: ROLES.IT, pin: pinHash } });
-    }
   }));
 
   // Sin secretos en la descripción (solo qué se hizo)
   await auditGlobal({
     eventType: 'SECRET_CHANGED',
     operatorId: `SUPERADMIN:${data.username}`,
-    description: 'Configuración inicial (/setup): SuperAdmin creado y secretos del departamento por defecto y del perfil IT fijados.',
+    description: 'Configuración inicial (/setup): SuperAdmin creado y secreto del departamento por defecto fijado.',
   });
   return { username: data.username };
 }

@@ -44,7 +44,7 @@ describe('H-1 · profesionales (PIN)', () => {
 
   /** Alta por IT y login del nuevo profesional (con el PIN que eligió IT). */
   const createdByIt = async (operatorId: string, pin = '5071') => {
-    const res = await as(itToken, api().post('/api/users')).send({ operatorId, name: 'Nuevo', role: 'nurse', pin });
+    const res = await as(itToken, api().post('/api/users')).send({ operatorId, name: 'Nuevo', category: 'nurse', pin });
     expect(res.status).toBe(201);
     const device = await deviceTokenFor(t.tenant.slug, t.password);
     const login = await api().post('/api/users/login').set('X-Tenant-Id', t.tenant.id).set('X-Device-Token', device).send({ operatorId, pin });
@@ -105,7 +105,7 @@ describe('H-1 · profesionales (PIN)', () => {
 
     await prisma.user.updateMany({ where: { tenantId: root.id, operatorId: 'IT-PEND' }, data: { mustChangeSecret: true } });
     pendingChange(await api().post('/api/users').set('X-Tenant-Id', root.id).set('Authorization', `Bearer ${token}`)
-      .send({ operatorId: 'X', name: 'X', role: 'nurse', pin: '1234' }));
+      .send({ operatorId: 'X', name: 'X', category: 'nurse', pin: '1234' }));
     pendingChange(await api().get('/api/global-users').set('Authorization', `Bearer ${token}`));
   });
 

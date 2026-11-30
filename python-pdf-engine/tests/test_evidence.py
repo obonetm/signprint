@@ -223,3 +223,10 @@ def test_un_registro_invalido_no_produce_un_pdf(test_client, valid_pdf_bytes, de
     with patch("main.pades_signer", dev_signer):
         response = _flatten(test_client, valid_pdf_bytes, json.dumps({"format": "otro"}))
     assert response.status_code == 422
+
+
+def test_evidence_lines_muestra_la_categoria_del_profesional():
+    # ADR-0018: todos los profesionales tienen el rol de firma; la hoja muestra su categoría
+    ev = {**EVIDENCE, "professional": {"operatorId": "ENF-1", "name": "Ana Pérez", "role": "professional", "category": "Enfermero"}}
+    text = "\n".join(t for _, t in evidence_lines(ev))
+    assert "Profesional responsable: Ana Pérez (ENF-1, Enfermero)" in text

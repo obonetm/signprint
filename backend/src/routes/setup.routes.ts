@@ -19,12 +19,12 @@ router.get('/', async (_req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// POST /api/setup { token, username, password, tenantPassword, itPin }
+// POST /api/setup { token, username, password, tenantPassword }
 router.post('/', setupLimiter, async (req, res, next) => {
   try {
     const body: Record<string, unknown> = (req.body && typeof req.body === 'object') ? req.body as Record<string, unknown> : {};
     const { username } = await completeSetup({
-      token: body.token, username: body.username, password: body.password, tenantPassword: body.tenantPassword, itPin: body.itPin,
+      token: body.token, username: body.username, password: body.password, tenantPassword: body.tenantPassword,
     });
     res.status(201).json({ ok: true, username });
   } catch (e) { next(e); }
