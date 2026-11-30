@@ -12,7 +12,7 @@ import { getTenantIdOrNull } from './tenant-context';
  */
 export const TENANT_MODELS = [
   'Device', 'ApiKey', 'Webhook', 'WebhookDelivery', 'Document', 'AuditLog', 'Template', 'User', 'Setting',
-  'DeviceMapping', 'SignatureSlot', 'BiometricKey', 'PendingSeal',
+  'DeviceMapping', 'SignatureSlot', 'BiometricKey', 'PendingSeal', 'AuditAnchor',
 ] as const;
 
 const WHERE_ACTIONS = new Set([

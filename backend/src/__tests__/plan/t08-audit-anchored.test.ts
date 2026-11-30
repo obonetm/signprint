@@ -115,6 +115,10 @@ describe('T-08.3 · sello de tiempo de las anclas y copia al SIEM', () => {
   beforeEach(() => engineFetch.mockReset());
 
   it('sella el anchorHash con la TSA del motor; TSA caída → pendiente y reintento; sin TSA → NO_TSA', async () => {
+    // Las anclas de los tests anteriores siguen pendientes y la pasada empieza por la más antigua: se sellan antes,
+    // para que la pasada empiece por el ancla de este test
+    engineFetch.mockResolvedValue(json(200, { token: 'dG9rZW4=', genTime: '2026-11-30T12:00:00+00:00' }));
+    await stampPendingAnchors();
     const tenantId = await withEvents(1);
     const anchor = (await createAnchorForTenant(tenantId))!;
     const statusOf = async () => (await prisma.auditAnchor.findUniqueOrThrow({ where: { id: anchor.id } }));
