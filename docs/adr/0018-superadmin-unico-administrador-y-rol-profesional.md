@@ -33,8 +33,10 @@ Decidido por el responsable del producto en la sesión del 2026-11-30, en las tr
    de «suplantarlo». Técnicamente se mantiene el mecanismo actual (cabecera `X-Impersonate-Tenant-Id`, comprobación en
    el servidor y un evento de auditoría por acceso), pero deja de presentarse como suplantación.
 2. **Un solo rol de firma: `professional`.** `doctor`, `nurse` y `administrative` se funden en él y todos firman. La
-   categoría (médico, enfermería, administrativo, otra) queda como **campo informativo** del usuario (`category`) y
-   aparece en la hoja de evidencias; no da ni quita permisos.
+   categoría queda como campo **obligatorio** del usuario (`category`), con tres valores: **médico, enfermero o
+   administrativo** (`doctor`, `nurse`, `administrative`). Aparece en la hoja de evidencias y en las listas, pero no da
+   ni quita permisos. Cada profesional pertenece a **un solo departamento** (`User.tenantId`, como hoy) y solo ve y
+   firma los documentos de ese departamento; el SuperAdmin lo da de alta eligiendo departamento y categoría.
 3. **Una sola pantalla en la tablet.** La tablet solo tiene la del profesional: bandeja, firma con el paciente y
    revocación. Desaparece la palabra «kiosco» de la interfaz. El acceso de SuperAdmin sigue en la misma URL, pensado para
    usarse desde un PC.
