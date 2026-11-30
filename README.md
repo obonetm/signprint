@@ -58,7 +58,7 @@ docker compose up -d --build
 ./scripts/verify-containers.sh
 ```
 
-`setup-install.sh` crea `.env` a partir de [`.env.example`](.env.example), los secretos como archivos en `./secrets` (Docker secrets: no aparecen en `docker inspect`), los certificados TLS autofirmados y las carpetas de `volumes/`. Antes de abrirlo a la red:
+`setup-install.sh` crea `.env` a partir de [`.env.example`](.env.example), los secretos como archivos en `./secrets` (Docker secrets: no aparecen en `docker inspect`), incluido el certificado TLS del hospital (`secrets/tls_cert` con la cadena completa y `secrets/tls_key`; un autofirmado solo con `--dev-selfsigned`, para pruebas), y las carpetas de `volumes/`. Antes de abrirlo a la red:
 
 - Defina `PUBLIC_BASE_URL` en `.env` (lo usa el instalador del agente Windows).
 - Cargue un certificado de sellado (por departamento desde el panel de IT, o el de la clínica en `volumes/engine-cert`). **Sin certificado el sistema no sella**: nunca devuelve un PDF sin firma.

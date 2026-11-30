@@ -39,6 +39,8 @@ services:
       - AGENT_CA_CERT_FILE=/run/secrets/agent_ca_cert
       # Token de un solo uso de la configuración inicial /setup (T-09.1); lo crea setup-install.sh
       - FIRST_RUN_TOKEN_FILE=/run/secrets/first_run_token
+      # Certificado TLS del servidor (público): su caducidad y si es autofirmado (T-06.1, T-06.5)
+      - TLS_CERT_FILE=/run/secrets/tls_cert
       - PYTHON_ENGINE_URL=http://python-engine:8000
       # PostgreSQL (PD-02, ADR-0011): rol clinicsign_app, sin privilegios propios y sujeto a RLS.
       # docker-entrypoint.sh compone DATABASE_URL con el secreto db_app_password
@@ -114,6 +116,7 @@ services:
       - agent_ca_key
       - agent_ca_cert
       - first_run_token
+      - tls_cert
     tmpfs:
       - /tmp
     volumes:
@@ -365,12 +368,16 @@ services:
       - /etc/nginx/conf.d
     volumes:
       - ./nginx-proxy.conf:/etc/nginx/templates/default.conf.template:ro
-      # Certificados generados por el script setup-install.sh
+      # Solo para la verificación pública opcional (nginx-verify-public.conf.example). El certificado del servidor ya no
+      # va aquí: son los secrets tls_cert y tls_key (T-06.1)
       - ${SSL_CERTS_PATH:-./volumes/certs}:/etc/nginx/certs:ro
-    # Certificado de la CA de agentes para validar el certificado de cliente (mTLS, T-05.2a). Es público: 644,
-    # porque el proxy no tiene CAP_DAC_OVERRIDE (ver scripts/secret-perms.sh)
+    # Certificado de la CA de agentes para validar el certificado de cliente (mTLS, T-05.2a) y certificado TLS del
+    # servidor con su cadena (públicos: 644) y su clave (dueño root, 600), porque el proxy no tiene CAP_DAC_OVERRIDE
+    # (ver scripts/secret-perms.sh)
     secrets:
       - agent_ca_cert
+      - tls_cert
+      - tls_key
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "--no-check-certificate", "https://127.0.0.1:443/"]
       interval: 30s
@@ -414,6 +421,11 @@ secrets:
   # T-09.1: token de /setup. Tras la configuración inicial ya no sirve, pero el archivo debe seguir existiendo
   first_run_token:
     file: ${SECRETS_DIR:-./secrets}/first_run_token
+  # T-06.1: certificado TLS del servidor (cadena completa) y su clave; los crea o copia setup-install.sh
+  tls_cert:
+    file: ${SECRETS_DIR:-./secrets}/tls_cert
+  tls_key:
+    file: ${SECRETS_DIR:-./secrets}/tls_key
 
 networks:
   clinicsign-network:

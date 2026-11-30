@@ -153,7 +153,7 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
 
   beforeAll(() => {
     const secretsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'm11-compose-'));
-    for (const n of ['jwt_secret', 'superadmin_jwt_secret', 'crypto_secret', 'engine_api_key', 'engine_cert_password', 'agent_ca_key', 'agent_ca_cert', 'first_run_token']) fs.writeFileSync(path.join(secretsDir, n), 'x');
+    for (const n of ['jwt_secret', 'superadmin_jwt_secret', 'crypto_secret', 'engine_api_key', 'engine_cert_password', 'agent_ca_key', 'agent_ca_cert', 'first_run_token', 'tls_cert', 'tls_key']) fs.writeFileSync(path.join(secretsDir, n), 'x');
     const out = execFileSync('docker', ['compose', 'config', '--format', 'json'], {
       cwd: ROOT, env: { ...process.env, SECRETS_DIR: secretsDir }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
     });
@@ -238,10 +238,10 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
   });
 
   it('los secretos se montan como archivos y backend/motor los leen de /run/secrets', () => {
-    expect(Object.keys(top.secrets).sort()).toEqual(['agent_ca_cert', 'agent_ca_key', 'crypto_secret', 'db_app_password', 'db_password', 'engine_api_key', 'engine_cert_password', 'first_run_token', 'jwt_secret', 'pgbackrest_cipher_pass', 'superadmin_jwt_secret']);
+    expect(Object.keys(top.secrets).sort()).toEqual(['agent_ca_cert', 'agent_ca_key', 'crypto_secret', 'db_app_password', 'db_password', 'engine_api_key', 'engine_cert_password', 'first_run_token', 'jwt_secret', 'pgbackrest_cipher_pass', 'superadmin_jwt_secret', 'tls_cert', 'tls_key']);
     const b = services.backend;
     // ADR-0011: el backend se conecta como clinicsign_app y NO tiene la contraseña del superusuario (db_password)
-    expect(b.secrets.map(s => s.source).sort()).toEqual(['agent_ca_cert', 'agent_ca_key', 'crypto_secret', 'db_app_password', 'engine_api_key', 'first_run_token', 'jwt_secret', 'superadmin_jwt_secret']);
+    expect(b.secrets.map(s => s.source).sort()).toEqual(['agent_ca_cert', 'agent_ca_key', 'crypto_secret', 'db_app_password', 'engine_api_key', 'first_run_token', 'jwt_secret', 'superadmin_jwt_secret', 'tls_cert']);
     expect(b.environment.DB_USER).toBe('clinicsign_app');
     expect(b.environment.DB_PASSWORD_FILE).toBe('/run/secrets/db_app_password');
     expect(services['db-migrate'].environment.DB_PASSWORD_FILE).toBe('/run/secrets/db_password');
@@ -254,7 +254,9 @@ describe('AUDITORIA CFG-1 · variables de entorno del backend', () => {
     expect(b.environment.AGENT_CA_KEY_FILE).toBe('/run/secrets/agent_ca_key');
     expect(b.environment.AGENT_CA_CERT_FILE).toBe('/run/secrets/agent_ca_cert');
     expect(b.environment.FIRST_RUN_TOKEN_FILE).toBe('/run/secrets/first_run_token');
-    expect(services.proxy.secrets.map(s => s.source)).toEqual(['agent_ca_cert']);
+    expect(b.environment.TLS_CERT_FILE).toBe('/run/secrets/tls_cert');
+    // T-06.1: el proxy recibe el certificado TLS (con su cadena) y su clave como secrets; el backend, solo el certificado
+    expect(services.proxy.secrets.map(s => s.source)).toEqual(['agent_ca_cert', 'tls_cert', 'tls_key']);
     expect(services['python-engine'].environment.ENGINE_API_KEY_FILE).toBe('/run/secrets/engine_api_key');
     expect(services['python-engine'].environment.ENGINE_CERT_PASSWORD_FILE).toBe('/run/secrets/engine_cert_password');
   });
@@ -283,6 +285,10 @@ describe('M11 · instalación y migración de secretos', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'm11-migrate-'));
     try {
       fs.writeFileSync(path.join(tmp, '.env'), 'HTTP_PORT=80\nJWT_SECRET=jwt-viejo\nSUPERADMIN_JWT_SECRET=sa-viejo\nCRYPTO_SECRET=crypto-viejo\n');
+      // T-06.1: certificado TLS de una instalación anterior, en el bind mount por defecto (SSL_CERTS_PATH)
+      fs.mkdirSync(path.join(tmp, 'volumes', 'certs'), { recursive: true });
+      fs.writeFileSync(path.join(tmp, 'volumes', 'certs', 'cert.pem'), 'CERTIFICADO-ANTIGUO');
+      fs.writeFileSync(path.join(tmp, 'volumes', 'certs', 'key.pem'), 'CLAVE-ANTIGUA');
       const run = () => spawnSync('bash', [path.join(ROOT, 'scripts/migrate-secrets.sh'), '.env'], { cwd: tmp, encoding: 'utf8' });
 
       const first = run();
@@ -296,6 +302,8 @@ describe('M11 · instalación y migración de secretos', () => {
       expect(sec('agent_ca_cert')).toContain('BEGIN CERTIFICATE');   // anteriores a T-05.1: se crea la CA de agentes
       expect(sec('agent_ca_key')).toContain('PRIVATE KEY');
       expect(sec('first_run_token')).toMatch(/^[0-9a-f]{64}$/);       // anteriores a T-09.1: se crea el token de /setup
+      expect(sec('tls_cert')).toBe('CERTIFICADO-ANTIGUO');            // anteriores a T-06.1: se copia el certificado TLS
+      expect(sec('tls_key')).toBe('CLAVE-ANTIGUA');
 
       const env = fs.readFileSync(path.join(tmp, '.env'), 'utf8');
       expect(env).not.toMatch(/^(JWT_SECRET|SUPERADMIN_JWT_SECRET|CRYPTO_SECRET)=/m);

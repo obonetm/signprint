@@ -47,6 +47,7 @@ export const NOT_IN_ENV_EXAMPLE: Readonly<Partial<Record<EnvName, string>>> = {
   AGENT_CA_KEY_FILE: 'la fija docker-compose.yml (secret agent_ca_key; lo crea setup-install.sh)',
   AGENT_CA_CERT_FILE: 'la fija docker-compose.yml (secret agent_ca_cert; lo crea setup-install.sh)',
   FIRST_RUN_TOKEN_FILE: 'la fija docker-compose.yml (secret first_run_token; lo crea setup-install.sh)',
+  TLS_CERT_FILE: 'la fija docker-compose.yml (secret tls_cert; lo crea o copia setup-install.sh)',
   SEED_DEMO: 'solo desarrollo y E2E (npm run seed:demo)',
 };
 

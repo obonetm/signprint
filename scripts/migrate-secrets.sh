@@ -8,6 +8,7 @@
 # - Si PGBACKREST_CIPHER_PASS no existe (instalaciones anteriores al archivado de WAL, T-02.5b) la genera.
 # - Si no existen agent_ca_key y agent_ca_cert (instalaciones anteriores a los agentes con certificado, T-05.1) crea la CA de agentes.
 # - Si no existe first_run_token (instalaciones anteriores a /setup, T-09.1) lo crea: docker-compose.yml lo monta.
+# - Si no existen tls_cert y tls_key (anteriores a T-06.1) copia cert.pem y key.pem de SSL_CERTS_PATH.
 # - NO regenera los secretos existentes: CRYPTO_SECRET debe conservarse (cifra las contraseñas de los .p12).
 set -e
 
@@ -17,6 +18,8 @@ set -e
 . "$(dirname "$0")/agent-ca.sh"
 # shellcheck source=scripts/first-run-token.sh
 . "$(dirname "$0")/first-run-token.sh"
+# shellcheck source=scripts/tls-cert.sh
+. "$(dirname "$0")/tls-cert.sh"
 umask 077   # los secretos nunca existen con permisos de lectura para otros, ni un instante
 
 ENV_FILE="${1:-.env}"
@@ -64,6 +67,10 @@ done
 ensure_agent_ca "$SECRETS_DIR"
 # T-09.1: docker-compose.yml monta first_run_token; en una instalación con SuperAdmin el token no sirve para nada
 ensure_first_run_token "$SECRETS_DIR"
+# T-06.1: el certificado TLS pasa del bind mount (SSL_CERTS_PATH/cert.pem y key.pem) a los secrets tls_cert y tls_key.
+# Si no hay ninguno, se avisa sin abortar: docker compose no arrancará hasta colocarlo (ver la guía de IT).
+SSL_CERTS_DIR="$(grep -E '^SSL_CERTS_PATH=' "$ENV_FILE" | head -1 | cut -d= -f2- | tr -d '\r"')"
+ensure_tls_cert "$SECRETS_DIR" "${SSL_CERTS_DIR:-./volumes/certs}" false || echo "⚠️  Sin certificado TLS: coloque tls_cert y tls_key en $SECRETS_DIR antes de docker compose up."
 
 grep -q '^SECRETS_DIR=' "$ENV_FILE" || printf '\nSECRETS_DIR=%s\n' "$SECRETS_DIR" >> "$ENV_FILE"
 chmod 600 "$ENV_FILE"

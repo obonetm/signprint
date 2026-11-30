@@ -18,6 +18,8 @@ import { logger } from '../lib/logger';
  */
 export const CERT_NOT_AFTER_SETTING = 'p12_not_after';
 export const CERT_EXPIRY_WARNING_DAYS = 30;
+/** T-06.5: a partir de aquí el aviso es crítico (error en el log) */
+export const CERT_EXPIRY_CRITICAL_DAYS = 7;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -103,7 +105,9 @@ export async function checkCertificateExpiry(now: Date = new Date()): Promise<{ 
         logger.error(`[Cron] [CERTIFICADO] El certificado de sellado de "${tenant.name}" CADUCÓ el ${status.notAfter!.slice(0, 10)}: no se podrá firmar hasta subir uno nuevo.`);
         warnings.push({ tenantId: tenant.id, daysRemaining: status.daysRemaining!, expired: true });
       } else if (status.expiringSoon) {
-        logger.warn(`[Cron] [CERTIFICADO] El certificado de sellado de "${tenant.name}" caduca en ${status.daysRemaining} día(s) (${status.notAfter!.slice(0, 10)}). Renuévelo y súbalo en Configuración.`);
+        // T-06.5: a 7 días o menos, error (crítico); antes, aviso
+        const log = status.daysRemaining! <= CERT_EXPIRY_CRITICAL_DAYS ? logger.error.bind(logger) : logger.warn.bind(logger);
+        log(`[Cron] [CERTIFICADO] El certificado de sellado de "${tenant.name}" caduca en ${status.daysRemaining} día(s) (${status.notAfter!.slice(0, 10)}). Renuévelo y súbalo en Configuración.`);
         warnings.push({ tenantId: tenant.id, daysRemaining: status.daysRemaining!, expired: false });
       }
     } catch (error) {
