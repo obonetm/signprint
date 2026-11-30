@@ -42,7 +42,7 @@ Firma biométrica de consentimientos y documentos clínicos en tablet, con sella
 - Bloqueo progresivo por intentos fallidos y límite de peticiones por IP.
 - **Verificación en dos pasos (TOTP)** para IT y SuperAdmin, que se puede hacer obligatoria, con códigos de respaldo.
 - Cambio obligatorio de las credenciales iniciales.
-- Roles: médico, enfermería, IT y SuperAdmin (con impersonación auditada).
+- Roles (ADR-0018): profesionales, que firman todos (categoría médico, enfermero o administrativo), y SuperAdmin, una cuenta por técnico de informática, que administra cada departamento desde su panel con todas las acciones auditadas.
 - **Inventario de dispositivos**: tablets registradas al conectarse, y pads y puestos de mostrador. Bloquear una tablet perdida la desactiva al momento.
 - **Auditoría encadenada** con hash: detecta alteraciones, se verifica desde el panel y se exporta a CSV.
 - **Envío al SIEM** por syslog, sin datos personales.

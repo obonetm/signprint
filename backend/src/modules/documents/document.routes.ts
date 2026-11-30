@@ -48,13 +48,13 @@ router.get('/', checkRole(USER_ROLES), getDocuments);
 router.post('/upload', uploadLimiter, allowLocalhostOrAuth(USER_ROLES), upload.single('pdf'), uploadDocument);
 
 // POST /api/documents/revocations — B5: revocación (Ley 41/2002 art. 8.5) de un consentimiento firmado
-router.post('/revocations', checkRole([ROLES.DOCTOR, ROLES.NURSE, ROLES.IT]), createRevocation);
+router.post('/revocations', checkRole([ROLES.PROFESSIONAL, ROLES.IT]), createRevocation);
 
 // POST /api/documents/:id/claim
-router.post('/:id/claim', checkRole([ROLES.DOCTOR, ROLES.NURSE]), claimDocument);   // D3: IT no reclama (ADR-0009)
+router.post('/:id/claim', checkRole([ROLES.PROFESSIONAL]), claimDocument);   // D3: IT no reclama (ADR-0009)
 // DELETE /api/documents/:id/claim
 // Libera el bloqueo (inactividad, cierre del editor). Lo usa el temporizador de la tablet.
-router.delete('/:id/claim', checkRole([ROLES.DOCTOR, ROLES.NURSE, ROLES.IT]), releaseDocument);
+router.delete('/:id/claim', checkRole([ROLES.PROFESSIONAL, ROLES.IT]), releaseDocument);
 // GET /api/documents/:id/download
 // Descarga segura del documento original (aplica aislamiento de tenant)
 router.get('/:id/download', checkRole(USER_ROLES), downloadDocument);

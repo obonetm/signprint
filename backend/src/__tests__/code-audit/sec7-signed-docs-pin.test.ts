@@ -27,11 +27,13 @@ describe('SEC-7 · PIN para ver documentos firmados', () => {
   const auth = (token: string) => <T extends { set: (k: string, v: string) => T }>(r: T) =>
     r.set('X-Tenant-Id', tenant.id).set('Authorization', `Bearer ${token}`);
 
-  /** Sesión válida emitida hace 10 minutos: el usuario no acaba de introducir el PIN */
+  /**
+   * Sesión válida emitida hace 10 minutos: no se acaba de autenticar. ADR-0018: la administración del departamento es
+   * el SuperAdmin (el «IT» de la prueba, ver helpers), así que es su token; volver a autenticarse es iniciar sesión.
+   */
   const tokenIssuedMinutesAgo = (minutes: number) => jwt.sign(
-    { userId: itUser.id, operatorId: itUser.operatorId, role: 'IT', tenantId: tenant.id, tv: itUser.tokenVersion,
-      iat: Math.floor(Date.now() / 1000) - minutes * 60 },
-    process.env.JWT_SECRET!, { expiresIn: '4h', issuer: JWT_ISSUER, audience: JWT_AUDIENCE },
+    { userId: itUser.id, role: 'SUPERADMIN', name: itUser.operatorId, iat: Math.floor(Date.now() / 1000) - minutes * 60 },
+    process.env.SUPERADMIN_JWT_SECRET!, { expiresIn: '4h', issuer: JWT_ISSUER, audience: JWT_AUDIENCE },
   );
 
   const makeDocument = async (status: DocumentStatus) => {

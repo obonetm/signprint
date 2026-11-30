@@ -235,14 +235,15 @@ describe('M2 · aplicación real', () => {
     expect(invalid.text).not.toMatch(LEAKS);
   });
 
-  it('los errores de negocio siguen llegando con su mensaje y estado (409 duplicado, 400 rol, 404)', async () => {
-    const dup = await auth(api().post('/api/users')).send({ operatorId: 'IT1', name: 'x', role: 'nurse', pin: '1234' });
+  it('los errores de negocio siguen llegando con su mensaje y estado (409 duplicado, 400 categoría, 404)', async () => {
+    await makeUser(t.tenant.id, 'nurse', { operatorId: 'ENF-DUP' });
+    const dup = await auth(api().post('/api/users')).send({ operatorId: 'ENF-DUP', name: 'x', category: 'nurse', pin: '1234' });
     expect(dup.status).toBe(409);
     expect(dup.body.error).toMatch(/Ya existe un profesional/);
 
-    const role = await auth(api().post('/api/users')).send({ operatorId: 'NUEVO', name: 'x', role: 'superheroe', pin: '1234' });
+    const role = await auth(api().post('/api/users')).send({ operatorId: 'NUEVO', name: 'x', category: 'superheroe', pin: '1234' });
     expect(role.status).toBe(400);
-    expect(role.body.error).toMatch(/Rol inválido/);
+    expect(role.body.error).toMatch(/Categoría inválida/);
 
     const missing = await auth(api().put('/api/users/id-que-no-existe')).send({ name: 'x' });
     expect(missing.status).toBe(404);

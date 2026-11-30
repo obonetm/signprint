@@ -19,7 +19,6 @@ const tokenFile = path.join(dir, 'first_run_token');
 const TOKEN = 'a'.repeat(16) + Buffer.from('token-de-prueba-t09-1-unico').toString('hex');
 const SA_PASSWORD = 'SuperAdmin-Fuerte-9183';
 const TENANT_PASSWORD = 'Departamento-7741-x';
-const IT_PIN = '583920';
 
 const writeToken = (ageMs = 0) => {
   fs.writeFileSync(tokenFile, `${TOKEN}\n`, { mode: 0o600 });
@@ -27,7 +26,7 @@ const writeToken = (ageMs = 0) => {
   fs.utimesSync(tokenFile, when, when);
 };
 const body = (overrides: Record<string, unknown> = {}) => ({
-  token: TOKEN, username: 'jefa-it', password: SA_PASSWORD, tenantPassword: TENANT_PASSWORD, itPin: IT_PIN, ...overrides,
+  token: TOKEN, username: 'jefa-it', password: SA_PASSWORD, tenantPassword: TENANT_PASSWORD, ...overrides,
 });
 
 const previousTokenFile = process.env.FIRST_RUN_TOKEN_FILE;
@@ -98,7 +97,6 @@ describe('T-09.1 · /api/setup', () => {
       body({ password: 'corta' }),
       body({ tenantPassword: 'corta' }),
       body({ tenantPassword: SA_PASSWORD }),
-      body({ itPin: '12' }),
       body({ username: 'x' }),
     ]) {
       const res = await api().post('/api/setup').send(bad);
@@ -107,13 +105,13 @@ describe('T-09.1 · /api/setup', () => {
     expect(await prisma.superAdmin.count()).toBe(0);
   });
 
-  it('con el token correcto crea el SuperAdmin y fija los secretos del departamento y del perfil IT, sin escribirlos en el log', async () => {
+  it('con el token correcto crea el SuperAdmin y fija el secreto del departamento (sin perfil IT, ADR-0018), sin escribirlos en el log', async () => {
     let status = 0;
     const output = await captureOutput(async () => {
       status = (await api().post('/api/setup').send(body())).status;
     });
     expect(status).toBe(201);
-    for (const secret of [TOKEN, SA_PASSWORD, TENANT_PASSWORD, IT_PIN]) expect(output).not.toContain(secret);
+    for (const secret of [TOKEN, SA_PASSWORD, TENANT_PASSWORD]) expect(output).not.toContain(secret);
 
     const sa = await prisma.superAdmin.findUniqueOrThrow({ where: { username: 'jefa-it' } });
     expect(await bcrypt.compare(SA_PASSWORD, sa.password)).toBe(true);
@@ -123,16 +121,16 @@ describe('T-09.1 · /api/setup', () => {
     const login = await api().post('/api/superadmin/login').send({ username: 'jefa-it', password: SA_PASSWORD });
     expect(login.status).toBe(200);
 
-    // El departamento por defecto y el perfil IT, con los secretos elegidos
+    // El departamento por defecto, con el secreto elegido; ningún perfil IT (ADR-0018)
     const tenant = await prisma.tenant.findUniqueOrThrow({ where: { slug: 'departamento-it' } });
     expect(tenant.mustChangeSecret).toBe(false);
     const device = await deviceTokenFor('departamento-it', TENANT_PASSWORD);
-    const itLogin = await api().post('/api/users/login').set('X-Tenant-Id', tenant.id).set('X-Device-Token', device).send({ operatorId: 'IT-ADMIN', pin: IT_PIN });
-    expect(itLogin.status).toBe(200);
+    expect(device).toBeTruthy();
+    expect(await prisma.user.count({ where: { tenantId: tenant.id } })).toBe(0);
 
     // Queda en la auditoría, sin ningún secreto en la descripción
     const entry = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: tenant.id, eventType: 'SECRET_CHANGED', operatorId: 'SUPERADMIN:jefa-it' } });
-    for (const secret of [TOKEN, SA_PASSWORD, TENANT_PASSWORD, IT_PIN]) expect(entry.description).not.toContain(secret);
+    for (const secret of [TOKEN, SA_PASSWORD, TENANT_PASSWORD]) expect(entry.description).not.toContain(secret);
   });
 
   it('una vez usado, /setup responde 404 aunque el token siga en disco y sea vigente', async () => {

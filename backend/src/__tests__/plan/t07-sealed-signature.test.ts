@@ -159,7 +159,7 @@ describe('ADR-0016 · firma sellada sin conexión', () => {
     expect(res.body.code).toBe('OFFLINE_SESSION_EXPIRED');
   });
 
-  it('un JWT falsificado o de un perfil sin rol de firma no vale', async () => {
+  it('un JWT falsificado, de un SuperAdmin o de un profesional desactivado no vale (ADR-0018)', async () => {
     const d = await claimedDoc();
     const body = { elements: ELEMENTS, version: d.version };
     const forged = jwt.sign(jwt.decode(nurse) as jwt.JwtPayload, 'otro-secreto', { algorithm: 'HS256' });
@@ -167,10 +167,19 @@ describe('ADR-0016 · firma sellada sin conexión', () => {
     expect(res.status).toBe(401);
     expect(res.body.code).toBe('OFFLINE_SESSION_INVALID');
 
-    const itSession = await sessionFor(t.tenant, t.password, 'IT-T07', '1357');
-    const asIt = await sendSealed(d.id, seal(t.tenant.id, d.id, itSession, body));
-    expect(asIt.status).toBe(403);
-    expect(asIt.body.code).toBe('OFFLINE_SIGNER_NOT_ALLOWED');
+    // El SuperAdmin no firma: su token no es una sesión de profesional
+    const saSession = await sessionFor(t.tenant, t.password, 'IT-T07', '1357');
+    const asSa = await sendSealed(d.id, seal(t.tenant.id, d.id, saSession, body));
+    expect(asSa.status).toBe(401);
+    expect(asSa.body.code).toBe('OFFLINE_SESSION_INVALID');
+
+    // Un profesional desactivado después de firmar sin conexión: su firma ya no se aplica
+    const { user, pin } = await makeUser(t.tenant.id, 'nurse');
+    const session = await sessionFor(t.tenant, t.password, user.operatorId, pin);
+    await prisma.user.update({ where: { id: user.id }, data: { isActive: false } });
+    const inactive = await sendSealed(d.id, seal(t.tenant.id, d.id, session, body));
+    expect(inactive.status).toBe(403);
+    expect(inactive.body.code).toBe('OFFLINE_SIGNER_NOT_ALLOWED');
   });
 
   it('T-07.3: hora declarada y desfase quedan en las evidencias, marcados como firma sin conexión', async () => {

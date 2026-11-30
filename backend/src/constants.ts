@@ -103,20 +103,30 @@ export function isReservedOperatorId(operatorId: string): boolean {
 export const PURGED_FILENAME = '[PURGED].pdf';
 
 /**
- * Roles (Q2). Los de profesional se guardan en `User.role`; SUPERADMIN solo viaja en el JWT de la
- * administración global. La administración del departamento es siempre 'IT' (nunca 'admin').
+ * Roles (ADR-0018). Los profesionales de un departamento tienen todos el rol 'professional' (todos firman) y una
+ * categoría informativa. 'IT' es la administración de un departamento y solo la ejerce el SuperAdmin que trabaja en
+ * él (checkRole le asigna ese rol); ningún usuario de departamento puede tenerlo. SUPERADMIN solo viaja en su JWT.
  * Espejo en `frontend-tablet/src/types/index.ts`.
  */
 export const ROLES = {
   IT: 'IT',
-  DOCTOR: 'doctor',
-  NURSE: 'nurse',
-  ADMINISTRATIVE: 'administrative',
+  PROFESSIONAL: 'professional',
   SUPERADMIN: 'SUPERADMIN',
 } as const;
 export type Role = typeof ROLES[keyof typeof ROLES];
 export type UserRole = Exclude<Role, typeof ROLES.SUPERADMIN>;
-/** Roles válidos de un profesional (alta y edición). */
-export const USER_ROLES: UserRole[] = [ROLES.IT, ROLES.DOCTOR, ROLES.NURSE, ROLES.ADMINISTRATIVE];
-/** Roles que firman en la tablet. */
-export const SIGNER_ROLES: UserRole[] = [ROLES.DOCTOR, ROLES.NURSE];
+/** Cualquier sesión que actúa en un departamento: el profesional o el SuperAdmin administrándolo. */
+export const USER_ROLES: UserRole[] = [ROLES.IT, ROLES.PROFESSIONAL];
+/** Roles que firman en la tablet: todos los profesionales. */
+export const SIGNER_ROLES: UserRole[] = [ROLES.PROFESSIONAL];
+
+/** ADR-0018: categoría del profesional (obligatoria, informativa: no da ni quita permisos). */
+export const PROFESSIONAL_CATEGORIES = ['doctor', 'nurse', 'administrative'] as const;
+export type ProfessionalCategory = typeof PROFESSIONAL_CATEGORIES[number];
+export const PROFESSIONAL_CATEGORY_LABEL: Readonly<Record<ProfessionalCategory, string>> = {
+  doctor: 'Médico',
+  nurse: 'Enfermero',
+  administrative: 'Administrativo',
+};
+export const isProfessionalCategory = (v: unknown): v is ProfessionalCategory =>
+  typeof v === 'string' && (PROFESSIONAL_CATEGORIES as readonly string[]).includes(v);

@@ -271,7 +271,7 @@ describe('B2 · licencia', () => {
     it('rechaza escrituras con 503 LICENSE_READ_ONLY, sigue sirviendo lecturas y login, y avisa en una cabecera', async () => {
       setLicenseStatusForTests({ valid: false, reason: 'caducada' });
 
-      const write = await asIt(api().post('/api/users')).send({ operatorId: 'NUEVO', name: 'N', role: 'nurse', pin: '1234' });
+      const write = await asIt(api().post('/api/users')).send({ operatorId: 'NUEVO', name: 'N', category: 'nurse', pin: '1234' });
       expect(write.status).toBe(503);
       expect(write.body.code).toBe('LICENSE_READ_ONLY');
       expect(await prisma.user.count({ where: { tenantId: t.tenant.id, operatorId: 'NUEVO' } })).toBe(0);
@@ -290,7 +290,7 @@ describe('B2 · licencia', () => {
     });
 
     it('con la licencia válida las escrituras funcionan', async () => {
-      const write = await asIt(api().post('/api/users')).send({ operatorId: 'OTRO', name: 'N', role: 'nurse', pin: '1234' });
+      const write = await asIt(api().post('/api/users')).send({ operatorId: 'OTRO', name: 'N', category: 'nurse', pin: '1234' });
       expect(write.status).toBe(201);
     });
   });

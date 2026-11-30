@@ -119,7 +119,7 @@ Arranque:
 cd backend; $env:IS_DOCKER='true'; npm run dev
 ```
 
-- El seed con `SEED_DEMO=true` crea datos de demostración: departamento `departamento-it` con contraseña `admin1234`; `IT-ADMIN` y `ENFERMERO-001` con PIN `1234`. **Nunca en producción.**
+- El seed con `SEED_DEMO=true` crea datos de demostración: departamento `departamento-it` con contraseña `admin1234`; SuperAdmin `admin` / `admin1234` y el profesional `ENFERMERO-001` con PIN `1234` (ADR-0018: no hay perfil IT). **Nunca en producción.**
 - `IS_DOCKER=true` omite la comprobación de hardware de `license.key`, que está ligada a otro equipo. La firma y la caducidad de la licencia se siguen comprobando.
 
 **3. Tablet (web):**
@@ -152,7 +152,7 @@ docker compose up -d --build
 Get-Content secrets\first_run_token
 ```
 
-Ese es el token de la configuración inicial (válido 1 hora; ningún secreto se escribe en el log). Abra `https://<IP-del-PC>/setup`, acepte el aviso del certificado autofirmado e introduzca el token para crear el SuperAdmin, la contraseña del departamento de IT y el PIN del perfil IT. Procedimiento completo en la [guía de IT](IT_DEPLOYMENT_GUIDE.md).
+Ese es el token de la configuración inicial (válido 1 hora; ningún secreto se escribe en el log). Abra `https://<IP-del-PC>/setup`, acepte el aviso del certificado autofirmado e introduzca el token para crear el SuperAdmin y la contraseña del departamento por defecto. Procedimiento completo en la [guía de IT](IT_DEPLOYMENT_GUIDE.md).
 
 ---
 

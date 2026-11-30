@@ -1,18 +1,18 @@
 import { useState, useEffect } from 'react';
 import { Check, X } from 'lucide-react';
 import { PIN_MIN_LENGTH, PIN_MAX_LENGTH } from '../../../lib/pin';
-import { ROLES } from '../../../types';
+import { CATEGORY_LABEL, PROFESSIONAL_CATEGORIES } from '../../../lib/professional';
 
 interface UserFormProps {
   departments: { id: string, name: string }[];
-  onSubmit: (payload: { operatorId: string, name: string, role: string, pin: string, tenantId: string }, onSuccess: () => void) => void;
+  onSubmit: (payload: { operatorId: string, name: string, category: string, pin: string, tenantId: string }, onSuccess: () => void) => void;
   onCancel: () => void;
 }
 
 export function UserForm({ departments, onSubmit, onCancel }: UserFormProps) {
   const [newOperatorId, setNewOperatorId] = useState('');
   const [newName, setNewName] = useState('');
-  const [newRole, setNewRole] = useState<string>(ROLES.NURSE);
+  const [newCategory, setNewCategory] = useState<string>('nurse');
   const [newPin, setNewPin] = useState('1234');
   const [newTenantId, setNewTenantId] = useState('');
 
@@ -26,13 +26,13 @@ export function UserForm({ departments, onSubmit, onCancel }: UserFormProps) {
     onSubmit({
       operatorId: newOperatorId,
       name: newName,
-      role: newRole,
+      category: newCategory,
       pin: newPin,
       tenantId: newTenantId
     }, () => {
       setNewOperatorId('');
       setNewName('');
-      setNewRole(ROLES.NURSE);
+      setNewCategory('nurse');
       setNewPin('1234');
       if (departments.length > 0) {
         setNewTenantId(departments[0].id);
@@ -58,12 +58,9 @@ export function UserForm({ departments, onSubmit, onCancel }: UserFormProps) {
           onChange={(e) => setNewName(e.target.value)}
           className="w-full px-4 py-3 bg-surface-bg border border-hairline rounded-md outline-none text-text-primary focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all"
         />
-        <select value={newRole} onChange={(e) => setNewRole(e.target.value)}
+        <select aria-label="Categoría" value={newCategory} onChange={(e) => setNewCategory(e.target.value)}
           className="w-full px-4 py-3 bg-surface-bg border border-hairline rounded-md outline-none text-text-primary focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all">
-          <option value="IT">IT</option>
-          <option value="doctor">Médico</option>
-          <option value="nurse">Enfermería</option>
-          <option value="administrative">Administrativo/a</option>
+          {PROFESSIONAL_CATEGORIES.map(c => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
         </select>
         <input
           type="password" placeholder={`PIN (${PIN_MIN_LENGTH}–${PIN_MAX_LENGTH} dígitos)`} value={newPin} maxLength={PIN_MAX_LENGTH} inputMode="numeric"

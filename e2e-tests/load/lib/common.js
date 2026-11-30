@@ -3,7 +3,7 @@
 //
 // Autenticación (igual que e2e-tests/helpers/session.ts):
 //   departamento (slug + contraseña de demostración) → token de dispositivo y tabletId
-//   IT (IT-ADMIN + PIN de demostración)              → clave del agente y alta del profesional de carga
+//   SuperAdmin de demostración (admin/admin1234)      → clave del agente y alta del profesional de carga
 //   profesional (alta por IT, cambio del PIN inicial) → token de sesión de la tablet
 import http from 'k6/http';
 import crypto from 'k6/crypto';
@@ -15,8 +15,9 @@ export const BASE_URL = __ENV.BASE_URL || 'http://127.0.0.1:3000';
 const WS_URL = BASE_URL.replace(/^http/, 'ws');
 const TENANT_SLUG = __ENV.E2E_TENANT_SLUG || 'departamento-it';
 const TENANT_PASSWORD = __ENV.E2E_TENANT_PASSWORD || 'admin1234';
-const IT_OPERATOR = __ENV.E2E_IT_OPERATOR || 'IT-ADMIN';
-const IT_PIN = __ENV.E2E_IT_PIN || '1234';
+// ADR-0018: administra el SuperAdmin de demostración (no hay perfil IT)
+const SA_USERNAME = __ENV.E2E_SA_USERNAME || 'admin';
+const SA_PASSWORD = __ENV.E2E_SA_PASSWORD || 'admin1234';
 const DATA_DIR = __ENV.DATA_DIR || '/datos';
 const TABLET_POOL = Number(__ENV.LOAD_K6_TABLET_POOL || 20);
 
@@ -66,9 +67,9 @@ export function provision() {
   const prov = { tenantId, tablets };
 
   const it = mustOk(
-    http.post(`${BASE_URL}/api/users/login`, JSON.stringify({ operatorId: IT_OPERATOR, pin: IT_PIN }),
-      { headers: tenantHeaders(prov, ip, Object.assign({ 'X-Device-Token': tablets[0].deviceToken }, JSON_HEADERS)) }),
-    'Login de IT');
+    http.post(`${BASE_URL}/api/superadmin/login`, JSON.stringify({ username: SA_USERNAME, password: SA_PASSWORD }),
+      { headers: Object.assign({ 'X-Forwarded-For': ip }, JSON_HEADERS) }),
+    'Login de SuperAdmin');
   prov.itToken = it.token;
   const itHeaders = tenantHeaders(prov, ip, Object.assign({ Authorization: `Bearer ${it.token}` }, JSON_HEADERS));
 
@@ -78,7 +79,7 @@ export function provision() {
   const operatorId = `LOAD-${Date.now().toString(36)}`;
   const initialPin = '2468';
   const pin = '1357';
-  mustOk(http.post(`${BASE_URL}/api/users`, JSON.stringify({ operatorId, name: 'Profesional de carga', role: 'doctor', pin: initialPin }),
+  mustOk(http.post(`${BASE_URL}/api/users`, JSON.stringify({ operatorId, name: 'Profesional de carga', category: 'doctor', pin: initialPin }),
     { headers: itHeaders }), 'Alta del profesional de carga');
   const first = mustOk(
     http.post(`${BASE_URL}/api/users/login`, JSON.stringify({ operatorId, pin: initialPin }),

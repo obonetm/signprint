@@ -149,7 +149,7 @@ describe('M10 · servicio de auditoría', () => {
       const rows = await logs('SETTING_CHANGED');
       const row = rows.find(r => r.description.includes('printer_name'))!;
       expect(row).toBeDefined();
-      expect(row.operatorId).toBe('IT-1');
+      expect(row.operatorId).toBe('SUPERADMIN:IT-1');
       expect(row.description).not.toContain(value);
       expect(JSON.stringify(rows)).not.toContain(value);
     });
@@ -180,9 +180,9 @@ describe('M10 · servicio de auditoría', () => {
         .set('X-Tenant-Id', t.tenant.id).set('X-Impersonate-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${saToken}`);
       expect(res.status).toBe(200);
 
-      const rows = await logs('IMPERSONATION');
+      // ADR-0018: los «IT» de las otras pruebas también son SuperAdmin; aquí solo cuentan los accesos de esta cuenta
+      const rows = (await logs('IMPERSONATION')).filter(r => r.operatorId === 'SUPERADMIN:Imp');
       expect(rows).toHaveLength(1);
-      expect(rows[0].operatorId).toBe('SUPERADMIN:Imp');
       expect(rows[0].description).toContain('GET /api/settings/agent-key');
       expect(rows[0].description).not.toContain('x=1');
     });

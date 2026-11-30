@@ -15,5 +15,6 @@ export const FRONTEND_URL = process.env.E2E_FRONTEND_URL || BASE_URL;
 
 export const TENANT_SLUG = process.env.E2E_TENANT_SLUG || 'departamento-it';
 export const TENANT_PASSWORD = process.env.E2E_TENANT_PASSWORD || 'admin1234';
-export const IT_OPERATOR = process.env.E2E_IT_OPERATOR || 'IT-ADMIN';
-export const IT_PIN = process.env.E2E_IT_PIN || '1234';
+// ADR-0018: no hay perfiles IT; administra el SuperAdmin de demostración (también dentro del departamento)
+export const SA_USERNAME = process.env.E2E_SA_USERNAME || 'admin';
+export const SA_PASSWORD = process.env.E2E_SA_PASSWORD || 'admin1234';

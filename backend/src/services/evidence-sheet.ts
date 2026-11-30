@@ -1,4 +1,5 @@
 import prisma from '../lib/prisma';
+import { isProfessionalCategory, PROFESSIONAL_CATEGORY_LABEL } from '../constants';
 import type { SignatureElement } from '../types/signature';
 import type { EvidenceDecision } from './evidence-policy';
 import { sha256Hex } from './biometric-binding';
@@ -45,7 +46,8 @@ export interface EvidenceRecord {
   };
   /** Hora del servidor (UTC) al generar el documento firmado. La política de TSA la añade TsaService al enviarlo. */
   serverTime: string;
-  professional: { operatorId: string; name: string | null; role: string | null };
+  /** ADR-0018: category es la etiqueta (Médico, Enfermero, Administrativo) que imprime la hoja. */
+  professional: { operatorId: string; name: string | null; role: string | null; category?: string | null };
   tablet: string;
   /** Una entrada por imagen de firma, en el orden del documento. */
   fields: Array<EvidenceDecision['fields'][number] & { page: number; imageSha256: string }>;
@@ -136,7 +138,7 @@ export interface EvidenceInput {
 export async function buildEvidenceRecord(input: EvidenceInput): Promise<EvidenceRecord> {
   const [tenant, user, lastLink, notice] = await Promise.all([
     prisma.tenant.findUnique({ where: { id: input.tenantId }, select: { name: true } }),
-    prisma.user.findFirst({ where: { tenantId: input.tenantId, operatorId: input.operatorId }, select: { name: true, role: true } }),
+    prisma.user.findFirst({ where: { tenantId: input.tenantId, operatorId: input.operatorId }, select: { name: true, role: true, category: true } }),
     prisma.auditLog.findFirst({
       where: { tenantId: input.tenantId, chainSeq: { not: null }, hash: { not: null } },
       orderBy: { chainSeq: 'desc' },
@@ -163,7 +165,10 @@ export async function buildEvidenceRecord(input: EvidenceInput): Promise<Evidenc
       originPc: input.originPc,
     },
     serverTime: (input.now ?? new Date()).toISOString(),
-    professional: { operatorId: input.operatorId, name: user?.name ?? null, role: user?.role ?? null },
+    professional: {
+      operatorId: input.operatorId, name: user?.name ?? null, role: user?.role ?? null,
+      category: isProfessionalCategory(user?.category) ? PROFESSIONAL_CATEGORY_LABEL[user.category] : null,
+    },
     tablet: input.tabletId,
     fields: input.decision.fields.map((f, i) => ({
       ...f,

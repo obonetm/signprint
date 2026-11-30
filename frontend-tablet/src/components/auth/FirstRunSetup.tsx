@@ -6,7 +6,6 @@ import { apiErrorMessage } from '../../lib/api-error';
 /** Igual que backend/src/constants.ts */
 const SUPERADMIN_PASSWORD_MIN_LENGTH = 12;
 const TENANT_PASSWORD_MIN_LENGTH = 10;
-const PIN_PATTERN = /^\d{4,8}$/;
 const USERNAME_PATTERN = /^[A-Za-z0-9._-]{3,64}$/;
 
 interface FirstRunSetupProps {
@@ -21,12 +20,12 @@ const inputClass =
 
 /**
  * T-09.1: configuración inicial de la instalación. Pide el token de `secrets/first_run_token` y crea el SuperAdmin,
- * la contraseña del departamento por defecto y el PIN del perfil IT. Ningún valor se guarda en el navegador.
+ * la contraseña del departamento por defecto (ADR-0018: no hay perfil IT). Ningún valor se guarda en el navegador.
  */
 export const FirstRunSetup: React.FC<FirstRunSetupProps> = ({ onDone }) => {
   const [status, setStatus] = useState<Status>('loading');
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
-  const [form, setForm] = useState({ token: '', username: '', password: '', passwordRepeat: '', tenantPassword: '', itPin: '' });
+  const [form, setForm] = useState({ token: '', username: '', password: '', passwordRepeat: '', tenantPassword: '' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -47,7 +46,6 @@ export const FirstRunSetup: React.FC<FirstRunSetupProps> = ({ onDone }) => {
     if (form.password !== form.passwordRepeat) return 'Las dos contraseñas del SuperAdmin no coinciden.';
     if (form.tenantPassword.length < TENANT_PASSWORD_MIN_LENGTH) return `La contraseña del departamento debe tener al menos ${TENANT_PASSWORD_MIN_LENGTH} caracteres.`;
     if (form.tenantPassword === form.password) return 'La contraseña del departamento no puede ser la del SuperAdmin.';
-    if (!PIN_PATTERN.test(form.itPin)) return 'El PIN del perfil IT debe tener entre 4 y 8 dígitos.';
     return null;
   };
 
@@ -59,9 +57,9 @@ export const FirstRunSetup: React.FC<FirstRunSetupProps> = ({ onDone }) => {
     setBusy(true);
     try {
       await publicApi.post('/api/setup', {
-        token: form.token.trim(), username: form.username, password: form.password, tenantPassword: form.tenantPassword, itPin: form.itPin,
+        token: form.token.trim(), username: form.username, password: form.password, tenantPassword: form.tenantPassword,
       });
-      setForm({ token: '', username: '', password: '', passwordRepeat: '', tenantPassword: '', itPin: '' });
+      setForm({ token: '', username: '', password: '', passwordRepeat: '', tenantPassword: '' });
       setStatus('done');
     } catch (err: unknown) {
       const httpStatus = (err as { response?: { status?: number } })?.response?.status;
@@ -132,9 +130,6 @@ export const FirstRunSetup: React.FC<FirstRunSetupProps> = ({ onDone }) => {
         <legend className="text-sm font-semibold text-text-primary">Departamento de IT</legend>
         <label className="block text-sm font-medium text-text-secondary">Contraseña del departamento (mínimo {TENANT_PASSWORD_MIN_LENGTH} caracteres)
           <input type="password" required value={form.tenantPassword} onChange={set('tenantPassword')} className={`mt-1 ${inputClass}`} autoComplete="new-password" />
-        </label>
-        <label className="block text-sm font-medium text-text-secondary">PIN del perfil IT (4 a 8 dígitos)
-          <input type="password" inputMode="numeric" required value={form.itPin} onChange={set('itPin')} className={`mt-1 ${inputClass}`} autoComplete="new-password" />
         </label>
       </fieldset>
       {error && (

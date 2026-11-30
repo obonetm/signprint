@@ -119,7 +119,7 @@ export const EXAMPLE_VALUES: Readonly<Record<string, string>> = {
 /** Variables cuyo valor nunca se escribe en un mensaje de error. */
 export const SECRET_VARIABLES: ReadonlySet<string> = new Set([
   'JWT_SECRET', 'SUPERADMIN_JWT_SECRET', 'CRYPTO_SECRET', 'ENGINE_API_KEY',
-  'DEFAULT_TENANT_PASSWORD', 'INITIAL_IT_PIN', 'SUPERADMIN_INITIAL_PASSWORD',
+  'DEFAULT_TENANT_PASSWORD', 'SUPERADMIN_INITIAL_PASSWORD',
   'REDIS_URL', // puede llevar la contraseña de Redis
 ]);
 
@@ -187,7 +187,6 @@ export const envSchema = z.object({
   REDIS_URL: optional(z.string().regex(/^rediss?:\/\/\S+$/, 'use redis://host:6379 o rediss://host:6379')),
   // Credenciales iniciales (solo la siembra)
   DEFAULT_TENANT_PASSWORD: text,
-  INITIAL_IT_PIN: text,               // se valida al sembrar (4 a 8 dígitos)
   SUPERADMIN_USERNAME: text,
   SUPERADMIN_INITIAL_PASSWORD: text,
 });
@@ -348,7 +347,6 @@ export function createConfig(getEnv: () => NodeJS.ProcessEnv) {
 
     // Credenciales iniciales (solo la siembra; quien las usa descarta las vacías)
     get defaultTenantPassword(): string | undefined { return raw('DEFAULT_TENANT_PASSWORD'); },
-    get initialItPin(): string | undefined { return raw('INITIAL_IT_PIN'); },
     get superadminUsername(): string | undefined { return raw('SUPERADMIN_USERNAME'); },
     get superadminInitialPassword(): string | undefined { return raw('SUPERADMIN_INITIAL_PASSWORD'); },
   };

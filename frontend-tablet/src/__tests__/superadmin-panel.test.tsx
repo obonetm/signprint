@@ -75,14 +75,14 @@ describe('Verificación en dos pasos de SuperAdmin', () => {
     expect(await screen.findByText('abcd-efgh')).toBeTruthy();
   });
 
-  it('IT sigue con sus rutas y el PIN', async () => {
+  it('ADR-0018: sin cuenta indicada es la del SuperAdmin (ya no hay perfiles IT de departamento)', async () => {
     vi.spyOn(api, 'get').mockResolvedValue({ data: { enabled: true, enabledAt: null, backupCodesLeft: 8, required: false } });
     const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { backupCodes: ['a'] } });
     render(<TwoFactorSettings />);
-    fireEvent.change(await screen.findByLabelText('PIN'), { target: { value: '1234' } });
+    fireEvent.change(await screen.findByLabelText('Contraseña'), { target: { value: 'secreta-larga-123' } });
     fireEvent.change(screen.getByLabelText('Código actual'), { target: { value: '123456' } });
     fireEvent.click(screen.getByText('Nuevos códigos de respaldo'));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/users/me/totp/backup-codes', { pin: '1234', code: '123456' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/superadmin/me/totp/backup-codes', { password: 'secreta-larga-123', code: '123456' }));
   });
 
   it('el panel abre «Seguridad» si la 2FA es obligatoria y la cuenta no la tiene', async () => {

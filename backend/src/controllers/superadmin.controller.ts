@@ -43,9 +43,10 @@ export const loginSuperAdmin = async (req: Request, res: Response): Promise<void
     // Sin departamento propio: se registra en el departamento por defecto con prefijo SUPERADMIN:
     const attempted = `SUPERADMIN:${String(username)}`;
 
-    if (!admin) {
+    // ADR-0018: una cuenta desactivada responde como una inexistente
+    if (!admin || !admin.isActive) {
       await burnDummyHash(String(password));
-      await auditGlobal({ eventType: 'LOGIN_FAILED', operatorId: attempted, description: 'Login de SuperAdmin fallido: usuario inexistente.' });
+      await auditGlobal({ eventType: 'LOGIN_FAILED', operatorId: attempted, description: admin ? 'Login de SuperAdmin fallido: cuenta desactivada.' : 'Login de SuperAdmin fallido: usuario inexistente.' });
       res.status(401).json({ error: 'Credenciales inválidas' });
       return;
     }

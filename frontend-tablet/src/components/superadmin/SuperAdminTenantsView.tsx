@@ -241,7 +241,7 @@ Escriba su código (${t.slug}) para confirmar:`,
                   onClick={() => handleImpersonate(t.id, t.name)}
                   className="flex-1 flex items-center justify-center gap-2 bg-brand-50 hover:bg-brand-100 text-brand-600 py-2 rounded-xl font-medium transition-colors"
                 >
-                  Gestionar <ArrowRight size={16} />
+                  Administrar <ArrowRight size={16} />
                 </button>
                 <button
                   type="button"

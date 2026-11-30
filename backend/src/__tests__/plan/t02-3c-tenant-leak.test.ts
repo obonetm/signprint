@@ -121,7 +121,11 @@ describe('T-02.3c · ninguna ruta devuelve ni cambia datos de otro departamento'
     expect(routes.some(r => r.path.startsWith('/api/superadmin'))).toBe(true);
   });
 
-  it('como IT de A (sesión), ninguna ruta devuelve datos de B ni cambia sus filas', async () => {
+  // ADR-0018: la administración de A la hace el SuperAdmin (los «IT» de las pruebas). Sus rutas globales (panel, alta y
+  // baja de departamentos, usuarios de todos los departamentos) ven B por diseño y no entran en el barrido del departamento.
+  const GLOBAL_BY_DESIGN = /^\/api\/(superadmin|tenants|global-users)(\/|$)/;
+
+  it('administrando A (sesión de SuperAdmin con el departamento A), ninguna ruta del departamento devuelve datos de B ni cambia sus filas', async () => {
     const before = await fingerprintB();
     const leaks: string[] = [];
     let checked = 0;
@@ -132,6 +136,7 @@ describe('T-02.3c · ninguna ruta devuelve ni cambia datos de otro departamento'
       return r.method === 'get' || r.method === 'delete' ? req : req.send({});
     };
     for (const r of routes) {
+      if (GLOBAL_BY_DESIGN.test(r.path)) continue;
       const path = concrete(r.path);
       let res = await call(r, path);
       // El propio barrido cierra la sesión (logout, cambio de PIN...): se vuelve a entrar y se repite

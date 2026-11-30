@@ -13,7 +13,7 @@ describe('C4 · aislamiento entre departamentos', () => {
   let a: Awaited<ReturnType<typeof makeTenant>>;        // departamento "cliente" A
   let b: Awaited<ReturnType<typeof makeTenant>>;        // departamento víctima B
   let root: Awaited<ReturnType<typeof makeTenant>>;     // departamento por defecto (IT global)
-  let itA: string; let itRoot: string; let nurseB: Awaited<ReturnType<typeof makeUser>>; let itB: Awaited<ReturnType<typeof makeUser>>;
+  let itA: string; let itRoot: string; let nurseB: Awaited<ReturnType<typeof makeUser>>;
   let saToken: string;
 
   beforeAll(async () => {
@@ -22,7 +22,7 @@ describe('C4 · aislamiento entre departamentos', () => {
     root = await makeTenant({ slug: DEFAULT_TENANT_SLUG });
     await makeUser(a.tenant.id, 'IT', { operatorId: 'A-IT', pin: '1111' });
     await makeUser(a.tenant.id, 'nurse', { operatorId: 'A-ENF', pin: '3333' });
-    itB = await makeUser(b.tenant.id, 'IT', { operatorId: 'B-IT', pin: '9999' });
+    await makeUser(b.tenant.id, 'IT', { operatorId: 'B-IT', pin: '9999' });
     nurseB = await makeUser(b.tenant.id, 'nurse', { operatorId: 'B-ENF', pin: '4821' });
     await makeUser(root.tenant.id, 'IT', { operatorId: 'ROOT-IT', pin: '2222' });
     itA = await sessionFor(a.tenant, a.password, 'A-IT', '1111');
@@ -63,10 +63,11 @@ describe('C4 · aislamiento entre departamentos', () => {
       expect((await prisma.user.findUniqueOrThrow({ where: { id: target.user.id } })).tenantId).toBe(a.tenant.id);
     });
 
-    it('no se puede borrar el último perfil IT del departamento', async () => {
-      const onlyIt = await prisma.user.findFirstOrThrow({ where: { tenantId: a.tenant.id, operatorId: 'A-IT' } });
-      const res = await asA(api().delete(`/api/users/${onlyIt.id}`));
-      expect(res.status).toBe(400);
+    it('ADR-0018: un perfil IT antiguo (desactivado) no se puede editar ni reactivar desde la administración', async () => {
+      const legacy = await prisma.user.create({ data: { tenantId: a.tenant.id, operatorId: 'A-IT-VIEJO', name: 'IT', role: 'IT', isActive: false, pin: await bcrypt.hash('1234', 4) } });
+      const res = await asA(api().put(`/api/users/${legacy.id}`)).send({ name: 'reactivado', pin: '5678' });
+      expect(res.status).toBe(404);
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: legacy.id } })).isActive).toBe(false);
     });
   });
 
@@ -81,15 +82,17 @@ describe('C4 · aislamiento entre departamentos', () => {
       ['DELETE /api/global-users/:id', r => r.delete(`/api/global-users/${nurseB.user.id}`)],
     ];
 
-    it.each(globalCalls)('un IT de un departamento cualquiera recibe 403 en %s', async (_name, call) => {
-      const res = await call(api()).set('X-Tenant-Id', a.tenant.id).set('Authorization', `Bearer ${itA}`);
+    // ADR-0018: los «IT» de las pruebas son SuperAdmin (administran todo); el caso a comprobar es un profesional
+    it.each(globalCalls)('un profesional de un departamento cualquiera recibe 403 en %s', async (_name, call) => {
+      const nurse = await sessionFor(a.tenant, a.password, 'A-ENF', '3333');
+      const res = await call(api()).set('X-Tenant-Id', a.tenant.id).set('Authorization', `Bearer ${nurse}`);
       expect(res.status).toBe(403);
     });
 
     it('B no ha sido modificado ni borrado tras los intentos', async () => {
       const t = await prisma.tenant.findUniqueOrThrow({ where: { id: b.tenant.id } });
       expect(t.name).not.toContain('modificado');
-      expect(await prisma.user.count({ where: { tenantId: b.tenant.id } })).toBe(2);
+      expect(await prisma.user.count({ where: { tenantId: b.tenant.id } })).toBe(1); // ADR-0018: solo el profesional (el «IT» es SuperAdmin)
       expect(await prisma.tenant.count({ where: { slug: 'tmp-c' } })).toBe(0);
     });
 
@@ -107,7 +110,7 @@ describe('C4 · aislamiento entre departamentos', () => {
     });
 
     it('un SuperAdmin borrado deja de tener acceso aunque su token no haya caducado', async () => {
-      await prisma.superAdmin.deleteMany();
+      await prisma.superAdmin.deleteMany({ where: { username: 'sa' } });
       const t = await api().get('/api/tenants').set('Authorization', `Bearer ${saToken}`);
       expect(t.status).toBe(401);
     });
@@ -122,11 +125,11 @@ describe('C4 · aislamiento entre departamentos', () => {
   describe('red de seguridad de Prisma (tenant-filter) y RLS de PostgreSQL (ADR-0011)', () => {
     it('dentro del contexto de A, un id de B se comporta como inexistente en findUnique/update/delete', async () => {
       await runAsTenant(a.tenant.id, async () => {
-        expect(await appPrisma.user.findUnique({ where: { id: itB.user.id } })).toBeNull();
-        await expect(appPrisma.user.update({ where: { id: itB.user.id }, data: { name: 'hack' } })).rejects.toThrow();
-        await expect(appPrisma.user.delete({ where: { id: itB.user.id } })).rejects.toThrow();
+        expect(await appPrisma.user.findUnique({ where: { id: nurseB.user.id } })).toBeNull();
+        await expect(appPrisma.user.update({ where: { id: nurseB.user.id }, data: { name: 'hack' } })).rejects.toThrow();
+        await expect(appPrisma.user.delete({ where: { id: nurseB.user.id } })).rejects.toThrow();
       });
-      const row = await prisma.user.findUniqueOrThrow({ where: { id: itB.user.id } });
+      const row = await prisma.user.findUniqueOrThrow({ where: { id: nurseB.user.id } });
       expect(row.name).not.toBe('hack');
     });
 
@@ -142,13 +145,13 @@ describe('C4 · aislamiento entre departamentos', () => {
 
     it('con el contexto de su propio departamento las operaciones funcionan', async () => {
       await runAsTenant(b.tenant.id, async () => {
-        const updated = await appPrisma.user.update({ where: { id: itB.user.id }, data: { name: 'B IT renombrado' } });
-        expect(updated.name).toBe('B IT renombrado');
+        const updated = await appPrisma.user.update({ where: { id: nurseB.user.id }, data: { name: 'B ENF renombrado' } });
+        expect(updated.name).toBe('B ENF renombrado');
       });
     });
 
     it('sin contexto la consulta se rechaza (antes no se restringía)', async () => {
-      await expect(appPrisma.user.findUnique({ where: { id: itB.user.id } })).rejects.toBeInstanceOf(MissingDbContextError);
+      await expect(appPrisma.user.findUnique({ where: { id: nurseB.user.id } })).rejects.toBeInstanceOf(MissingDbContextError);
     });
 
     it('en una operación global (app_superadmin) se ven todos los departamentos', async () => {

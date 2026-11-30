@@ -1,12 +1,12 @@
 import { test as setup, expect } from '@playwright/test';
 import path from 'path';
 import { ensureE2ECustodyKey, ensureE2ETemplate } from '../helpers/session';
-import { API_BASE, FRONTEND_URL, IT_OPERATOR, IT_PIN, TENANT_PASSWORD, TENANT_SLUG } from '../helpers/env';
+import { API_BASE, FRONTEND_URL, SA_PASSWORD, SA_USERNAME, TENANT_PASSWORD, TENANT_SLUG } from '../helpers/env';
 
 const authFile = path.join(__dirname, '../playwright/.auth/it.json');
 
 // T-09.3: @smoke porque las pruebas de humo dependen de esta sesión (proyecto `setup`)
-setup('Autenticación Global del Administrador IT', { tag: '@smoke' }, async ({ page, request }) => {
+setup('Autenticación del SuperAdmin administrando el departamento (ADR-0018)', { tag: '@smoke' }, async ({ page, request }) => {
   // 1. En lugar de usar la UI, podemos hacer login vía API para ser más rápidos
   // 1. Department Login (Tenant)
   const tenantRes = await request.post(`${API_BASE}/api/tenants/login`, {
@@ -19,11 +19,8 @@ setup('Autenticación Global del Administrador IT', { tag: '@smoke' }, async ({ 
   expect(tenantRes.ok()).toBeTruthy();
   const tenantData = await tenantRes.json();
 
-  // 2. User Login (perfil IT de demostración)
-  const userRes = await request.post(`${API_BASE}/api/users/login`, {
-    data: { operatorId: IT_OPERATOR, pin: IT_PIN },
-    headers: { 'X-Tenant-Id': tenantData.id, 'X-Device-Token': tenantData.deviceToken }
-  });
+  // 2. SuperAdmin de demostración: administra el departamento con su token (ADR-0018: no hay perfil IT)
+  const userRes = await request.post(`${API_BASE}/api/superadmin/login`, { data: { username: SA_USERNAME, password: SA_PASSWORD } });
 
   if (!userRes.ok()) {
     console.error('Error in user login:', await userRes.text());
@@ -38,7 +35,7 @@ setup('Autenticación Global del Administrador IT', { tag: '@smoke' }, async ({ 
     localStorage.setItem('device_token', tenantData.deviceToken);
     localStorage.setItem('current_tenant_id', tenantData.id);
     localStorage.setItem('current_tenant_name', tenantData.name);
-    localStorage.setItem('current_operator_id', userData.user.operatorId);
+    localStorage.setItem('current_operator_id', 'superadmin');
     localStorage.setItem('current_operator_role', userData.user.role);
     localStorage.setItem('current_operator_name', userData.user.name);
     localStorage.setItem('auth_token', token);

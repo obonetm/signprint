@@ -80,7 +80,7 @@ describe('L8 · impresión configurable con CUPS_SERVER', () => {
 describe('L9 · perfil global y subidas', () => {
   let root: Awaited<ReturnType<typeof makeTenant>>;
   let other: Awaited<ReturnType<typeof makeTenant>>;
-  let itRoot: string; let itOther: string; let nurseRoot: string; let saToken: string;
+  let itRoot: string; let nurseRoot: string; let saToken: string;
   const pendingDir = (tenantId: string) => path.join(process.cwd(), 'uploads', tenantId, 'pending');
   const pendingFiles = (tenantId: string) => (fs.existsSync(pendingDir(tenantId)) ? fs.readdirSync(pendingDir(tenantId)) : []);
 
@@ -94,7 +94,6 @@ describe('L9 · perfil global y subidas', () => {
     await makeUser(other.tenant.id, 'IT', { operatorId: 'OTHER-IT-L9', pin: '1111' });
     itRoot = await sessionFor(root.tenant, root.password, 'ROOT-IT-L9', '2222');
     nurseRoot = await sessionFor(root.tenant, root.password, 'ROOT-ENF-L9', '3333');
-    itOther = await sessionFor(other.tenant, other.password, 'OTHER-IT-L9', '1111');
     const sa = await prisma.superAdmin.create({ data: { username: 'sa-l9', name: 'Root L9', password: await bcrypt.hash('x', 4) } });
     saToken = jwt.sign({ userId: sa.id, role: 'SUPERADMIN', name: 'Root L9' }, process.env.SUPERADMIN_JWT_SECRET!, {
       issuer: 'clinicsign-auth', audience: 'clinicsign-tablet', expiresIn: '1h',
@@ -110,8 +109,10 @@ describe('L9 · perfil global y subidas', () => {
     api().put('/api/settings/tenant-profile').set('X-Tenant-Id', tenantId).set('Authorization', `Bearer ${token}`).send({ name });
 
   describe('perfil global (PUT /api/settings/tenant-profile)', () => {
-    it('el IT de otro departamento recibe 403 y el perfil no cambia', async () => {
-      const res = await putProfile(other.tenant.id, itOther, 'Hospital pirata');
+    it('un profesional de otro departamento recibe 403 y el perfil no cambia (ADR-0018: no hay IT de departamento)', async () => {
+      await makeUser(other.tenant.id, 'nurse', { operatorId: 'OTHER-ENF-L9', pin: '4444' });
+      const nurseOther = await sessionFor(other.tenant, other.password, 'OTHER-ENF-L9', '4444');
+      const res = await putProfile(other.tenant.id, nurseOther, 'Hospital pirata');
       expect(res.status).toBe(403);
       expect((await globalName())?.value).not.toBe('Hospital pirata');
     });
@@ -125,7 +126,7 @@ describe('L9 · perfil global y subidas', () => {
       expect(res.status).toBe(200);
       expect((await globalName())?.value).toBe('Hospital Central');
       const log = await prisma.auditLog.findFirst({ where: { tenantId: root.tenant.id, eventType: 'SETTING_CHANGED' }, orderBy: { chainSeq: 'desc' } });
-      expect(log).toMatchObject({ operatorId: 'ROOT-IT-L9', description: expect.stringContaining('global_center_name') });
+      expect(log).toMatchObject({ operatorId: 'SUPERADMIN:ROOT-IT-L9', description: expect.stringContaining('global_center_name') });
     });
 
     it('el SuperAdmin lo edita (impersonando cualquier departamento) y se audita como SUPERADMIN', async () => {
@@ -137,10 +138,11 @@ describe('L9 · perfil global y subidas', () => {
       expect(log?.operatorId).toBe('SUPERADMIN:Root L9');
     });
 
-    it('tras cerrar sesión, el token del IT global deja de valer también aquí (tokenVersion)', async () => {
+    it('ADR-0018: una cuenta SuperAdmin desactivada deja de poder editarlo con la sesión que tenía abierta', async () => {
       const token = await sessionFor(root.tenant, root.password, 'ROOT-IT-L9', '2222');
-      expect((await api().post('/api/users/logout').set('X-Tenant-Id', root.tenant.id).set('Authorization', `Bearer ${token}`)).status).toBe(204);
-      expect((await putProfile(root.tenant.id, token, 'Tras logout')).status).toBe(401);
+      await prisma.superAdmin.update({ where: { username: 'ROOT-IT-L9' }, data: { isActive: false } });
+      expect((await putProfile(root.tenant.id, token, 'Tras desactivar')).status).toBe(401);
+      await prisma.superAdmin.update({ where: { username: 'ROOT-IT-L9' }, data: { isActive: true } });
       itRoot = await sessionFor(root.tenant, root.password, 'ROOT-IT-L9', '2222');
     });
   });

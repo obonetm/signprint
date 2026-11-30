@@ -269,7 +269,12 @@ model User {
   tenantId   String   @db.Uuid
   operatorId String
   name       String
-  role       String   @default("nurse")
+  /// ADR-0018: «professional» (todos firman). «IT» solo queda en perfiles antiguos desactivados (migración 0010)
+  role       String   @default("professional")
+  /// ADR-0018: médico, enfermero o administrativo (doctor | nurse | administrative). Informativa: no da permisos
+  category   String   @default("nurse")
+  /// ADR-0018: una cuenta desactivada no puede entrar ni aparece en las listas
+  isActive   Boolean  @default(true)
   pin        String   @default("1234")
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
 
@@ -379,6 +384,8 @@ model SuperAdmin {
   username  String   @unique
   password  String
   name      String
+  /// ADR-0018: varias cuentas, todas iguales; una desactivada no puede entrar
+  isActive  Boolean  @default(true)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
   failedAttempts Int       @default(0)

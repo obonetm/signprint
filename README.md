@@ -62,7 +62,7 @@ docker compose up -d --build
 
 - Defina `PUBLIC_BASE_URL` en `.env` (lo usa el instalador del agente Windows).
 - Cargue el certificado de sello del hospital (uno solo para todos los departamentos) en el panel de SuperAdmin → «Certificado de sello», o el del motor en `volumes/engine-cert`. **Sin certificado el sistema no sella**: nunca devuelve un PDF sin firma.
-- Haga la configuración inicial en `https://<servidor>/setup` con el token de `secrets/first_run_token` (válido 1 hora; `./scripts/first-run-token.sh --renew` genera otro): ahí se crean el SuperAdmin, la contraseña del departamento de IT y el PIN del perfil IT. Ningún secreto inicial se escribe en el log.
+- Haga la configuración inicial en `https://<servidor>/setup` con el token de `secrets/first_run_token` (válido 1 hora; `./scripts/first-run-token.sh --renew` genera otro): ahí se crean el SuperAdmin y la contraseña del departamento por defecto. No hay perfiles IT en los departamentos: los administra el SuperAdmin (ADR-0018), que puede dar de alta una cuenta por técnico. Ningún secreto inicial se escribe en el log.
 - Haga copia de `volumes/` (BD y PDF) y, por separado, de `secrets/`. El WAL de la BD se archiva de forma continua en `volumes/pgbackrest` (`PGBACKREST_REPO_PATH`, mejor en otro disco o la NAS). `volumes/keys` solo guarda claves públicas: la privada biométrica la tienen los custodios (guía de IT, «Custodia de la clave biométrica»).
 
 Todo lo de operación (red, egress, copias, agentes, certificados, auditoría, actualizaciones) está en la [guía de despliegue para IT](docs/IT_DEPLOYMENT_GUIDE.md).

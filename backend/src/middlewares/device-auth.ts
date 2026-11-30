@@ -60,15 +60,17 @@ export async function requireDeviceOrUser(req: Request, res: Response, next: Nex
       // Una sesión cerrada en el servidor (logout o cambio de PIN) ya no cuenta (M5-b). Aquí no se aplican las
       // reglas de PIN pendiente o 2FA: estas rutas (listar operadores, login) son las que permiten resolverlas.
       // Express 4 no captura rechazos de middlewares async: un fallo de BD se trata como no autorizado
-      const user = await prisma.user.findFirst({ where: { id: decoded.userId, tenantId: tenant.id }, select: { tokenVersion: true } }).catch(() => null);
-      if (user && sessionStillOpen(decoded, user)) {
+      const user = await prisma.user.findFirst({ where: { id: decoded.userId, tenantId: tenant.id }, select: { tokenVersion: true, isActive: true } }).catch(() => null);
+      if (user && user.isActive && sessionStillOpen(decoded, user)) {
         res.locals.authKind = 'user';
         next();
         return;
       }
     }
 
-    if (req.headers['x-impersonate-tenant-id'] === tenant.id) {
+    // ADR-0018: el SuperAdmin que administra el departamento (la cabecera de suplantación, si va, debe coincidir)
+    const impersonate = req.headers['x-impersonate-tenant-id'];
+    if (impersonate === undefined || impersonate === tenant.id) {
       const sa = verifySuperAdminToken(token);
       if (sa) {
         // Fase 6: antes bastaba la firma; ahora la cuenta debe existir y cumplir las mismas reglas que al impersonar

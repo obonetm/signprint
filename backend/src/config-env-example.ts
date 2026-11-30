@@ -198,7 +198,6 @@ const LAYOUT: LayoutItem[] = [
   "# Credenciales iniciales (opcionales, para instalaciones automatizadas). Vacías = se eligen en https://<servidor>/setup",
   "# con el token de secrets/first_run_token; nunca se escriben en el log. Con SUPERADMIN_INITIAL_PASSWORD no hay /setup.",
   v('DEFAULT_TENANT_PASSWORD'),
-  v('INITIAL_IT_PIN'),
   v('SUPERADMIN_USERNAME'),
   v('SUPERADMIN_INITIAL_PASSWORD'),
   "",

@@ -10,8 +10,9 @@ import { generateKeyPairSync } from 'node:crypto';
 const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:3000';
 const TENANT_SLUG = process.env.E2E_TENANT_SLUG || 'departamento-it';
 const TENANT_PASSWORD = process.env.E2E_TENANT_PASSWORD || 'admin1234';
-const IT_OPERATOR = process.env.E2E_IT_OPERATOR || 'IT-ADMIN';
-const IT_PIN = process.env.E2E_IT_PIN || '1234';
+// ADR-0018: administra el SuperAdmin de demostración (no hay perfil IT)
+const SA_USERNAME = process.env.E2E_SA_USERNAME || 'admin';
+const SA_PASSWORD = process.env.E2E_SA_PASSWORD || 'admin1234';
 
 async function call(method, path, { headers = {}, body } = {}) {
   const res = await fetch(`${BASE_URL}${path}`, {
@@ -25,10 +26,7 @@ async function call(method, path, { headers = {}, body } = {}) {
 }
 
 const tenant = await call('POST', '/api/tenants/login', { body: { slug: TENANT_SLUG, password: TENANT_PASSWORD } });
-const it = await call('POST', '/api/users/login', {
-  headers: { 'X-Tenant-Id': tenant.id, 'X-Device-Token': tenant.deviceToken },
-  body: { operatorId: IT_OPERATOR, pin: IT_PIN },
-});
+const it = await call('POST', '/api/superadmin/login', { body: { username: SA_USERNAME, password: SA_PASSWORD } });
 const auth = { 'X-Tenant-Id': tenant.id, Authorization: `Bearer ${it.token}` };
 
 const status = await call('GET', '/api/settings/biometric-key', { headers: auth });

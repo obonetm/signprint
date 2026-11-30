@@ -88,11 +88,11 @@ describe('Plantillas globales', () => {
     expect(fs.readFileSync(path.join(UPLOADS, copy.basePdfPath!))).toEqual(MINIMAL_PDF);
   });
 
-  it('solo IT importa y solo SuperAdmin publica', async () => {
+  it('solo la administración importa y solo el SuperAdmin publica; un profesional, ninguna de las dos', async () => {
     const published = await prisma.globalTemplate.findFirstOrThrow({ where: { name: 'Consentimiento quirúrgico' } });
     expect((await asTarget(api().post('/api/templates/import-global'), target.doctorToken).send({ globalTemplateId: published.id })).status).toBe(403);
     expect((await asTarget(api().get('/api/templates/global'), target.doctorToken)).status).toBe(403);
-    expect((await asTarget(api().post('/api/superadmin/templates')).send(source)).status).toBe(401);
+    expect((await asTarget(api().post('/api/superadmin/templates'), target.doctorToken).send(source)).status).toBe(401);
     expect((await api().get('/api/superadmin/templates')).status).toBe(401);
   });
 

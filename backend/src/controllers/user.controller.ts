@@ -6,7 +6,7 @@ import { JWT_SECRET } from '../config';
 import { UserService } from '../services/user.service';
 import { sendError } from '../errors';
 import { audit } from '../services/audit.service';
-import { isValidPin, PIN_RULE_MESSAGE } from '../constants';
+import { isValidPin, PIN_RULE_MESSAGE, ROLES } from '../constants';
 import { burnDummyHash, lockRemainingMs, recordFailure, recordSuccess, respondLocked } from '../services/login-guard.service';
 import { logger } from '../lib/logger';
 import { checkSecondFactor } from '../services/two-factor.service';
@@ -77,9 +77,10 @@ export async function loginUser(req: Request, res: Response): Promise<void> {
     // En un login fallido no hay token: el operador registrado es el identificador que se intentó
     const attempted = String(operatorId);
 
-    if (!user) {
+    // ADR-0018: un perfil desactivado (los IT anteriores) responde como uno inexistente
+    if (!user || !user.isActive || user.role !== ROLES.PROFESSIONAL) {
       await burnDummyHash(String(pin)); // mismo coste que un usuario real: no revela qué cuentas existen
-      await audit({ tenantId: tenantId!, eventType: 'LOGIN_FAILED', operatorId: attempted, description: 'Login fallido: profesional inexistente.' });
+      await audit({ tenantId: tenantId!, eventType: 'LOGIN_FAILED', operatorId: attempted, description: user ? 'Login fallido: profesional desactivado.' : 'Login fallido: profesional inexistente.' });
       res.status(401).json({ error: 'Credenciales inválidas' });
       return;
     }
@@ -131,7 +132,7 @@ export async function loginUser(req: Request, res: Response): Promise<void> {
     }
 
     await recordSuccess('user', user);
-    await audit({ tenantId: tenantId!, eventType: 'LOGIN_OK', operatorId: user.operatorId, description: `Inicio de sesión (rol ${user.role}).` });
+    await audit({ tenantId: tenantId!, eventType: 'LOGIN_OK', operatorId: user.operatorId, description: `Inicio de sesión (${user.category}).` });
     if (usedBackupCode) {
       await audit({ tenantId: tenantId!, eventType: 'LOGIN_OK', operatorId: user.operatorId, description: 'Se ha usado un código de respaldo de la verificación en dos pasos.' });
     }
@@ -139,7 +140,7 @@ export async function loginUser(req: Request, res: Response): Promise<void> {
     const token = signUserToken(user, tenantId!);
 
     // H-1: con mustChangeSecret el token solo sirve para cambiar el PIN o cerrar sesión (checkRole lo impone)
-    res.json({ token, user: { id: user.id, operatorId: user.operatorId, name: user.name, role: user.role }, mustChangeSecret: user.mustChangeSecret });
+    res.json({ token, user: { id: user.id, operatorId: user.operatorId, name: user.name, role: user.role, category: user.category }, mustChangeSecret: user.mustChangeSecret });
   } catch (error: unknown) {
     logger.error({ err: error }, '[User] Error en loginUser');
     sendError(res, error, 'Error interno en el login');
@@ -223,16 +224,16 @@ export async function changeOwnPin(req: Request, res: Response): Promise<void> {
 
 // POST /api/users
 export async function createUser(req: Request, res: Response): Promise<void> {
-  const { operatorId, name, role, pin } = req.body;
+  const { operatorId, name, category, pin } = req.body;
 
-  if (!operatorId || !name || !role) {
+  if (!operatorId || !name || !category) {
     res.status(400).json({ error: 'Faltan campos obligatorios' });
     return;
   }
 
   try {
     const tenantId = req.tenantId!;
-    const user = await UserService.createUser({ tenantId, operatorId, name, role, pin });
+    const user = await UserService.createUser({ tenantId, operatorId, name, category, pin });
     res.status(201).json(user);
   } catch (error: unknown) {
     sendError(res, error, 'Error al crear el profesional');
@@ -242,10 +243,10 @@ export async function createUser(req: Request, res: Response): Promise<void> {
 // PUT /api/users/:id
 export async function updateUser(req: Request, res: Response): Promise<void> {
   const { id } = req.params;
-  const { name, role, pin } = req.body;
+  const { name, category, pin } = req.body;
 
   try {
-    const user = await UserService.updateUser(id, { name, role, pin }, req.tenantId);
+    const user = await UserService.updateUser(id, { name, category, pin }, req.tenantId);
     res.json(user);
   } catch (error: unknown) {
     sendError(res, error, 'Error al actualizar el profesional');

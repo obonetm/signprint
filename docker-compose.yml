@@ -76,7 +76,6 @@ services:
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}
       # Credenciales iniciales opcionales (si se dejan vacías se generan al azar y se muestran en el log)
       - DEFAULT_TENANT_PASSWORD=${DEFAULT_TENANT_PASSWORD:-}
-      - INITIAL_IT_PIN=${INITIAL_IT_PIN:-}
       - LOCK_TIMEOUT_MINUTES=${LOCK_TIMEOUT_MINUTES:-30}
       # Impresión: servidor CUPS del hospital (host[:puerto]). Sin él, imprimir responde 503 con un mensaje claro
       - CUPS_SERVER=${CUPS_SERVER:-}
@@ -172,7 +171,6 @@ services:
       - CRYPTO_SECRET_FILE=/run/secrets/crypto_secret
       - SUPERADMIN_INITIAL_PASSWORD=${SUPERADMIN_INITIAL_PASSWORD:-}
       - DEFAULT_TENANT_PASSWORD=${DEFAULT_TENANT_PASSWORD:-}
-      - INITIAL_IT_PIN=${INITIAL_IT_PIN:-}
     secrets:
       - db_password
       - db_app_password

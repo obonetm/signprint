@@ -88,7 +88,7 @@ describe('A4 · hoja de evidencias', () => {
       format: 'clinicsign-evidence',
       version: 1,
       document: { id: d.id, originalSha256: sha256Hex(MINIMAL_PDF), department: t.tenant.name, template: 'Consentimiento quirúrgico', originPc: 'PC-PLANTA-3' },
-      professional: { operatorId: 'ENF-A4', name: 'U nurse', role: 'nurse' },
+      professional: { operatorId: 'ENF-A4', name: 'U nurse', role: 'professional', category: 'Enfermero' }, // ADR-0018
       tablet: (jwt.decode(tablet) as { tid: string }).tid,
       fields: [{ field: 1, page: 1, level: 'N2', required: 'N2', imageSha256: sha256Hex(PNG) }],
       override: null,

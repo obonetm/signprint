@@ -2,17 +2,17 @@ import { runAsSystem } from '../lib/tenant-context';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import type { DbClient } from '../lib/prisma';
-import { DEFAULT_TENANT_SLUG, isValidPin, PIN_RULE_MESSAGE, ROLES } from '../constants';
+import { DEFAULT_TENANT_SLUG, ROLES } from '../constants';
 import { config, configFrom } from '../config-schema';
 
 /**
- * Datos iniciales de la instalación (departamento por defecto, perfil IT y, si procede, SuperAdmin).
+ * Datos iniciales de la instalación (departamento por defecto y, si procede, SuperAdmin). ADR-0018: sin perfil IT.
  *
  * T-09.1: ningún secreto inicial se devuelve ni se escribe en el log. Fuera de demo:
- *  - el departamento por defecto y el perfil IT nacen con secretos aleatorios que nadie conoce; los fija la persona
+ *  - el departamento por defecto nace con un secreto aleatorio que nadie conoce; lo fija la persona
  *    que hace la configuración inicial en /setup (ver services/first-run-setup.service.ts);
  *  - el SuperAdmin NO se crea: lo crea /setup con el token de un solo uso de `secrets/first_run_token`.
- * Para instalaciones automatizadas se pueden fijar con variables de entorno (DEFAULT_TENANT_PASSWORD, INITIAL_IT_PIN,
+ * Para instalaciones automatizadas se pueden fijar con variables de entorno (DEFAULT_TENANT_PASSWORD,
  * SUPERADMIN_USERNAME, SUPERADMIN_INITIAL_PASSWORD); con SUPERADMIN_INITIAL_PASSWORD el SuperAdmin se crea aquí y /setup
  * deja de estar disponible. Las cuentas con un secreto fijado por variable nacen con `mustChangeSecret` (H-1): ese valor
  * queda en el .env. Solo con SEED_DEMO=true se usan los valores fijos de demostración y los usuarios de prueba (E2E y
@@ -34,7 +34,6 @@ export interface SeedResult {
   setupPending: boolean;
 }
 
-const randomPin = () => String(crypto.randomInt(0, 10000)).padStart(4, '0');
 const randomPassword = (bytes: number) => crypto.randomBytes(bytes).toString('base64url');
 const clean = (v: string | undefined) => (v && v.trim() !== '' ? v : undefined);
 
@@ -62,27 +61,7 @@ async function seedInitialDataUnscoped(prisma: DbClient, options: SeedOptions = 
     log(`Departamento creado: ${DEFAULT_TENANT_SLUG}`);
   }
 
-  // ── Perfil IT inicial: solo si el departamento no tiene ninguno (no se "resucita" una cuenta borrada) ──
-  const itCount = await prisma.user.count({ where: { tenantId: tenant.id, role: ROLES.IT } });
-  if (itCount === 0) {
-    const fixedPin = clean(cfg.initialItPin);
-    if (fixedPin && !isValidPin(fixedPin)) {
-      throw new Error(`INITIAL_IT_PIN no es válido. ${PIN_RULE_MESSAGE}`);
-    }
-    // Sin valor fijado: PIN aleatorio que no se muestra nunca (lo sustituye /setup)
-    const pin = fixedPin ?? (demo ? DEMO_PIN : randomPin());
-    await prisma.user.create({
-      data: {
-        tenantId: tenant.id,
-        operatorId: 'IT-ADMIN',
-        name: 'Administrador de Sistemas',
-        role: ROLES.IT,
-        pin: await bcrypt.hash(pin, 10),
-        mustChangeSecret: !demo,
-      },
-    });
-    log('Perfil IT creado: IT-ADMIN');
-  }
+  // ADR-0018: no se crea ningún perfil IT: el departamento lo administra el SuperAdmin (lo crea /setup)
 
   await prisma.setting.upsert({
     where: { tenantId_key: { tenantId: tenant.id, key: 'center_name' } },
@@ -96,7 +75,7 @@ async function seedInitialDataUnscoped(prisma: DbClient, options: SeedOptions = 
     await prisma.user.upsert({
       where: { tenantId_operatorId: { tenantId: tenant.id, operatorId: 'ENFERMERO-001' } },
       update: {},
-      create: { tenantId: tenant.id, operatorId: 'ENFERMERO-001', name: 'Enfermero de Prueba', role: ROLES.NURSE, pin: demoPin },
+      create: { tenantId: tenant.id, operatorId: 'ENFERMERO-001', name: 'Enfermero de Prueba', role: ROLES.PROFESSIONAL, category: 'nurse', pin: demoPin },
     });
 
     const template = await prisma.template.upsert({

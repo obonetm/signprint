@@ -25,13 +25,14 @@ export function checkRole(roles: readonly string[], options: CheckRoleOptions = 
     }
 
     try {
-      // ── Impersonación de SuperAdmin ──
-      // El token del SuperAdmin se firma con otro secreto, así que no pasaría la verificación normal.
-      // Si trae X-Impersonate-Tenant-Id y es un token de SuperAdmin válido, actúa como IT de ese departamento.
+      // ── SuperAdmin administrando un departamento (ADR-0018) ──
+      // El token del SuperAdmin se firma con otro secreto, así que no pasaría la verificación normal. Con un token de
+      // SuperAdmin válido y el departamento de la petición (X-Tenant-Id) actúa como su administración (rol IT). Si
+      // además envía X-Impersonate-Tenant-Id (la tablet lo hace), tiene que ser el mismo departamento.
       const impersonateTenantId = req.headers['x-impersonate-tenant-id'];
-      const superAdmin = impersonateTenantId ? verifySuperAdminToken(token) : null;
+      const superAdmin = verifySuperAdminToken(token);
       if (superAdmin) {
-        if (!req.tenantId || impersonateTenantId !== req.tenantId) {
+        if (!req.tenantId || (impersonateTenantId !== undefined && impersonateTenantId !== req.tenantId)) {
           res.status(403).json({ error: 'El departamento impersonado no coincide con la petición.' });
           return;
         }
@@ -43,7 +44,7 @@ export function checkRole(roles: readonly string[], options: CheckRoleOptions = 
           return;
         }
         if (!roles.includes(ROLES.IT)) {
-          res.status(403).json({ error: 'La impersonación solo concede privilegios IT; esta acción requiere otro rol.' });
+          res.status(403).json({ error: 'El SuperAdmin administra el departamento, pero esta acción es de un profesional.' });
           return;
         }
         req.currentUser = { id: 'superadmin', role: ROLES.IT, name: `SuperAdmin - ${superAdmin.name}` };
@@ -53,7 +54,7 @@ export function checkRole(roles: readonly string[], options: CheckRoleOptions = 
           tenantId: req.tenantId,
           eventType: 'IMPERSONATION',
           operatorId: req.operatorId,
-          description: `Acceso de SuperAdmin como IT: ${req.method} ${req.originalUrl.split('?')[0]}`,
+          description: `Administración del departamento por SuperAdmin: ${req.method} ${req.originalUrl.split('?')[0]}`,
         });
         next();
         return;
@@ -87,7 +88,9 @@ export function checkRole(roles: readonly string[], options: CheckRoleOptions = 
         }
       });
 
-      if (!user || !user.tenant.isActive) {
+      // ADR-0018: un perfil desactivado (IT anterior) pierde la sesión en la siguiente petición
+      // ADR-0018: los usuarios de departamento solo pueden ser profesionales; «IT» lo ejerce únicamente el SuperAdmin
+      if (!user || !user.isActive || user.role !== ROLES.PROFESSIONAL || !user.tenant.isActive) {
         res.status(401).json({ error: 'Profesional no encontrado o departamento suspendido' });
         return;
       }

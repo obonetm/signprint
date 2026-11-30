@@ -36,7 +36,7 @@ describe('regla única del PIN en el servidor', () => {
 
   it('alta: sin PIN ya no se crea con 1234 por defecto; formato inválido → 400', async () => {
     for (const pin of [undefined, '', '123', 'abcd', '12.4', '123456789']) {
-      const res = await create({ operatorId: `MAL-${String(pin)}`, name: 'x', role: 'nurse', ...(pin === undefined ? {} : { pin }) });
+      const res = await create({ operatorId: `MAL-${String(pin)}`, name: 'x', category: 'nurse', ...(pin === undefined ? {} : { pin }) });
       expect(res.status).toBe(400);
       expect(res.body.error).toMatch(/dígitos/);
     }
@@ -44,8 +44,8 @@ describe('regla única del PIN en el servidor', () => {
   });
 
   it('alta con 4 y con 6 dígitos funciona, y se puede entrar con ese PIN', async () => {
-    expect((await create({ operatorId: 'L3-4', name: 'x', role: 'nurse', pin: '2468' })).status).toBe(201);
-    expect((await create({ operatorId: 'L3-6', name: 'x', role: 'nurse', pin: '246813' })).status).toBe(201);
+    expect((await create({ operatorId: 'L3-4', name: 'x', category: 'nurse', pin: '2468' })).status).toBe(201);
+    expect((await create({ operatorId: 'L3-6', name: 'x', category: 'nurse', pin: '246813' })).status).toBe(201);
     expect((await login('L3-4', '2468')).status).toBe(200);
     expect((await login('L3-6', '246813')).status).toBe(200);
   });

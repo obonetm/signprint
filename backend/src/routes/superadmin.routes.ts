@@ -5,6 +5,7 @@ import { AppError } from '../errors';
 import { checkSecondFactor, disableTwoFactor, enableTwoFactor, regenerateBackupCodes, setupTwoFactor, twoFactorStatus } from '../services/two-factor.service';
 import type { Request } from 'express';
 import { Router } from 'express';
+import { createSuperAdmin, listSuperAdmins, updateSuperAdmin } from '../services/superadmin-accounts.service';
 import { loginSuperAdmin, changeSuperAdminPassword, getTenants, createTenant, updateTenant, deleteTenant } from '../controllers/superadmin.controller';
 import { listGlobalTemplates, listTenantTemplates, publishTemplate, requireUuid, withdrawGlobalTemplate } from '../services/global-template.service';
 import { requireSuperAdmin, requireSuperAdminAllowingPendingChange } from '../middlewares/require-superadmin';
@@ -67,6 +68,16 @@ router.post('/change-password', createLoginLimiter({ max: config.superadminLogin
 
 // Rutas protegidas para SuperAdministrador
 router.use(requireSuperAdmin);
+
+// ADR-0018: cuentas SuperAdmin (una por técnico), todas iguales
+const actorOf = (req: Request) => ({ id: req.currentUser!.id, operatorId: `SUPERADMIN:${req.currentUser!.name ?? req.currentUser!.id}` });
+router.get('/admins', async (req, res, next) => { try { res.json(await listSuperAdmins(req.currentUser!.id)); } catch (e) { next(e); } });
+router.post('/admins', async (req, res, next) => {
+  try { res.status(201).json(await createSuperAdmin(req.body ?? {}, actorOf(req).operatorId)); } catch (e) { next(e); }
+});
+router.patch('/admins/:id', async (req, res, next) => {
+  try { res.json(await updateSuperAdmin(req.params.id, req.body ?? {}, actorOf(req))); } catch (e) { next(e); }
+});
 
 router.get('/tenants', getTenants);
 router.post('/tenants', createTenant);

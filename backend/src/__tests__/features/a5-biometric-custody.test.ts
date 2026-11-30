@@ -101,7 +101,7 @@ describe('A5 · custodia de la clave biométrica', () => {
 
     expect((await publicKey(nurse)).body).toMatchObject({ keyId: escrowA.keyId });
     const entry = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: t.tenant.id, eventType: 'BIOMETRIC_KEY_ROTATED' } });
-    expect(entry.operatorId).toBe('IT-A5');
+    expect(entry.operatorId).toBe('SUPERADMIN:IT-A5');
     expect(entry.description).toContain(escrowA.keyId);
     expect(entry.description).toContain('Cirugía 2026');
   });

@@ -76,8 +76,8 @@ export function useAuth(onLogout?: () => void) {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [loggedOperatorId, handleLogout]);
 
-  // SUPERADMIN solo llega a la vista de un departamento impersonándolo (actúa como IT)
-  const isAdmin = loggedOperatorRole === ROLES.IT || loggedOperatorRole === ROLES.SUPERADMIN;
+  // ADR-0018: solo el SuperAdmin administra (en un departamento, desde su panel); los profesionales ven la bandeja
+  const isAdmin = loggedOperatorRole === ROLES.SUPERADMIN;
 
   return {
     loggedOperatorId,

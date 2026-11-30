@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { API_BASE, IT_OPERATOR, IT_PIN, TENANT_PASSWORD, TENANT_SLUG } from './env';
+import { API_BASE, SA_PASSWORD, SA_USERNAME, TENANT_PASSWORD, TENANT_SLUG } from './env';
 
 /**
  * Los E2E usan las credenciales de DEMOSTRACIÓN, que solo existen si el seed se ejecutó con
@@ -21,11 +21,9 @@ export async function loginAsIT(request: APIRequestContext): Promise<E2ESession>
   if (!tenantRes.ok()) throw new Error(`Login de departamento falló (${tenantRes.status()}). ¿Se ejecutó el seed con SEED_DEMO=true?`);
   const tenant = await tenantRes.json();
 
-  const userRes = await request.post(`${API_BASE}/api/users/login`, {
-    data: { operatorId: IT_OPERATOR, pin: IT_PIN },
-    headers: { 'X-Tenant-Id': tenant.id, 'X-Device-Token': tenant.deviceToken },
-  });
-  if (!userRes.ok()) throw new Error(`Login de IT falló (${userRes.status()}).`);
+  // ADR-0018: la administración del departamento la hace el SuperAdmin (su token y el X-Tenant-Id del departamento)
+  const userRes = await request.post(`${API_BASE}/api/superadmin/login`, { data: { username: SA_USERNAME, password: SA_PASSWORD } });
+  if (!userRes.ok()) throw new Error(`Login de SuperAdmin falló (${userRes.status()}).`);
   const user = await userRes.json();
 
   return {
@@ -80,7 +78,7 @@ export async function ensureE2ETemplate(request: APIRequestContext): Promise<str
 export const E2E_DOCTOR = { operatorId: 'DOC-E2E-FIRMA', name: 'Dra. E2E Firma', initialPin: '2468', pin: '1357' };
 
 /**
- * Sesión de un profesional sanitario (solo médicos y enfermería pueden firmar; IT no). Lo crea si no existe
+ * Sesión de un profesional (todos firman, ADR-0018; el SuperAdmin no). Lo crea si no existe
  * y deja en el navegador la misma sesión que dejaría el login de la tablet.
  */
 export async function loginDoctorInBrowser(page: Page, request: APIRequestContext): Promise<void> {
@@ -94,8 +92,8 @@ export async function loginDoctorInBrowser(page: Page, request: APIRequestContex
   if (res.ok() && !(await res.json()).mustChangeSecret) {
     user = await res.json();
   } else {
-    // Primera vez: IT lo da de alta con un PIN inicial y el profesional debe cambiarlo (H-1)
-    const created = await request.post(`${API_BASE}/api/users`, { headers, data: { operatorId: E2E_DOCTOR.operatorId, name: E2E_DOCTOR.name, role: 'doctor', pin: E2E_DOCTOR.initialPin } });
+    // Primera vez: el SuperAdmin lo da de alta con un PIN inicial y el profesional debe cambiarlo (H-1)
+    const created = await request.post(`${API_BASE}/api/users`, { headers, data: { operatorId: E2E_DOCTOR.operatorId, name: E2E_DOCTOR.name, category: 'doctor', pin: E2E_DOCTOR.initialPin } });
     if (created.status() !== 201 && created.status() !== 409) throw new Error(`No se pudo crear el profesional E2E (${created.status()}): ${await created.text()}`);
     res = await login(E2E_DOCTOR.initialPin);
     if (!res.ok()) throw new Error(`Login del profesional E2E falló (${res.status()}): ${await res.text()}`);

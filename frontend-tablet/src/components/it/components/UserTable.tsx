@@ -2,39 +2,26 @@ import { useState } from 'react';
 import { Pencil, Trash2, Check, X } from 'lucide-react';
 import type { User } from '../UserManagement';
 import { PIN_MAX_LENGTH } from '../../../lib/pin';
-
-const ROLE_LABELS: Record<string, string> = {
-  IT: 'IT',
-  doctor: 'Médico',
-  nurse: 'Enfermería',
-  administrative: 'Administrativo/a'
-};
-
-const ROLE_COLORS: Record<string, string> = {
-  IT: 'bg-purple-100 text-purple-700',
-  doctor: 'bg-blue-100 text-blue-700',
-  nurse: 'bg-green-100 text-green-700',
-  administrative: 'bg-orange-100 text-orange-700'
-};
+import { CATEGORY_COLOR, CATEGORY_LABEL, isProfessionalCategory, PROFESSIONAL_CATEGORIES } from '../../../lib/professional';
 
 interface UserTableProps {
   users: User[];
   departments: { id: string, name: string }[];
-  onUpdate: (id: string, payload: { tenantId: string, name: string, role: string, pin: string }, onSuccess: () => void) => void;
+  onUpdate: (id: string, payload: { tenantId: string, name: string, category: string, pin: string }, onSuccess: () => void) => void;
   onDelete: (user: User) => void;
 }
 
 export function UserTable({ users, departments, onUpdate, onDelete }: UserTableProps) {
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [editName, setEditName] = useState('');
-  const [editRole, setEditRole] = useState('');
+  const [editCategory, setEditCategory] = useState('');
   const [editPin, setEditPin] = useState('');
   const [editTenantId, setEditTenantId] = useState('');
 
   const startEdit = (user: User) => {
     setEditingUser(user);
     setEditName(user.name);
-    setEditRole(user.role);
+    setEditCategory(user.category);
     setEditPin(user.pin);
     setEditTenantId(user.tenantId);
   };
@@ -44,7 +31,7 @@ export function UserTable({ users, departments, onUpdate, onDelete }: UserTableP
     onUpdate(editingUser.id, {
       tenantId: editTenantId,
       name: editName,
-      role: editRole,
+      category: editCategory,
       pin: editPin
     }, () => {
       setEditingUser(null);
@@ -81,12 +68,9 @@ export function UserTable({ users, departments, onUpdate, onDelete }: UserTableP
                       className="w-full px-4 py-3 bg-surface-bg border border-hairline rounded-md outline-none text-text-primary focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all text-sm"/>
                   </td>
                   <td className="px-4 py-4">
-                    <select value={editRole} onChange={(e) => setEditRole(e.target.value)}
+                    <select aria-label="Categoría" value={editCategory} onChange={(e) => setEditCategory(e.target.value)}
                       className="w-full px-4 py-3 bg-surface-bg border border-hairline rounded-md outline-none text-text-primary focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all text-sm">
-                      <option value="IT">IT</option>
-                      <option value="doctor">Médico</option>
-                      <option value="nurse">Enfermería</option>
-                      <option value="administrative">Administrativo/a</option>
+                      {PROFESSIONAL_CATEGORIES.map(c => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
                     </select>
                   </td>
                   <td className="px-4 py-4">
@@ -110,8 +94,8 @@ export function UserTable({ users, departments, onUpdate, onDelete }: UserTableP
                   <td className="py-3 px-4 text-xs font-medium text-text-secondary">{user.tenant?.name || 'N/A'}</td>
                   <td className="py-3 px-4 font-medium text-text-primary">{user.name}</td>
                   <td className="py-3 px-4">
-                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${ROLE_COLORS[user.role] || ''}`}>
-                      {ROLE_LABELS[user.role] || user.role}
+                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${isProfessionalCategory(user.category) ? CATEGORY_COLOR[user.category] : ''}`}>
+                      {isProfessionalCategory(user.category) ? CATEGORY_LABEL[user.category] : user.category}
                     </span>
                   </td>
                   <td className="py-3 px-4 text-text-secondary font-mono text-sm">****</td>

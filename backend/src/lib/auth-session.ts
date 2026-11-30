@@ -125,9 +125,10 @@ export async function checkSuperAdminAccount(claims: SuperAdminTokenClaims, opts
   // La tabla SuperAdmin es global: se consulta como app_superadmin aunque la petición sea de un departamento
   const admin = await runAsSystem('cuenta de SuperAdmin', () => prisma.superAdmin.findUnique({
     where: { id: claims.userId },
-    select: { mustChangeSecret: true, totpEnabledAt: true },
+    select: { mustChangeSecret: true, totpEnabledAt: true, isActive: true },
   })).catch(() => null);
-  if (!admin) return { status: 401, error: 'SuperAdministrador no encontrado.' };
+  // ADR-0018: una cuenta desactivada pierde sus sesiones en la siguiente petición
+  if (!admin || !admin.isActive) return { status: 401, error: 'SuperAdministrador no encontrado o desactivado.' };
   return accountGates(admin, true, 'Active la verificación en dos pasos para continuar.', opts);
 }
 

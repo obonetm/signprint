@@ -113,13 +113,13 @@ describe('AUDITORÍA · fase 6 (autenticación unificada)', () => {
       expect((await connect({ token })).error?.message).toMatch(/^AUTH_INVALID/);
     });
 
-    it('IT con el PIN pendiente de cambio: solo puede cambiarlo (403 en el resto, también en la administración global)', async () => {
+    it('SuperAdmin con la contraseña pendiente de cambio (ADR-0018: administra los departamentos): 403 en el departamento y en la administración global', async () => {
       const def = await prisma.tenant.findUnique({ where: { slug: 'departamento-it' } }) ?? (await makeTenant({ slug: 'departamento-it' })).tenant;
       const pwd = 'clave-departamento-93';
       await prisma.tenant.update({ where: { id: def.id }, data: { password: await bcrypt.hash(pwd, 4), mustChangeSecret: false } });
       const { user, pin } = await makeUser(def.id, 'IT');
       const token = await sessionFor(def, pwd, user.operatorId, pin);
-      await prisma.user.update({ where: { id: user.id }, data: { mustChangeSecret: true } });
+      await prisma.superAdmin.update({ where: { id: user.id }, data: { mustChangeSecret: true } });
       const docs = await api().get('/api/documents').set('X-Tenant-Id', def.id).set('Authorization', `Bearer ${token}`);
       const global = await api().get('/api/tenants').set('Authorization', `Bearer ${token}`);
       expect([docs.body.code, global.body.code]).toEqual([MUST_CHANGE_SECRET_CODE, MUST_CHANGE_SECRET_CODE]);

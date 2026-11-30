@@ -1,18 +1,9 @@
 import { ShieldAlert } from 'lucide-react';
 
-const ROLE_LABELS: Record<string, string> = {
-  IT: 'IT',
-  doctor: 'Médico',
-  nurse: 'Enfermería',
-  administrative: 'Administrativo/a'
-};
+// ADR-0018: los profesionales no administran; solo el SuperAdmin (rol IT en el departamento)
+const ROLE_LABELS: Record<string, string> = { IT: 'IT', professional: 'Profesional', SUPERADMIN: 'SuperAdmin' };
+const ROLE_COLORS: Record<string, string> = { IT: 'bg-purple-100 text-purple-700', professional: 'bg-green-100 text-green-700' };
 
-const ROLE_COLORS: Record<string, string> = {
-  IT: 'bg-purple-100 text-purple-700',
-  doctor: 'bg-blue-100 text-blue-700',
-  nurse: 'bg-green-100 text-green-700',
-  administrative: 'bg-orange-100 text-orange-700'
-};
 
 interface UserAccessDeniedProps {
   loggedOperatorId: string;

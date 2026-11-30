@@ -7,7 +7,6 @@ import { DeviceMappingManagement } from '../../components/it/DeviceMappingManage
 import { IntegrationManagement } from '../../components/it/IntegrationManagement';
 import { TenantProfileManagement } from '../../components/it/TenantProfileManagement';
 import { GeneralSettingsTab } from '../../components/it/GeneralSettingsTab';
-import { TwoFactorSettings } from '../../components/it/TwoFactorSettings';
 import { DataSubjectRights } from '../../components/it/DataSubjectRights';
 import { DeviceInventory } from '../../components/it/DeviceInventory';
 import { AuditLogViewer } from '../../components/it/AuditLogViewer';
@@ -32,9 +31,10 @@ export function Settings({ onBack, onLogout, initialTab = 'general' }: SettingsP
   const session = useSession();
   const loggedOperatorId = session.loggedOperatorId ?? '';
   const currentUserRole = session.loggedOperatorRole;
-  const isAdmin = currentUserRole === ROLES.IT;
-  // El registro de auditoría es solo para IT (el servidor responde 403 a cualquier otro rol)
-  const isIT = isAdmin || currentUserRole === ROLES.SUPERADMIN;
+  // ADR-0018: solo el SuperAdmin llega aquí, administrando un departamento (no hay perfiles IT de departamento)
+  const isAdmin = currentUserRole === ROLES.SUPERADMIN;
+  // El registro de auditoría es solo para la administración (el servidor responde 403 a cualquier otro rol)
+  const isIT = isAdmin;
 
   const tabs = [
     { id: 'general', label: 'Seguridad y Firma', icon: <ShieldCheck size={20} /> },
@@ -86,8 +86,6 @@ export function Settings({ onBack, onLogout, initialTab = 'general' }: SettingsP
           {/* General (Security & Certs) */}
           {activeTab === 'general' && (
             <>
-              {/* E2: verificación en dos pasos de la cuenta de IT (primero: puede ser obligatoria) */}
-              {isAdmin && <TwoFactorSettings />}
               <GeneralSettingsTab isAdmin={isAdmin} tenantName={tenantName || ''} />
             </>
           )}
