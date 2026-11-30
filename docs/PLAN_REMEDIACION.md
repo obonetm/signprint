@@ -27,13 +27,13 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | PD-03 | 0 | 9 | 0 | 0 | 0 | Cerrado: B-LT por defecto, TSA de respaldo, sellado pendiente con reintentos, autovalidación y ampliación LTA con versiones. T-03.5 (HSM) descartada. |
 | PD-02 | 1 | 7 | 0 | 0 | 0 | Cerrado. PostgreSQL 16 con RLS forzada y contexto por consulta (ADR-0011), copias con pg_dump y prueba de restauración, archivado WAL con pgBackRest y prueba de PITR (T-02.0 a T-02.5b; ADR-0012). T-02.4 (migración de datos) se retiró: no había ninguna instalación con datos que migrar. jsonb hecho (T-02.1d, migración 0004) y escalado horizontal preparado (T-02.6). |
 | PD-05 | 1 | 4 | 9 | 0 | 0 | Subida robusta, CA de agentes, mTLS, panel, manifiesto firmado, actualizador, servicio WinSW y MSI escritos; falta probarlos en Windows con WiX/WinSW, en Docker y con bioPDF instalado (ADR-0015). |
-| PD-06 | 1 | 0 | 3 | 2 | 0 | TLS 1.2/1.3 y HSTS; sin PKI ni guía MDM. |
+| PD-06 | 1 | 3 | 1 | 0 | 1 | Certificado TLS como Docker secret, perfil intermediate de Mozilla con OCSP stapling, guía MDM y avisos de caducidad en el panel y el log; falta el correo SMTP. step-ca aplazado (fuera del piloto). |
 | PD-09 | 1 | 4 | 0 | 0 | 3 | Sin secretos en el log (/setup con token), dependencias sin `--legacy-peer-deps` y Dependabot, E2E de humo en cada PR y nocturno. Observabilidad y SBOM aplazados (fuera del piloto). |
 | PD-04 | 2 | 0 | 4 | 0 | 8 | Reducido a identificar al paciente; la integración con el HIS queda aplazada. |
 | PD-07 | 2 | 0 | 3 | 6 | 0 | Inventario y bloqueo de tablets; la cola offline va en claro. |
 | PD-08 | 2 | 0 | 2 | 4 | 0 | Cadena de hash por departamento; sin anclaje externo. |
 | PD-10 | 0 a 3 | 3 | 3 | 1 | 0 | Derecho de acceso y EIPD hechos; falta retención por tipo y ENS. |
-| **Total** | | **38** | **19** | **23** | **11** | |
+| **Total** | | **41** | **17** | **21** | **12** | |
 
 Las filas cuentan tareas y subtareas (T-xx.ya) según cómo esté dividido cada bloque, así que los números de bloques
 distintos no son comparables entre sí. Las tareas descartadas o retiradas no se cuentan.
@@ -417,21 +417,21 @@ Service workers, WebCrypto e IndexedDB persistente exigen un contexto seguro. Co
 
 ### Desfases con el código (2026-11-29)
 
-- T-06.1: hoy es un bind mount con nombres fijos, no Docker secrets; el autofirmado sale cuando no hay certificado, sin bandera. ADR-0004 (aceptado: AD CS si existe; si no, step-ca) afecta a T-06.2, no a T-06.1.
-- T-06.5: ya existe el aviso del certificado de sello, solo en el log y a 30 días.
+- T-06.1 (resuelto el 2026-11-30): el bind mount con nombres fijos pasa a Docker secrets y el autofirmado solo sale con `--dev-selfsigned`. La cadena va en el mismo `tls_cert` (no hay `TLS_CHAIN_FILE` aparte). ADR-0004 (aceptado: AD CS si existe; si no, step-ca) afecta a T-06.2, no a T-06.1.
+- T-06.5: el aviso del certificado de sello ya existía (log, 30 días); se amplía a TLS y CA de agentes, a 7 días y al panel. El correo SMTP queda pendiente de decisión.
 
 ### Tareas
 
 1. **T-06.1 Certificados configurables.** Orden: «Haz que el proxy cargue `TLS_CERT_FILE`, `TLS_KEY_FILE` y `TLS_CHAIN_FILE` desde Docker secrets. `setup-install.sh` solo genera autofirmados con la bandera `--dev-selfsigned` y avisa en rojo de que no es apto para producción. El backend expone en el endpoint de salud si el certificado es autofirmado y cuántos días le quedan.»
-   - **Estado (2026-11-29): Parcial.** El proxy carga `cert.pem`/`key.pem` por bind mount y `setup-install.sh` genera un autofirmado de 10 años si no hay certificado. Falta Docker secrets con cadena, la bandera `--dev-selfsigned` y el estado del certificado TLS en `/api/health`.
+   - **Estado (2026-11-30): Hecha (falta probarla en Docker).** Docker secrets `tls_cert` (cadena completa, público, 644; proxy y backend) y `tls_key` (root, 600; solo el proxy), creados o copiados por `scripts/tls-cert.sh` desde `setup-install.sh` y `migrate-secrets.sh` (de `SSL_CERTS_PATH/cert.pem` y `key.pem` en instalaciones anteriores). El autofirmado solo con `setup-install.sh --dev-selfsigned` (397 días, con SAN y aviso en rojo); sin certificado el instalador para y explica qué falta. `/api/health/details` informa del TLS (autofirmado, días restantes) y de la CA de agentes (`services/server-certificates.service.ts`, `crypto.X509Certificate`); un TLS autofirmado, ilegible o caducado degrada el estado (207). **Desfase con la orden:** no hay `TLS_CHAIN_FILE` aparte: la cadena va en el mismo `tls_cert` (lo que espera `ssl_certificate` de nginx); `TLS_CERT_FILE` es la ruta que lee el backend. `SSL_CERTS_PATH` sigue montado solo para la verificación pública opcional.
 2. **T-06.2 Perfil ACME opcional.** Orden: «Añade un perfil de compose `pki` con smallstep/step-ca y un contenedor de renovación (step CLI o certbot con servidor ACME propio) que renueve y recargue nginx sin corte (`nginx -s reload`). Documenta cómo exportar la raíz para el MDM.»
-   - **Estado (2026-11-29): Pendiente.** Bloqueada por ADR-0004.
+   - **Estado (2026-11-30): Aplazada (fuera del piloto, decisión del 2026-11-30).** Ya no está bloqueada: ADR-0004 aceptado (AD CS del hospital si existe; si no, step-ca). Para el piloto se usa el certificado de la CA del hospital.
 3. **T-06.3 Endurecimiento TLS.** Orden: «Aplica en nginx el perfil intermediate de Mozilla, HSTS max-age=31536000 sin preload, desactiva TLS 1.0/1.1, añade OCSP stapling condicional. Añade a verify-containers.sh una prueba con `openssl s_client` que falle si se negocia un protocolo o suite débil.»
-   - **Estado (2026-11-29): Parcial.** Ya hay TLS 1.2/1.3, HSTS de un año sin preload y CSP (`nginx-proxy.conf`). Falta el perfil intermediate de suites (hoy `HIGH:!aNULL:!MD5`), OCSP stapling y la prueba con `openssl s_client`.
+   - **Estado (2026-11-30): Hecha (falta probarla en Docker).** Perfil intermediate de Mozilla sin las suites DHE (exigirían dhparam; ECDHE cubre a los clientes soportados): solo TLS 1.2/1.3, en 1.2 solo ECDHE con AEAD, `ssl_prefer_server_ciphers off`, sesiones sin tickets. HSTS de un año sin preload. OCSP stapling con verificación y `resolver` de Docker: se usa si el certificado indica un respondedor (con un autofirmado nginx lo ignora con un aviso). `verify-containers.sh` prueba con `openssl s_client` desde el host TLS 1.2 y 1.3 y que se rechazan TLS 1.0/1.1 y suites débiles en 1.2 (CBC, RSA estático, 3DES), y avisa de un autofirmado o de menos de 30 días. Test estático de la configuración en `t06-server-tls.test.ts`.
 4. **T-06.4 Guía de MDM.** Orden: «Redacta docs/GUIA\_MDM\_TABLETS.md: distribución de la raíz en iPadOS y Android Enterprise, modo quiosco con la PWA, políticas de bloqueo y borrado remoto, y comprobación de que el service worker se registra.»
-   - **Estado (2026-11-29): Pendiente.**
+   - **Estado (2026-11-30): Hecha (la valida IT en tablets reales: H-05).** `docs/GUIA_MDM_TABLETS.md`: exportar la raíz, distribuirla en iPadOS y Android Enterprise, quiosco, bloqueo y borrado remotos, comprobaciones (sin aviso de certificado, service worker activo, firma sin conexión) y renovación.
 5. **T-06.5 Alertas de caducidad.** Orden: «Añade un trabajo diario que compruebe la caducidad del certificado TLS, de los certificados de sello por tenant y de la CA de agentes, y notifique a IT a 30 y 7 días (correo SMTP interno y aviso en el panel).»
-   - **Estado (2026-11-29): Parcial.** Aviso diario solo del certificado de sello, a 30 días y solo en el log (`certificate-expiry.service.ts`). Falta TLS y CA de agentes, aviso a 7 días, correo y panel.
+   - **Estado (2026-11-30): Parcial (falta el correo SMTP).** El cron diario de las 7:00 revisa también el TLS y la CA de agentes (`checkServerCertificates`): aviso en el log a 30 días y error a 7 o menos, caducado o ilegible, y aviso si el TLS es autofirmado; los de sello por departamento pasan a error a 7 días. El panel de IT muestra un aviso (ámbar a 30 días, rojo a 7, caducado, ilegible o autofirmado) con `/api/health/details` (`ServerCertificatesBanner`). **Falta:** el correo SMTP interno, pendiente de decisión (no hay servicio de correo en el backend; exigiría una dependencia nueva y su configuración).
 
 ### Pruebas en CI
 
@@ -796,6 +796,7 @@ Toda variable nueva se añade a esta tabla y al esquema de validación (T-00.7a 
 | `AGENT_KEY_LEGACY_UNTIL` | backend | No | vacía | Fecha `AAAA-MM-DD` hasta la que vale la `AGENT_KEY` por departamento; después solo el certificado de cliente (T-05.2b) |
 | `AGENT_CA_KEY_FILE`, `AGENT_CA_CERT_FILE` | backend | Para registrar agentes (sin ellas `/enroll` responde 503) | PKI de test (`tests/pki`, solo en tests) | Rutas de la clave (Docker secret) y del certificado de la CA que firma los certificados de agentes (T-05.1) |
 | `FIRST_RUN_TOKEN_FILE` | backend | No (sin ella `/setup` responde 404) | — | Ruta del token de un solo uso de la configuración inicial `/setup` (Docker secret `first_run_token`, lo crea `setup-install.sh`; vale 1 h desde que se escribe) (T-09.1) |
+| `TLS_CERT_FILE` | backend | No (sin ella no hay estado del TLS ni avisos) | — | Ruta del certificado TLS del servidor con su cadena (Docker secret `tls_cert`, lo crea o copia `setup-install.sh`); el backend solo lee el certificado público (T-06.1, T-06.5) |
 | `AGENT_KEY_LEGACY_UNTIL` | backend | Fecha o vacío | Vacío | Fin del periodo de transición desde AGENT\_KEY |
 | `REDIS_URL` | backend | Solo con HA (`redis://redis:6379`; perfil `ha` de compose) | Vacío | Varias instancias: adaptador de Socket.io, límites de peticiones compartidos y cerrojo por trabajo (T-02.6); puede llevar contraseña, no se muestra en los errores |
 | `AUDIT_ANCHOR_SYSLOG` | backend | Recomendada | Vacío | Destino syslog TLS de las anclas (PD-08) |
@@ -931,10 +932,10 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | T-05.5a | Manifiesto de actualización firmado | T-05.2b | S | No | SR | 1 | Parcial |
 | T-05.5b | Actualizador del agente | T-05.5a, T-05.4a | M | No | SR | 1 | Parcial |
 | T-05.6 | Panel de agentes | T-05.1 | M | No | CI | 1 | Hecha |
-| T-06.1 | Certificados TLS configurables | T-00.4 | S | No | CI | 1 | Parcial |
-| T-06.2 | Perfil ACME con step-ca | T-06.1, ADR-0004 | M | No | SR | 1 | Pendiente |
-| T-06.3 | Endurecimiento TLS | T-06.1 | S | No | SR | 1 | Parcial |
-| T-06.4 | Guía MDM de tablets | T-06.2 | S | No | H | 1 | Pendiente |
+| T-06.1 | Certificados TLS configurables | T-00.4 | S | No | CI | 1 | Hecha |
+| T-06.2 | Perfil ACME con step-ca | T-06.1, ADR-0004 | M | No | SR | 1 | Aplazada |
+| T-06.3 | Endurecimiento TLS | T-06.1 | S | No | SR | 1 | Hecha |
+| T-06.4 | Guía MDM de tablets | T-06.2 | S | No | H | 1 | Hecha |
 | T-06.5 | Alertas de caducidad de certificados | T-06.1, T-00.7a | S | No | CI | 1 | Parcial |
 | T-09.1a | Asistente de primer arranque y TOTP (backend) | T-02.3b | M | Sí | SR + H | 1 | Hecha |
 | T-09.1b | Pantallas de primer arranque y TOTP | T-09.1a | M | No | SR | 1 | Hecha |

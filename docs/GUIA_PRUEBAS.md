@@ -136,10 +136,10 @@ Abra `http://localhost:5173` en Chrome **en el mismo PC**. Con ratón solo se al
 
 El cifrado biométrico usa WebCrypto, que el navegador solo activa en HTTPS o en `localhost`. **Una tablet que entra por `http://<IP>:5173` no puede firmar**, y no es un fallo del código. Use el despliegue oficial, que incluye el proxy HTTPS.
 
-`setup-install.sh` necesita Bash (viene con Git para Windows):
+`setup-install.sh` necesita Bash (viene con Git para Windows). En pruebas, `--dev-selfsigned` genera un certificado TLS autofirmado (en producción se usa el del hospital):
 
 ```powershell
-& "C:\Program Files\Git\bin\bash.exe" ./setup-install.sh
+& "C:\Program Files\Git\bin\bash.exe" ./setup-install.sh --dev-selfsigned
 ```
 
 En el `.env` generado, para la prueba: `ENGINE_DEV_CERT=true` y `ENABLE_TSA=false`. Después:
