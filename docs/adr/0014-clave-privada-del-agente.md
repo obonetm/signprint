@@ -1,6 +1,6 @@
 # ADR-0014: Dónde guarda el agente Windows la clave privada de su certificado
 
-- **Estado:** aceptada (2026-11-29): opción A
+- **Estado:** sustituida por ADR-0018 (2026-11-30): el agente ya no tiene certificado ni clave propios
 - **Fecha de la propuesta:** 2026-11-29
 - **Quién decide:** obonetm (responsable del producto), que aceptó la opción A el 2026-11-29.
 - **Tareas que condiciona:** T-05.4 (servicio y MSI) y T-05.5b (actualizador), que usan la identidad del agente.

@@ -1,6 +1,6 @@
 # ADR-0013: Tres eventos de auditoría nuevos para los agentes Windows
 
-- **Estado:** aceptada (2026-11-29): opción A
+- **Estado:** sustituida por ADR-0018 (2026-11-30): los eventos se conservan en el catálogo, pero ya no se emiten
 - **Fecha de la propuesta:** 2026-11-29
 - **Decidido por:** obonetm (responsable del producto), el 2026-11-29
 - **Quién decide:** IT (responsable técnico del producto). **Requiere validación humana: cambia un contrato.**
