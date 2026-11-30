@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api, { API_BASE } from '../../lib/api';
 import { apiErrorMessage } from '../../lib/api-error';
-import { Building2, Plus, Trash2, ArrowRight, Loader2, X } from 'lucide-react';
+import { Building2, Plus, Trash2, ArrowRight, Loader2, X, Pencil } from 'lucide-react';
 import { useTenant } from '../../contexts/TenantContext';
 import { notify } from '../../lib/notify';
 import type { SuperAdminTenant } from '../../types';
@@ -20,6 +20,9 @@ export const SuperAdminTenantsView: React.FC = () => {
   const [form, setForm] = useState({ name: '', slug: '', password: '' });
   const [creating, setCreating] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<SuperAdminTenant | null>(null);
+  const [editForm, setEditForm] = useState({ name: '', slug: '', password: '', isActive: true });
+  const [saving, setSaving] = useState(false);
 
   const fetchTenants = async () => {
     setIsLoading(true);
@@ -62,6 +65,43 @@ export const SuperAdminTenantsView: React.FC = () => {
     }
   };
 
+  const startEdit = (t: SuperAdminTenant) => {
+    setShowCreate(false);
+    setEditing(t);
+    setEditForm({ name: t.name, slug: t.slug, password: '', isActive: t.isActive });
+  };
+
+  // Solo se envía lo que cambia; la contraseña en blanco se conserva (si se escribe, se pedirá cambiarla al entrar)
+  const handleUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing) return;
+    const name = editForm.name.trim();
+    const slug = editForm.slug.trim();
+    if (!name || !slug) { notify.error('El nombre y el código son obligatorios.'); return; }
+    if (editForm.password && editForm.password.length < TENANT_PASSWORD_MIN_LENGTH) {
+      notify.error(`La contraseña debe tener al menos ${TENANT_PASSWORD_MIN_LENGTH} caracteres.`);
+      return;
+    }
+    const body: Record<string, string | boolean> = {};
+    if (name !== editing.name) body.name = name;
+    if (slug !== editing.slug) body.slug = slug;
+    if (editForm.password) body.password = editForm.password;
+    if (editForm.isActive !== editing.isActive) body.isActive = editForm.isActive;
+    if (Object.keys(body).length === 0) { notify.info('No hay cambios que guardar.'); return; }
+    if (body.isActive === false && !window.confirm(`¿Desactivar «${editing.name}»? Sus tablets y profesionales no podrán entrar hasta que se vuelva a activar.`)) return;
+    setSaving(true);
+    try {
+      await api.put(`${API_BASE}${BASE}/${encodeURIComponent(editing.id)}`, body);
+      notify.success(`Departamento ${name} actualizado.`);
+      setEditing(null);
+      await fetchTenants();
+    } catch (err) {
+      notify.error(apiErrorMessage(err, 'Error al actualizar el departamento'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   // La baja borra usuarios, documentos y auditoría del departamento (sus archivos se apartan en el servidor):
   // se confirma escribiendo su código, como en otras acciones irreversibles
   const handleDelete = async (t: SuperAdminTenant) => {
@@ -101,7 +141,7 @@ Escriba su código (${t.slug}) para confirmar:`,
         </div>
         <button
           className="flex items-center gap-2 bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-xl transition-colors font-medium shadow-sm"
-          onClick={() => setShowCreate(true)}
+          onClick={() => { setEditing(null); setShowCreate(true); }}
         >
           <Plus size={20} />
           Nuevo Departamento
@@ -132,6 +172,39 @@ Escriba su código (${t.slug}) para confirmar:`,
           <div className="mt-4 flex justify-end">
             <button type="submit" disabled={creating} className="h-11 px-6 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold flex items-center gap-2 disabled:opacity-50">
               {creating && <Loader2 className="animate-spin" size={18} />} Crear departamento
+            </button>
+          </div>
+        </form>
+      )}
+
+      {editing && (
+        <form onSubmit={e => void handleUpdate(e)} className="mb-8 bg-surface-base border border-brand-200 rounded-2xl p-6 shadow-sm" aria-label="Editar departamento">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-bold text-text-primary">Editar «{editing.name}»</h2>
+            <button type="button" onClick={() => setEditing(null)} className="h-11 w-11 flex items-center justify-center rounded-xl hover:bg-brand-50" title="Cerrar"><X size={18} /></button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label htmlFor="sa-edit-name" className={label}>Nombre</label>
+              <input id="sa-edit-name" className={input} value={editForm.name} maxLength={120} onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))} />
+            </div>
+            <div>
+              <label htmlFor="sa-edit-slug" className={label}>Código</label>
+              <input id="sa-edit-slug" className={input} value={editForm.slug} maxLength={64} onChange={e => setEditForm(f => ({ ...f, slug: e.target.value }))} />
+            </div>
+            <div>
+              <label htmlFor="sa-edit-password" className={label}>Contraseña nueva (opcional)</label>
+              <input id="sa-edit-password" type="password" autoComplete="new-password" className={input} value={editForm.password} onChange={e => setEditForm(f => ({ ...f, password: e.target.value }))} />
+            </div>
+          </div>
+          <label className="mt-4 flex items-center gap-3 text-text-primary">
+            <input type="checkbox" className="h-5 w-5" checked={editForm.isActive} onChange={e => setEditForm(f => ({ ...f, isActive: e.target.checked }))} />
+            Activo
+          </label>
+          <p className="text-xs text-text-secondary mt-2">Deje la contraseña en blanco para conservarla. Si la cambia, el departamento deberá elegir otra en su primer acceso. El departamento por defecto no cambia de código ni se puede desactivar.</p>
+          <div className="mt-4 flex justify-end">
+            <button type="submit" disabled={saving} className="h-11 px-6 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold flex items-center gap-2 disabled:opacity-50">
+              {saving && <Loader2 className="animate-spin" size={18} />} Guardar cambios
             </button>
           </div>
         </form>
@@ -169,6 +242,15 @@ Escriba su código (${t.slug}) para confirmar:`,
                   className="flex-1 flex items-center justify-center gap-2 bg-brand-50 hover:bg-brand-100 text-brand-600 py-2 rounded-xl font-medium transition-colors"
                 >
                   Gestionar <ArrowRight size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => startEdit(t)}
+                  title={`Editar ${t.name}`}
+                  aria-label={`Editar ${t.name}`}
+                  className="p-2 text-text-neutral hover:text-brand-600 transition-colors bg-surface-subtle hover:bg-brand-50 rounded-xl"
+                >
+                  <Pencil size={20} />
                 </button>
                 <button
                   type="button"
