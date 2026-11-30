@@ -2,7 +2,7 @@ import '../test-db';
 import fs from 'fs';
 import path from 'path';
 import { removeTestDb } from '../test-db';
-import { api, makeTenant, makeUser, prisma, sessionFor } from '../helpers';
+import { api, makeTenant, makeUser, prisma, sessionFor, deviceTokenOf } from '../helpers';
 import appPrisma from '../../lib/prisma';
 import { expirePendingDocuments, releaseStaleLocks } from '../../services/cron.service';
 import { lockTimeoutMs } from '../../constants';
@@ -80,7 +80,7 @@ describe('cron robusto', () => {
     it('reclamar fija lockedAt; liberar lo borra', async () => {
       const d = await doc();
       const before = Date.now();
-      expect((await asNurse(api().post(`/api/documents/${d.id}/claim`)).send({ tabletId: 'TAB-1' })).status).toBe(200);
+      expect((await asNurse(api().post(`/api/documents/${d.id}/claim`)).set('X-Device-Token', deviceTokenOf(nurse)).send({ tabletId: 'TAB-1' })).status).toBe(200);
       const locked = await get(d.id);
       expect(locked.lockedAt).not.toBeNull();
       expect(locked.lockedAt!.getTime()).toBeGreaterThanOrEqual(before - 1000);

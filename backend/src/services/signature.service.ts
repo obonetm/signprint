@@ -40,9 +40,7 @@ function conflictError(): Error {
 function biometricAuditText(status: BiometricBindingStatus, encryptedVector?: string): string {
   if (status === 'none' || !encryptedVector) return 'Sin vector biométrico.';
   const envelopeHash = sha256Hex(encryptedVector);
-  return status === 'bound'
-    ? `Vector biométrico vinculado al documento (sobre v2, SHA-256 ${envelopeHash}).`
-    : `Vector biométrico SIN vinculación (sobre v1, documento reclamado antes de la actualización; SHA-256 ${envelopeHash}).`;
+  return `Vector biométrico vinculado al documento (sobre v2, SHA-256 ${envelopeHash}).`;
 }
 
 function evidenceAuditText(decision: EvidenceDecision): string {
@@ -110,9 +108,8 @@ async function originalPdfPath(document: SignableDocument): Promise<string> {
 }
 
 /**
- * Paso 2.5 (A2): vinculación del vector biométrico. Reclamado después de A2 (hay nonce): un vector solo se acepta en
- * sobre v2 ligado a este reclamo, a este PDF y a estas imágenes de firma. Reclamado antes (sin nonce): se admite un
- * sobre v1 (p. ej. firmas offline encoladas durante la actualización) y la auditoría lo indica.
+ * Paso 2.5 (A2): vinculación del vector biométrico. Un vector solo se acepta en sobre v2 ligado a este reclamo, a este
+ * PDF y a estas imágenes de firma.
  */
 async function checkBiometricBinding(
   document: SignableDocument, tenantId: string, encryptedVector: string | undefined, originalSha256: string, imageHashes: string[],
@@ -121,24 +118,13 @@ async function checkBiometricBinding(
   const envelope = BiometricKeyService.validateEnvelope(encryptedVector);
   // A5: cifrado con la clave vigente del departamento (o una sustituida dentro del periodo de gracia)
   await BiometricKeyService.assertKeyAccepted(envelope.keyId, tenantId);
-  const biometricKeyId = envelope.keyId ?? null;
-  if (envelope.binding) {
-    assertBindingMatches(envelope.binding, {
-      documentId: document.id,
-      documentSha256: originalSha256,
-      nonceHash: document.signNonceHash,
-      signatureSha256: imageHashes,
-    });
-    return { bindingStatus: 'bound', evidence: envelope.binding.evidence, biometricKeyId };
-  }
-  if (document.signNonceHash) {
-    throw new AppError(
-      'El vector biométrico no está vinculado al documento. Recargue la aplicación de la tablet y vuelva a firmar.',
-      422,
-      'BIOMETRIC_BINDING_REQUIRED'
-    );
-  }
-  return { bindingStatus: 'legacy', evidence: null, biometricKeyId };
+  assertBindingMatches(envelope.binding, {
+    documentId: document.id,
+    documentSha256: originalSha256,
+    nonceHash: document.signNonceHash,
+    signatureSha256: imageHashes,
+  });
+  return { bindingStatus: 'bound', evidence: envelope.binding.evidence, biometricKeyId: envelope.keyId };
 }
 
 /** Pasos 4 y 5: el PDF firmado se escribe ANTES de confirmar en BD, así un COMPLETED siempre tiene su archivo.

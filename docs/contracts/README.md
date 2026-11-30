@@ -20,7 +20,7 @@ el defecto que lo hace inválido.
 
 ### Sobre biométrico v2
 
-Sale de `frontend-tablet/src/lib/crypto.ts` (lo produce), `backend/src/services/biometric-key.service.ts`, `biometric-binding.ts` y `evidence-level.ts` (lo validan) y `tools/biometric-escrow/escrow.py` (lo lee el custodio). Es el JSON `{v: 2, keyId, encryptedKey, iv, ciphertext, binding}`; en la red y en la base de datos viaja como `base64(JSON)`. RSA-OAEP (SHA-256) envuelve la clave de AES-256-GCM, y la AAD de GCM es la forma canónica (no JSON) del `binding`, definida en `biometric-binding.ts` y probada con `shared/contract-vectors.json`. El sobre v1 (sin `v` ni `binding`) queda fuera: el servidor solo lo acepta para documentos reclamados antes de A2.
+Sale de `frontend-tablet/src/lib/crypto.ts` (lo produce), `backend/src/services/biometric-key.service.ts`, `biometric-binding.ts` y `evidence-level.ts` (lo validan) y `tools/biometric-escrow/escrow.py` (lo lee el custodio). Es el JSON `{v: 2, keyId, encryptedKey, iv, ciphertext, binding}`; en la red y en la base de datos viaja como `base64(JSON)`. RSA-OAEP (SHA-256) envuelve la clave de AES-256-GCM, y la AAD de GCM es la forma canónica (no JSON) del `binding`, definida en `biometric-binding.ts` y probada con `shared/contract-vectors.json`. El servidor solo acepta sobres v2: el antiguo v1 (sin `v` ni `binding`) se retiró.
 
 ### Evento de auditoría
 

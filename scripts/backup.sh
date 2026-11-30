@@ -97,7 +97,7 @@ else
         # T-01.1: una clave PRIVADA biométrica no debe estar en el servidor ni en sus copias
         if [ -f "$WORK/$NAME/keys/biometric_private.pem" ]; then
             rm -f "$WORK/$NAME/keys/biometric_private.pem"
-            log "AVISO: hay una clave privada biométrica en $KEYS_DIR y NO se ha copiado. Pásela a custodia: escrow.py migrate-server-key (guía de IT)."
+            log "AVISO: hay una clave privada biométrica en $KEYS_DIR y NO se ha copiado. Solo deben tenerla los custodios: retírela del servidor (docs/CEREMONIA_CLAVES.md)."
         fi
     fi
     [ -d "$CERT_DIR" ] && cp -a "$CERT_DIR" "$WORK/$NAME/engine-cert"

@@ -120,8 +120,8 @@ services:
     volumes:
       # Volumen crítico para almacenar los PDFs y plantillas (persistencia On-Premise)
       - ${UPLOADS_VOLUME_PATH:-./volumes/uploads}:/app/uploads
-      # Claves biométricas: solo la parte PÚBLICA de la clave anterior (biometric_legacy_public.pem). La privada
-      # nunca está en el servidor (T-01.1): si aparece biometric_private.pem, el backend no arranca.
+      # Claves biométricas: las públicas están en la BD por departamento. La privada nunca está en el servidor
+      # (T-01.1): si aparece biometric_private.pem en esta carpeta, el backend no arranca.
       - ${KEYS_VOLUME_PATH:-./volumes/keys}:/app/secrets
       # Licencia del software (el backend la busca en /app/license.key)
       - ./license.key:/app/license.key:ro

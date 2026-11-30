@@ -19,11 +19,10 @@ describe('BiometricKeyService (sin clave privada en el servidor)', () => {
     for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
   });
 
-  it('sin claves no genera ninguna: no hay clave del servidor', () => {
+  it('no genera ninguna clave al arrancar', () => {
     const d = tempDir('bio-none-');
     useDir(d);
     service.init();
-    expect(service.getServerKey()).toBeNull();
     expect(fs.readdirSync(d)).toEqual([]);
   });
 
@@ -32,16 +31,7 @@ describe('BiometricKeyService (sin clave privada en el servidor)', () => {
     const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
     fs.writeFileSync(path.join(d, 'biometric_private.pem'), privateKey.export({ type: 'pkcs8', format: 'pem' }));
     useDir(d);
-    expect(() => service.init()).toThrow(/clave PRIVADA biométrica.*IT_DEPLOYMENT_GUIDE/s);
-  });
-
-  it('usa la parte pública de la clave anterior pasada a custodia', () => {
-    const d = tempDir('bio-custody-');
-    const { publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
-    fs.writeFileSync(path.join(d, 'biometric_legacy_public.pem'), publicKey.export({ type: 'spki', format: 'pem' }));
-    useDir(d);
-    service.init();
-    expect(service.getServerKey()).toMatchObject({ keyId: expect.stringMatching(/^[0-9a-f]{16}$/) });
+    expect(() => service.init()).toThrow(/clave PRIVADA biométrica.*custodios/s);
   });
 
   it('no hay ninguna ruta de descifrado en el servidor', () => {
@@ -61,6 +51,13 @@ describe('BiometricKeyService (sin clave privada en el servidor)', () => {
     expect(() => service.validateEnvelope(enc({ ...base, alg: 'HPKE-X25519+A256GCM' }))).toThrow(/Algoritmo/);
     const { keyId: _omit, ...withoutKeyId } = base;
     expect(() => service.validateEnvelope(enc(withoutKeyId))).toThrow(/keyId/);
+  });
+
+  it('solo admite sobres v2 vinculados al documento (el v1 sin vinculación se retiró)', () => {
+    const v1 = { keyId: '0123456789abcdef', encryptedKey: 'QUJD', iv: Buffer.alloc(12).toString('base64'), ciphertext: Buffer.alloc(20).toString('base64') };
+    const enc = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64');
+    expect(() => service.validateEnvelope(enc(v1))).toThrow(/Versión/);
+    expect(() => service.validateEnvelope(enc({ ...v1, v: 2 }))).toThrow();
   });
 
   it('rechaza sobres inválidos con 400', () => {

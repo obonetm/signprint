@@ -5,7 +5,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { removeTestDb } from '../test-db';
 import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor, jsonOf, jsonRead } from '../helpers';
-import { encryptLikeTablet, FINGER_EVIDENCE, PEN_EVIDENCE, initTestServerKey } from '../biometric-helpers';
+import { encryptLikeTablet, FINGER_EVIDENCE, PEN_EVIDENCE, addTestCustodyKey } from '../biometric-helpers';
 import { sha256Hex, type BiometricBinding } from '../../services/biometric-binding';
 import { classifyEvidence, evidenceLine, type EvidenceSummary } from '../../services/evidence-level';
 import { evaluateEvidence, parseFieldPolicies, validateTemplatePolicies } from '../../services/evidence-policy';
@@ -99,8 +99,8 @@ describe('A3 · firma con nivel mínimo de evidencia', () => {
   beforeAll(async () => {
     keysDir = fs.mkdtempSync(path.join(os.tmpdir(), 'a3-keys-'));
     process.env.BIOMETRIC_KEYS_DIR = keysDir;
-    initTestServerKey();
     t = await makeTenant();
+    await addTestCustodyKey(t.tenant.id);
     await makeUser(t.tenant.id, 'nurse', { operatorId: 'ENF-A3', pin: '2468' });
     nurse = await sessionFor(t.tenant, t.password, 'ENF-A3', '2468');
     tablet = deviceTokenOf(nurse);

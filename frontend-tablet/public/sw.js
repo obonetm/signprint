@@ -161,17 +161,15 @@ async function syncSignatures() {
     if (mutation.tenantId) headers['X-Tenant-Id'] = mutation.tenantId;
     // H-2: la firma exige el token de dispositivo de la tablet que reclamó el documento
     if (mutation.deviceToken) headers['X-Device-Token'] = mutation.deviceToken;
-    // ADR-0016: un sobre sellado lleva dentro la sesión del profesional; las firmas antiguas en claro, su JWT aparte
-    const sealed = typeof mutation.sealed === 'string' && mutation.sealed.length > 0;
-    if (!sealed && mutation.authToken) headers['Authorization'] = `Bearer ${mutation.authToken}`;
-    const url = sealed ? `/api/documents/${mutation.documentId}/sign-sealed` : `/api/documents/${mutation.documentId}/sign`;
+    // ADR-0016: el sobre sellado lleva dentro la sesión del profesional
+    const url = `/api/documents/${mutation.documentId}/sign-sealed`;
 
     let response;
     try {
       response = await fetch(url, {
         method: 'POST',
         headers,
-        body: sealed ? mutation.sealed : mutation.payload,
+        body: mutation.sealed,
       });
     } catch (err) {
       // Sin red: el resto fallará igual, se corta y se reintenta después
@@ -193,12 +191,12 @@ async function syncSignatures() {
     if (response.ok) {
       console.log(`[SW] Firma sincronizada con éxito para doc: ${mutation.documentId}`);
       await deleteMutation(db, mutation.localId);
-    } else if (sealed && response.status === 401) {
+    } else if (response.status === 401) {
       // ADR-0016: la sesión del sobre no vale (más de 12 h o falsificada): volver a entrar no lo arregla
       console.warn(`[SW] Firma sellada rechazada (${errorData.code || 401}) para doc ${mutation.documentId}. Moviendo a conflictos.`);
       await moveToConflict(db, mutation, errorData.error || 'La firma sin conexión llegó fuera de plazo.');
-    } else if (response.status === 401 || response.status === 403) {
-      console.warn(`[SW] Sesión no válida (${response.status}) para doc ${mutation.documentId}. Se conserva la firma.`);
+    } else if (response.status === 403) {
+      console.warn(`[SW] Firma rechazada (403) para doc ${mutation.documentId}. Se conserva la firma.`);
       authRequired++;
     } else if (response.status >= 400 && response.status < 500) {
       // 409 (conflicto OCC) y otros 4xx: reintentar no lo arregla, se aparta para revisión
@@ -281,7 +279,6 @@ function moveToConflict(db, mutation, errorMsg) {
       createdAt: mutation.createdAt,
       retries: mutation.retries,
       tenantId: mutation.tenantId,
-      operatorId: mutation.operatorId,
       error: String(errorMsg).slice(0, 500),
       conflictAt: new Date().toISOString(),
     });

@@ -32,7 +32,6 @@ EVIDENCE_STYLES: Dict[str, Tuple[float, str, float, int]] = {
 POINTER_TEXT = {"pen": "lápiz", "touch": "dedo", "mouse": "ratón", "unknown": "puntero desconocido"}
 BIOMETRIC_TEXT = {
     "bound": "Vector biométrico cifrado y vinculado a este documento (sobre v2): documento, PDF original, sesión de firma e imágenes de firma.",
-    "legacy": "Vector biométrico cifrado SIN vinculación al documento (sobre v1, documento abierto antes de la actualización).",
     "none": "Sin vector biométrico.",
 }
 

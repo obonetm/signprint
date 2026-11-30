@@ -107,11 +107,6 @@ export function requireTabletDevice(req: Request, res: Response, next: NextFunct
     res.status(403).json({ error: 'Esta acción solo puede hacerse desde una tablet autorizada del departamento.', code: 'DEVICE_TOKEN_REQUIRED' });
     return;
   }
-  if (!device.tabletId) {
-    // Token emitido antes de H-2 (sin identidad de tablet): hay que volver a conectar la tablet
-    res.status(403).json({ error: 'La tablet debe volver a conectarse al departamento.', code: 'DEVICE_REAUTH_REQUIRED' });
-    return;
-  }
   res.locals.tabletId = device.tabletId;
   // C1: tablet bloqueada o dada de baja en el inventario
   isTabletUsable(tenant.id, device.tabletId).then(usable => {

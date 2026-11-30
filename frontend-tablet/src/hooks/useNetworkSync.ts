@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { db, type ConflictMutation } from '../lib/db';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { expireStaleQueue, requestSignatureSync, sealLegacyPending } from '../features/signatures/services/SignatureSyncService';
+import { expireStaleQueue, requestSignatureSync } from '../features/signatures/services/SignatureSyncService';
 import { refreshOfflineQueueKey } from '../lib/offline-queue';
 import { handleDeviceBlocked } from '../lib/device-blocked';
 import { notify } from '../lib/notify';
@@ -43,24 +43,15 @@ export function useNetworkSync(): NetworkSyncState {
     const syncNow = async () => {
       const token = sessionStore.get('auth_token');
       const currentTenant = sessionStore.get('current_tenant_id');
-      const currentOperator = sessionStore.get('current_operator_id');
       // ADR-0016: con sesión y red, la tablet guarda (o renueva) la clave pública de la cola para poder firmar sin conexión
       if (token && navigator.onLine) await refreshOfflineQueueKey();
       await expireStaleQueue(); // T-07.2: lo que el servidor ya no aceptaría pasa a conflictos sin enviarlo
       const count = await db.pendingMutations.count();
       if (count === 0) return;
-      // Firmas de una versión anterior en claro: se sellan ahora y desaparece la copia legible
-      await sealLegacyPending();
       // El token de dispositivo de las firmas del departamento actual (el service worker no puede leer localStorage)
       const deviceToken = sessionStore.get('device_token') ?? undefined;
       if (currentTenant && deviceToken) {
         await db.pendingMutations.filter(m => m.tenantId === currentTenant).modify({ deviceToken });
-      }
-      // Firmas antiguas aún sin sellar: renovar el JWT, solo de ESTE profesional (el servidor exige que firme quien reclamó)
-      if (token && currentTenant && currentOperator) {
-        await db.pendingMutations
-          .filter(m => !m.sealed && m.tenantId === currentTenant && m.operatorId === currentOperator)
-          .modify({ authToken: token });
       }
       setIsSyncing(true);
       await requestSignatureSync().catch((err: unknown) => console.error('[NetworkSync] No se pudo pedir la sincronización:', err));
