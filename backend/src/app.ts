@@ -17,7 +17,6 @@ import { AppError, apiNotFoundHandler, errorHandler, requestIdMiddleware } from 
 import agentRoutes from './routes/agent.routes';
 import verifyRoutes from './routes/verify.routes';
 import apiV1Routes from './routes/api-v1.routes';
-import agentEnrollmentRoutes from './routes/agent-enrollment.routes';
 import dataSubjectRoutes from './routes/data-subject.routes';
 import { agentDownloadsDir } from './services/agent-installer.service';
 import { isSameHostOrigin } from './lib/origin-policy';
@@ -160,8 +159,6 @@ app.use('/api/setup', setupRoutes);
 // A6: verificación pública por CSV (sin sesión ni departamento)
 app.use('/api/verify', systemContext('verificación pública por CSV'), verifyRoutes);
 // D1: API v1 para el HIS: la clave de API fija el departamento (no usa X-Tenant-Id ni sesiones)
-// T-05.1: registro y gestión de agentes (antes de la API v1, que exige clave de API)
-app.use('/api/v1/agents', agentEnrollmentRoutes);
 app.use('/api/v1', apiV1Routes);
 
 // Aplicar middleware de resolución de tenant a todas las rutas protegidas

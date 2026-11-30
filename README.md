@@ -61,7 +61,7 @@ docker compose up -d --build
 `setup-install.sh` crea `.env` a partir de [`.env.example`](.env.example), los secretos como archivos en `./secrets` (Docker secrets: no aparecen en `docker inspect`), incluido el certificado TLS del hospital (`secrets/tls_cert` con la cadena completa y `secrets/tls_key`; un autofirmado solo con `--dev-selfsigned`, para pruebas), y las carpetas de `volumes/`. Antes de abrirlo a la red:
 
 - Defina `PUBLIC_BASE_URL` en `.env` (lo usa el instalador del agente Windows).
-- Cargue un certificado de sellado (por departamento desde el panel de IT, o el de la clínica en `volumes/engine-cert`). **Sin certificado el sistema no sella**: nunca devuelve un PDF sin firma.
+- Cargue el certificado de sello del hospital (uno solo para todos los departamentos) en el panel de SuperAdmin → «Certificado de sello», o el del motor en `volumes/engine-cert`. **Sin certificado el sistema no sella**: nunca devuelve un PDF sin firma.
 - Haga la configuración inicial en `https://<servidor>/setup` con el token de `secrets/first_run_token` (válido 1 hora; `./scripts/first-run-token.sh --renew` genera otro): ahí se crean el SuperAdmin, la contraseña del departamento de IT y el PIN del perfil IT. Ningún secreto inicial se escribe en el log.
 - Haga copia de `volumes/` (BD y PDF) y, por separado, de `secrets/`. El WAL de la BD se archiva de forma continua en `volumes/pgbackrest` (`PGBACKREST_REPO_PATH`, mejor en otro disco o la NAS). `volumes/keys` solo guarda claves públicas: la privada biométrica la tienen los custodios (guía de IT, «Custodia de la clave biométrica»).
 

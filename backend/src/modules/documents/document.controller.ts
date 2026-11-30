@@ -73,12 +73,7 @@ export const uploadDocument = async (req: Request, res: Response) => {
     // T-05.3b: el agente nuevo envía Idempotency-Key (sha256-<hex> del PDF); los clientes anteriores no la envían
     const rawKey = req.headers['idempotency-key'];
     const idempotencyKey = typeof rawKey === 'string' && req.isLocalAgent ? rawKey : undefined;
-    // T-05.2b: con certificado de agente (mTLS) la Idempotency-Key es obligatoria y el agente de origen es el del certificado
-    if (req.agentId && !idempotencyKey) {
-      await DocumentUploadService.discardUpload(req.file.path);
-      return res.status(400).json({ error: 'Falta la cabecera Idempotency-Key (sha256-<hex> del PDF).' });
-    }
-    const document = await DocumentService.processUpload(req.tenantId, req.body, req.file, actor, { idempotencyKey, sourceAgent: req.agentId });
+    const document = await DocumentService.processUpload(req.tenantId, req.body, req.file, actor, { idempotencyKey });
 
     return res.status(201).json({
       message: 'Documento subido e inicializado exitosamente.',

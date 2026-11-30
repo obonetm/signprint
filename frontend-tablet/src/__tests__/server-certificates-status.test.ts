@@ -5,13 +5,13 @@ import { parseServerCertificates, serverCertificatesWarning } from '../lib/serve
 const cert = (over: Record<string, unknown> = {}) => ({
   configured: true, unreadable: false, selfSigned: false, notAfter: '2027-01-15T00:00:00.000Z', daysRemaining: 100, level: 'ok', ...over,
 });
-const body = (tls: unknown, agentCa: unknown = cert()) => ({ serverCertificates: { tls, agentCa } });
+const body = (tls: unknown) => ({ serverCertificates: { tls } });
 
 describe('T-06.5 · avisos de certificados del servidor', () => {
   it('sin datos o sin nada que avisar no muestra nada', () => {
     expect(serverCertificatesWarning(parseServerCertificates({}))).toBeNull();
     expect(serverCertificatesWarning(parseServerCertificates(body(cert())))).toBeNull();
-    expect(serverCertificatesWarning(parseServerCertificates(body({ configured: false }, { configured: false })))).toBeNull();
+    expect(serverCertificatesWarning(parseServerCertificates(body({ configured: false })))).toBeNull();
   });
 
   it('a menos de 30 días avisa en ámbar con los días y la fecha', () => {
@@ -22,8 +22,8 @@ describe('T-06.5 · avisos de certificados del servidor', () => {
 
   it('a 7 días o menos, caducado, ilegible o TLS autofirmado es crítico (rojo)', () => {
     expect(serverCertificatesWarning(parseServerCertificates(body(cert({ level: 'critical', daysRemaining: 3 }))))?.severity).toBe('critical');
-    expect(serverCertificatesWarning(parseServerCertificates(body(cert(), cert({ level: 'expired', daysRemaining: -2 }))))?.messages[0])
-      .toContain('CA de agentes Windows caducó');
+    expect(serverCertificatesWarning(parseServerCertificates(body(cert({ level: 'expired', daysRemaining: -2 }))))?.messages[0])
+      .toContain('TLS del servidor caducó');
     expect(serverCertificatesWarning(parseServerCertificates(body(cert({ unreadable: true, level: 'critical' }))))?.messages[0]).toContain('no se puede leer');
     const selfSigned = serverCertificatesWarning(parseServerCertificates(body(cert({ selfSigned: true }))));
     expect(selfSigned?.severity).toBe('critical');

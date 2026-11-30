@@ -1,6 +1,6 @@
 # ADR-0003: Certificado de sello (.p12 cifrado o HSM/token PKCS#11)
 
-- **Estado:** aceptada (modificada el 2026-11-29: solo `.p12`; ver «Modificación»)
+- **Estado:** aceptada (modificada el 2026-11-29: solo `.p12`; ver «Modificación»). El punto 2 lo modifica el ADR-0019: un único certificado del hospital, con la contraseña cifrada en la base de datos
 - **Fecha de la propuesta:** 2026-11-28
 - **Fecha de la decisión:** 2026-11-28
 - **Quién decide:** IT (operación y custodia) y Dirección (coste del HSM y del certificado). **Requiere validación humana**; la obtención del certificado es la tarea H-02.

@@ -56,7 +56,7 @@ SETTINGS = load_startup_settings(os.environ)
 
 # ── Seguridad: clave de acceso y certificado por defecto ──
 ENGINE_API_KEY = effective_api_key(SETTINGS.api)
-# Sin certificado por defecto, el motor solo sella con el certificado del departamento que llega en cada petición
+# Sin certificado por defecto, el motor solo sella con el certificado del hospital que llega en cada petición (ADR-0019)
 pades_signer = build_default_signer(SETTINGS.default_cert, production=not SETTINGS.api.is_development)
 # SEC-9: el certificado por defecto es el autofirmado de pruebas. Se informa en /health y en X-Seal-Info.
 DEV_CERT_ACTIVE = pades_signer is not None and SETTINGS.default_cert.uses_dev_cert
@@ -123,7 +123,7 @@ def reject_test_pki_signer(signer: signers.SimpleSigner) -> None:
 
 
 def resolve_signer(cert_file: Optional[UploadFile], cert_pass: Optional[str]) -> signers.SimpleSigner:
-    """Certificado con el que sellar: el del departamento (llega en la petición) o, si no, el del motor.
+    """Certificado con el que sellar: el del hospital (SuperAdmin; llega en la petición, ADR-0019) o, si no, el del motor.
     Si no hay ninguno, se rechaza la petición: NUNCA se devuelve un PDF sin sello como si estuviera firmado."""
     if cert_file and cert_pass:
         try:
@@ -138,11 +138,11 @@ def resolve_signer(cert_file: Optional[UploadFile], cert_pass: Optional[str]) ->
         raise HTTPException(status_code=400, detail="Para usar un certificado propio deben enviarse el archivo y su contraseña.")
     if pades_signer is not None:
         return pades_signer
-    logger.error("Petición rechazada: no hay certificado de sellado (ni del departamento ni del motor).")
+    logger.error("Petición rechazada: no hay certificado de sellado (ni del hospital ni del motor).")
     raise HTTPException(
         status_code=503,
         detail=(
-            "No hay certificado de sellado configurado. Suba el certificado del departamento en el panel de IT "
+            "No hay certificado de sellado configurado. Suba el certificado del hospital en SuperAdmin → Certificado de sello "
             "o configure ENGINE_CERT_FILE/ENGINE_CERT_PASSWORD en el motor (ENGINE_DEV_CERT=true solo para pruebas)."
         ),
     )

@@ -205,13 +205,3 @@ export const deleteTenant = async (req: Request, res: Response): Promise<void> =
     sendError(res, error, 'Error al eliminar departamento');
   }
 };
-
-// GET /api/superadmin/templates
-export const getGlobalTemplates = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const templates = await prisma.globalTemplate.findMany();
-    res.json(templates);
-  } catch (error) {
-    sendError(res, error, 'Error al obtener plantillas globales');
-  }
-};

@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react';
 import { KeyRound, Copy, Check } from 'lucide-react';
 import api from '../../lib/api';
 import { notify } from '../../lib/notify';
+import { sessionStore } from '../../lib/session';
 
 /**
  * Clave del agente de ingesta (windows-agent) del departamento. Se muestra una sola vez al generarla;
  * el servidor solo guarda su hash. Generar una nueva invalida la anterior.
  */
 export function AgentKeySettings() {
+  // ADR-0019: el agente se identifica con el departamento (TENANT_ID del MSI o de install.bat) y esta clave
+  const tenantId = sessionStore.get('current_tenant_id');
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [newKey, setNewKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -57,9 +60,15 @@ export function AgentKeySettings() {
           <div>
             <h3 className="text-xl font-semibold text-ink">Clave del agente de impresión</h3>
             <p className="text-sm text-text-secondary">
-              Cada departamento tiene su propia clave. Configúrela en los PC clínicos como variable de entorno <code>AGENT_KEY</code>.
+              Cada departamento tiene su propia clave. En los PC clínicos se instala con el MSI (propiedades <code>TENANT_ID</code> y{' '}
+              <code>AGENT_KEY</code>) o con <code>install.bat</code>.
               {configured === false && ' Aún no hay ninguna: los agentes no podrán enviar documentos.'}
             </p>
+            {tenantId && (
+              <p className="text-sm text-text-secondary mt-2" data-testid="agent-tenant-id">
+                ID del departamento (<code>TENANT_ID</code>): <code className="select-all">{tenantId}</code>
+              </p>
+            )}
           </div>
         </div>
 

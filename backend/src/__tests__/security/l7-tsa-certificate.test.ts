@@ -5,11 +5,10 @@ import { removeTestDb } from '../test-db';
 import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor, logged } from '../helpers';
 import { getTsaPolicy, TSA_UNAVAILABLE_MARK } from '../../services/tsa.service';
 import { verifyAuditChain } from '../../services/audit.service';
-import { encryptString } from '../../utils/crypto';
-import { settingContext } from '../../services/settings-security';
 import {
-  CERT_NOT_AFTER_SETTING, certificatePath, checkCertificateExpiry, describeExpiry, getCertificateStatus,
+  checkCertificateExpiry, describeExpiry, getCertificateStatus,
 } from '../../services/certificate-expiry.service';
+import { SEAL_CERTIFICATE_SETTING_KEY, saveSealCertificate } from '../../services/seal-certificate.service';
 import { logger } from '../../lib/logger';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -42,7 +41,6 @@ describe('L7 · firma resiliente', () => {
   afterAll(async () => {
     if (savedPolicy === undefined) delete process.env.TSA_POLICY; else process.env.TSA_POLICY = savedPolicy;
     fs.rmSync(path.join(process.cwd(), 'uploads', t.tenant.id), { recursive: true, force: true });
-    fs.rmSync(certificatePath(t.tenant.id), { force: true });
     await prisma.$disconnect(); removeTestDb();
   });
   beforeEach(() => { fetchSpy = jest.spyOn(global, 'fetch'); });
@@ -145,8 +143,12 @@ describe('L7 · firma resiliente', () => {
     });
   });
 
-  describe('caducidad del certificado del departamento', () => {
+  describe('caducidad del certificado de sello del hospital (ADR-0019)', () => {
     const now = new Date('2026-11-01T10:00:00Z');
+    const setNotAfter = (notAfter: Date) => saveSealCertificate(Buffer.from([0x30, 0x01]), 'pw', {
+      subject: 'CN=Hospital', issuer: 'CN=CA', notAfter: notAfter.toISOString(), selfSigned: false,
+    });
+    afterEach(() => prisma.installationSetting.deleteMany({ where: { key: SEAL_CERTIFICATE_SETTING_KEY } }));
 
     it('describeExpiry: aviso por debajo de 30 días, caducado y sin fecha', () => {
       expect(describeExpiry(new Date(now.getTime() + 10 * DAY).toISOString(), now)).toMatchObject({ daysRemaining: 10, expiringSoon: true, expired: false });
@@ -155,21 +157,14 @@ describe('L7 · firma resiliente', () => {
       expect(describeExpiry(null, now)).toMatchObject({ notAfter: null, expiringSoon: false, expired: false });
     });
 
-    it('al subir el certificado se guarda notAfter y GET /api/certificate lo muestra a IT', async () => {
-      const notAfter = new Date(Date.now() + 20 * DAY).toISOString();
-      fetchSpy.mockResolvedValue(engineJson(200, { subject: 'CN=Dept', issuer: 'CN=Dept', not_before: '2026-01-01', not_after: notAfter, days_remaining: 20, self_signed: true }));
-      const up = await api().post('/api/certificate').set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${itToken}`)
-        .field('password', 'clave-p12').attach('certificate', Buffer.from([0x30, 0x82, 0x01, 0x00]), 'dept.p12');
-      expect(up.status).toBe(200);
-
-      const row = await prisma.setting.findUnique({ where: { tenantId_key: { tenantId: t.tenant.id, key: CERT_NOT_AFTER_SETTING } } });
-      expect(row?.value).toBe(notAfter);
-
+    it('GET /api/certificate muestra a IT la caducidad del certificado del hospital, sin secretos', async () => {
+      const notAfter = new Date(Date.now() + 20 * DAY);
+      await setNotAfter(notAfter);
       const status = await api().get('/api/certificate').set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${itToken}`);
       expect(status.status).toBe(200);
-      expect(status.body).toMatchObject({ configured: true, notAfter, expiringSoon: true, expired: false });
+      expect(status.body).toMatchObject({ configured: true, subject: 'CN=Hospital', notAfter: notAfter.toISOString(), expiringSoon: true, expired: false });
       expect(status.body.daysRemaining).toBeGreaterThanOrEqual(19);
-      expect(JSON.stringify(status.body)).not.toContain('clave-p12');
+      expect(JSON.stringify(status.body)).not.toMatch(/v2\.|"pw"/);
     });
 
     it('GET /api/certificate es solo para IT', async () => {
@@ -177,57 +172,34 @@ describe('L7 · firma resiliente', () => {
       expect(res.status).toBe(403);
     });
 
-    it('p12_not_after es un ajuste interno: la API de ajustes no lo escribe', async () => {
-      const res = await api().put(`/api/settings/${CERT_NOT_AFTER_SETTING}`).set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${itToken}`)
-        .send({ value: '2099-01-01T00:00:00.000Z' });
-      expect(res.status).toBe(400);
-      const row = await prisma.setting.findUnique({ where: { tenantId_key: { tenantId: t.tenant.id, key: CERT_NOT_AFTER_SETTING } } });
-      expect(row?.value).not.toContain('2099');
-    });
-
     it('el cron avisa en el log si faltan menos de 30 días y no avisa si queda margen', async () => {
       const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
-      const key = { tenantId_key: { tenantId: t.tenant.id, key: CERT_NOT_AFTER_SETTING } };
-
-      await prisma.setting.update({ where: key, data: { value: new Date(now.getTime() + 12 * DAY).toISOString() } });
-      const soon = await checkCertificateExpiry(now);
-      expect(soon).toContainEqual({ tenantId: t.tenant.id, daysRemaining: 12, expired: false });
+      await setNotAfter(new Date(now.getTime() + 12 * DAY));
+      expect(await checkCertificateExpiry(now)).toEqual({ daysRemaining: 12, expired: false });
       expect(logged(warn)).toMatch(/caduca en 12 día/);
 
       warn.mockClear();
-      await prisma.setting.update({ where: key, data: { value: new Date(now.getTime() + 200 * DAY).toISOString() } });
-      expect((await checkCertificateExpiry(now)).some(w => w.tenantId === t.tenant.id)).toBe(false);
+      await setNotAfter(new Date(now.getTime() + 200 * DAY));
+      expect(await checkCertificateExpiry(now)).toBeNull();
       expect(warn).not.toHaveBeenCalled();
       warn.mockRestore();
     });
 
-    it('el cron marca como error un certificado ya caducado', async () => {
+    it('el cron marca como error un certificado ya caducado o a 7 días', async () => {
       const error = jest.spyOn(logger, 'error').mockImplementation(() => {});
-      await prisma.setting.update({
-        where: { tenantId_key: { tenantId: t.tenant.id, key: CERT_NOT_AFTER_SETTING } },
-        data: { value: new Date(now.getTime() - 3 * DAY).toISOString() },
-      });
-      expect(await checkCertificateExpiry(now)).toContainEqual(expect.objectContaining({ tenantId: t.tenant.id, expired: true }));
+      await setNotAfter(new Date(now.getTime() - 3 * DAY));
+      expect(await checkCertificateExpiry(now)).toMatchObject({ expired: true });
       expect(logged(error)).toContain('CADUCÓ');
+      error.mockClear();
+      await setNotAfter(new Date(now.getTime() + 5 * DAY));
+      expect(await checkCertificateExpiry(now)).toEqual({ daysRemaining: 5, expired: false });
+      expect(logged(error)).toMatch(/caduca en 5 día/);
       error.mockRestore();
     });
 
-    it('certificado subido antes de guardar la caducidad: el cron la obtiene del motor y la guarda', async () => {
-      const other = await makeTenant();
-      fs.mkdirSync(path.dirname(certificatePath(other.tenant.id)), { recursive: true });
-      fs.writeFileSync(certificatePath(other.tenant.id), Buffer.from([0x30, 0x01]));
-      await prisma.setting.create({ data: { tenantId: other.tenant.id, key: 'p12_password', value: encryptString('pw', settingContext('p12_password', other.tenant.id)) } });
-      const notAfter = new Date(now.getTime() + 5 * DAY).toISOString();
-      fetchSpy.mockResolvedValue(engineJson(200, { subject: 'CN=x', issuer: 'CN=x', not_before: '2026-01-01', not_after: notAfter, days_remaining: 5, self_signed: true }));
-      const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
-      try {
-        expect(await getCertificateStatus(other.tenant.id, now)).toMatchObject({ configured: true, notAfter: null });
-        expect(await checkCertificateExpiry(now)).toContainEqual({ tenantId: other.tenant.id, daysRemaining: 5, expired: false });
-        expect(await getCertificateStatus(other.tenant.id, now)).toMatchObject({ notAfter, expiringSoon: true });
-      } finally {
-        warn.mockRestore();
-        fs.rmSync(certificatePath(other.tenant.id), { force: true });
-      }
+    it('sin certificado del hospital no hay nada que revisar', async () => {
+      expect(await getCertificateStatus(now)).toMatchObject({ configured: false });
+      expect(await checkCertificateExpiry(now)).toBeNull();
     });
   });
 });

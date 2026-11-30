@@ -6,7 +6,6 @@ import { AppError } from '../errors';
 import { signDeviceToken } from './device-token.service';
 import { registerTabletLogin } from './device-registry.service';
 import { audit, auditGlobal } from './audit.service';
-import { certificatePath } from './certificate-expiry.service';
 import { ensurePrivateDir } from '../utils/secure-fs';
 import { logger } from '../lib/logger';
 import fs from 'fs';
@@ -301,7 +300,6 @@ async function quarantineTenantFiles(tenantId: string): Promise<{ movedTo: strin
   const target = path.join(uploads, relTarget);
   const sources: Array<[from: string, to: string]> = [
     [path.join(uploads, tenantId), path.join(target, 'files')],
-    [certificatePath(tenantId), path.join(target, 'certificado.p12')],
   ];
   let moved = false;
   const errors: string[] = [];

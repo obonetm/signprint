@@ -34,9 +34,6 @@ services:
       - CRYPTO_SECRET_FILE=/run/secrets/crypto_secret
       # Clave compartida con el motor PDF (cabecera X-Engine-Key)
       - ENGINE_API_KEY_FILE=/run/secrets/engine_api_key
-      # CA que firma los certificados de los agentes Windows (T-05.1); la crea setup-install.sh
-      - AGENT_CA_KEY_FILE=/run/secrets/agent_ca_key
-      - AGENT_CA_CERT_FILE=/run/secrets/agent_ca_cert
       # Token de un solo uso de la configuración inicial /setup (T-09.1); lo crea setup-install.sh
       - FIRST_RUN_TOKEN_FILE=/run/secrets/first_run_token
       # Certificado TLS del servidor (público): su caducidad y si es autofirmado (T-06.1, T-06.5)
@@ -115,8 +112,6 @@ services:
       - crypto_secret
       - engine_api_key
       - db_app_password
-      - agent_ca_key
-      - agent_ca_cert
       - first_run_token
       - tls_cert
       - offline_queue_key
@@ -374,11 +369,9 @@ services:
       # Solo para la verificación pública opcional (nginx-verify-public.conf.example). El certificado del servidor ya no
       # va aquí: son los secrets tls_cert y tls_key (T-06.1)
       - ${SSL_CERTS_PATH:-./volumes/certs}:/etc/nginx/certs:ro
-    # Certificado de la CA de agentes para validar el certificado de cliente (mTLS, T-05.2a) y certificado TLS del
-    # servidor con su cadena (públicos: 644) y su clave (dueño root, 600), porque el proxy no tiene CAP_DAC_OVERRIDE
-    # (ver scripts/secret-perms.sh)
+    # Certificado TLS del servidor con su cadena (público: 644) y su clave (dueño root, 600), porque el proxy no tiene
+    # CAP_DAC_OVERRIDE (ver scripts/secret-perms.sh)
     secrets:
-      - agent_ca_cert
       - tls_cert
       - tls_key
     healthcheck:
@@ -417,10 +410,6 @@ secrets:
     file: ${SECRETS_DIR:-./secrets}/db_app_password
   pgbackrest_cipher_pass:
     file: ${SECRETS_DIR:-./secrets}/pgbackrest_cipher_pass
-  agent_ca_key:
-    file: ${SECRETS_DIR:-./secrets}/agent_ca_key
-  agent_ca_cert:
-    file: ${SECRETS_DIR:-./secrets}/agent_ca_cert
   # T-09.1: token de /setup. Tras la configuración inicial ya no sirve, pero el archivo debe seguir existiendo
   first_run_token:
     file: ${SECRETS_DIR:-./secrets}/first_run_token

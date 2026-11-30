@@ -5,12 +5,15 @@ import { AppError } from '../errors';
 import { checkSecondFactor, disableTwoFactor, enableTwoFactor, regenerateBackupCodes, setupTwoFactor, twoFactorStatus } from '../services/two-factor.service';
 import type { Request } from 'express';
 import { Router } from 'express';
-import { loginSuperAdmin, changeSuperAdminPassword, getTenants, createTenant, updateTenant, deleteTenant, getGlobalTemplates } from '../controllers/superadmin.controller';
+import { loginSuperAdmin, changeSuperAdminPassword, getTenants, createTenant, updateTenant, deleteTenant } from '../controllers/superadmin.controller';
+import { listGlobalTemplates, listTenantTemplates, publishTemplate, requireUuid, withdrawGlobalTemplate } from '../services/global-template.service';
 import { requireSuperAdmin, requireSuperAdminAllowingPendingChange } from '../middlewares/require-superadmin';
 import { createLoginLimiter } from '../middlewares/login-limiter';
 import { config } from '../config-schema';
 import { deleteTrustRoot, getTsaConfig, postTrustRoot, postTsaTest, putTsaConfig } from '../controllers/tsa-config.controller';
 import rateLimit from 'express-rate-limit';
+import { getCertificate, uploadSealCertificate } from '../controllers/certificate.controller';
+import { certificateLimiter, handleCertificateUpload } from './certificate.routes';
 import { sharedRateLimitStore } from '../lib/redis';
 
 const router = Router();
@@ -70,7 +73,26 @@ router.post('/tenants', createTenant);
 router.put('/tenants/:id', updateTenant);
 router.delete('/tenants/:id', deleteTenant);
 
-router.get('/templates', getGlobalTemplates);
+// Plantillas globales: se publican copiando la de un departamento y cada IT las importa como copia propia
+router.get('/templates', async (_req, res, next) => {
+  try { res.json(await listGlobalTemplates()); } catch (e) { next(e); }
+});
+router.get('/tenants/:id/templates', async (req, res, next) => {
+  try { res.json(await listTenantTemplates(requireUuid(req.params.id, 'departamento'))); } catch (e) { next(e); }
+});
+router.post('/templates', async (req, res, next) => {
+  try {
+    const tenantId = requireUuid(req.body?.tenantId, 'departamento');
+    const templateId = requireUuid(req.body?.templateId, 'plantilla');
+    res.status(201).json(await publishTemplate(tenantId, templateId));
+  } catch (e) { next(e); }
+});
+router.delete('/templates/:id', async (req, res, next) => {
+  try {
+    await withdrawGlobalTemplate(requireUuid(req.params.id, 'plantilla global'));
+    res.status(204).send();
+  } catch (e) { next(e); }
+});
 
 // T-03.7 (ADR-0017): TSA de toda la instalación (pantalla «Sello de tiempo»)
 router.get('/tsa', getTsaConfig);
@@ -83,5 +105,9 @@ const tsaTestLimiter = rateLimit({
 router.post('/tsa/test', tsaTestLimiter, postTsaTest);
 router.post('/tsa/roots', postTrustRoot);
 router.delete('/tsa/roots/:sha256', deleteTrustRoot);
+
+// ADR-0019: certificado de sello único del hospital
+router.get('/seal-certificate', getCertificate);
+router.post('/seal-certificate', certificateLimiter, handleCertificateUpload, uploadSealCertificate);
 
 export default router;

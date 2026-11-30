@@ -8,19 +8,15 @@ de aquí. Los identificadores T-xx.y se conservan solo porque el código y los t
 
 ### Probar lo que ya está escrito
 
-- **Agente Windows** (ADR-0005, ADR-0014, ADR-0015): compilar el MSI con WiX; WinSW real con la cuenta virtual; el
-  ejecutable `pkg`; el workflow `windows-agent-msi.yml`; GPO e Intune; bioPDF instalado (nombre de la impresora y
-  `global.ini` de la cola nueva); el ciclo de actualización con WinSW. Configurar `WINSW_SHA256` y
-  `UPDATE_PUBLIC_KEY_PEM`.
-- **En Docker:** registro de agentes y mTLS (`nginx -t`, `verify-containers.sh`, jest con PostgreSQL), el manifiesto de
-  actualización, el TLS (secretos, endurecimiento y `openssl s_client`), el primer arranque con `/setup` y la cola de
-  firmas sin conexión.
+- **Agente Windows** (ADR-0005, ADR-0015, ADR-0019): compilar el MSI con WiX; WinSW real con la cuenta virtual; el
+  ejecutable `pkg`; el workflow `windows-agent-msi.yml`; GPO e Intune (con `TENANT_ID` y `AGENT_KEY`); bioPDF instalado
+  (nombre de la impresora y `global.ini` de la cola nueva). Configurar `WINSW_SHA256`.
+- **En Docker:** `verify-containers.sh` sin la CA de agentes, la migración `0009`, el TLS (secretos, endurecimiento y
+  `openssl s_client`), el primer arranque con `/setup` y la cola de firmas sin conexión.
 - **En tablets reales:** la cola sellada sin conexión, sus límites (20 firmas, 12 h, reloj a menos de 5 min) y el borrado al bloquear la tablet.
 
 ### Desarrollo
 
-- **El agente usa su certificado** (mTLS y registro desde el agente) y fijar una fecha real para
-  `AGENT_KEY_LEGACY_UNTIL`; después, retirar la `AGENT_KEY`.
 - **Firma sin conexión, lo que queda:** la E2E de Playwright con la red cortada (firmar sin conexión, anular el
   documento en el servidor, reconectar y ver el conflicto). Si se quiere un estado de documento CONFLICTO o un evento
   de auditoría para los rechazos, necesita ADR (hoy el conflicto se muestra en la tablet y el documento no cambia).
@@ -31,7 +27,7 @@ de aquí. Los identificadores T-xx.y se conservan solo porque el código y los t
     `siem.service` y, opcional, S3 con Object Lock.
   - T-08.4: `tools/audit-verify`, que verifica una exportación y sus anclas sin depender del servidor y detecta
     alteración, borrado y recadenado.
-  - T-08.5: exportación con `prevHash`, anclas y manifiesto firmado con el certificado del departamento.
+  - T-08.5: exportación con `prevHash`, anclas y manifiesto firmado con el certificado de sello del hospital.
 - **Retención (T-10.1):** por departamento y tipo documental, exportar antes de purgar, `legalHold` y el hash del
   documento en `DOCUMENT_PURGED`.
 - **Información y alternativa (T-10.2):** texto informativo por plantilla y firma sin biometría elegida a propósito y
@@ -55,7 +51,7 @@ de aquí. Los identificadores T-xx.y se conservan solo porque el código y los t
 - Contratar dos TSA cualificadas (se configuran en la pantalla «Sello de tiempo») y el certificado de sello `.p12`.
 - Ceremonia de claves biométricas con dos custodios y un testigo ([CEREMONIA_CLAVES.md](CEREMONIA_CLAVES.md)).
 - Configurar el MDM y probar [GUIA_MDM_TABLETS.md](GUIA_MDM_TABLETS.md) en tablets reales.
-- Certificado de firma de código para el MSI y sus secretos en GitHub.
+- Certificado de firma de código para el MSI y sus secretos en GitHub, solo si el hospital lo exige (AppLocker/WDAC).
 
 ## Después del piloto
 

@@ -32,9 +32,7 @@ describe('AUDITORÍA · fase 3 (backend)', () => {
       const pdfRel = path.join(tenant.id, 'signed', 'consentimiento.pdf');
       fs.mkdirSync(path.join(UPLOADS, path.dirname(pdfRel)), { recursive: true });
       fs.writeFileSync(path.join(UPLOADS, pdfRel), MINIMAL_PDF);
-      fs.mkdirSync(path.join(UPLOADS, 'certs'), { recursive: true });
-      fs.writeFileSync(path.join(UPLOADS, 'certs', `${tenant.id}.p12`), 'p12');
-      cleanup.push(path.join(UPLOADS, tenant.id), path.join(UPLOADS, 'certs', `${tenant.id}.p12`));
+      cleanup.push(path.join(UPLOADS, tenant.id));
       await prisma.document.create({ data: { tenantId: tenant.id, originPc: 'PC', filename: 'x.pdf', status: 'COMPLETED', signedPdfPath: pdfRel } });
       await audit({ tenantId: tenant.id, eventType: 'SECRET_CHANGED', operatorId: 'IT', description: 'entrada de la cadena' });
       const tip = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: tenant.id }, orderBy: { chainSeq: 'desc' } });
@@ -48,9 +46,7 @@ describe('AUDITORÍA · fase 3 (backend)', () => {
       const dir = path.join(UPLOADS, '_deleted', quarantined[0]);
       cleanup.push(dir);
       expect(fs.existsSync(path.join(dir, 'files', 'signed', 'consentimiento.pdf'))).toBe(true);
-      expect(fs.existsSync(path.join(dir, 'certificado.p12'))).toBe(true);
       expect(fs.existsSync(path.join(UPLOADS, tenant.id))).toBe(false);
-      expect(fs.existsSync(path.join(UPLOADS, 'certs', `${tenant.id}.p12`))).toBe(false);
 
       const entry = await prisma.auditLog.findFirstOrThrow({ where: { eventType: 'TENANT_DELETED', description: { contains: tenant.id } } });
       expect(entry.operatorId).toMatch(/^SUPERADMIN:/);

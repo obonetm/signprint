@@ -1,5 +1,5 @@
 /**
- * T-06.1 / T-06.5: certificados del propio servidor (TLS del proxy y CA de agentes Windows). El backend los informa en
+ * T-06.1 / T-06.5: certificado del propio servidor (TLS del proxy; la CA de agentes se retiró con el ADR-0019). El backend lo informa en
  * GET /api/health/details (solo IT) como `serverCertificates`; el panel de IT avisa a 30 días, de forma crítica a 7 o
  * menos, si ya caducaron, si no se pueden leer y si el TLS es autofirmado.
  */
@@ -16,7 +16,6 @@ export interface ServerCertificate {
 
 export interface ServerCertificatesStatus {
   tls: ServerCertificate | null;
-  agentCa: ServerCertificate | null;
 }
 
 const LEVELS: readonly CertificateLevel[] = ['ok', 'warning', 'critical', 'expired'];
@@ -41,7 +40,7 @@ export function parseServerCertificates(body: unknown): ServerCertificatesStatus
   const certs = (body as { serverCertificates?: unknown }).serverCertificates;
   if (!certs || typeof certs !== 'object') return null;
   const c = certs as Record<string, unknown>;
-  return { tls: parseOne(c.tls), agentCa: parseOne(c.agentCa) };
+  return { tls: parseOne(c.tls) };
 }
 
 export interface ServerCertificateWarning {
@@ -50,7 +49,7 @@ export interface ServerCertificateWarning {
   messages: string[];
 }
 
-const NAMES = { tls: 'El certificado TLS del servidor', agentCa: 'El certificado de la CA de agentes Windows' } as const;
+const NAMES = { tls: 'El certificado TLS del servidor' } as const;
 
 function describe(name: string, c: ServerCertificate): { severity: 'warning' | 'critical'; text: string } | null {
   if (!c.configured) return null;
@@ -69,7 +68,7 @@ export function serverCertificatesWarning(status: ServerCertificatesStatus | nul
   if (status.tls?.configured && status.tls.selfSigned) {
     found.push({ severity: 'critical', text: 'El certificado TLS del servidor es AUTOFIRMADO: no es apto para producción. Use el de la CA del hospital.' });
   }
-  for (const key of ['tls', 'agentCa'] as const) {
+  for (const key of ['tls'] as const) {
     const c = status[key];
     const d = c ? describe(NAMES[key], c) : null;
     if (d) found.push(d);
