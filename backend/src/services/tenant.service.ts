@@ -258,14 +258,16 @@ export class TenantService {
       throw new AppError('No se puede eliminar el departamento actualmente en uso', 400);
     }
 
-    const [documents, auditEntries, chainTip] = await Promise.all([
+    const [documents, auditEntries] = await Promise.all([
       prisma.document.count({ where: { tenantId: id } }),
       prisma.auditLog.count({ where: { tenantId: id } }),
-      prisma.auditLog.findFirst({ where: { tenantId: id, hash: { not: null } }, orderBy: { chainSeq: 'desc' }, select: { chainSeq: true, hash: true } }),
     ]);
+    // ADR-0020: la auditoría es solo de inserción. Un departamento con historia no se borra: se desactiva
+    if (auditEntries > 0 || documents > 0) {
+      throw new AppError('Este departamento ya tiene actividad registrada en la auditoría: no se puede borrar. Desactívelo (Editar → inactivo).', 409, 'TENANT_HAS_AUDIT');
+    }
 
     await prisma.$transaction(async (tx) => {
-      await tx.auditLog.deleteMany({ where: { tenantId: id } });
       await tx.setting.deleteMany({ where: { tenantId: id } });
       await tx.deviceMapping.deleteMany({ where: { tenantId: id } });
       await tx.document.deleteMany({ where: { tenantId: id } });
@@ -284,8 +286,7 @@ export class TenantService {
       operatorId,
       description: [
         `Departamento eliminado: ${tenant.name} (${tenant.slug}, id ${id}).`,
-        `Se borraron ${documents} documento(s) y ${auditEntries} entrada(s) de su auditoría`,
-        chainTip ? `(última huella de la cadena: nº ${chainTip.chainSeq}, ${chainTip.hash}).` : '(sin cadena sellada).',
+        'No tenía documentos ni auditoría (ADR-0020: solo se borra un departamento sin actividad).',
         quarantine.movedTo ? `Archivos movidos a ${quarantine.movedTo}.` : 'No tenía archivos en disco.',
         ...(quarantine.errors.length ? [`No se pudieron mover: ${quarantine.errors.join(', ')} (ver el log del servidor).`] : []),
       ].join(' '),

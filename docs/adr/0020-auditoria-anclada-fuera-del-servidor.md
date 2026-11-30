@@ -110,7 +110,7 @@ Una sola rama y una PR con un commit por tarea, en este orden (cada paso se pued
 | 2 | T-08.2 | `AuditAnchor`, Merkle RFC 6962, cron horario, `AUDIT_CHAIN_SEALED` | Vectores de prueba de RFC 6962; una pasada sin eventos nuevos no crea ancla; dos instancias no crean la misma ancla |
 | 3 | T-08.3a | `POST /api/pdf/timestamp` en el motor y sellado de anclas, con reintento | Con la TSA de pruebas de `tests/`; TSA caída → pendiente y reintento; sin TSA → sin sello y aviso |
 | 4 | T-08.3b | Syslog con TLS (opcional) solo de las anclas | Colector TLS de prueba en el test; certificado no válido → no se envía y queda en el log; sin SIEM no se intenta |
-| 5 | T-08.4 | Exportación ZIP de eventos y anclas con su manifiesto | El ZIP se lee con la herramienta; los hash del manifiesto coinciden; queda AUDIT_EXPORTED |
+| 5 | T-08.4 | Exportación verificable (JSON con eventos, anclas y manifiesto) | Lleva la cadena completa con prevHash y las anclas; queda AUDIT_EXPORTED; un profesional no puede |
 | 6 | T-08.5 | `tools/audit-verify` y su job en la CI | Detecta alteración, borrado, intercalado, recadenado y token de sello falso con exportaciones fabricadas en los tests |
 | 7 | — | Guía de IT (cómo verificar una exportación, SIEM con TLS), `.env.example` y `PENDIENTES.md` | — |
 
@@ -148,3 +148,14 @@ Aceptada por el responsable del producto (obonetm) el 2026-11-30, con estas deci
 4. Fuera del servidor solo se copian las **anclas**, por syslog con TLS y solo si el hospital tiene SIEM; sin SIEM, la
    copia diaria (riesgo aceptado).
 5. La exportación **no lleva firma** del manifiesto.
+
+## Desfases de la implementación (2026-11-30)
+
+- **La exportación es un único JSON** (`GET /api/audit/export.json`, con `manifest`, `events` y `anchors`) en lugar de un
+  ZIP: así no hace falta ninguna dependencia nueva para comprimir, y la integridad la dan la cadena y las anclas
+  selladas. El esquema está en `docs/contracts/audit-export.schema.json`.
+- **La copia de las anclas al SIEM es la línea `AUDIT_CHAIN_SEALED`** de la propia auditoría, que siempre sale con su
+  descripción (rango, raíz Merkle y hash del ancla; sin datos personales) aunque `SIEM_INCLUDE_DESCRIPTION=false`. Con
+  `SIEM_SYSLOG_PROTOCOL=tls` todo el envío al SIEM va cifrado (RFC 5425), no solo las anclas.
+- **Un departamento sin actividad no genera anclas:** si desde la última ancla solo está su propio
+  `AUDIT_CHAIN_SEALED`, no se crea otra.

@@ -13,6 +13,8 @@ de aquí. Los identificadores T-xx.y se conservan solo porque el código y los t
   (nombre de la impresora y `global.ini` de la cola nueva). Configurar `WINSW_SHA256`.
 - **En Docker:** `verify-containers.sh` sin la CA de agentes, la migración `0009`, el TLS (secretos, endurecimiento y
   `openssl s_client`), el primer arranque con `/setup`, la migración `0010` (roles del ADR-0018 y cuentas SuperAdmin) y la cola de firmas sin conexión.
+- **Auditoría anclada (ADR-0020) con la TSA y el SIEM reales:** que las anclas se sellan cada hora, que llegan al SIEM
+  por syslog con TLS y que `tools/audit-verify` valida una exportación con las raíces del prestador.
 - **En tablets reales:** la cola sellada sin conexión, sus límites (20 firmas, 12 h, reloj a menos de 5 min) y el borrado al bloquear la tablet.
 
 ### Desarrollo
@@ -20,16 +22,6 @@ de aquí. Los identificadores T-xx.y se conservan solo porque el código y los t
 - **Firma sin conexión, lo que queda:** la E2E de Playwright con la red cortada (firmar sin conexión, anular el
   documento en el servidor, reconectar y ver el conflicto). Si se quiere un estado de documento CONFLICTO o un evento
   de auditoría para los rechazos, necesita ADR (hoy el conflicto se muestra en la tablet y el documento no cambia).
-- **Auditoría anclada fuera del servidor (PD-08):** plan y decisiones en el [ADR-0020](adr/0020-auditoria-anclada-fuera-del-servidor.md)
-  (aceptado el 2026-11-30). Una rama y una PR, en este orden:
-  - T-08.1: auditoría solo de inserción (REVOKE y trigger); un departamento con auditoría se desactiva en vez de borrarse.
-  - T-08.2: ancla horaria por departamento con la raíz Merkle (RFC 6962) de los eventos nuevos, encadenada
-    (`AuditAnchor`, `AUDIT_CHAIN_SEALED`).
-  - T-08.3: sello de tiempo de cada ancla con la TSA (`POST /api/pdf/timestamp` del motor, con reintento) y copia de
-    las anclas fuera del servidor por syslog con TLS, si el hospital tiene SIEM (sin SIEM, la copia diaria). S3, aplazado.
-  - T-08.4: exportación ZIP (`events.jsonl`, `anchors.jsonl`, `manifest.json` con los hash), sin firma.
-  - T-08.5: `tools/audit-verify`, que verifica la exportación sin el servidor y detecta alteración, borrado, intercalado,
-    recadenado y sellos falsos.
 - **Retención (T-10.1):** por departamento y tipo documental, exportar antes de purgar, `legalHold` y el hash del
   documento en `DOCUMENT_PURGED`.
 - **Información y alternativa (T-10.2):** texto informativo por plantilla y firma sin biometría elegida a propósito y

@@ -175,7 +175,8 @@ export const envSchema = z.object({
   SEED_DEMO: text,                    // solo lo lee la siembra de datos iniciales
   // Valores enumerados
   TSA_POLICY: optional(z.enum(TSA_POLICIES, { message: 'use strict o fallback' })),
-  SIEM_SYSLOG_PROTOCOL: optional(z.enum(['udp', 'tcp'], { message: 'use udp o tcp' })),
+  SIEM_SYSLOG_PROTOCOL: optional(z.enum(['udp', 'tcp', 'tls'], { message: 'use udp, tcp o tls' })), // ADR-0020: tls = RFC 5425
+  SIEM_SYSLOG_CA_FILE: text,          // ADR-0020: CA del colector syslog con TLS (Docker secret); vacía = las del sistema
   SIEM_SYSLOG_PORT: positiveInt(1, 65535),
   LOG_LEVEL: optional(z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'], { message: 'use fatal, error, warn, info, debug, trace o silent' })),
   // Integraciones
@@ -340,7 +341,8 @@ export function createConfig(getEnv: () => NodeJS.ProcessEnv) {
     get cupsServer(): string { return (raw('CUPS_SERVER') ?? '').trim(); },
     get siemSyslogHost(): string | undefined { return raw('SIEM_SYSLOG_HOST')?.trim(); },
     get siemSyslogPort(): number { return Number(raw('SIEM_SYSLOG_PORT')) || DEFAULTS.SIEM_SYSLOG_PORT; },
-    get siemSyslogProtocol(): 'udp' | 'tcp' { return raw('SIEM_SYSLOG_PROTOCOL') === 'tcp' ? 'tcp' : 'udp'; },
+    get siemSyslogProtocol(): 'udp' | 'tcp' | 'tls' { const v = raw('SIEM_SYSLOG_PROTOCOL'); return v === 'tcp' || v === 'tls' ? v : 'udp'; },
+    get siemSyslogCaFile(): string | undefined { return raw('SIEM_SYSLOG_CA_FILE') || undefined; },
     get siemIncludeDescription(): boolean { return raw('SIEM_INCLUDE_DESCRIPTION') === 'true'; },
     get siemAppName(): string { return raw('SIEM_APP_NAME') || DEFAULTS.SIEM_APP_NAME; },
     get logLevelRaw(): string | undefined { return raw('LOG_LEVEL'); },

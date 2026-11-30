@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:clinicsign:contract:audit-export-v1",
+  "title": "Exportación verificable de la auditoría (v1)",
+  "description": "ADR-0020 (PD-08). Respuesta de GET /api/audit/export.json (SuperAdmin administrando el departamento). La produce backend/src/controllers/audit.controller.ts (exportAuditBundle) y la lee tools/audit-verify/audit_verify.py. Cada evento lleva los campos de su hash (computeAuditHash en audit.service.ts: SHA-256 del array JSON compacto ['v1', id, tenantId, chainSeq, eventType, operatorId, documentId, timestamp, description, prevHash]). Cada ancla es la raíz Merkle RFC 6962 de los hash de sus eventos y su anchorHash es el SHA-256 de las líneas 'CLINICSIGN-ANCHOR-v1', tenantId, fromSeq, toSeq, merkleRoot, prevAnchorHash y createdAt (audit-anchor.service.ts). timestampToken es un TimeStampToken RFC 3161 (DER en base64) sobre anchorHash.",
+  "x-estado": "vigente",
+  "x-origen": [
+    "backend/src/controllers/audit.controller.ts (exportAuditBundle)",
+    "backend/src/services/audit-anchor.service.ts (computeAnchorHash, merkleRootOfHashes)",
+    "tools/audit-verify/audit_verify.py (lector)"
+  ],
+  "type": "object",
+  "required": ["manifest", "events", "anchors"],
+  "additionalProperties": false,
+  "properties": {
+    "manifest": {
+      "type": "object",
+      "required": ["format", "version", "tenantId", "exportedAt", "eventCount", "anchorCount"],
+      "properties": {
+        "format": { "const": "clinicsign-audit-export" },
+        "version": { "const": 1 },
+        "tenantId": { "type": "string", "format": "uuid" },
+        "tenantName": { "type": ["string", "null"] },
+        "exportedAt": { "type": "string", "format": "date-time" },
+        "eventCount": { "type": "integer", "minimum": 0 },
+        "firstSeq": { "type": ["integer", "null"] },
+        "lastSeq": { "type": ["integer", "null"] },
+        "anchorCount": { "type": "integer", "minimum": 0 },
+        "lastAnchorHash": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "tenantId", "chainSeq", "eventType", "operatorId", "documentId", "timestamp", "description", "prevHash", "hash"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "tenantId": { "type": "string", "format": "uuid" },
+          "chainSeq": { "type": "integer", "minimum": 1 },
+          "eventType": { "type": "string" },
+          "operatorId": { "type": "string" },
+          "documentId": { "type": ["string", "null"] },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "description": { "type": "string" },
+          "prevHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    "anchors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["tenantId", "fromSeq", "toSeq", "eventCount", "merkleRoot", "prevAnchorHash", "anchorHash", "createdAt", "timestampStatus"],
+        "properties": {
+          "tenantId": { "type": "string", "format": "uuid" },
+          "fromSeq": { "type": "integer", "minimum": 1 },
+          "toSeq": { "type": "integer", "minimum": 1 },
+          "eventCount": { "type": "integer", "minimum": 1 },
+          "merkleRoot": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "prevAnchorHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "anchorHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "timestampStatus": { "enum": ["PENDING", "STAMPED", "NO_TSA"] },
+          "timestampToken": { "type": ["string", "null"] },
+          "timestampedAt": { "type": ["string", "null"], "format": "date-time" }
+        }
+      }
+    }
+  }
+}

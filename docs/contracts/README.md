@@ -11,6 +11,7 @@ que describa mejor lo que el código ya hace; el test de cada contrato avisa si 
 | Máquina de estados del documento | [`estados-documento.md`](estados-documento.md) |
 | Sobre biométrico | `biometric-envelope-v2.schema.json` |
 | Evento de auditoría | `audit-event.schema.json` |
+| Exportación verificable de la auditoría (ADR-0020) | `audit-export.schema.json` |
 | Entrega de webhook | `webhook-delivery.schema.json` |
 | API v1 | `openapi.json` |
 

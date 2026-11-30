@@ -1,5 +1,7 @@
 import dgram from 'dgram';
+import fs from 'fs';
 import net from 'net';
+import tls from 'tls';
 import os from 'os';
 import type { AuditLog } from '@prisma/client';
 import { logger } from '../lib/logger';
@@ -11,7 +13,10 @@ import { config } from '../config-schema';
  * - Se envía cada registro cuando su transacción ya ha hecho commit (nunca uno que luego se deshace).
  * - Sin datos personales: tipo de evento, departamento, operador (código interno), documento (UUID),
  *   posición y hash en la cadena. La descripción (puede llevar nombres) solo con SIEM_INCLUDE_DESCRIPTION=true.
- * - UDP (por defecto) o TCP con reconexión y cola acotada; nunca bloquea ni hace fallar la petición.
+ * - UDP (por defecto), TCP o TCP con TLS (RFC 5425, ADR-0020) con reconexión y cola acotada; nunca bloquea ni hace
+ *   fallar la petición. Con TLS se valida el certificado del colector (SIEM_SYSLOG_CA_FILE o las CA del sistema).
+ * - ADR-0020: las anclas (AUDIT_CHAIN_SEALED) llevan siempre su descripción (rango, raíz Merkle y hash del ancla, sin
+ *   datos personales): son la copia de las anclas fuera del servidor.
  *
  * Variables: SIEM_SYSLOG_HOST (vacío = desactivado), SIEM_SYSLOG_PORT (514), SIEM_SYSLOG_PROTOCOL (udp|tcp),
  * SIEM_INCLUDE_DESCRIPTION (false), SIEM_APP_NAME (clinicsign).
@@ -22,9 +27,11 @@ const FACILITY_LOCAL0 = 16;
 const SEVERITY = { warning: 4, notice: 5, info: 6 } as const;
 const MAX_QUEUE = 1000;
 const WARNING_EVENTS = new Set(['LOGIN_FAILED', 'TSA_UNAVAILABLE', 'DOCUMENT_SEAL_PENDING', 'DOCUMENT_SEAL_FAILED', 'TSA_PENDING_ALERT', 'INTELLIGENCE_FAILED', 'EVIDENCE_LEVEL_OVERRIDE', 'AUDIT_EXPORTED', 'IMPERSONATION']);
-const NOTICE_EVENTS = new Set(['SECRET_CHANGED', 'API_KEY_CREATED', 'API_KEY_REVOKED', 'WEBHOOK_CHANGED', 'BIOMETRIC_KEY_ROTATED', 'CERTIFICATE_UPLOADED', 'SETTING_CHANGED', 'DOCUMENT_DELETED', 'CONSENT_REJECTED', 'CONSENT_REVOKED', 'TSA_CONFIG_CHANGED']);
+/** ADR-0020: la descripción del ancla es la copia externa de la raíz; no lleva datos personales. */
+const ALWAYS_WITH_DESCRIPTION = new Set(['AUDIT_CHAIN_SEALED']);
+const NOTICE_EVENTS = new Set(['AUDIT_CHAIN_SEALED', 'SECRET_CHANGED', 'API_KEY_CREATED', 'API_KEY_REVOKED', 'WEBHOOK_CHANGED', 'BIOMETRIC_KEY_ROTATED', 'CERTIFICATE_UPLOADED', 'SETTING_CHANGED', 'DOCUMENT_DELETED', 'CONSENT_REJECTED', 'CONSENT_REVOKED', 'TSA_CONFIG_CHANGED']);
 
-interface SiemConfig { host: string; port: number; protocol: 'udp' | 'tcp'; includeDescription: boolean; appName: string }
+interface SiemConfig { host: string; port: number; protocol: 'udp' | 'tcp' | 'tls'; caFile?: string; includeDescription: boolean; appName: string }
 
 function siemConfig(): SiemConfig | null {
   const host = config.siemSyslogHost;
@@ -33,6 +40,7 @@ function siemConfig(): SiemConfig | null {
     host,
     port: config.siemSyslogPort,
     protocol: config.siemSyslogProtocol,
+    caFile: config.siemSyslogCaFile,
     includeDescription: config.siemIncludeDescription,
     appName: config.siemAppName.replace(/\s/g, '-').slice(0, 48),
   };
@@ -51,7 +59,7 @@ export function formatSyslog(row: Pick<AuditLog, 'id' | 'tenantId' | 'eventType'
     documentId: row.documentId,
     chainSeq: row.chainSeq,
     hash: row.hash,
-    ...(cfg.includeDescription ? { description: row.description } : {}),
+    ...(cfg.includeDescription || ALWAYS_WITH_DESCRIPTION.has(row.eventType) ? { description: row.description } : {}),
   });
   const host = os.hostname().replace(/\s/g, '-').slice(0, 255) || '-';
   return `<${pri}>1 ${row.timestamp.toISOString()} ${host} ${cfg.appName} ${process.pid} ${row.eventType.slice(0, 32)} - ${msg}`;
@@ -60,7 +68,7 @@ export function formatSyslog(row: Pick<AuditLog, 'id' | 'tenantId' | 'eventType'
 // ── Transporte ─────────────────────────────────────────────────────────────
 
 let udp: dgram.Socket | null = null;
-let tcp: net.Socket | null = null;
+let tcp: net.Socket | tls.TLSSocket | null = null;
 let tcpReady = false;
 let reconnectTimer: NodeJS.Timeout | null = null;
 const queue: string[] = [];
@@ -78,11 +86,17 @@ function sendUdp(cfg: SiemConfig, line: string) {
 
 function connectTcp(cfg: SiemConfig) {
   if (tcp || reconnectTimer) return;
-  const socket = net.createConnection({ host: cfg.host, port: cfg.port });
+  const socket = cfg.protocol === 'tls'
+    ? tls.connect({
+      host: cfg.host, port: cfg.port, minVersion: 'TLSv1.2',
+      ...(net.isIP(cfg.host) ? {} : { servername: cfg.host }),
+      ...(cfg.caFile ? { ca: fs.readFileSync(cfg.caFile) } : {}),
+    })
+    : net.createConnection({ host: cfg.host, port: cfg.port });
   tcp = socket;
   socket.setKeepAlive(true);
   socket.unref();
-  socket.on('connect', () => {
+  socket.on(cfg.protocol === 'tls' ? 'secureConnect' : 'connect', () => {
     tcpReady = true;
     if (dropped > 0) { logger.warn(`[SIEM] Se descartaron ${dropped} eventos mientras no había conexión`); dropped = 0; }
     while (queue.length && tcpReady) writeTcp(queue.shift()!);

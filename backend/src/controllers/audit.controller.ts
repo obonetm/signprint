@@ -148,3 +148,60 @@ export const exportAuditCsv = async (req: Request, res: Response): Promise<void>
     sendError(res, error, 'Error al exportar la auditoría');
   }
 };
+
+/** Formato de la exportación verificable (ADR-0020, T-08.4); lo lee tools/audit-verify. Esquema en docs/contracts/. */
+export const AUDIT_EXPORT_FORMAT = 'clinicsign-audit-export';
+export const AUDIT_EXPORT_VERSION = 1;
+
+/**
+ * GET /api/audit/export.json · ADR-0020 (T-08.4): la cadena completa del departamento (con prevHash) y sus anclas
+ * (con los tokens de sello de tiempo), para comprobarla fuera del servidor con tools/audit-verify. Un solo JSON en vez
+ * del ZIP del ADR: no hace falta ninguna dependencia nueva y la integridad la dan la cadena y las anclas selladas.
+ */
+export const exportAuditBundle = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const tenantId = req.tenantId!;
+    const [tenant, events, anchors] = await Promise.all([
+      prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true, slug: true } }),
+      prisma.auditLog.findMany({
+        where: { tenantId, chainSeq: { not: null } },
+        orderBy: { chainSeq: 'asc' },
+        select: { id: true, tenantId: true, chainSeq: true, eventType: true, operatorId: true, documentId: true, timestamp: true, description: true, prevHash: true, hash: true },
+      }),
+      prisma.auditAnchor.findMany({
+        where: { tenantId },
+        orderBy: { toSeq: 'asc' },
+        select: { tenantId: true, fromSeq: true, toSeq: true, eventCount: true, merkleRoot: true, prevAnchorHash: true, anchorHash: true, createdAt: true, timestampStatus: true, timestampToken: true, timestampedAt: true },
+      }),
+    ]);
+
+    await audit({
+      tenantId,
+      eventType: 'AUDIT_EXPORTED',
+      operatorId: req.operatorId!,
+      description: `Exportación verificable de la auditoría: ${events.length} eventos y ${anchors.length} anclas.`,
+    });
+
+    const exportedAt = new Date().toISOString();
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Disposition', `attachment; filename="auditoria-${tenant?.slug ?? tenantId}-${exportedAt.slice(0, 10)}.json"`);
+    res.json({
+      manifest: {
+        format: AUDIT_EXPORT_FORMAT,
+        version: AUDIT_EXPORT_VERSION,
+        tenantId,
+        tenantName: tenant?.name ?? null,
+        exportedAt,
+        eventCount: events.length,
+        firstSeq: events[0]?.chainSeq ?? null,
+        lastSeq: events[events.length - 1]?.chainSeq ?? null,
+        anchorCount: anchors.length,
+        lastAnchorHash: anchors[anchors.length - 1]?.anchorHash ?? null,
+      },
+      events: events.map(e => ({ ...e, timestamp: e.timestamp.toISOString() })),
+      anchors: anchors.map(a => ({ ...a, createdAt: a.createdAt.toISOString(), timestampedAt: a.timestampedAt?.toISOString() ?? null })),
+    });
+  } catch (error: unknown) {
+    sendError(res, error, 'Error al exportar la auditoría');
+  }
+};

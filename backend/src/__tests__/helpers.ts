@@ -14,6 +14,17 @@ import { app } from '../app';
 export const api = () => request(app);
 
 /**
+ * ADR-0020: la auditoría es solo de inserción (un trigger impide UPDATE y DELETE). Para simular a un atacante con
+ * acceso de superusuario a la BD, los tests desactivan los triggers en una transacción (session_replication_role).
+ */
+export function asDbSuperuser<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe('SET LOCAL session_replication_role = replica');
+    return fn(tx);
+  });
+}
+
+/**
  * Columnas jsonb (T-02.1d). `jsonOf` convierte un valor (o lo que iba en `JSON.stringify`) en el valor que se escribe;
  * `jsonRead` lo lee como objeto sin tipar. Pasar el TEXTO JSON a una columna jsonb guardaría una cadena JSON, no el objeto.
  */

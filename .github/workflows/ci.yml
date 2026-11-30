@@ -261,12 +261,21 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: tools/biometric-escrow/requirements*.txt
+          cache-dependency-path: |
+            tools/biometric-escrow/requirements*.txt
+            tools/audit-verify/requirements*.txt
       - run: pip install -r requirements-dev.txt pip-audit
       - name: Tests (reparto, descifrado, comprobaciones y acta)
         run: python -m pytest tests -q
       - name: Auditoría de dependencias
         run: pip-audit -r requirements.txt
+      # ADR-0020: verificador de la auditoría (mismas dependencias fijadas que la herramienta del custodio)
+      - name: Verificador de la auditoría (tools/audit-verify)
+        working-directory: tools/audit-verify
+        run: |
+          pip install -r requirements-dev.txt
+          python -m pytest tests -q
+          pip-audit -r requirements.txt
 
   # ── T-00.5: licencias de las dependencias que se distribuyen (docs/LICENCIAS.md) ──
   # Falla si entra en producción una licencia que no esté en scripts/licenses/policy.json (lista de permitidas
@@ -320,6 +329,7 @@ jobs:
           }
           check_python python-pdf-engine python-pdf-engine
           check_python biometric-escrow tools/biometric-escrow
+          check_python audit-verify tools/audit-verify
       - name: SDK de .NET (no tiene dependencias externas)
         run: |
           if grep -q PackageReference sdk/dotnet/ClinicSign.Client/ClinicSign.Client.csproj; then

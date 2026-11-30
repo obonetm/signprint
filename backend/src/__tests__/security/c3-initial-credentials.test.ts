@@ -1,7 +1,7 @@
 import '../test-db';
 import bcrypt from 'bcryptjs';
 import { removeTestDb } from '../test-db';
-import { api, deviceTokenFor, prisma } from '../helpers';
+import { api, asDbSuperuser, deviceTokenFor, prisma } from '../helpers';
 import appPrisma from '../../lib/prisma';
 import { detectDefaultCredentials, seedInitialData } from '../../seed/initial-data';
 
@@ -75,7 +75,8 @@ describe('C3 · credenciales iniciales', () => {
 describe('C3 · modo demostración explícito', () => {
   it('SEED_DEMO=true crea los datos fijos de demo', async () => {
     for (const clear of [
-      () => prisma.auditLog.deleteMany(), () => prisma.templateRule.deleteMany(), () => prisma.template.deleteMany(), () => prisma.setting.deleteMany(),
+      // ADR-0020: la auditoría solo se puede vaciar saltándose el trigger (como superusuario)
+      () => asDbSuperuser(tx => tx.auditAnchor.deleteMany().then(() => tx.auditLog.deleteMany())), () => prisma.templateRule.deleteMany(), () => prisma.template.deleteMany(), () => prisma.setting.deleteMany(),
       () => prisma.user.deleteMany(), () => prisma.superAdmin.deleteMany(), () => prisma.device.deleteMany(), () => prisma.tenant.deleteMany(),
     ]) await clear();
     const result = await seedInitialData(appPrisma, { env: { SEED_DEMO: 'true' } as NodeJS.ProcessEnv });

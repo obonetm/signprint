@@ -27,15 +27,22 @@ describe('AUDITORÍA · fase 3 (backend)', () => {
       token = (await api().post('/api/superadmin/login').send({ username: sa.username, password: 'clave-del-superadmin' })).body.token;
     });
 
-    it('audita la baja (con la huella final de su cadena) y mueve sus archivos a cuarentena en vez de dejarlos huérfanos', async () => {
+    it('ADR-0020: un departamento con actividad (auditoría o documentos) no se borra: 409 y queda intacto', async () => {
       const { tenant } = await makeTenant();
-      const pdfRel = path.join(tenant.id, 'signed', 'consentimiento.pdf');
-      fs.mkdirSync(path.join(UPLOADS, path.dirname(pdfRel)), { recursive: true });
-      fs.writeFileSync(path.join(UPLOADS, pdfRel), MINIMAL_PDF);
-      cleanup.push(path.join(UPLOADS, tenant.id));
-      await prisma.document.create({ data: { tenantId: tenant.id, originPc: 'PC', filename: 'x.pdf', status: 'COMPLETED', signedPdfPath: pdfRel } });
       await audit({ tenantId: tenant.id, eventType: 'SECRET_CHANGED', operatorId: 'IT', description: 'entrada de la cadena' });
-      const tip = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: tenant.id }, orderBy: { chainSeq: 'desc' } });
+      const res = await api().delete(`/api/superadmin/tenants/${tenant.id}`).set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('TENANT_HAS_AUDIT');
+      expect(await prisma.tenant.findUnique({ where: { id: tenant.id } })).not.toBeNull();
+      expect(await prisma.auditLog.count({ where: { tenantId: tenant.id } })).toBe(1);
+    });
+
+    it('un departamento sin actividad sí se borra: lo audita y mueve sus archivos a cuarentena en vez de dejarlos huérfanos', async () => {
+      const { tenant } = await makeTenant();
+      const fileRel = path.join(tenant.id, 'templates', 'plantilla.pdf');
+      fs.mkdirSync(path.join(UPLOADS, path.dirname(fileRel)), { recursive: true });
+      fs.writeFileSync(path.join(UPLOADS, fileRel), MINIMAL_PDF);
+      cleanup.push(path.join(UPLOADS, tenant.id));
 
       const res = await api().delete(`/api/superadmin/tenants/${tenant.id}`).set('Authorization', `Bearer ${token}`);
       expect(res.status).toBe(200);
@@ -45,16 +52,14 @@ describe('AUDITORÍA · fase 3 (backend)', () => {
       expect(quarantined).toHaveLength(1);
       const dir = path.join(UPLOADS, '_deleted', quarantined[0]);
       cleanup.push(dir);
-      expect(fs.existsSync(path.join(dir, 'files', 'signed', 'consentimiento.pdf'))).toBe(true);
+      expect(fs.existsSync(path.join(dir, 'files', 'templates', 'plantilla.pdf'))).toBe(true);
       expect(fs.existsSync(path.join(UPLOADS, tenant.id))).toBe(false);
 
       const entry = await prisma.auditLog.findFirstOrThrow({ where: { eventType: 'TENANT_DELETED', description: { contains: tenant.id } } });
       expect(entry.operatorId).toMatch(/^SUPERADMIN:/);
-      expect(entry.description).toContain('1 documento(s)');
-      expect(entry.description).toContain(tip.hash!);
+      expect(entry.description).toContain('No tenía documentos ni auditoría');
       expect(entry.description).toContain('_deleted');
     });
-
     it('SuperAdmin ya no puede borrar el departamento por defecto (aplica las mismas reglas que IT global)', async () => {
       const def = await prisma.tenant.findUniqueOrThrow({ where: { slug: DEFAULT_TENANT_SLUG } });
       const res = await api().delete(`/api/superadmin/tenants/${def.id}`).set('Authorization', `Bearer ${token}`);

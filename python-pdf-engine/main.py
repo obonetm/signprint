@@ -1091,6 +1091,40 @@ def revocation_form(body: RevocationRequest) -> Response:
 # ── Health check ───────────────────────────────────────────────────────────
 
 
+class TimestampHashRequest(BaseModel):
+    sha256: str = Field(..., description="Hash SHA-256 (hexadecimal, 64 caracteres) que se sella")
+    tsa_config: Optional[str] = Field(None, description=TSA_CONFIG_DESCRIPTION)
+
+
+@app.post(
+    "/api/pdf/timestamp",
+    dependencies=[Depends(require_engine_key)],
+    summary="Sello de tiempo RFC 3161 de un hash (anclas de la auditoría, ADR-0020)",
+    description=(
+        "Pide a la TSA configurada (la de la pantalla o la del entorno, con el mismo respaldo entre TSA que el sellado "
+        "de documentos) un sello de tiempo sobre el hash indicado y devuelve el token completo (DER en base64) y su "
+        "hora. 409 si no hay ninguna TSA configurada; 503 si ninguna responde."
+    ),
+)
+def timestamp_hash(body: TimestampHashRequest) -> Dict[str, Any]:
+    import asyncio
+    import re
+
+    if not re.fullmatch(r"[0-9a-f]{64}", body.sha256 or ""):
+        raise HTTPException(status_code=422, detail="sha256 debe ser un hash SHA-256 en hexadecimal (64 caracteres en minúscula).")
+    with tsa_client.using(parse_request_tsa(body.tsa_config)):
+        stamper = build_timestamper()
+        if stamper is None:
+            raise problem(409, "/errors/tsa-disabled", "TSA_DISABLED", "No hay ninguna TSA configurada.")
+        try:
+            token = asyncio.run(stamper.async_timestamp(bytes.fromhex(body.sha256), "sha256"))
+        except Exception as exc:  # noqa: BLE001 — se distingue la TSA caída de un error interno
+            if is_tsa_failure(exc):
+                raise problem(503, TSA_UNAVAILABLE_TYPE, "TSA_UNAVAILABLE", "Ninguna TSA respondió.") from None
+            raise
+    tst_info = token["content"]["encap_content_info"]["content"].parsed
+    return {"token": base64.b64encode(token.dump()).decode("ascii"), "genTime": tst_info["gen_time"].native.isoformat()}
+
 def _env_tsa_configured() -> bool:
     try:
         settings = current_settings()

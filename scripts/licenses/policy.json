@@ -9,7 +9,7 @@
   "excepciones": [
     {
       "paquete": "certifi",
-      "componentes": ["python-pdf-engine", "biometric-escrow"],
+      "componentes": ["python-pdf-engine", "biometric-escrow", "audit-verify"],
       "licencia_observada": "Mozilla Public License 2.0 (MPL 2.0)",
       "motivo": "MPL-2.0 (copyleft débil, por archivo), se redistribuye sin modificar; pendiente de validar por asesoría jurídica"
     }

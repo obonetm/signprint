@@ -124,6 +124,24 @@ export function AuditLogViewer() {
     }
   };
 
+  /** ADR-0020: la cadena completa y sus anclas, para tools/audit-verify (sin filtros: se verifica entera). */
+  const exportVerifiable = async () => {
+    setExporting(true);
+    try {
+      const res = await api.get<Blob>('/api/audit/export.json', { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `auditoria-verificable-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      alert('No se pudo descargar la exportación verificable.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const set = (key: keyof Filters) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setDraft(d => ({ ...d, [key]: e.target.value }));
@@ -140,13 +158,23 @@ export function AuditLogViewer() {
             <p className="text-sm text-text-secondary">Registro de eventos del departamento, encadenado con hash para detectar manipulaciones.</p>
           </div>
         </div>
-        <button
-          onClick={exportCsv}
-          disabled={exporting}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-hairline text-sm font-medium text-ink hover:bg-surface-strong disabled:opacity-50"
-        >
-          {exporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />} Exportar CSV
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={exportCsv}
+            disabled={exporting}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-hairline text-sm font-medium text-ink hover:bg-surface-strong disabled:opacity-50"
+          >
+            {exporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />} Exportar CSV
+          </button>
+          <button
+            onClick={() => { void exportVerifiable(); }}
+            disabled={exporting}
+            title="Cadena completa y anclas selladas, para comprobarla fuera del servidor con tools/audit-verify"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-hairline text-sm font-medium text-ink hover:bg-surface-strong disabled:opacity-50"
+          >
+            <Download size={16} /> Exportación verificable
+          </button>
+        </div>
       </div>
 
       {/* Integridad */}
