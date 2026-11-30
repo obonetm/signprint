@@ -1,6 +1,7 @@
 #!/bin/bash
 # Comprueba, sobre los contenedores EN EJECUCIÓN, que el endurecimiento se ha aplicado (auditoría M11)
-# que el reloj del servidor no se desvía del NTP del hospital (T-03.6) y que el TLS del proxy no es de tests/pki (issue #7).
+# que el reloj del servidor no se desvía del NTP del hospital (T-03.6), que el TLS del proxy no es de tests/pki (issue #7)
+# y que solo negocia TLS 1.2/1.3 con suites fuertes (T-06.3; necesita openssl en el host).
 # Uso: docker compose up -d && ./scripts/verify-containers.sh
 #
 # Códigos de salida: 0 todo correcto (aunque haya avisos de reloj) · 1 alguna comprobación de endurecimiento falló.
@@ -89,14 +90,36 @@ fi
 echo
 echo "[tls]"
 if docker ps --format '{{.Names}}' | grep -qx clinicsign-proxy; then
-    TLS_NAMES=$(docker exec clinicsign-proxy cat /etc/nginx/certs/cert.pem 2>/dev/null | openssl x509 -noout -subject -issuer 2>/dev/null)
+    # T-06.1: el certificado del servidor es el Docker secret tls_cert
+    TLS_PEM=$(docker exec clinicsign-proxy cat /run/secrets/tls_cert 2>/dev/null)
+    TLS_NAMES=$(printf '%s\n' "$TLS_PEM" | openssl x509 -noout -subject -issuer 2>/dev/null)
     if [ -z "$TLS_NAMES" ]; then
-        bad "no se pudo leer el certificado TLS del proxy (/etc/nginx/certs/cert.pem)"
+        bad "no se pudo leer el certificado TLS del proxy (/run/secrets/tls_cert)"
     elif echo "$TLS_NAMES" | grep -q 'ClinicSign PRUEBAS - SIN VALIDEZ LEGAL'; then
         bad "el certificado TLS del proxy es de la PKI de prueba de tests/pki (claves públicas): sustitúyalo por el del hospital"
     else
         ok "el certificado TLS del proxy no es de la PKI de prueba"
+        SUBJ=$(printf '%s\n' "$TLS_PEM" | openssl x509 -noout -subject -nameopt RFC2253 2>/dev/null | sed 's/^subject=//')
+        ISS=$(printf '%s\n' "$TLS_PEM" | openssl x509 -noout -issuer -nameopt RFC2253 2>/dev/null | sed 's/^issuer=//')
+        if [ "$SUBJ" = "$ISS" ]; then warn "el certificado TLS es AUTOFIRMADO (--dev-selfsigned): no apto para producción"; fi
+        if ! printf '%s\n' "$TLS_PEM" | openssl x509 -noout -checkend $((30 * 86400)) >/dev/null 2>&1; then
+            warn "el certificado TLS caduca en menos de 30 días: $(printf '%s\n' "$TLS_PEM" | openssl x509 -noout -enddate 2>/dev/null)"
+        fi
     fi
+
+    # T-06.3: protocolos y suites negociables desde fuera. Falla si se acepta TLS 1.0/1.1 o una suite débil en 1.2
+    HTTPS_PORT_HOST="$(docker port clinicsign-proxy 443/tcp 2>/dev/null | head -1 | sed 's/.*://')"
+    HTTPS_PORT_HOST="${HTTPS_PORT_HOST:-443}"
+    handshake() { echo | timeout 10 openssl s_client -connect "127.0.0.1:$HTTPS_PORT_HOST" -servername localhost "$@" >/dev/null 2>&1; }
+    if handshake -tls1_2; then ok "TLS 1.2 disponible"; else bad "no se pudo negociar TLS 1.2 con el proxy (puerto $HTTPS_PORT_HOST)"; fi
+    if handshake -tls1_3; then ok "TLS 1.3 disponible"; else warn "TLS 1.3 no negociado (¿openssl del host antiguo?)"; fi
+    # SECLEVEL=0: que sea el servidor, y no el openssl del host, quien rechace los protocolos y suites antiguos
+    for proto in -tls1 -tls1_1; do
+        if handshake "$proto" -cipher 'DEFAULT@SECLEVEL=0'; then bad "el proxy acepta ${proto#-} (solo debe aceptar TLS 1.2 y 1.3)"; else ok "rechaza ${proto#-}"; fi
+    done
+    for weak in AES128-SHA AES256-GCM-SHA384 ECDHE-RSA-AES128-SHA DES-CBC3-SHA; do
+        if handshake -tls1_2 -cipher "$weak:@SECLEVEL=0"; then bad "el proxy acepta la suite débil $weak en TLS 1.2"; else ok "rechaza la suite $weak"; fi
+    done
 else
     info "proxy no está en ejecución: certificado TLS no comprobado"
 fi

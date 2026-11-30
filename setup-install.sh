@@ -12,6 +12,17 @@ set -e
 . "$(dirname "$0")/scripts/agent-ca.sh"
 # shellcheck source=scripts/first-run-token.sh
 . "$(dirname "$0")/scripts/first-run-token.sh"
+# shellcheck source=scripts/tls-cert.sh
+. "$(dirname "$0")/scripts/tls-cert.sh"
+
+# T-06.1: el certificado TLS autofirmado solo se genera a petición expresa (pruebas y demos)
+DEV_SELFSIGNED="false"
+for arg in "$@"; do
+    case "$arg" in
+        --dev-selfsigned) DEV_SELFSIGNED="true" ;;
+        *) echo "Opción desconocida: $arg (uso: $0 [--dev-selfsigned])"; exit 2 ;;
+    esac
+done
 
 # Colores
 CYAN='\033[1;36m'
@@ -42,7 +53,6 @@ HTTPS_PORT=443
 BASE_VOLUME_PATH="./volumes"
 ENABLE_TSA="false"
 ENGINE_DEV_CERT="false"
-GENERATE_SSL="y"
 
 # 2. Cuestionario Interactivo
 echo -e "${YELLOW}--- 1. Puertos de Red ---${NC}"
@@ -85,11 +95,12 @@ if [[ "$use_dev_cert" =~ ^[YySs]$ ]]; then
 fi
 echo ""
 
-echo -e "${YELLOW}--- 5. Certificados SSL ---${NC}"
-read -p "¿Tienes tus propios certificados SSL (cert.pem y key.pem) emitidos por el hospital? (y/N): " has_certs
-if [[ "$has_certs" =~ ^[YySs]$ ]]; then
-    GENERATE_SSL="n"
-    echo -e "${CYAN}ℹ️ Por favor, asegúrate de colocar cert.pem y key.pem en la carpeta: $SSL_CERTS_PATH${NC}"
+echo -e "${YELLOW}--- 5. Certificado TLS del servidor ---${NC}"
+echo "El servidor necesita un certificado emitido por la CA del hospital (ADR-0004), nunca un autofirmado:"
+echo "  - cadena completa (servidor + intermedias) en ./secrets/tls_cert y su clave en ./secrets/tls_key, o"
+echo "  - cert.pem y key.pem en $SSL_CERTS_PATH (se copian a ./secrets)."
+if [ "$DEV_SELFSIGNED" = "true" ]; then
+    echo -e "${RED}⚠️  --dev-selfsigned: si no hay certificado, se generará uno AUTOFIRMADO DE PRUEBAS (no apto para producción).${NC}"
 fi
 echo ""
 
@@ -206,18 +217,15 @@ chown -R 70:70 "$PGBACKREST_REPO_PATH" 2>/dev/null && chmod 750 "$PGBACKREST_REP
 find "$UPLOADS_VOLUME_PATH" "$SSL_CERTS_PATH" -type d -exec chmod 755 {} +
 chmod 700 "$KEYS_VOLUME_PATH"  # claves biométricas públicas (la privada la tienen los custodios, T-01.1)
 
-# 7. Generar certificado SSL auto-firmado
-if [ "$GENERATE_SSL" = "y" ]; then
-    echo -e "${GREEN}🔐 Generando certificado SSL auto-firmado para la Intranet...${NC}"
-    if [ ! -f "$SSL_CERTS_PATH/cert.pem" ]; then
-        openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
-            -keyout "$SSL_CERTS_PATH/key.pem" \
-            -out "$SSL_CERTS_PATH/cert.pem" \
-            -subj "/C=ES/ST=Local/L=Hospital/O=IT/CN=clinicsign.local" > /dev/null 2>&1
-        echo -e "✅ Certificado SSL generado en $SSL_CERTS_PATH"
-    else
-        echo -e "ℹ️ Los certificados SSL ya existen. Omitiendo generación."
-    fi
+# 7. Certificado TLS del servidor como Docker secrets (T-06.1). El autofirmado, solo con --dev-selfsigned
+TLS_DNS="clinicsign.local"
+if [ -n "$PUBLIC_BASE_URL" ]; then
+    TLS_DNS="$(printf '%s' "$PUBLIC_BASE_URL" | sed -E 's#^https?://##; s#:[0-9]+$##')"
+fi
+echo -e "${GREEN}🔐 Certificado TLS del servidor...${NC}"
+if ! ensure_tls_cert "$SECRETS_DIR" "$SSL_CERTS_PATH" "$DEV_SELFSIGNED" "$TLS_DNS"; then
+    echo -e "${RED}El resto de la instalación está preparado: coloque el certificado y vuelva a ejecutar este script.${NC}"
+    exit 1
 fi
 
 # 8. Finalización

@@ -13,6 +13,7 @@ import {
 export { MIN_EXPIRATION_HOURS, MAX_EXPIRATION_HOURS, PENDING_EXPIRATION_HOURS, retentionYears };
 import { SocketService } from './socket.service';
 import { checkCertificateExpiry } from './certificate-expiry.service';
+import { checkServerCertificates } from './server-certificates.service';
 import { logger } from '../lib/logger';
 import { runExclusive } from '../lib/redis';
 import { parsePathList, renewDueArchiveTimestamps } from './archive-renewal.service';
@@ -169,10 +170,14 @@ export const startCronJobs = () => {
     }
   });
 
-  // Cada día a las 7:00: aviso en el log si el certificado de sellado de algún departamento caduca en < 30 días (L7)
+  // Cada día a las 7:00: aviso en el log si el certificado de sellado de algún departamento caduca en < 30 días (L7), y
+  // de los certificados del servidor (TLS y CA de agentes) a 30 y 7 días (T-06.5); el panel de IT lo muestra también
   cron.schedule('0 7 * * *', async () => {
     try {
-      await runExclusive('cron:certificate-expiry', 10 * 60000, checkCertificateExpiry);
+      await runExclusive('cron:certificate-expiry', 10 * 60000, async () => {
+        await checkCertificateExpiry();
+        checkServerCertificates();
+      });
     } catch (error: unknown) {
       logger.error({ err: error }, '[Cron] Fallo al revisar la caducidad de los certificados');
     }

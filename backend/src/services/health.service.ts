@@ -8,14 +8,15 @@ import { TEST_CERTIFICATE_SEAL_PATH } from './verification.service';
 import { getTestCertificateAck } from './test-certificate-ack';
 import { ENGINE_TIMEOUTS, engineFetch } from '../lib/engine-client';
 import { checkClock, type ClockReport } from './clock.service';
+import { serverCertificates, type ServerCertificates } from './server-certificates.service';
 
 /**
  * Estado del servicio (auditoría B1). El endpoint público solo devuelve `{ status }`; el detalle
  * (BD, motor, licencia, versiones) solo lo ve IT autenticado en `GET /api/health/details`.
  *
  * Códigos (los usa el healthcheck de docker-compose, que solo considera fallo un 5xx):
- *   200 ok · 207 degradado (motor caído, licencia no válida, certificado de pruebas o reloj desviado del NTP: el
- *   contenedor sigue sano) · 503 sin BD.
+ *   200 ok · 207 degradado (motor caído, licencia no válida, certificado de pruebas, reloj desviado del NTP o
+ *   certificado TLS autofirmado, ilegible o caducado: el contenedor sigue sano) · 503 sin BD.
  */
 
 export type PublicHealthStatus = 'ok' | 'degraded';
@@ -37,6 +38,11 @@ export interface HealthReport {
      * (207) pero no tira el servicio; `unreachable` (ningún NTP responde) y `not_configured` no lo degradan.
      */
     clock: ClockReport;
+    /**
+     * T-06.1 / T-06.5: certificado TLS del servidor (autofirmado, días que le quedan) y CA de agentes. Un TLS autofirmado,
+     * ilegible o caducado, o una CA de agentes caducada, degradan el estado (207).
+     */
+    serverCertificates: ServerCertificates;
     versions: { backend: string; node: string; pythonEngine?: string };
     /**
      * SEC-9: el motor sella con su certificado autofirmado de pruebas (ENGINE_DEV_CERT) y cuántos documentos del
@@ -126,7 +132,10 @@ export async function collectHealth(tenantId?: string): Promise<HealthReport> {
 
   // SEC-9: sellar con el certificado de pruebas es un estado degradado (los PDF no tienen validez legal).
   // T-03.6: un reloj desviado por encima del umbral también (aviso, no caída: el healthcheck de Docker solo falla con 5xx)
-  const httpStatus = database === 'down' ? 503 : (!engine.up || !license.valid || engine.devCert || clock.status === 'drift' ? 207 : 200);
+  // T-06.1: un TLS autofirmado, ilegible o caducado (y una CA de agentes caducada), también
+  const certs = serverCertificates();
+  const certsDegraded = certs.tls.selfSigned || certs.tls.unreadable || certs.tls.level === 'expired' || certs.agentCa.level === 'expired';
+  const httpStatus = database === 'down' ? 503 : (!engine.up || !license.valid || engine.devCert || clock.status === 'drift' || certsDegraded ? 207 : 200);
   return {
     httpStatus,
     status: httpStatus === 200 ? 'ok' : 'degraded',
@@ -140,6 +149,7 @@ export async function collectHealth(tenantId?: string): Promise<HealthReport> {
       },
       license: { ...license, readOnly: !license.valid },
       clock,
+      serverCertificates: certs,
       versions: { backend: readBackendVersion(), node: process.version, pythonEngine: engine.version },
       sealing: {
         testCertificate: engine.devCert,

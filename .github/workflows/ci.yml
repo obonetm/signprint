@@ -346,8 +346,6 @@ jobs:
           echo "SECRETS_DIR=$RUNNER_TEMP/secrets" >> "$GITHUB_ENV"
       - run: docker compose build
 
-  # El E2E de humo en cada PR llega con T-09.3. Hasta entonces no hay job reservado: uno vacío gastaba un minuto por
-  # ejecución sin comprobar nada. El E2E completo es manual (Actions → CI → Run workflow).
   restore-test:
     name: Copia y restauración de PostgreSQL (semanal)
     # T-02.5: backup.sh (pg_dump cifrado) y restore-test.sh (restauración en un PostgreSQL temporal) de punta a punta.
