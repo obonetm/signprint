@@ -24,7 +24,7 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | --- | --- | --- | --- | --- | --- | --- |
 | Preparación | −1 | 7 | 2 | 0 | 0 | Cerrada; quedan flecos (prueba de 1 h). |
 | PD-01 | 0 | 7 | 0 | 0 | 0 | Cerrado: sin privada en el servidor, sobre v2 con `alg`, adjunto bajo el sello y ceremonia de claves. Pendiente aparte: Shamir con librería auditada. |
-| PD-03 | 0 | 9 | 0 | 4 | 0 | B-LT por defecto, TSA de respaldo, sellado pendiente con reintentos, autovalidación y ampliación LTA con versiones. T-03.5 (HSM) descartada. Reabierto el 2026-11-30: T-03.7 (TSA configurable desde la pantalla, ADR-0016 en propuesta). |
+| PD-03 | 0 | 9 | 0 | 4 | 0 | B-LT por defecto, TSA de respaldo, sellado pendiente con reintentos, autovalidación y ampliación LTA con versiones. T-03.5 (HSM) descartada. Reabierto el 2026-11-30: T-03.7 (TSA configurable desde la pantalla, ADR-0017 en propuesta). |
 | PD-02 | 1 | 7 | 0 | 0 | 0 | Cerrado. PostgreSQL 16 con RLS forzada y contexto por consulta (ADR-0011), copias con pg_dump y prueba de restauración, archivado WAL con pgBackRest y prueba de PITR (T-02.0 a T-02.5b; ADR-0012). T-02.4 (migración de datos) se retiró: no había ninguna instalación con datos que migrar. jsonb hecho (T-02.1d, migración 0004) y escalado horizontal preparado (T-02.6). |
 | PD-05 | 1 | 4 | 9 | 0 | 0 | Subida robusta, CA de agentes, mTLS, panel, manifiesto firmado, actualizador, servicio WinSW y MSI escritos; falta probarlos en Windows con WiX/WinSW, en Docker y con bioPDF instalado (ADR-0015). |
 | PD-06 | 1 | 3 | 1 | 0 | 1 | Certificado TLS como Docker secret, perfil intermediate de Mozilla con OCSP stapling, guía MDM y avisos de caducidad en el panel y el log; falta el correo SMTP. step-ca aplazado (fuera del piloto). |
@@ -265,8 +265,8 @@ T-02.1 y T-02.3 son demasiado grandes para una sesión y cruzan ámbitos. Se eje
 7. **T-03.6 Control de reloj.** Orden: «Añade a verify-containers.sh y al endpoint de salud una comprobación de deriva NTP; documenta en la guía de IT que el host debe sincronizar con los NTP del hospital.»
    - **Estado (2026-11-29): Hecha.** `backend/src/services/clock.service.ts` (SNTP), reloj en `/api/health`, bloque `[reloj]` en `scripts/verify-containers.sh` y guía de IT. La deriva degrada la salud (aviso, no alarma activa); el motor comparte el reloj del host.
 
-8. **T-03.7 TSA configurable desde la pantalla (ADR-0016).** Orden: «Que SuperAdmin configure desde una pantalla las TSA de la instalación (URL, autenticación básica, certificado de cliente o token, y raíces confirmadas con "Probar conexión"); el backend la guarda cifrada y la pasa al motor en cada sellado; las variables de entorno quedan como alternativa. Sin TSA configurada se sella sin sello de tiempo, con aviso visible y sello posterior al configurarla.» Partes: a (motor), b (backend y datos), c (pantalla), d (sin TSA y sello posterior).
-   - **Estado (2026-11-30): Pendiente.** Espera a que se acepte el ADR-0016. Todas las partes van en una misma rama y PR.
+8. **T-03.7 TSA configurable desde la pantalla (ADR-0017).** Orden: «Que SuperAdmin configure desde una pantalla las TSA de la instalación (URL, autenticación básica, certificado de cliente o token, y raíces confirmadas con "Probar conexión"); el backend la guarda cifrada y la pasa al motor en cada sellado; las variables de entorno quedan como alternativa. Sin TSA configurada se sella sin sello de tiempo, con aviso visible y sello posterior al configurarla.» Partes: a (motor), b (backend y datos), c (pantalla), d (sin TSA y sello posterior).
+   - **Estado (2026-11-30): Pendiente.** Espera a que se acepte el ADR-0017. Todas las partes van en una misma rama y PR.
 
 ### Pruebas en CI
 
@@ -851,7 +851,7 @@ Las decisiones las toma el responsable del producto. Todas las que estaban abier
 | 0009 | Máquina de estados: modela el comportamiento real (decisiones del issue #11) | aceptada | T-00.6 |
 | 0010 | Estados `PENDIENTE_SELLO_TIEMPO` y `ERROR_SELLADO` con sus transiciones | aceptada | T-03.2, T-03.4 |
 | 0012 | Archivado continuo de WAL con pgBackRest (frente a WAL-G); riesgo de mantenimiento aceptado con revisión anual (aviso de abandono de abril de 2026, retirado en mayo) | aceptada (2026-11-29) | T-02.5b |
-| 0016 | TSA configurable desde la pantalla de SuperAdmin (credenciales básica, certificado de cliente o token; raíces confirmadas con «Probar conexión»); se permite sellar sin TSA configurada, con aviso y sello posterior (modifica el punto 2 del ADR-0002) | propuesta | T-03.7 |
+| 0017 | TSA configurable desde la pantalla de SuperAdmin (credenciales básica, certificado de cliente o token; raíces confirmadas con «Probar conexión»); se permite sellar sin TSA configurada, con aviso y sello posterior (modifica el punto 2 del ADR-0002) | aceptada (2026-11-30) | T-03.7 |
 
 ### Decisiones que destapó el análisis del código (tomadas el 2026-11-29)
 
@@ -913,10 +913,10 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | T-03.4 | Autovalidación tras sellar | T-03.1 | S | No | SR | 0 | Hecha |
 | T-03.5 | Firma con HSM o PKCS#11 | T-03.1, ADR-0003 | M | No | SR + H | 0 | Descartada |
 | T-03.6 | Control de reloj NTP | T-00.4 | S | No | CI | 0 | Hecha |
-| T-03.7a | Motor: autenticación ante la TSA, raíces por petición y prueba de conexión | ADR-0016 | M | No | SR | 0 | Pendiente (espera ADR-0016) |
-| T-03.7b | Backend: configuración de TSA de la instalación cifrada y enviada al motor | T-03.7a, ADR-0016 | M | Sí | SR | 0 | Pendiente (espera ADR-0016) |
-| T-03.7c | Pantalla «Sello de tiempo» en SuperAdmin | T-03.7b | M | No | CI | 0 | Pendiente (espera ADR-0016) |
-| T-03.7d | Sellado sin TSA configurada: aviso y sello posterior | T-03.7b | M | Sí | SR | 0 | Pendiente (espera ADR-0016) |
+| T-03.7a | Motor: autenticación ante la TSA, raíces por petición y prueba de conexión | ADR-0017 | M | No | SR | 0 | Pendiente (espera ADR-0017) |
+| T-03.7b | Backend: configuración de TSA de la instalación cifrada y enviada al motor | T-03.7a, ADR-0017 | M | Sí | SR | 0 | Pendiente (espera ADR-0017) |
+| T-03.7c | Pantalla «Sello de tiempo» en SuperAdmin | T-03.7b | M | No | CI | 0 | Pendiente (espera ADR-0017) |
+| T-03.7d | Sellado sin TSA configurada: aviso y sello posterior | T-03.7b | M | Sí | SR | 0 | Pendiente (espera ADR-0017) |
 | T-10.5 | Borrador de EIPD | T-01.0 | M | No | H | 0 | Hecha |
 | T-02.0 | Reconocimiento del esquema | — | S | No | CI | 1 | Hecha |
 | T-02.1a | Servicio PostgreSQL en compose | T-02.0 | S | No | CI | 1 | Hecha |

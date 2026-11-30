@@ -1,10 +1,9 @@
-# ADR-0016: La TSA se configura desde la pantalla de la instalación, con credenciales y raíces propias
+# ADR-0017: La TSA se configura desde la pantalla de la instalación, con credenciales y raíces propias
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha de la propuesta:** 2026-11-30
-- **Fecha de la decisión:** —
-- **Quién decide:** Responsable del producto (obonetm). Las cuatro elecciones de fondo ya las tomó en la conversación del
-  2026-11-30 (ver «Recomendación»); falta aceptar el ADR completo, que añade los detalles de seguridad y de contrato.
+- **Fecha de la decisión:** 2026-11-30
+- **Quién decide:** Responsable del producto (obonetm).
 - **Tareas que bloquea:** T-03.7a, T-03.7b, T-03.7c, T-03.7d. Modifica el punto 2 del ADR-0002.
 
 ## Contexto y problema
@@ -108,13 +107,15 @@ El cliente previsto es privado: no aplica la TSA gratuita de las Administracione
 
 ## Información que falta para decidir
 
-- [ ] Confirmar que el tamaño de la caché de la configuración (propuesta: 30 s, como la de tablets) es aceptable: un cambio
-      tardaría hasta 30 s en aplicarse en cada réplica.
+- [x] Caché de la configuración de 30 s (como la de tablets): un cambio tarda hasta 30 s en aplicarse en cada réplica.
+      Aceptado el 2026-11-30.
 - [ ] Qué prestador se contrata primero y qué autenticación pide (H-02). No bloquea: se admiten los tres tipos.
 
 ## Decisión
 
-<Vacío mientras el estado sea `propuesta`.>
+**Aceptada el 2026-11-30 por obonetm**: opción B con el diseño propuesto, la caché de 30 s y las cuatro elecciones de
+la tabla (ámbito de la instalación; autenticación básica, certificado de cliente y cabecera con token; sellado sin TSA
+configurada con aviso y sello posterior; raíces confirmadas tras «Probar conexión» o subidas en PEM).
 
 ## Consecuencias
 
