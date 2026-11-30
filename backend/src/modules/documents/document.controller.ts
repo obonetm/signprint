@@ -11,6 +11,11 @@ import { DOCUMENT_STATUS, LOCAL_AGENT_OPERATOR_ID, type DocumentStatus } from '.
 import { assertPinForSignedDocument } from '../../services/signed-docs-pin';
 import { actorForRole, DocumentActorKind, type DocumentActor } from '../../domain/documentState';
 import { DocumentUploadService } from '../../services/document-upload.service';
+import prisma from '../../lib/prisma';
+import { config } from '../../config-schema';
+import { SIGNER_ROLES } from '../../constants';
+import { verifySealedUserToken } from '../../lib/auth-session';
+import { offlineQueuePublicKey, unsealOfflineSignature } from '../../services/offline-queue.service';
 
 /** Tamaño de página de GET /api/documents (SEC-2): antes se devolvía el departamento entero. */
 export const DOCUMENT_PAGE_DEFAULT = 200;
@@ -155,30 +160,36 @@ export const releaseDocument = async (req: Request, res: Response) => {
   }
 };
 
-export const processSignature = async (req: Request, res: Response) => {
-  const { id } = req.params;
-  const { elements, version, encryptedVector, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision } = req.body;
-  const tenantId = req.tenantId;
+/** Quién firma y qué: de la sesión (POST …/sign) o del sobre sellado de la cola sin conexión (ADR-0016). */
+interface SignInput {
+  tenantId: string;
+  operatorId: string;
+  role: string | undefined;
+  /** requireTabletDevice (H-2) */
+  tabletId: string | undefined;
+  body: Record<string, unknown>;
+}
 
-  const operatorId = req.operatorId;
-  if (!tenantId || !operatorId) return res.status(401).json({ error: 'Sesión no válida.' });
-
+/** Firma el documento y responde (200 firmado, 202 pendiente de sello). `onSigned` corre tras tomar la firma. */
+async function signAndRespond(res: Response, id: string, input: SignInput, onSigned?: () => Promise<void>) {
+  const { elements, version, encryptedVector, evidenceJustification, privacyNoticeSha256, signers, handoff, consentDecision } = input.body;
   try {
     const { updatedDocument, auditLog, signedRelPath, pending } = await DocumentService.processSignature(
       id,
-      tenantId,
-      elements,
+      input.tenantId,
+      elements as Parameters<typeof DocumentService.processSignature>[2],
       version !== undefined ? Number(version) : undefined,
-      encryptedVector,
-      operatorId,
-      res.locals.tabletId, // requireTabletDevice (H-2)
+      typeof encryptedVector === 'string' ? encryptedVector : undefined,
+      input.operatorId,
+      input.tabletId,
       evidenceJustification, // A3: solo si la plantilla admite firmar por debajo del nivel mínimo
       privacyNoticeSha256, // F7: qué texto informativo mostró la tablet
       signers, // B1: identificación de cada firmante distinto del profesional
       handoff, // B3: cómo fue el turno de cada firmante con la tablet bloqueada
       consentDecision, // B4: negativa del paciente o su representante
-      req.currentUser?.role // T-00.6: el actor de la máquina de estados sale del rol autenticado
+      input.role // T-00.6: el actor de la máquina de estados sale del rol autenticado
     );
+    if (onSigned) await onSigned();
 
     // ADR-0010 (T-03.2c): la firma está tomada; el sellado se completará después (TSA caída) o lo revisará IT
     if (pending) {
@@ -202,6 +213,70 @@ export const processSignature = async (req: Request, res: Response) => {
   } catch (error: unknown) {
     return sendError(res, error, 'Error interno del servidor al procesar la firma.');
   }
+}
+
+export const processSignature = async (req: Request, res: Response) => {
+  const tenantId = req.tenantId;
+  const operatorId = req.operatorId;
+  if (!tenantId || !operatorId) return res.status(401).json({ error: 'Sesión no válida.' });
+  const body: Record<string, unknown> = req.body && typeof req.body === 'object' ? req.body as Record<string, unknown> : {};
+  return signAndRespond(res, req.params.id, { tenantId, operatorId, role: req.currentUser?.role, tabletId: res.locals.tabletId, body });
+};
+
+/**
+ * ADR-0016: firma que la tablet guardó sin conexión, sellada para el servidor. La autentica el token de dispositivo
+ * (requireTabletDevice) y el JWT del profesional que viaja dentro del sobre: auténtico, del mismo departamento, de un
+ * profesional que sigue existiendo con rol de firma y emitido hace menos de OFFLINE_SIGNATURE_MAX_HOURS (se admite
+ * aunque haya caducado o se cerrase la sesión después: la firma se hizo con ella). El resto de reglas (quien firma es
+ * quien reclamó, en la tablet que reclamó, versión, nonce, nivel de evidencia) son las de cualquier firma. El mismo
+ * sobre no firma dos veces: si el documento ya lo registró, responde 200 `alreadyApplied`.
+ */
+export const processSealedSignature = async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const tenantId = req.tenantId;
+  const tabletId: string | undefined = res.locals.tabletId;
+  if (!tenantId || !tabletId) return res.status(401).json({ error: 'Dispositivo no autorizado.' });
+  try {
+    const sealed = unsealOfflineSignature(req.body, tenantId, id);
+    const claims = verifySealedUserToken(sealed.authToken);
+    const nowSeconds = Date.now() / 1000;
+    const maxAgeSeconds = config.offlineSignatureMaxHours * 3600;
+    if (!claims || claims.tenantId !== tenantId || typeof claims.iat !== 'number') {
+      return res.status(401).json({ error: 'La sesión con la que se firmó no es válida.', code: 'OFFLINE_SESSION_INVALID' });
+    }
+    if (claims.iat > nowSeconds + 300 || nowSeconds - claims.iat > maxAgeSeconds) {
+      return res.status(401).json({
+        error: `La firma sin conexión llegó más de ${config.offlineSignatureMaxHours} h después de iniciar la sesión con que se hizo.`,
+        code: 'OFFLINE_SESSION_EXPIRED',
+      });
+    }
+    const user = await prisma.user.findFirst({
+      where: { id: claims.userId, tenantId },
+      select: { operatorId: true, role: true, tenant: { select: { isActive: true } } },
+    });
+    if (!user || !user.tenant.isActive || !(SIGNER_ROLES as readonly string[]).includes(user.role)) {
+      return res.status(403).json({ error: 'El profesional que firmó ya no puede firmar en este departamento.', code: 'OFFLINE_SIGNER_NOT_ALLOWED' });
+    }
+
+    // Idempotencia por id de firma (T-07.3): un reenvío del sobre ya aplicado no es un conflicto
+    const current = await prisma.document.findFirst({ where: { id, tenantId }, select: { offlineSignatureId: true } });
+    if (current?.offlineSignatureId === sealed.signatureId) {
+      return res.status(200).json({ message: 'La firma ya se había recibido.', alreadyApplied: true });
+    }
+
+    return signAndRespond(res, id, { tenantId, operatorId: user.operatorId, role: user.role, tabletId, body: sealed.body }, async () => {
+      await prisma.document.updateMany({ where: { id, tenantId }, data: { offlineSignatureId: sealed.signatureId } });
+    });
+  } catch (error: unknown) {
+    return sendError(res, error, 'No se pudo procesar la firma sin conexión.');
+  }
+};
+
+/** ADR-0016: clave pública con la que la tablet sella su cola sin conexión (503 si no está configurada). */
+export const getOfflineQueueKey = (_req: Request, res: Response) => {
+  const key = offlineQueuePublicKey();
+  if (!key) return res.status(503).json({ error: 'La firma sin conexión no está configurada en el servidor.', code: 'OFFLINE_QUEUE_NOT_CONFIGURED' });
+  return res.status(200).json(key);
 };
 
 /** ADR-0010: IT reintenta el sellado de un documento en SEAL_ERROR (pasa a PENDING_TIMESTAMP y lo recoge el cron). */

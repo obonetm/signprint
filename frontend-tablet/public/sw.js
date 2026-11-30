@@ -159,16 +159,19 @@ async function syncSignatures() {
     // Departamento y token se guardaron junto a la mutación: el SW no puede leer localStorage
     const headers = { 'Content-Type': 'application/json' };
     if (mutation.tenantId) headers['X-Tenant-Id'] = mutation.tenantId;
-    if (mutation.authToken) headers['Authorization'] = `Bearer ${mutation.authToken}`;
     // H-2: la firma exige el token de dispositivo de la tablet que reclamó el documento
     if (mutation.deviceToken) headers['X-Device-Token'] = mutation.deviceToken;
+    // ADR-0016: un sobre sellado lleva dentro la sesión del profesional; las firmas antiguas en claro, su JWT aparte
+    const sealed = typeof mutation.sealed === 'string' && mutation.sealed.length > 0;
+    if (!sealed && mutation.authToken) headers['Authorization'] = `Bearer ${mutation.authToken}`;
+    const url = sealed ? `/api/documents/${mutation.documentId}/sign-sealed` : `/api/documents/${mutation.documentId}/sign`;
 
     let response;
     try {
-      response = await fetch(`/api/documents/${mutation.documentId}/sign`, {
+      response = await fetch(url, {
         method: 'POST',
         headers,
-        body: mutation.payload,
+        body: sealed ? mutation.sealed : mutation.payload,
       });
     } catch (err) {
       // Sin red: el resto fallará igual, se corta y se reintenta después
@@ -177,15 +180,28 @@ async function syncSignatures() {
       break;
     }
 
+    // T-07.5: tablet bloqueada o dada de baja: se borra toda la cola local y la página vuelve a la entrada
+    const errorData = response.ok ? {} : await response.clone().json().catch(() => ({}));
+    if (response.status === 403 && errorData.code === 'DEVICE_BLOCKED') {
+      console.warn('[SW] Tablet bloqueada en el inventario: se borra la cola local.');
+      await wipeQueue(db);
+      const all = await self.clients.matchAll();
+      all.forEach(client => client.postMessage({ type: 'DEVICE_BLOCKED' }));
+      return;
+    }
+
     if (response.ok) {
       console.log(`[SW] Firma sincronizada con éxito para doc: ${mutation.documentId}`);
       await deleteMutation(db, mutation.localId);
+    } else if (sealed && response.status === 401) {
+      // ADR-0016: la sesión del sobre no vale (más de 12 h o falsificada): volver a entrar no lo arregla
+      console.warn(`[SW] Firma sellada rechazada (${errorData.code || 401}) para doc ${mutation.documentId}. Moviendo a conflictos.`);
+      await moveToConflict(db, mutation, errorData.error || 'La firma sin conexión llegó fuera de plazo.');
     } else if (response.status === 401 || response.status === 403) {
       console.warn(`[SW] Sesión no válida (${response.status}) para doc ${mutation.documentId}. Se conserva la firma.`);
       authRequired++;
     } else if (response.status >= 400 && response.status < 500) {
       // 409 (conflicto OCC) y otros 4xx: reintentar no lo arregla, se aparta para revisión
-      const errorData = await response.json().catch(() => ({}));
       console.warn(`[SW] Rechazada (${response.status}) para doc ${mutation.documentId}. Moviendo a conflictos.`);
       await moveToConflict(db, mutation, errorData.error || `Rechazada por el servidor (${response.status})`);
     } else {
@@ -234,6 +250,18 @@ function deleteMutation(db, localId) {
     const request = store.delete(localId);
     request.onerror = () => reject(request.error);
     request.onsuccess = () => resolve();
+  });
+}
+
+/** T-07.5: vacía la cola de firmas y los conflictos (tablet bloqueada). */
+function wipeQueue(db) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(['conflictMutations', 'pendingMutations'], 'readwrite');
+    tx.objectStore('pendingMutations').clear();
+    tx.objectStore('conflictMutations').clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
   });
 }
 

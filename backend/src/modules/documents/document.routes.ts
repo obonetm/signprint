@@ -10,6 +10,8 @@ import {
   claimDocument,
   releaseDocument,
   processSignature,
+  processSealedSignature,
+  getOfflineQueueKey,
   retrySeal,
   createRevocation,
 } from './document.controller';
@@ -24,6 +26,14 @@ const uploadLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutos
   max: 100, // Máximo 100 peticiones por IP en 15 minutos
   message: { error: 'Demasiadas peticiones desde esta IP, intente de nuevo en 15 minutos.' }
+});
+
+// ADR-0016: el envío de sobres sellados no lleva sesión de profesional (va dentro del sobre): se limita por IP
+const signLimiter = rateLimit({
+  store: sharedRateLimitStore('sign-sealed'), passOnStoreError: true,
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  message: { error: 'Demasiadas firmas enviadas desde esta IP, intente de nuevo en 15 minutos.' },
 });
 
 const router = Router();
@@ -54,6 +64,11 @@ router.get('/:id/download', checkRole(USER_ROLES), downloadDocument);
 // Orquesta la firma: procesa vector, llama a microservicio de aplanamiento, aplica OCC y sella.
 // H-2: además de la sesión del profesional exige el token de dispositivo de la tablet que reclamó el documento.
 router.post('/:id/sign', checkRole(SIGNER_ROLES), requireTabletDevice, processSignature);
+
+// ADR-0016 (PD-07): cola sin conexión sellada para el servidor. La clave pública la pide la tablet al iniciar sesión;
+// el sobre lo envía el service worker con el token de dispositivo (la sesión del profesional va dentro del sobre)
+router.get('/offline-key', checkRole(SIGNER_ROLES), requireTabletDevice, getOfflineQueueKey);
+router.post('/:id/sign-sealed', signLimiter, requireTabletDevice, processSealedSignature);
 
 // POST /api/documents/:id/print
 // Imprime el PDF firmado en la impresora de red configurada

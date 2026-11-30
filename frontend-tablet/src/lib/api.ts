@@ -3,6 +3,7 @@ import { markSecretChangePending, MUST_CHANGE_SECRET_CODE } from './secret-chang
 import { notify } from './notify';
 import { endSessionAfter401, sessionStore } from './session';
 import { ROLES } from '../types';
+import { DEVICE_BLOCKED_CODE, handleDeviceBlocked } from './device-blocked';
 
 export const API_BASE = '';
 
@@ -55,6 +56,10 @@ api.interceptors.response.use(
     // E2: la instalación exige verificación en dos pasos a IT y esta cuenta aún no la tiene
     if (error.response?.status === 403 && error.response?.data?.code === 'TOTP_ENROLLMENT_REQUIRED') {
       notify.info('Active la verificación en dos pasos en Configuración → Seguridad y Firma para seguir administrando.');
+    }
+    // T-07.5: tablet bloqueada o dada de baja en el inventario → se borra lo local y se vuelve a la entrada
+    if (error.response?.status === 403 && error.response?.data?.code === DEVICE_BLOCKED_CODE) {
+      void handleDeviceBlocked();
     }
     // B2: licencia no válida → el servidor está en solo lectura; se avisa sin cerrar la sesión
     if (error.response?.status === 503 && error.response?.data?.code === 'LICENSE_READ_ONLY') {

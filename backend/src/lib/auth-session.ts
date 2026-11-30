@@ -28,6 +28,20 @@ export function verifyUserToken(token: string): (UserTokenClaims & jwt.JwtPayloa
 }
 
 /**
+ * ADR-0016: token de profesional que viaja DENTRO de un sobre sellado de la cola sin conexión. Se comprueban firma,
+ * emisor, audiencia y forma, pero no la caducidad: la firma se hizo con esa sesión válida y puede llegar horas después.
+ * Quien llama debe limitar la antigüedad (`iat`) con OFFLINE_SIGNATURE_MAX_HOURS. Nunca usar para una petición normal.
+ */
+export function verifySealedUserToken(token: string): (UserTokenClaims & jwt.JwtPayload) | null {
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET, { ...VERIFY_OPTS, ignoreExpiration: true });
+    return isUserTokenClaims(decoded) ? decoded : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Lectura de un token de SuperAdmin: `invalid` si la firma (con su secreto), el emisor, la audiencia o la caducidad no
  * son válidos; `wrong-role` si está bien firmado pero no es de SuperAdmin (requireSuperAdmin responde 403 en lugar de
  * 401). Única verificación del token de SuperAdmin: la usan requireSuperAdmin y, por verifySuperAdminToken, el resto.

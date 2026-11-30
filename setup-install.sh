@@ -14,6 +14,8 @@ set -e
 . "$(dirname "$0")/scripts/first-run-token.sh"
 # shellcheck source=scripts/tls-cert.sh
 . "$(dirname "$0")/scripts/tls-cert.sh"
+# shellcheck source=scripts/offline-queue-key.sh
+. "$(dirname "$0")/scripts/offline-queue-key.sh"
 
 # T-06.1: el certificado TLS autofirmado solo se genera a petición expresa (pruebas y demos)
 DEV_SELFSIGNED="false"
@@ -147,6 +149,8 @@ write_secret_once pgbackrest_cipher_pass
 ensure_agent_ca "$SECRETS_DIR" || exit 1
 # Token de un solo uso de la configuración inicial /setup (T-09.1): las credenciales iniciales ya no van al log
 ensure_first_run_token "$SECRETS_DIR"
+# Clave de la cola de firmas sin conexión (ADR-0016): nunca se regenera
+ensure_offline_queue_key "$SECRETS_DIR" || exit 1
 # Contraseña del certificado de la clínica (ENGINE_CERT_FILE): vacío salvo que se configure; no se pisa si ya existe
 if [ ! -f "$SECRETS_DIR/engine_cert_password" ]; then write_secret engine_cert_password ""; fi
 

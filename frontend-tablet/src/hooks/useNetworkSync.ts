@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { db, type ConflictMutation } from '../lib/db';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { requestSignatureSync } from '../features/signatures/services/SignatureSyncService';
+import { requestSignatureSync, sealLegacyPending } from '../features/signatures/services/SignatureSyncService';
+import { refreshOfflineQueueKey } from '../lib/offline-queue';
+import { handleDeviceBlocked } from '../lib/device-blocked';
 import { notify } from '../lib/notify';
 import { sessionStore } from '../lib/session';
 
@@ -37,17 +39,25 @@ export function useNetworkSync(): NetworkSyncState {
     let authWarned = false;
 
     const syncNow = async () => {
-      const count = await db.pendingMutations.count();
-      if (count === 0) return;
-      // Renovar el token de las firmas pendientes del profesional actual (el original puede haber caducado).
-      // Solo las de ESTE profesional: el servidor rechaza que firme otro distinto al que reclamó
       const token = sessionStore.get('auth_token');
       const currentTenant = sessionStore.get('current_tenant_id');
       const currentOperator = sessionStore.get('current_operator_id');
+      // ADR-0016: con sesión y red, la tablet guarda (o renueva) la clave pública de la cola para poder firmar sin conexión
+      if (token && navigator.onLine) await refreshOfflineQueueKey();
+      const count = await db.pendingMutations.count();
+      if (count === 0) return;
+      // Firmas de una versión anterior en claro: se sellan ahora y desaparece la copia legible
+      await sealLegacyPending();
+      // El token de dispositivo de las firmas del departamento actual (el service worker no puede leer localStorage)
+      const deviceToken = sessionStore.get('device_token') ?? undefined;
+      if (currentTenant && deviceToken) {
+        await db.pendingMutations.filter(m => m.tenantId === currentTenant).modify({ deviceToken });
+      }
+      // Firmas antiguas aún sin sellar: renovar el JWT, solo de ESTE profesional (el servidor exige que firme quien reclamó)
       if (token && currentTenant && currentOperator) {
         await db.pendingMutations
-          .filter(m => m.tenantId === currentTenant && m.operatorId === currentOperator)
-          .modify({ authToken: token, deviceToken: sessionStore.get('device_token') ?? undefined });
+          .filter(m => !m.sealed && m.tenantId === currentTenant && m.operatorId === currentOperator)
+          .modify({ authToken: token });
       }
       setIsSyncing(true);
       await requestSignatureSync().catch((err: unknown) => console.error('[NetworkSync] No se pudo pedir la sincronización:', err));
@@ -60,6 +70,8 @@ export function useNetworkSync(): NetworkSyncState {
     // Mensajes del service worker al terminar
     const handleMessage = (event: MessageEvent) => {
       if (event.data?.type === 'SYNC_COMPLETE') setIsSyncing(false);
+      // T-07.5: el servidor dice que la tablet está bloqueada: el service worker ya vació la cola
+      if (event.data?.type === 'DEVICE_BLOCKED') void handleDeviceBlocked();
       if (event.data?.type === 'SYNC_AUTH_REQUIRED') {
         setIsSyncing(false);
         // Antes solo se apagaba el indicador: el profesional no sabía que debía volver a entrar

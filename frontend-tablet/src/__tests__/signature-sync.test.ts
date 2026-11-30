@@ -5,6 +5,9 @@ const post = vi.fn();
 const add = vi.fn();
 vi.mock('../lib/api', () => ({ default: { post: (...args: unknown[]) => post(...args) }, API_BASE: '' }));
 vi.mock('../lib/db', () => ({ db: { pendingMutations: { add: (...args: unknown[]) => add(...args) } } }));
+// ADR-0016: el sellado real se prueba en offline-queue.test.ts; aquí se comprueba que la cola solo recibe el sobre
+const seal = vi.fn();
+vi.mock('../lib/offline-queue', () => ({ sealForServer: (...args: unknown[]) => seal(...args) }));
 
 import { isRetryableSubmitError, SignatureSyncService } from '../features/signatures/services/SignatureSyncService';
 
@@ -20,6 +23,10 @@ describe('SignatureSyncService', () => {
   beforeEach(() => {
     post.mockReset().mockResolvedValue({ data: {} });
     add.mockReset().mockResolvedValue(1);
+    seal.mockReset().mockResolvedValue({ v: 1, signatureId: 'sid', ciphertext: 'CIFRADO' });
+    localStorage.setItem('current_tenant_id', 'tenant-1');
+    localStorage.setItem('auth_token', 'jwt-del-profesional');
+    localStorage.setItem('device_token', 'token-tablet');
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
   });
 
@@ -47,8 +54,15 @@ describe('SignatureSyncService', () => {
   it('con wifi pero sin servidor (sin respuesta) la firma se guarda en la tablet en vez de perderse', async () => {
     post.mockRejectedValue(httpError());
     expect(await SignatureSyncService.submitSignature('doc-2', PAYLOAD)).toBe('queued');
-    expect(add).toHaveBeenCalledWith(expect.objectContaining({ documentId: 'doc-2', type: 'SIGN' }));
-    expect(JSON.parse(add.mock.calls[0][0].payload)).toMatchObject({ version: 3 });
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ documentId: 'doc-2', type: 'SIGN', tenantId: 'tenant-1', deviceToken: 'token-tablet' }));
+    // ADR-0016: se sella con la sesión del profesional y en la cola no queda nada en claro
+    expect(seal).toHaveBeenCalledWith('tenant-1', 'doc-2', 'jwt-del-profesional', expect.objectContaining({ version: 3 }));
+    const stored = add.mock.calls[0][0];
+    expect(stored.payload).toBe('');
+    expect(JSON.parse(stored.sealed)).toMatchObject({ signatureId: 'sid' });
+    expect(stored.authToken).toBeUndefined();
+    expect(stored.operatorId).toBeUndefined();
+    expect(JSON.stringify(stored)).not.toContain('jwt-del-profesional');
   });
 
   it('un 503 (motor o TSA no disponibles) también se guarda para reenviarla', async () => {
@@ -66,6 +80,13 @@ describe('SignatureSyncService', () => {
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
     expect(await SignatureSyncService.submitSignature('doc-5', PAYLOAD)).toBe('queued');
     expect(post).not.toHaveBeenCalled();
+  });
+
+  it('ADR-0016: si la tablet no tiene la clave de la cola, la firma no se guarda en claro: se avisa', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    seal.mockRejectedValue(new Error('La firma sin conexión no está preparada'));
+    await expect(SignatureSyncService.submitSignature('doc-6', PAYLOAD)).rejects.toThrow(/no está preparada/);
+    expect(add).not.toHaveBeenCalled();
   });
 
   it('isRetryableSubmitError: solo sin respuesta o 502/503/504', () => {

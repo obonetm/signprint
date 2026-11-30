@@ -106,11 +106,18 @@ import prisma from './lib/prisma';
 // biométrico). Por encima, body-parser lanza entity.too.large → 413 en errorHandler.
 export const JSON_LIMIT_DEFAULT = '1mb';
 export const JSON_LIMIT_SIGN = '10mb';
+/** ADR-0016: el sobre sellado lleva la misma firma cifrada en base64url (un tercio más) */
+export const JSON_LIMIT_SIGN_SEALED = '14mb';
 const SIGN_PATH = /^\/api\/documents\/[^/]+\/sign\/?$/i;   // Express enruta sin distinguir mayúsculas
+const SIGN_SEALED_PATH = /^\/api\/documents\/[^/]+\/sign-sealed\/?$/i;
 const defaultJsonParser = express.json({ limit: JSON_LIMIT_DEFAULT });
 const signJsonParser = express.json({ limit: JSON_LIMIT_SIGN });
-app.use((req, res, next) =>
-  (req.method === 'POST' && SIGN_PATH.test(req.path) ? signJsonParser : defaultJsonParser)(req, res, next));
+const signSealedJsonParser = express.json({ limit: JSON_LIMIT_SIGN_SEALED });
+app.use((req, res, next) => {
+  if (req.method === 'POST' && SIGN_PATH.test(req.path)) return signJsonParser(req, res, next);
+  if (req.method === 'POST' && SIGN_SEALED_PATH.test(req.path)) return signSealedJsonParser(req, res, next);
+  return defaultJsonParser(req, res, next);
+});
 
 import { resolveTenant } from './middlewares/resolve-tenant';
 

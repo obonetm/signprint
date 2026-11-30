@@ -182,6 +182,9 @@ model Document {
   /// T-05.3b: SHA-256 del PDF recibido del agente y agente que lo subió (originPc; el agentId del certificado desde T-05.2b)
   contentSha256       String?
   sourceAgent         String?
+  /// PD-07 (ADR-0016): id de la firma sellada sin conexión que firmó el documento; un segundo envío del mismo sobre
+  /// se reconoce como ya aplicado en lugar de firmar otra vez
+  offlineSignatureId  String?   @unique @db.Uuid
 
   // Optimistic Concurrency Control (OCC)
   version Int @default(1)

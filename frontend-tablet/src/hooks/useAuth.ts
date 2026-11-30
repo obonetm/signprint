@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useTenant } from '../contexts/TenantContext';
 import api from '../lib/api';
-import { db, clearSessionOfflineData } from '../lib/db';
+import { db, clearSessionOfflineData, isLegacyMutation } from '../lib/db';
 import { clearSecretChangePending } from '../lib/secret-change';
 import { endOperatorSession, sessionStore } from '../lib/session';
 import { ROLES } from '../types';
@@ -43,10 +43,11 @@ export function useAuth(onLogout?: () => void) {
   }, []);
 
   const handleLogout = useCallback(async (options?: { clearDepartment?: boolean }) => {
-    // Las firmas offline aún no enviadas se perderían: se avisa antes de vaciar la cola
-    const pending = await db.pendingMutations.count().catch(() => 0);
-    if (pending > 0 && !window.confirm(
-      `Hay ${pending} firma(s) sin sincronizar con el servidor. Si cierra la sesión ahora se perderán.\n\n¿Cerrar sesión de todos modos?`
+    // ADR-0016: las firmas selladas se conservan al cerrar sesión y se envían solas al volver la red. Solo se perderían
+    // las de una versión anterior que aún estén en claro (sin clave de la cola): se avisa antes de borrarlas
+    const legacy = await db.pendingMutations.filter(isLegacyMutation).count().catch(() => 0);
+    if (legacy > 0 && !window.confirm(
+      `Hay ${legacy} firma(s) sin sincronizar guardadas con una versión anterior. Si cierra la sesión ahora se perderán.\n\n¿Cerrar sesión de todos modos?`
     )) {
       return;
     }

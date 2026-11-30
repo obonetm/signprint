@@ -86,6 +86,7 @@ export const DEFAULTS = {
   DISPLAY_TIMEZONE: 'Europe/Madrid',
   LOCK_TIMEOUT_MINUTES: 30,
   UPLOAD_DUPLICATE_WINDOW_MINUTES: 60,
+  OFFLINE_SIGNATURE_MAX_HOURS: 12,
   PDF_TEXT_TIMEOUT_MS: 15_000,
   PDF_TEXT_MAX_PAGES: 10,
   PADES_RENEW_BEFORE_DAYS: 180,
@@ -143,6 +144,7 @@ export const envSchema = z.object({
   DISPLAY_TIMEZONE: timeZone,
   LOCK_TIMEOUT_MINUTES: positiveInt(1, 24 * 60),
   UPLOAD_DUPLICATE_WINDOW_MINUTES: positiveInt(1, 30 * 24 * 60),
+  OFFLINE_SIGNATURE_MAX_HOURS: positiveInt(1, 7 * 24),   // ADR-0016: antigüedad máxima de la sesión con que se firmó sin conexión
   AGENT_KEY_LEGACY_UNTIL: optional(z.string().refine(v => !Number.isNaN(Date.parse(v)), { message: 'debe ser una fecha ISO (p. ej. 2027-03-31)' })),
   PDF_TEXT_TIMEOUT_MS: positiveInt(1000, 600_000),
   PDF_TEXT_MAX_PAGES: positiveInt(1, 1000),
@@ -166,6 +168,7 @@ export const envSchema = z.object({
   AGENT_CA_CERT_FILE: text,               // T-05.1: ruta del certificado de la CA de agentes
   FIRST_RUN_TOKEN_FILE: text,             // T-09.1: token de un solo uso de /setup (Docker secret first_run_token)
   TLS_CERT_FILE: text,                    // T-06.1: certificado TLS del servidor con su cadena (Docker secret tls_cert)
+  OFFLINE_QUEUE_KEY_FILE: text,           // ADR-0016: clave privada de la cola sin conexión (Docker secret offline_queue_key)
   // Interruptores
   ADMIN_2FA_REQUIRED: bool,
   WEBHOOK_ALLOW_HTTP: bool,
@@ -291,6 +294,10 @@ export function createConfig(getEnv: () => NodeJS.ProcessEnv) {
       return Number.isNaN(ms) ? null : new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw_ as string) ? ms + 86_400_000 - 1 : ms);
     },
     /** T-05.3b: ventana en la que el mismo PDF (hash) del mismo agente con Idempotency-Key se rechaza como duplicado */
+    /** ADR-0016: horas máximas desde el inicio de la sesión con que se firmó sin conexión hasta que llega el sobre */
+    get offlineSignatureMaxHours(): number { return positiveIntOr(raw('OFFLINE_SIGNATURE_MAX_HOURS'), DEFAULTS.OFFLINE_SIGNATURE_MAX_HOURS); },
+    /** ADR-0016: clave privada de la cola sellada; undefined = firma sin conexión no disponible */
+    get offlineQueueKeyFile(): string | undefined { return raw('OFFLINE_QUEUE_KEY_FILE') || undefined; },
     get uploadDuplicateWindowMinutes(): number {
       return positiveIntOr(raw('UPLOAD_DUPLICATE_WINDOW_MINUTES'), DEFAULTS.UPLOAD_DUPLICATE_WINDOW_MINUTES);
     },
