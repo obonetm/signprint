@@ -2,18 +2,18 @@
 
 > **Estado: sin verificar en un PC real.** El MSI, WinSW y las acciones personalizadas se escribieron sin acceso a Windows
 > con WiX ni a un servicio de WinSW: pruebe todo en un PC piloto antes de desplegar. Lo que sí se probó en Windows de
-> desarrollo: el cifrado DPAPI de la clave, las ACL con `icacls`, la validación de parámetros de `configure.ps1` y los
-> tests del agente. La impresora virtual usa **bioPDF con licencia del hospital** (ADR-0015, aceptado): su configuración se
+> desarrollo: las ACL con `icacls`, la validación de parámetros de `configure.ps1` y los tests del agente. La impresora virtual usa **bioPDF con licencia del hospital** (ADR-0015, aceptado): su configuración se
 > escribió según la documentación de bioPDF pero **no se ha probado con bioPDF instalado**.
 
 ## Qué instala el MSI
 
-- `C:\Program Files\ClinicSign Agent\`: `windows-agent.exe`, el servicio de Windows **ClinicSignAgent** (WinSW), la clave
-  pública de las actualizaciones y los scripts de configuración.
-- `C:\ProgramData\ClinicalPrintSign\`: identidad del agente (clave privada cifrada con DPAPI de máquina, certificado y
-  metadatos), accesible solo para SYSTEM y la cuenta del servicio. La carpeta de impresión
-  (`C:\ProgramData\ClinicalPrintSign\spool` por defecto) la escribe la cola de impresión y la lee el agente.
-- El agente **genera su clave en el propio PC** y la clave nunca sale de él (ADR-0014).
+- `C:\Program Files\ClinicSign Agent\`: `windows-agent.exe`, el servicio de Windows **ClinicSignAgent** (WinSW), los
+  scripts de configuración y el `.env` con el servidor, el departamento (`TENANT_ID`) y la clave del agente (`AGENT_KEY`).
+  El `.env` solo lo leen SYSTEM, la cuenta del servicio y los administradores.
+- La carpeta de impresión (`C:\ProgramData\ClinicalPrintSign\spool` por defecto) la escribe la cola de impresión y la
+  lee el agente.
+- El agente se identifica con la **clave del agente de su departamento** sobre HTTPS (ADR-0018): no hay certificado por
+  equipo ni registro.
 
 ## Requisito previo del hospital: bioPDF (impresora virtual)
 
@@ -44,12 +44,13 @@ puede llevar datos del paciente, limpie las carpetas del puesto según la polít
 
 ## Antes de desplegar
 
-1. IT genera un **código de registro** en el panel (Configuración → Integraciones → Agentes de impresión → «Generar código
-   de registro»). Sirve para **un solo PC**, dura **15 minutos** y se muestra una vez. Para varios equipos hay que generar un
-   código por equipo (o desplegar el MSI sin código y registrar cada PC después).
+1. IT genera la **clave del agente** del departamento en el panel (Configuración → Integraciones → «Clave del agente de
+   impresión»). Se muestra una sola vez; en el mismo recuadro aparece el **ID del departamento** (`TENANT_ID`). La misma
+   clave sirve para todos los PC del departamento.
 2. Copie la CA del hospital a los PC si el servidor usa una CA interna (propiedad `CA_FILE`).
-3. Compruebe el SHA-256 de `ClinicSignAgent-X.Y.Z.msi` con `SHA256SUMS.txt` del artefacto de la compilación. Si el MSI no
-   está firmado (falta el certificado de código, H-07), AppLocker/WDAC pueden bloquearlo.
+3. Compruebe el SHA-256 de `ClinicSignAgent-X.Y.Z.msi` con `SHA256SUMS.txt` del artefacto de la compilación. Si el hospital
+   usa AppLocker/WDAC y exige ejecutables firmados, hace falta el certificado de firma de código (H-07); sin él el MSI sale
+   sin firmar.
 
 ## Instalación silenciosa
 
@@ -58,7 +59,8 @@ Propiedades del MSI:
 | Propiedad | Obligatoria | Descripción |
 | --- | --- | --- |
 | `SERVER_URL` | Sí | `https://servidor` (solo HTTPS) |
-| `ENROLLMENT_CODE` | No | Código de un solo uso. Sin él se instala el servicio **sin registrar** el agente (no enviará nada hasta registrarlo) |
+| `TENANT_ID` | Sí (al instalar) | ID del departamento (panel de IT → Integraciones → Clave del agente de impresión) |
+| `AGENT_KEY` | Sí (al instalar) | Clave del agente del departamento. Oculta en el registro de `msiexec`. En una actualización se puede omitir junto con `TENANT_ID`: se conservan las del `.env` |
 | `CA_FILE` | No | Ruta en el PC a la CA del hospital (PEM) |
 | `SPOOL_DIR` | No | Carpeta de impresión (por defecto `C:\ProgramData\ClinicalPrintSign\spool`; sin barra final) |
 | `DEPARTMENT` | No | Nombre del departamento (letras, números, espacios, `.`, `-` y `_`; máx. 60). Con bioPDF ya instalado, crea la impresora «Firma en tablet - {DEPARTMENT}». Sin él, no se toca ninguna impresora |
@@ -66,30 +68,30 @@ Propiedades del MSI:
 Comando (como administrador o SYSTEM):
 
 ```powershell
-msiexec /i ClinicSignAgent-1.0.0.msi /qn /l*v C:\Windows\Temp\clinicsign-agent.log SERVER_URL=https://clinicsign.hospital.local ENROLLMENT_CODE=XXXX-XXXX-XXXX-XXXX CA_FILE=C:\ClinicSign\ca.pem DEPARTMENT=Urgencias
+msiexec /i ClinicSignAgent-1.0.0.msi /qn /l*v C:\Windows\Temp\clinicsign-agent.log SERVER_URL=https://clinicsign.hospital.local TENANT_ID=<id del departamento> AGENT_KEY=<clave del agente> CA_FILE=C:\ClinicSign\ca.pem DEPARTMENT=Urgencias
 ```
 
-`ENROLLMENT_CODE` está marcada como oculta: no aparece en el registro de `msiexec`. Aun así, trátelo como un secreto de 15
-minutos y no lo deje en scripts versionados.
+`AGENT_KEY` está marcada como oculta: no aparece en el registro de `msiexec`. Aun así es un secreto: no la deje en scripts
+versionados ni en recursos compartidos que pueda leer cualquiera. Si se filtra, genere otra en el panel y vuelva a
+desplegar el MSI con la nueva en los PC del departamento.
 
 ### GPO
 
 Un MSI de GPO (Configuración del equipo → Directivas → Configuración de software) no admite propiedades por línea de
-comandos; use una **transformación** (`.mst`) con `SERVER_URL`, `CA_FILE` y, si procede, el código, o un script de
-inicio del equipo con el comando anterior. El código caduca a los 15 minutos: para flotas grandes, despliegue **sin
-código** y registre cada PC con `windows-agent.exe --enroll <código> --server https://servidor` desde una tarea que IT
-lance con un código recién generado.
+comandos; use una **transformación** (`.mst`) con `SERVER_URL`, `TENANT_ID`, `AGENT_KEY`, `CA_FILE` y `DEPARTMENT`
+(una por departamento), o un script de inicio del equipo con el comando anterior. Guarde la transformación donde solo
+puedan leerla las cuentas de equipo del departamento: contiene la clave del agente.
 
 ### Intune
 
 Aplicación de línea de negocio (`.msi`) con la línea de comandos de instalación:
 
 ```text
-msiexec /i "ClinicSignAgent-1.0.0.msi" /qn SERVER_URL=https://clinicsign.hospital.local CA_FILE=C:\ClinicSign\ca.pem
+msiexec /i "ClinicSignAgent-1.0.0.msi" /qn SERVER_URL=https://clinicsign.hospital.local TENANT_ID=<id> AGENT_KEY=<clave> CA_FILE=C:\ClinicSign\ca.pem
 ```
 
 Regla de detección: «MSI» con el código de producto, o archivo `C:\Program Files\ClinicSign Agent\windows-agent.exe`.
-Para registrar: script de PowerShell de plataforma que ejecute `windows-agent.exe --enroll <código>`.
+Asigne la aplicación al grupo de equipos de cada departamento (una por departamento, cada una con su clave).
 
 ## Comprobar la instalación
 
@@ -97,17 +99,14 @@ Para registrar: script de PowerShell de plataforma que ejecute `windows-agent.ex
 Get-Service ClinicSignAgent
 ```
 
-Debe estar `Running`. En el panel de IT, el equipo aparece en «Agentes de impresión» con su última conexión y versión. En el
-PC: logs en `C:\Program Files\ClinicSign Agent\` (`agent-AAAA-MM-DD.log` y los de WinSW).
+Debe estar `Running`. Imprima un documento de prueba: debe aparecer en la bandeja de las tablets del departamento, y en la
+auditoría como `DOCUMENT_RECEIVED` con el nombre del PC. En el PC: logs en `C:\Program Files\ClinicSign Agent\` (`agent-AAAA-MM-DD.log` y los de WinSW).
 
 ## Actualizar
 
-- **Automática:** el agente consulta cada 6 h el manifiesto firmado, verifica la firma con la clave pública incrustada,
-  descarga, comprueba tamaño y SHA-256 y reinicia el servicio. Las actualizaciones normales **no se aplican entre las
-  07:00 y las 20:00** (`UPDATE_BLOCKED_HOURS` en el `.env` del agente); las marcadas como críticas se aplican de inmediato.
-  Se desactiva con `AGENT_AUTO_UPDATE=false`. La publicación firma el manifiesto con
-  `node tools/sign-manifest.js` (la clave privada no va al servidor ni al repositorio).
-- **Manual:** instale el MSI nuevo encima (mismo comando, sin código): conserva el servicio, la identidad y la configuración.
+No hay actualización automática (ADR-0018). Despliegue la versión nueva del MSI por GPO o Intune, o instálela encima a mano
+(`SERVER_URL` basta: si omite `TENANT_ID` y `AGENT_KEY` se conservan los del `.env`). Conserva el servicio y la
+configuración.
 
 ## Desinstalar
 
@@ -115,16 +114,16 @@ PC: logs en `C:\Program Files\ClinicSign Agent\` (`agent-AAAA-MM-DD.log` y los d
 msiexec /x ClinicSignAgent-1.0.0.msi /qn
 ```
 
-Detiene y elimina el servicio. **No borra** `C:\ProgramData\ClinicalPrintSign\` (identidad y PDF pendientes). Para retirar
-el equipo del todo: revóquelo en el panel de IT (Agentes de impresión → Revocar) y borre esa carpeta.
+Detiene y elimina el servicio. **No borra** `C:\ProgramData\ClinicalPrintSign\` (PDF pendientes): bórrela si retira el
+equipo. Un PC concreto no se puede revocar por separado: si un equipo retirado o robado conservaba la clave, genere otra
+en el panel y redepliegue el MSI en el resto de PC del departamento.
 
 ## Problemas frecuentes
 
 - **No aparece la impresora «Firma en tablet - …»:** bioPDF no estaba instalado al instalar el MSI (código 3 en el registro) o
   no se pasó `DEPARTMENT`; instale bioPDF y ejecute `windows-agent.exe --configure-printer --department "<nombre>"`.
 - **El servicio no arranca:** revise `SERVER_URL` y `CA_FILE` en `C:\Program Files\ClinicSign Agent\.env` y el log.
-- **Certificado revocado o caducado (401/403 en los logs):** genere un código nuevo y ejecute
-  `windows-agent.exe --enroll <código>` en ese PC (el certificado dura 1 año; el agente avisa 30 días antes).
-- **El código no funciona:** ya se usó o pasaron 15 minutos; genere otro.
-- **`AGENT_KEY` anterior:** mientras `AGENT_KEY_LEGACY_UNTIL` no haya vencido, los PC sin registrar siguen enviando con la
-  clave por departamento. Cuando todos estén registrados, fije esa fecha en el `.env` del servidor.
+- **El servidor deniega al agente (401/403 en los logs):** la clave del agente no es la vigente (se generó otra en el
+  panel) o el `TENANT_ID` no es el del departamento. Reinstale el MSI con los valores actuales.
+- **El MSI falla con «Faltan las propiedades TENANT_ID y AGENT_KEY»:** es una instalación nueva; páselas en la línea de
+  comandos o en la transformación.

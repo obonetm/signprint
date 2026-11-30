@@ -3,7 +3,7 @@
 Firma biométrica de consentimientos y documentos clínicos en tablet, con sellado PAdES, evidencias verificables y despliegue en las instalaciones del hospital. Estado a 2026-11-29.
 
 ## 1. Llegada de documentos
-- **Agente de Windows** en los PC clínicos: vigila una carpeta y envía los PDF al servidor. Se instala con un MSI como servicio de Windows y se registra con un código de un solo uso (certificado de cliente por equipo, revocable), o con `install.bat` y la clave del departamento mientras dure la transición (`AGENT_KEY_LEGACY_UNTIL`).
+- **Agente de Windows** en los PC clínicos: vigila una carpeta y envía los PDF al servidor. Se instala con un MSI como servicio de Windows (o con `install.bat`) y se identifica con la clave del agente de su departamento, sobre HTTPS. Las versiones nuevas las despliega IT.
 - **API REST v1** para el HIS: crear documentos con plantilla, identificador externo y datos del paciente.
 - **Asignación automática de plantilla**: reglas por PC de origen o palabra clave, y detección por el texto del PDF. Si no se reconoce, el profesional elige la plantilla.
 - **Extracción de datos del paciente** (NHC, DNI, nombre) del texto del PDF.
@@ -28,7 +28,7 @@ Firma biométrica de consentimientos y documentos clínicos en tablet, con sella
 - Plantillas globales (SuperAdmin) y por departamento.
 
 ## 4. Sellado, evidencias y verificación
-- **Firma PAdES** con el certificado de sellado del departamento o del centro.
+- **Firma PAdES** con el certificado de sello del hospital, único para todos los departamentos, que se sube desde SuperAdmin.
 - **Sello de tiempo** obligatorio de una TSA, con TSA de respaldo; si ninguna responde, el documento queda «pendiente de sello» y se reintenta solo.
 - **PAdES B-LT** por defecto (sello de tiempo e información de validación) y **B-LTA** con sello de archivo y **renovación automática** antes de que caduque; cada versión anterior se conserva.
 - **Autovalidación** del PDF sellado antes de entregarlo; si falla, no se entrega y IT puede reintentar.
@@ -50,8 +50,8 @@ Firma biométrica de consentimientos y documentos clínicos en tablet, con sella
 - Licencia con modo de solo lectura si no es válida.
 
 ## 6. Administración
-- Varios departamentos aislados entre sí; SuperAdmin para la plataforma.
-- Panel de IT: usuarios, plantillas, ajustes de seguridad, certificado, apariencia, dispositivos, integraciones y auditoría.
+- Varios departamentos aislados entre sí; SuperAdmin para la plataforma (departamentos, sello de tiempo y certificado de sello del hospital).
+- Panel de IT: usuarios, plantillas, ajustes de seguridad, certificado (solo lectura), apariencia, dispositivos, integraciones y auditoría.
 - Estado del servicio (`/api/health`, y detalle para IT).
 - Impresión de copias en la impresora de planta (CUPS).
 

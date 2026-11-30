@@ -79,10 +79,8 @@ documentVersion, connector, idempotencyKey, attempts, nextAttemptAt, lastError, 
 | Método y ruta | Autenticación | Tarea | Estado |
 | --- | --- | --- | --- |
 | `POST /api/v1/documents` (entrada del HIS; con episodio y tipo documental) | Clave Bearer por departamento | T-04.3 | Existe; faltan los campos nuevos |
-| `POST /api/v1/agents/enrollment-codes` | Sesión de IT | T-05.1 | Existe |
-| `POST /api/v1/agents/enroll` | Código de un solo uso | T-05.1 | Existe |
-| `POST /api/v1/agents/upload` | mTLS de agente | T-05.2 | Existe |
-| `GET /api/v1/agents/manifest` | mTLS de agente | T-05.5 | Existe |
+| `POST /api/documents/upload` (agente Windows) | `X-Tenant-Id` + clave del agente del departamento (ADR-0018) | T-05.3 | Existe |
+| `POST /api/superadmin/seal-certificate`, `GET /api/superadmin/seal-certificate` | Sesión de SuperAdmin (ADR-0018) | — | Existe |
 | `GET /api/setup`, `POST /api/setup` | Token de primer arranque | T-09.1 | Existe |
 | `POST /api/data-subject/search`, `POST /api/data-subject/export` | Sesión de IT | T-10.3 | Existe |
 | `POST /api/pdf/renew-archive-timestamp` (motor, red interna) | `X-Engine-Key` | T-03.3 | Existe |
