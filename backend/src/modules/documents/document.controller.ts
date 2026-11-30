@@ -108,11 +108,13 @@ export const assignTemplate = async (req: Request, res: Response) => {
 
 export const claimDocument = async (req: Request, res: Response) => {
   const { id } = req.params;
-  // H-2: con token de dispositivo la tablet es la del token (la que luego tendrá que firmar), no la del cuerpo.
-  // Sin él (clientes anteriores) se acepta la del cuerpo, pero esa tablet no podrá firmar sin su token.
+  // H-2: la tablet es la del token de dispositivo (la que luego tendrá que firmar), nunca la del cuerpo
   const rawDevice = req.headers['x-device-token'];
   const device = typeof rawDevice === 'string' && req.tenant ? decodeDeviceToken(rawDevice, req.tenant) : null;
-  const tabletId = device?.tabletId ?? (typeof req.body?.tabletId === 'string' ? req.body.tabletId.slice(0, 64) : undefined);
+  if (!device) {
+    return res.status(403).json({ error: 'Esta acción solo puede hacerse desde una tablet autorizada del departamento.', code: 'DEVICE_TOKEN_REQUIRED' });
+  }
+  const tabletId = device.tabletId;
   // El operador sale del token (checkRole), no del cuerpo: el cliente no puede suplantarlo en la auditoría
   const operatorId = req.operatorId;
   const tenantId = req.tenantId;
