@@ -185,6 +185,11 @@ model Document {
   /// PD-07 (ADR-0016): id de la firma sellada sin conexión que firmó el documento; un segundo envío del mismo sobre
   /// se reconoce como ya aplicado en lugar de firmar otra vez
   offlineSignatureId  String?   @unique @db.Uuid
+  /// T-03.7d (ADR-0017): sellado sin sello de tiempo (sin TSA configurada, o TSA caída con política fallback). Al
+  /// configurar la TSA se le añade un sello de tiempo posterior, que prueba que existía en esa fecha, no la hora de la firma
+  lateTimestampPending Boolean  @default(false)
+  /// Fecha del sello de tiempo posterior (null si el documento se selló ya con sello de tiempo)
+  lateTimestampAt     DateTime? @db.Timestamptz(3)
 
   // Optimistic Concurrency Control (OCC)
   version Int @default(1)
@@ -204,6 +209,7 @@ model Document {
   @@index([tenantId, sourceAgent, contentSha256])
   @@index([status, lockedAt])
   @@index([revokesDocumentId])
+  @@index([tenantId, lateTimestampPending])
 }
 
 model AuditLog {
@@ -388,6 +394,15 @@ model SuperAdmin {
   totpEnabledAt    DateTime? @db.Timestamptz(3)
   totpLastStep     Int?
   totpBackupCodes  String?
+}
+
+/// T-03.7b (ADR-0017): ajustes de toda la instalación (no de un departamento) que configura SuperAdmin; hoy, la TSA.
+/// Solo los lee y escribe el rol app_superadmin (RLS). Los secretos van cifrados dentro de `value` (CRYPTO_SECRET).
+model InstallationSetting {
+  key       String   @id
+  value     String
+  version   Int      @default(1)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
 
 model GlobalTemplate {
