@@ -8,6 +8,9 @@ import { loginSuperAdmin, changeSuperAdminPassword, getTenants, createTenant, up
 import { requireSuperAdmin, requireSuperAdminAllowingPendingChange } from '../middlewares/require-superadmin';
 import { createLoginLimiter } from '../middlewares/login-limiter';
 import { config } from '../config-schema';
+import { deleteTrustRoot, getTsaConfig, postTrustRoot, postTsaTest, putTsaConfig } from '../controllers/tsa-config.controller';
+import rateLimit from 'express-rate-limit';
+import { sharedRateLimitStore } from '../lib/redis';
 
 const router = Router();
 
@@ -51,5 +54,17 @@ router.put('/tenants/:id', updateTenant);
 router.delete('/tenants/:id', deleteTenant);
 
 router.get('/templates', getGlobalTemplates);
+
+// T-03.7 (ADR-0017): TSA de toda la instalación (pantalla «Sello de tiempo»)
+router.get('/tsa', getTsaConfig);
+router.put('/tsa', putTsaConfig);
+// Cada prueba hace que el motor llame a la TSA: como mucho 10 por minuto
+const tsaTestLimiter = rateLimit({
+  store: sharedRateLimitStore('superadmin-tsa-test'), passOnStoreError: true, windowMs: 60_000, max: 10,
+  standardHeaders: true, legacyHeaders: false, message: { error: 'Demasiadas pruebas de TSA seguidas. Espere un minuto.' },
+});
+router.post('/tsa/test', tsaTestLimiter, postTsaTest);
+router.post('/tsa/roots', postTrustRoot);
+router.delete('/tsa/roots/:sha256', deleteTrustRoot);
 
 export default router;

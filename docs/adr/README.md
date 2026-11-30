@@ -24,7 +24,7 @@ propuesta ──► aceptada ──► sustituida (por un ADR posterior)
 | ADR | Título | Estado | Decide | Bloquea |
 | --- | --- | --- | --- | --- |
 | [0001](0001-algoritmo-sobre-biometrico.md) | Algoritmo del sobre biométrico | aceptada | DPD + IT (con la dirección técnica) | T-01.2a (plan: T-01.2) |
-| [0002](0002-proveedor-tsa-cualificada.md) | Proveedor de TSA cualificada | aceptada | Dirección + IT | T-03.2 (a, b y c) |
+| [0002](0002-proveedor-tsa-cualificada.md) | Proveedor de TSA cualificada | aceptada (punto 2 modificado por el ADR-0017) | Dirección + IT | T-03.2 (a, b y c) |
 | [0003](0003-certificado-de-sello.md) | Certificado de sello: .p12 o HSM/PKCS#11 | aceptada (modificada: solo .p12) | IT + Dirección | T-03.5 (descartada) |
 | [0004](0004-ca-del-tls.md) | CA del TLS | aceptada (2026-11-29) | IT | T-06.2 |
 | [0005](0005-lenguaje-del-agente-windows.md) | Lenguaje del agente Windows | aceptada (2026-11-29) | Dirección técnica + IT | T-05.4 (a, b, c, d) |
@@ -38,6 +38,7 @@ propuesta ──► aceptada ──► sustituida (por un ADR posterior)
 | [0014](0014-clave-privada-del-agente.md) | Dónde guarda el agente Windows la clave privada de su certificado | aceptada (2026-11-29): opción A, archivo con DPAPI y ACL | obonetm | T-05.4, T-05.5b |
 | [0015](0015-impresora-virtual-del-agente.md) | Impresora virtual con guardado automático para el agente Windows | aceptada (2026-11-29): bioPDF con licencia del hospital | Dirección técnica + IT | T-05.4b (impresora) |
 | [0016](0016-cola-offline-sellada-para-el-servidor.md) | Cola de firmas sin conexión sellada para el servidor | aceptada (2026-11-30): opción B, ventana de 12 h | obonetm | T-07.1 a T-07.3, T-07.5 |
+| [0017](0017-tsa-configurable-desde-la-pantalla.md) | TSA configurable desde la pantalla de la instalación, con credenciales y raíces | aceptada (2026-11-30) | Responsable del producto | T-03.7 (a, b, c, d) |
 
 El número 0006 no se reutiliza: era el ADR del conector HIS, retirado el 2026-11-29; su decisión está en «Alcance del piloto» del plan.
 

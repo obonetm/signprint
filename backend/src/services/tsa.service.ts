@@ -11,6 +11,7 @@ import type { SignatureElement } from '../types/signature';
 import { parseSealInfo, type SealInfo } from './verification.service';
 import { ENGINE_KEY_REJECTED_MESSAGE, EngineUnreachableError, engineFetch, looksLikePdf } from '../lib/engine-client';
 import { config, configFrom, DEFAULTS, type TsaPolicy } from '../config-schema';
+import { engineTsaConfig } from './installation-tsa.service';
 
 export interface CertificateInfo {
   subject: string;
@@ -42,12 +43,16 @@ export const DEFAULT_TSA_POLICY: TsaPolicy = DEFAULTS.TSA_POLICY;
  * Estado del sello de tiempo del PDF firmado (cabecera X-Timestamp-Status del motor):
  *  - STAMPED: sello de tiempo de la TSA incluido.
  *  - UNAVAILABLE: la TSA no respondió y, con política 'fallback', se selló sin sello de tiempo.
- *  - DISABLED: TSA desactivada en el motor (ENABLE_TSA=false) o motor que no informa del estado.
+ *  - DISABLED: sin TSA configurada (ni en la pantalla de SuperAdmin ni en ENABLE_TSA/TSA_URLS del motor) o motor que
+ *    no informa del estado. ADR-0017: se admite y el documento recibe un sello de tiempo posterior.
  */
 export type TimestampStatus = 'STAMPED' | 'UNAVAILABLE' | 'DISABLED';
 
 /** Marca que se añade a la descripción de DOCUMENT_SIGNED cuando el PDF no lleva sello de tiempo. */
 export const TSA_UNAVAILABLE_MARK = '[SIN SELLO DE TIEMPO: TSA no disponible]';
+
+/** ADR-0017: marca de DOCUMENT_SIGNED cuando no hay ninguna TSA configurada (recibirá un sello de tiempo posterior). */
+export const TSA_NOT_CONFIGURED_MARK = '[SIN SELLO DE TIEMPO: no hay TSA configurada; la hora es la del servidor y recibirá un sello de tiempo posterior al configurar la TSA]';
 
 /** SEC-9: marca de DOCUMENT_SIGNED cuando el motor selló con su certificado autofirmado de pruebas. */
 export const TEST_CERTIFICATE_MARK = '[CERTIFICADO DE PRUEBAS: sellado con el certificado autofirmado del motor (ENGINE_DEV_CERT), sin validez legal; hay que volver a firmarlo]';
@@ -174,6 +179,9 @@ export class TsaService {
       }
       const tsaPolicy = getTsaPolicy();
       form.append('tsa_policy', tsaPolicy);
+      // ADR-0017: TSA y raíces de la pantalla de SuperAdmin; sin ellas, el motor usa ENABLE_TSA/TSA_URLS
+      const tsaConfig = await engineTsaConfig();
+      if (tsaConfig) form.append('tsa_config', tsaConfig);
       if (evidence !== undefined) {
         // La política de TSA aplicada también queda en la hoja de evidencias
         form.append('evidence_json', JSON.stringify({ ...evidence, tsaPolicy }));

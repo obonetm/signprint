@@ -9,6 +9,7 @@ import { getTestCertificateAck } from './test-certificate-ack';
 import { ENGINE_TIMEOUTS, engineFetch } from '../lib/engine-client';
 import { checkClock, type ClockReport } from './clock.service';
 import { serverCertificates, type ServerCertificates } from './server-certificates.service';
+import { hasScreenTsa } from './installation-tsa.service';
 
 /**
  * Estado del servicio (auditoría B1). El endpoint público solo devuelve `{ status }`; el detalle
@@ -56,6 +57,8 @@ export interface HealthReport {
       testCertificateDocumentsTotal: number | null;
       /** Último «dar por revisado» de IT (ISO), o null */
       acknowledgedAt: string | null;
+      /** ADR-0017: TSA configurada (en la pantalla o en el motor) y documentos sellados sin sello de tiempo. No degrada el estado */
+      tsa: TsaStatus;
     };
   };
 }
@@ -73,7 +76,7 @@ function readBackendVersion(): string {
   return backendVersion!;
 }
 
-async function checkEngine(): Promise<{ up: boolean; version?: string; devCert: boolean }> {
+async function checkEngine(): Promise<{ up: boolean; version?: string; devCert: boolean; tsaEnv?: boolean }> {
   try {
     // Misma URL y clave que el resto de llamadas al motor (antes la URL por defecto era distinta: INT-1)
     const res = await engineFetch('/health', { method: 'GET', timeoutMs: ENGINE_TIMEOUTS.health });
@@ -82,7 +85,8 @@ async function checkEngine(): Promise<{ up: boolean; version?: string; devCert: 
     // ADR-0008: el motor informa de sus bibliotecas PDF en `pdf_library` (el motor y el backend se despliegan juntos)
     const library = prop(body, 'pdf_library');
     const version = typeof library === 'string' ? library : undefined;
-    return { up: true, version, devCert: prop(body, 'dev_cert') === true };
+    const tsaEnv = prop(body, 'tsa_env');
+    return { up: true, version, devCert: prop(body, 'dev_cert') === true, ...(typeof tsaEnv === 'boolean' ? { tsaEnv } : {}) };
   } catch {
     return { up: false, devCert: false };
   }
@@ -109,6 +113,31 @@ export async function countTestCertificateDocuments(tenantId: string): Promise<T
   }
 }
 
+/** ADR-0017: ¿hay TSA configurada? Y documentos del departamento sellados sin sello de tiempo, a la espera del posterior. */
+export interface TsaStatus {
+  /** null: no se sabe (motor caído y sin TSA en la pantalla) */
+  configured: boolean | null;
+  source: 'screen' | 'environment' | null;
+  documentsWithoutTimestamp: number | null;
+}
+
+async function tsaStatus(tenantId: string | undefined, engine: { up: boolean; tsaEnv?: boolean }, dbUp: boolean): Promise<TsaStatus> {
+  let screen: boolean | null = null;
+  let pending: number | null = null;
+  if (dbUp) {
+    try {
+      screen = await hasScreenTsa();
+      if (tenantId) pending = await prisma.document.count({ where: { tenantId, lateTimestampPending: true } });
+    } catch (error) {
+      logger.error({ err: error }, '[Health] No se pudo leer el estado de la TSA');
+    }
+  }
+  if (screen) return { configured: true, source: 'screen', documentsWithoutTimestamp: pending };
+  if (engine.tsaEnv === true) return { configured: true, source: 'environment', documentsWithoutTimestamp: pending };
+  const known = screen === false && engine.up && engine.tsaEnv === false;
+  return { configured: known ? false : null, source: null, documentsWithoutTimestamp: pending };
+}
+
 /**
  * Estado del servicio. Con `tenantId` (detalle para IT) cuenta además los documentos de ese departamento
  * sellados con el certificado de pruebas; el endpoint público no lo necesita.
@@ -126,6 +155,7 @@ export async function collectHealth(tenantId?: string): Promise<HealthReport> {
   // En paralelo: el motor (máx. 3 s) y el NTP (máx. 2 s, con caché) no se suman al healthcheck de Docker (5 s)
   const [engine, clock] = await Promise.all([checkEngine(), checkClock()]);
   const license = getLicenseStatus();
+  const tsa = await tsaStatus(tenantId, engine, database === 'up');
   const testCerts: TestCertificateCounts = tenantId && database === 'up'
     ? await countTestCertificateDocuments(tenantId)
     : { pending: null, total: null, acknowledgedAt: null };
@@ -156,6 +186,7 @@ export async function collectHealth(tenantId?: string): Promise<HealthReport> {
         testCertificateDocuments: testCerts.pending,
         testCertificateDocumentsTotal: testCerts.total,
         acknowledgedAt: testCerts.acknowledgedAt?.toISOString() ?? null,
+        tsa,
       },
     },
   };

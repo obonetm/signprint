@@ -84,7 +84,9 @@ describe('B1 · /api/health', () => {
       expect(pub.body).toEqual({ status: 'degraded' });          // el público no sabe por qué
       const res = await details();
       expect(res.status).toBe(207);
-      expect(res.body.sealing).toEqual({ testCertificate: true, testCertificateDocuments: 1, testCertificateDocumentsTotal: 1, acknowledgedAt: null });
+      expect(res.body.sealing).toEqual({ testCertificate: true, testCertificateDocuments: 1, testCertificateDocumentsTotal: 1, acknowledgedAt: null,
+        // ADR-0017: el motor simulado no informa de tsa_env y no hay TSA en la pantalla: no se sabe
+        tsa: { configured: null, source: null, documentsWithoutTimestamp: 0 } });
     } finally {
       spy.mockRestore();
     }
@@ -93,7 +95,9 @@ describe('B1 · /api/health', () => {
     spy = engine(false);
     try {
       expect((await api().get('/api/health')).status).toBe(200);
-      expect((await details()).body.sealing).toEqual({ testCertificate: false, testCertificateDocuments: 1, testCertificateDocumentsTotal: 1, acknowledgedAt: null });
+      expect((await details()).body.sealing).toEqual({ testCertificate: false, testCertificateDocuments: 1, testCertificateDocumentsTotal: 1, acknowledgedAt: null,
+        // ADR-0017: el motor simulado no informa de tsa_env y no hay TSA en la pantalla: no se sabe
+        tsa: { configured: null, source: null, documentsWithoutTimestamp: 0 } });
 
       // SEC-9 (decisión 2026-11-28): IT da por revisados esos documentos; queda en la auditoría
       const ack = () => api().post('/api/health/test-certificate/ack').set('X-Tenant-Id', t.tenant.id);

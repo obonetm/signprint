@@ -68,7 +68,10 @@ export type AuditEventType =
   | 'DOCUMENT_SEAL_PENDING'     // ADR-0010: firmado, ninguna TSA respondió y queda pendiente de sello
   | 'DOCUMENT_SEAL_FAILED'      // ADR-0010: el PDF sellado no superó la autovalidación (T-03.4)
   | 'DOCUMENT_SEAL_RETRY'       // ADR-0010: IT autoriza reintentar el sellado
-  | 'TSA_PENDING_ALERT';        // T-03.2b: un documento lleva más de 30 min esperando a la TSA
+  | 'TSA_PENDING_ALERT'         // T-03.2b: un documento lleva más de 30 min esperando a la TSA
+  | 'TSA_CONFIG_CHANGED'        // ADR-0017: SuperAdmin cambia las TSA o las raíces de la instalación (sin secretos, en la auditoría global)
+  | 'TSA_CONNECTION_TESTED'     // ADR-0017: SuperAdmin prueba una TSA desde la pantalla (auditoría global)
+  | 'LATE_TIMESTAMP_ADDED';     // ADR-0017: sello de tiempo posterior en un documento sellado sin TSA
 
 export interface AuditEntry {
   tenantId: string;

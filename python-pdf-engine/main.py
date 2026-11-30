@@ -36,6 +36,7 @@ from pyhanko.sign.fields import SigFieldSpec, SigSeedSubFilter, append_signature
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.sign.timestamps import HTTPTimeStamper, TimeStamper, TimestampRequestError
 
+import tsa_client
 from engine_logging import configure_logging
 from pdf_canvas import Box, PdfDocument, blank_pdf, read_attachments
 from settings import (
@@ -153,10 +154,12 @@ class FailoverTimeStamper(TimeStamper):
     La petición RFC 3161 (con su nonce) la construye esta clase; cada HTTPTimeStamper solo la transporta.
     Si ninguna responde se lanza TimestampRequestError con el último error (is_tsa_failure lo reconoce)."""
 
-    def __init__(self, urls: List[str], timeout: int = 5) -> None:
+    def __init__(self, urls: List[str], timeout: int = 5, stampers: Optional[List[TimeStamper]] = None) -> None:
         super().__init__()
         self.urls = list(urls)
-        self._stampers = [HTTPTimeStamper(u, timeout=timeout, headers={"User-Agent": "ClinicSign-Engine/1.0"}) for u in urls]
+        # ADR-0017: la TSA configurada en la pantalla llega con su autenticación (tsa_client.ConfiguredTsaClient)
+        self._stampers = list(stampers) if stampers is not None else [
+            HTTPTimeStamper(u, timeout=timeout, headers={"User-Agent": tsa_client.USER_AGENT}) for u in urls]
         self.used_url: Optional[str] = None
 
     async def async_request_tsa_response(self, req: Any) -> Any:
@@ -173,8 +176,16 @@ class FailoverTimeStamper(TimeStamper):
 
 
 def build_timestamper() -> Optional[FailoverTimeStamper]:
-    """Cliente TSA (ADR-0002: TSA_URLS en orden de preferencia). None si ENABLE_TSA=false.
-    Las URL ya se validaron al arrancar (settings.EngineSettings: solo HTTPS)."""
+    """Cliente TSA en orden de preferencia (ADR-0002). Manda la TSA configurada en la pantalla, que llega en la
+    petición con su autenticación (ADR-0017); si no llega, TSA_URLS del entorno (None si ENABLE_TSA=false).
+    Las URL ya están validadas (solo HTTPS): las de la petición en tsa_client y las del entorno al arrancar."""
+    request_config = tsa_client.current()
+    if request_config is not None and request_config.tsas:
+        try:
+            stampers = [tsa_client.ConfiguredTsaClient(e, timeout=5) for e in request_config.tsas]
+        except tsa_client.TsaConfigError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        return FailoverTimeStamper([e.url for e in request_config.tsas], stampers=stampers)
     s = current_settings()
     if not s.enable_tsa or not s.tsa_url_list:
         return None
@@ -184,7 +195,7 @@ def build_timestamper() -> Optional[FailoverTimeStamper]:
 # Valores de la cabecera X-Timestamp-Status (el backend los traslada a la auditoría)
 TIMESTAMP_STAMPED = "stamped"          # sello de tiempo de la TSA incluido
 TIMESTAMP_UNAVAILABLE = "unavailable"  # TSA activada pero sin respuesta: sellado sin sello de tiempo (fallback)
-TIMESTAMP_DISABLED = "disabled"        # TSA desactivada (ENABLE_TSA=false)
+TIMESTAMP_DISABLED = "disabled"        # sin TSA configurada (ni en la pantalla ni en ENABLE_TSA/TSA_URLS)
 
 # Errores con código propio (application/problem+json en el detalle): el backend decide el estado del documento
 TSA_UNAVAILABLE_TYPE = "/errors/tsa-unavailable"          # ADR-0010: PENDIENTE_SELLO_TIEMPO
@@ -205,6 +216,26 @@ def is_tsa_failure(exc: BaseException) -> bool:
         seen.add(id(current))
         current = current.__cause__ or current.__context__
     return False
+
+
+TSA_CONFIG_DESCRIPTION = (
+    "ADR-0017: TSA configurada en la pantalla de la instalación (JSON: tsas con url y autenticación, y "
+    "trustRootsPem). Si no llega, ENABLE_TSA/TSA_URLS/PADES_TRUST_ROOTS_FILE del motor."
+)
+
+
+def parse_request_tsa(raw: Optional[str]) -> Optional[tsa_client.TsaRequestConfig]:
+    """El campo `tsa_config` validado (422 si no es válido). Fuera de development no admite raíces de la PKI de
+    prueba de tests/pki (issue #7)."""
+    try:
+        config = tsa_client.parse_config(raw)
+        roots = tsa_client.parse_trust_roots(config.trustRootsPem) if config is not None else []
+    except tsa_client.TsaConfigError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    test_cert = find_test_pki_certificate(roots) if is_production() else None
+    if test_cert:
+        raise HTTPException(status_code=422, detail=f"Las raíces de la TSA contienen la PKI de pruebas del proyecto ({test_cert}): no se admite en producción.")
+    return config
 
 
 def effective_tsa_policy(requested: Optional[str]) -> str:
@@ -228,14 +259,28 @@ def pades_level() -> str:
 
 def _load_extra_trust_roots() -> list:
     """Raíces de confianza adicionales (PEM o DER) para validar la cadena del sello y de la TSA:
-    PADES_TRUST_ROOTS_FILE. Se leen una vez por versión del archivo, no en cada sellado."""
+    PADES_TRUST_ROOTS_FILE (se lee una vez por versión del archivo) más las confirmadas en la pantalla, que
+    llegan en la petición (ADR-0017)."""
     path = current_settings().trust_roots_file
     roots = load_trust_roots(path) if path else []
+    roots.extend(request_trust_roots())
     # Issue #7: el archivo puede cambiar con el motor en marcha (se relee por versión); el arranque ya lo comprueba
     test_cert = find_test_pki_certificate(roots) if is_production() else None
     if test_cert:
-        raise RuntimeError(f"PADES_TRUST_ROOTS_FILE contiene la PKI de prueba de tests/pki ({test_cert}): no se admite en producción.")
+        raise RuntimeError(f"Las raíces de confianza contienen la PKI de prueba de tests/pki ({test_cert}): no se admite en producción.")
     return roots
+
+
+def request_trust_roots() -> list:
+    """Raíces de la TSA confirmadas en la pantalla (llegan en la petición; ya validadas por tsa_client)."""
+    config = tsa_client.current()
+    return tsa_client.parse_trust_roots(config.trustRootsPem) if config is not None else []
+
+
+def trust_roots_configured() -> bool:
+    """¿Hay raíces de confianza configuradas (archivo del entorno o pantalla)? Sin ninguna no se exige confianza."""
+    config = tsa_client.current()
+    return bool(current_settings().trust_roots_file) or bool(config is not None and config.trustRootsPem)
 
 
 def build_validation_context(signer: Optional[signers.SimpleSigner] = None, extra_certs: Optional[list] = None,
@@ -332,12 +377,13 @@ def validate_sealed(pdf_bytes: bytes, signer: signers.SimpleSigner, level: str, 
         if not (status.intact and status.valid):
             problems.append("la firma no es íntegra o no es válida")
         if not status.trusted:
-            if current_settings().trust_roots_file:
+            if trust_roots_configured():
                 problems.append("la cadena del certificado de sello no es de confianza o está revocada")
             else:
-                # Sin raíces configuradas no se puede exigir la confianza: se avisa (IT debe fijar PADES_TRUST_ROOTS_FILE)
+                # Sin raíces configuradas no se puede exigir la confianza: se avisa (se confirman en la pantalla de
+                # TSA o con PADES_TRUST_ROOTS_FILE)
                 report["trust"] = "not-configured"
-                logger.warning("Autovalidación: sin PADES_TRUST_ROOTS_FILE no se comprueba la confianza del sello.")
+                logger.warning("Autovalidación: sin raíces de confianza configuradas no se comprueba la confianza del sello.")
         if expect_timestamp:
             ts = status.timestamp_validity
             if ts is None or not (ts.intact and ts.valid):
@@ -581,6 +627,7 @@ def flatten_pdf(
     evidence_json: Optional[str] = Form(None, description="Registro de evidencias (clinicsign-evidence): hoja final + adjunto evidence.json."),
     verification_code: Optional[str] = Form(None, description="A6: código seguro de verificación (CSV) para el pie de cada página."),
     verification_url: Optional[str] = Form(None, description="A6: URL de la página de verificación (incluye el CSV); se imprime como QR."),
+    tsa_config: Optional[str] = Form(None, description=TSA_CONFIG_DESCRIPTION),
 ) -> Response:
     """
     Pipeline de aplanamiento:
@@ -607,6 +654,7 @@ def flatten_pdf(
     # ── 2.5. Certificado de sellado (falla pronto si no hay ninguno) y política TSA ──
     signer = resolve_signer(cert_file, cert_pass)
     policy = effective_tsa_policy(tsa_policy)
+    request_tsa = parse_request_tsa(tsa_config)
     evidence = parse_evidence(evidence_json)
     verification = parse_verification(verification_code, verification_url)
 
@@ -647,7 +695,8 @@ def flatten_pdf(
 
     # ── 7. Sellado Criptográfico PAdES (pyHanko) ─────────────────────
     level: Dict[str, Any] = {}
-    output_bytes, timestamp_status = seal_pdf_with_status(visual_buffer, signer, tsa_policy=policy, level_report=level)
+    with tsa_client.using(request_tsa):
+        output_bytes, timestamp_status = seal_pdf_with_status(visual_buffer, signer, tsa_policy=policy, level_report=level)
 
     logger.info(
         "PDF aplanado y sellado exitosamente | documento_id=%s | tamaño_output=%d bytes | sello de tiempo=%s",
@@ -688,9 +737,11 @@ def sign_only_pdf(
     cert_file: Optional[UploadFile] = File(None, description="Certificado .p12 para la firma digital."),
     cert_pass: Optional[str] = Form(None, description="Contraseña del certificado .p12."),
     tsa_policy: Optional[str] = Form(None, description="'strict' o 'fallback'; si no llega, TSA_POLICY del motor."),
+    tsa_config: Optional[str] = Form(None, description=TSA_CONFIG_DESCRIPTION),
 ) -> Response:
     signer = resolve_signer(cert_file, cert_pass)
     policy = effective_tsa_policy(tsa_policy)
+    request_tsa = parse_request_tsa(tsa_config)
 
     MAX_FILE_SIZE = 15 * 1024 * 1024
     file.file.seek(0, 2)
@@ -699,7 +750,8 @@ def sign_only_pdf(
     if file_size > MAX_FILE_SIZE:
         raise HTTPException(status_code=413, detail="Payload Too Large")
 
-    output_bytes, timestamp_status = seal_pdf_with_status(io.BytesIO(file.file.read()), signer, tsa_policy=policy)
+    with tsa_client.using(request_tsa):
+        output_bytes, timestamp_status = seal_pdf_with_status(io.BytesIO(file.file.read()), signer, tsa_policy=policy)
     return Response(
         content=output_bytes,
         media_type="application/pdf",
@@ -716,16 +768,25 @@ def sign_only_pdf(
     summary="Renovar el sello de tiempo de archivo (PAdES B-LTA)",
     description=(
         "Añade al PDF la información de validación actual y un nuevo sello de tiempo de documento, en una "
-        "revisión incremental (las firmas anteriores no cambian). Requiere la TSA activa."
+        "revisión incremental (las firmas anteriores no cambian). Requiere la TSA activa. También añade el sello "
+        "posterior a un documento sellado sin TSA (ADR-0017): prueba que existía en esa fecha, no la hora de la firma."
     ),
     response_class=Response,
 )
-def renew_archive_timestamp(file: UploadFile = File(...)) -> Response:
+def renew_archive_timestamp(
+    file: UploadFile = File(...),
+    tsa_config: Optional[str] = Form(None, description=TSA_CONFIG_DESCRIPTION),
+) -> Response:
+    with tsa_client.using(parse_request_tsa(tsa_config)):
+        return _renew_archive_timestamp(file)
+
+
+def _renew_archive_timestamp(file: UploadFile) -> Response:
     from pyhanko.pdf_utils.reader import PdfFileReader
 
     timestamper = build_timestamper()
     if timestamper is None:
-        raise HTTPException(status_code=409, detail="La TSA está desactivada (ENABLE_TSA=false): no se puede renovar el sello de archivo.")
+        raise HTTPException(status_code=409, detail="No hay TSA configurada (ni en la pantalla de la instalación ni en ENABLE_TSA/TSA_URLS): no se puede añadir el sello de tiempo.")
     data = file.file.read()
     if len(data) > 30 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Payload Too Large")
@@ -762,6 +823,98 @@ def renew_archive_timestamp(file: UploadFile = File(...)) -> Response:
         media_type="application/pdf",
         headers={"X-Pades-Level": "B-LTA", "X-Archive-Expires": archive_expiry(result) or ""},
     )
+
+
+class TsaTestRequest(BaseModel):
+    """«Probar conexión» de la pantalla de TSA (ADR-0017): una TSA y, si las hay, las raíces candidatas."""
+
+    tsa: Dict[str, Any]
+    trustRootsPem: List[str] = Field(default_factory=list, max_length=tsa_client.MAX_TRUST_ROOTS)
+
+
+def _timestamp_token_certs(token: Any) -> Tuple[Any, List[Any]]:
+    """(certificado de la TSA, demás certificados) de un token RFC 3161 (cms.ContentInfo)."""
+    signed_data = token["content"]
+    certs = [c.chosen for c in (signed_data["certificates"] or []) if c.name == "certificate"]
+    sid = signed_data["signer_infos"][0]["sid"]
+    tsa_cert = None
+    for cert in certs:
+        if sid.name == "issuer_and_serial_number":
+            if cert.issuer == sid.chosen["issuer"] and cert.serial_number == sid.chosen["serial_number"].native:
+                tsa_cert = cert
+        elif cert.key_identifier == sid.chosen.native:
+            tsa_cert = cert
+    return tsa_cert, [c for c in certs if c is not tsa_cert]
+
+
+async def _validate_tsa_path(tsa_cert: Any, others: List[Any], roots: List[Any]) -> Tuple[bool, List[Any], Optional[str]]:
+    """¿La cadena del certificado de la TSA llega a una de las raíces? Devuelve (de confianza, cadena, motivo)."""
+    from pyhanko_certvalidator import CertificateValidator, ValidationContext
+
+    context = ValidationContext(trust_roots=roots, other_certs=others, allow_fetching=current_settings().pades_allow_fetching,
+                                revocation_mode="soft-fail")
+    validator = CertificateValidator(tsa_cert, intermediate_certs=others, validation_context=context)
+    try:
+        path = await validator.async_validate_usage(set(), extended_key_usage={"time_stamping"})
+    except Exception as exc:  # noqa: BLE001 — el motivo se muestra a SuperAdmin
+        return False, [], str(exc).split("\n")[0][:300]
+    return True, list(path.iter_certs(include_root=True)), None
+
+
+@app.post(
+    "/api/tsa/test",
+    dependencies=[Depends(require_engine_key)],
+    summary="Probar una TSA configurada en la pantalla (ADR-0017)",
+    description=(
+        "Pide un sello de tiempo de prueba sobre un hash aleatorio con la URL y la autenticación indicadas, y "
+        "devuelve el certificado de la TSA, su cadena y si llega a una raíz de confianza. No guarda nada."
+    ),
+)
+def test_tsa(body: TsaTestRequest) -> Dict[str, Any]:
+    import asyncio
+
+    try:
+        endpoint = tsa_client.parse_endpoint(body.tsa)
+        roots = tsa_client.parse_trust_roots(body.trustRootsPem)
+        client = tsa_client.ConfiguredTsaClient(endpoint, timeout=10)
+    except tsa_client.TsaConfigError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    test_cert = find_test_pki_certificate(roots) if is_production() else None
+    if test_cert:
+        raise HTTPException(status_code=422, detail=f"Las raíces contienen la PKI de pruebas del proyecto ({test_cert}): no se admiten en producción.")
+
+    digest = hashlib.sha256(os.urandom(32)).digest()
+    try:
+        token = asyncio.run(client.async_timestamp(digest, "sha256"))
+    except Exception as exc:  # noqa: BLE001 — se informa a SuperAdmin sin detalles internos
+        logger.warning("Prueba de TSA %s fallida: %s", endpoint.url, type(exc).__name__)
+        return {"ok": False, "url": endpoint.url, "error": tsa_client.describe_failure(exc)}
+
+    tst_info = token["content"]["encap_content_info"]["content"].parsed
+    tsa_cert, others = _timestamp_token_certs(token)
+    result: Dict[str, Any] = {"ok": True, "url": endpoint.url, "genTime": tst_info["gen_time"].native.isoformat()}
+    if tsa_cert is None:
+        result.update(ok=False, error="El sello no incluye el certificado de la TSA: no se puede comprobar su cadena.")
+        return result
+    result["tsaCertificate"] = tsa_client.certificate_info(tsa_cert)
+    in_production = is_production()
+    # Raíces candidatas: las que se probaron y las autofirmadas que trae la propia respuesta (se confirman a mano)
+    known = {c.sha256 for c in roots}
+    candidates = list(roots) + [c for c in others if c.self_signed in ("yes", "maybe") and c.sha256 not in known]
+    trusted, chain, reason = (asyncio.run(_validate_tsa_path(tsa_cert, others, candidates))
+                              if candidates else (False, [], "No hay ninguna raíz candidata: suba el certificado raíz del prestador."))
+    result["trusted"] = trusted
+    result["chain"] = [tsa_client.certificate_info(c) for c in chain]
+    if trusted:
+        root = chain[0]
+        result["root"] = {**tsa_client.certificate_info(root), "pem": tsa_client.certificate_pem(root),
+                          "testPki": find_test_pki_certificate([root]) is not None}
+        if in_production and result["root"]["testPki"]:
+            result.update(trusted=False, error="La raíz es de la PKI de pruebas del proyecto: no se admite en producción.")
+            result.pop("root")
+    else:
+        result["reason"] = reason
+    return result
 
 
 # Cambios admitidos después del sello: ninguno, o solo los de archivo PAdES B-LTA (DSS y sellos de tiempo de
@@ -938,6 +1091,14 @@ def revocation_form(body: RevocationRequest) -> Response:
 # ── Health check ───────────────────────────────────────────────────────────
 
 
+def _env_tsa_configured() -> bool:
+    try:
+        settings = current_settings()
+    except Exception:  # noqa: BLE001 — /health no debe fallar por la configuración
+        return False
+    return bool(settings.enable_tsa and settings.tsa_url_list)
+
+
 @app.get("/health", summary="Health check del servicio")
 async def health_check() -> dict:
     return {
@@ -947,6 +1108,8 @@ async def health_check() -> dict:
         "pdf_library": f"pypdf {pypdf.__version__} + reportlab {reportlab.Version}",
         # SEC-9: el backend marca el servicio como degradado y avisa a IT mientras sea true
         "dev_cert": DEV_CERT_ACTIVE,
+        # ADR-0017: hay TSA en el entorno del motor (ENABLE_TSA/TSA_URLS); la de la pantalla la conoce el backend
+        "tsa_env": _env_tsa_configured(),
         "timestamp": datetime.now(tz=timezone.utc).isoformat(),
     }
 

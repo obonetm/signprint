@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Ban, BadgeCheck, FileSearch, FileX2, FileWarning, Loader2, ShieldCheck, ShieldOff, Upload, Archive } from 'lucide-react';
 import {
   canHashInBrowser, csvFromLocation, fileSha256, hashMatch, formatDateTime, formatDay, friendlyName, lookupCsv, normalizeCsv,
-  TIMESTAMP_TEXT, type LookupOutcome, type VerificationResult,
+  TIMESTAMP_TEXT, lateTimestampText, type LookupOutcome, type VerificationResult,
 } from '../../lib/verification';
 import { PRODUCT_NAME } from '../../lib/brand';
 
@@ -191,6 +191,7 @@ export const VerifyPage: React.FC = () => {
                   </div>
                 ) : 'Sin datos del certificado'}
                 {result.seal?.timestamp && <p className="text-slate-500 mt-1">{TIMESTAMP_TEXT[result.seal.timestamp]}</p>}
+                {result.lateTimestampAt && <p className="text-slate-500 mt-1">{lateTimestampText(formatDay(result.lateTimestampAt))}</p>}
                 {result.padesLevel === 'B-LTA' && (
                   <p className="text-slate-500 mt-1">
                     Firma de conservación a largo plazo (PAdES B-LTA){result.archiveExpiresAt ? `: sello de archivo vigente hasta el ${formatDay(result.archiveExpiresAt)}, se renueva automáticamente.` : '.'}

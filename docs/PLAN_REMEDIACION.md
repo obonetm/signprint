@@ -24,7 +24,7 @@ Forma de trabajar: cada tarea en una rama propia creada desde `main` y una PR qu
 | --- | --- | --- | --- | --- | --- | --- |
 | Preparación | −1 | 7 | 2 | 0 | 0 | Cerrada; quedan flecos (prueba de 1 h). |
 | PD-01 | 0 | 7 | 0 | 0 | 0 | Cerrado: sin privada en el servidor, sobre v2 con `alg`, adjunto bajo el sello y ceremonia de claves. Pendiente aparte: Shamir con librería auditada. |
-| PD-03 | 0 | 9 | 0 | 0 | 0 | Cerrado: B-LT por defecto, TSA de respaldo, sellado pendiente con reintentos, autovalidación y ampliación LTA con versiones. T-03.5 (HSM) descartada. |
+| PD-03 | 0 | 13 | 0 | 0 | 0 | Cerrado: B-LT por defecto, TSA de respaldo, sellado pendiente con reintentos, autovalidación y ampliación LTA con versiones. T-03.5 (HSM) descartada. T-03.7 (2026-11-30, ADR-0017): TSA con credenciales y raíces desde la pantalla de SuperAdmin; sin TSA se sella con aviso y sello posterior. |
 | PD-02 | 1 | 7 | 0 | 0 | 0 | Cerrado. PostgreSQL 16 con RLS forzada y contexto por consulta (ADR-0011), copias con pg_dump y prueba de restauración, archivado WAL con pgBackRest y prueba de PITR (T-02.0 a T-02.5b; ADR-0012). T-02.4 (migración de datos) se retiró: no había ninguna instalación con datos que migrar. jsonb hecho (T-02.1d, migración 0004) y escalado horizontal preparado (T-02.6). |
 | PD-05 | 1 | 4 | 9 | 0 | 0 | Subida robusta, CA de agentes, mTLS, panel, manifiesto firmado, actualizador, servicio WinSW y MSI escritos; falta probarlos en Windows con WiX/WinSW, en Docker y con bioPDF instalado (ADR-0015). |
 | PD-06 | 1 | 3 | 1 | 0 | 1 | Certificado TLS como Docker secret, perfil intermediate de Mozilla con OCSP stapling, guía MDM y avisos de caducidad en el panel y el log; falta el correo SMTP. step-ca aplazado (fuera del piloto). |
@@ -40,7 +40,7 @@ distintos no son comparables entre sí. Las tareas descartadas o retiradas no se
 
 Lo más importante según el estado real:
 
-1. **La fase 0 está cerrada** (T-03.5, HSM, descartada: ADR-0003 modificado). Sin clave privada biométrica en el servidor, sellado B-LT con TSA de respaldo, sellado pendiente cuando la TSA cae y autovalidación. Queda contratar las dos TSA cualificadas y el certificado de sello (H-02) y configurar `TSA_URLS` y `PADES_TRUST_ROOTS_FILE`.
+1. **La fase 0 está cerrada** (T-03.5, HSM, descartada: ADR-0003 modificado). Sin clave privada biométrica en el servidor, sellado B-LT con TSA de respaldo, sellado pendiente cuando la TSA cae y autovalidación. Queda contratar las dos TSA cualificadas y el certificado de sello (H-02) y configurarlas en la pantalla «Sello de tiempo» de SuperAdmin (ADR-0017).
 2. **PyMuPDF (AGPL-3.0) sustituido** (ADR-0008, 2026-11-29) por reportlab y pypdf, sin dependencias comerciales: el motor queda con licencias permisivas y T-01.3 desbloqueada. De paso, los campos de las páginas giradas caen donde los ve la tablet y la raya «—» de la hoja de evidencias se dibuja bien.
 3. **PD-02 (PostgreSQL) está cerrado**: PostgreSQL 16 con RLS (incluidos el cron y los trabajadores, departamento a departamento), copias y recuperación a un instante, jsonb (T-02.1d), el enum de estado en la BD (T-00.6) y el backend preparado para varias réplicas (T-02.6). Ya no bloquea PD-07, PD-08 ni parte de PD-04 y PD-05.
 4. **Mucho de las fases 1 a 3 ya existe con otro diseño** (API v1 para el HIS, cola de webhooks, inventario de tablets, derecho de acceso, EIPD): las órdenes se ajustan a lo que hay en lugar de rehacerlo (ver «Desfases» de cada PD).
@@ -264,6 +264,9 @@ T-02.1 y T-02.3 son demasiado grandes para una sesión y cruzan ámbitos. Se eje
    - **Estado (2026-11-29): Descartada.** Para este proyecto basta con el `.p12` cifrado (ADR-0003, modificación del 2026-11-29). La contraseña del `.p12` ya va como Docker secret y cifrada en BD. El riesgo residual (clave extraíble) se documenta en la guía de configuración segura (T-10.4).
 7. **T-03.6 Control de reloj.** Orden: «Añade a verify-containers.sh y al endpoint de salud una comprobación de deriva NTP; documenta en la guía de IT que el host debe sincronizar con los NTP del hospital.»
    - **Estado (2026-11-29): Hecha.** `backend/src/services/clock.service.ts` (SNTP), reloj en `/api/health`, bloque `[reloj]` en `scripts/verify-containers.sh` y guía de IT. La deriva degrada la salud (aviso, no alarma activa); el motor comparte el reloj del host.
+
+8. **T-03.7 TSA configurable desde la pantalla (ADR-0017).** Orden: «Que SuperAdmin configure desde una pantalla las TSA de la instalación (URL, autenticación básica, certificado de cliente o token, y raíces confirmadas con "Probar conexión"); el backend la guarda cifrada y la pasa al motor en cada sellado; las variables de entorno quedan como alternativa. Sin TSA configurada se sella sin sello de tiempo, con aviso visible y sello posterior al configurarla.» Partes: a (motor), b (backend y datos), c (pantalla), d (sin TSA y sello posterior).
+   - **Estado (2026-11-30): Hecha (ADR-0017 aceptado).** a) Motor: `tsa_config` en `flatten`, `sign` y `renew-archive-timestamp` (básica en UTF-8, cabecera o certificado de cliente cargado en `memfd` con la clave cifrada), raíces por petición, `/api/tsa/test` y `tsa_env` en `/health`; la TSA de `tests/pki` exige cada autenticación. b) Backend: `InstallationSetting` (migración 0008, solo `app_superadmin`), secretos cifrados por TSA y campo, caché de 30 s, rutas `/api/superadmin/tsa*` y eventos `TSA_CONFIG_CHANGED`, `TSA_CONNECTION_TESTED` (sin URL ni secretos) y `LATE_TIMESTAMP_ADDED`. c) Pantalla «Sello de tiempo» de SuperAdmin y aviso a IT (`sealing.tsa` en `/api/health/details`). d) `Document.lateTimestampPending`: sello posterior al guardar la TSA y cada hora, reutilizando la ampliación LTA (versión anterior conservada); `/verificar` lo explica. La renovación y el sello posterior no se solapan (cola en el proceso y el mismo cerrojo de Redis).
 
 ### Pruebas en CI
 
@@ -790,7 +793,8 @@ Toda variable nueva se añade a esta tabla y al esquema de validación (T-00.7a 
 | `BIOMETRIC_PUBLIC_KEYS_FILE` | backend | Obligatoria | Claves de test | Historial de claves públicas biométricas (PD-01) |
 | `PADES_LEVEL` | motor | `B-LT` (por defecto) | `B-T` | Nivel de firma al sellar: B-T, B-LT o B-LTA (PD-03) |
 | `TSA_REQUIRED` | backend, motor | `true` | `false` | Bloquea la entrega sin sello de tiempo |
-| `TSA_URLS` | motor | Obligatoria con `ENABLE_TSA=true`, ≥ 2 | TSA de test | TSA principal y de respaldo, en orden (existe desde la fase 0; `TSA_URL` se acepta como una sola) |
+| `TSA_URLS` | motor | Obligatoria con `ENABLE_TSA=true`, ≥ 2 | TSA de test | TSA principal y de respaldo, en orden (existe desde la fase 0; `TSA_URL` se acepta como una sola). ADR-0017: alternativa a la pantalla «Sello de tiempo» de SuperAdmin, que manda si tiene alguna TSA |
+| Pantalla «Sello de tiempo» (no es una variable) | backend → motor | Dos TSA cualificadas con su autenticación y las raíces confirmadas | TSA de test | ADR-0017 (T-03.7): TSA de la instalación en `InstallationSetting` (clave `tsa`, solo SuperAdmin), con usuario y contraseña, token en cabecera o certificado de cliente cifrados con `CRYPTO_SECRET`. El backend la envía al motor en cada sellado (`tsa_config`); caché de 30 s. Sin TSA en la pantalla ni en el motor, se sella sin sello de tiempo y se añade uno posterior al configurarla |
 | `ENGINE_DEV_CERT` | motor | Debe ser `false`; el motor no arranca con `true` si `NODE_ENV`/`APP_ENV` es producción | `true` | Certificado autofirmado de pruebas |
 | `TLS_CERT_FILE`, `TLS_KEY_FILE`, `TLS_CHAIN_FILE` | proxy | Obligatorias | Certificado de la PKI de test | TLS del servidor (PD-06) |
 | `AGENT_KEY_LEGACY_UNTIL` | backend | No | vacía | Fecha `AAAA-MM-DD` hasta la que vale la `AGENT_KEY` por departamento; después solo el certificado de cliente (T-05.2b) |
@@ -823,7 +827,7 @@ El backend valida al arrancar con zod (`backend/src/config-schema.ts`; el arranq
 | `PYTHON_ENGINE_URL`, `PUBLIC_BASE_URL` | Existen pero son opcionales (defecto `http://localhost:8000`; sin `PUBLIC_BASE_URL` el instalador del agente responde 503 en producción). |
 | `LOG_LEVEL` | Existe; defecto `info` (también en desarrollo). |
 | `APP_ENV` | No existe: el backend usa `NODE_ENV`; el motor, `ENVIRONMENT`. |
-| `TSA_REQUIRED` | No existe: se mantiene `TSA_POLICY=strict\|fallback`, con `strict` por defecto en docker-compose (fase 0). |
+| `TSA_REQUIRED` | No existe: se mantiene `TSA_POLICY=strict\|fallback`, con `strict` por defecto en docker-compose (fase 0). ADR-0017: sin ninguna TSA configurada se admite sellar sin sello de tiempo (con aviso y sello posterior); con TSA configurada y caída, `strict` deja el documento pendiente de sello. |
 | `PADES_LEVEL` | Solo la lee el motor; `B-T`, `B-LT` (por defecto desde la fase 0) o `B-LTA`. |
 | `NTP_SERVERS`, `NTP_MAX_DRIFT_MS` | Existen desde T-03.6 (2026-11-29) con el significado de la tabla; validadas en `config-schema.ts`, en `.env.example` y en `docker-compose.yml`. El motor no las lee: comparte el reloj del host. |
 | `BIOMETRIC_PUBLIC_KEYS_FILE` (descartada: las claves públicas siguen en la BD), `SIGNER_BACKEND`, `PKCS11_*`, `TLS_*_FILE`, `REDIS_URL`, `AUDIT_ANCHOR_*`, `SMTP_URL_FILE`, `METRICS_ENABLED` | No existen todavía. |
@@ -839,7 +843,7 @@ Las decisiones las toma el responsable del producto. Todas las que estaban abier
 | ADR | Decisión | Estado | Bloquea |
 | --- | --- | --- | --- |
 | 0001 | Sobre biométrico: RSA-OAEP-SHA256 de 4096 bits con campo `alg` para migrar a HPKE; se mantiene el sobre v2 actual | aceptada | T-01.2 |
-| 0002 | TSA cualificada: dos prestadores (principal y respaldo, `TSA_URLS`); sin TSA no se entrega; DigiCert solo para pruebas | aceptada | T-03.2 |
+| 0002 | TSA cualificada: dos prestadores (principal y respaldo, `TSA_URLS`); sin TSA no se entrega; DigiCert solo para pruebas | aceptada (punto 2 modificado por el ADR-0017: sin ninguna TSA configurada se sella con aviso y sello posterior) | T-03.2 |
 | 0003 | Certificado de sello: `.p12` cifrado; sin PKCS#11/HSM (modificada el 2026-11-29) | aceptada | T-03.5 (descartada) |
 | 0004 | CA del TLS: AD CS del hospital si existe; si no, step-ca propia con ACME | aceptada | T-06.2 |
 | 0005 | Agente Windows: se sigue con Node (ejecutable único, servicio con WinSW y MSI); sin reescritura | aceptada | T-05.4 |
@@ -848,6 +852,7 @@ Las decisiones las toma el responsable del producto. Todas las que estaban abier
 | 0009 | Máquina de estados: modela el comportamiento real (decisiones del issue #11) | aceptada | T-00.6 |
 | 0010 | Estados `PENDIENTE_SELLO_TIEMPO` y `ERROR_SELLADO` con sus transiciones | aceptada | T-03.2, T-03.4 |
 | 0012 | Archivado continuo de WAL con pgBackRest (frente a WAL-G); riesgo de mantenimiento aceptado con revisión anual (aviso de abandono de abril de 2026, retirado en mayo) | aceptada (2026-11-29) | T-02.5b |
+| 0017 | TSA configurable desde la pantalla de SuperAdmin (credenciales básica, certificado de cliente o token; raíces confirmadas con «Probar conexión»); se permite sellar sin TSA configurada, con aviso y sello posterior (modifica el punto 2 del ADR-0002) | aceptada (2026-11-30) | T-03.7 |
 
 ### Decisiones que destapó el análisis del código (tomadas el 2026-11-29)
 
@@ -909,6 +914,10 @@ Las órdenes completas están en las secciones de cada PD; esta tabla resume dep
 | T-03.4 | Autovalidación tras sellar | T-03.1 | S | No | SR | 0 | Hecha |
 | T-03.5 | Firma con HSM o PKCS#11 | T-03.1, ADR-0003 | M | No | SR + H | 0 | Descartada |
 | T-03.6 | Control de reloj NTP | T-00.4 | S | No | CI | 0 | Hecha |
+| T-03.7a | Motor: autenticación ante la TSA, raíces por petición y prueba de conexión | ADR-0017 | M | No | SR | 0 | Hecha |
+| T-03.7b | Backend: configuración de TSA de la instalación cifrada y enviada al motor | T-03.7a, ADR-0017 | M | Sí | SR | 0 | Hecha |
+| T-03.7c | Pantalla «Sello de tiempo» en SuperAdmin | T-03.7b | M | No | CI | 0 | Hecha |
+| T-03.7d | Sellado sin TSA configurada: aviso y sello posterior | T-03.7b | M | Sí | SR | 0 | Hecha |
 | T-10.5 | Borrador de EIPD | T-01.0 | M | No | H | 0 | Hecha |
 | T-02.0 | Reconocimiento del esquema | — | S | No | CI | 1 | Hecha |
 | T-02.1a | Servicio PostgreSQL en compose | T-02.0 | S | No | CI | 1 | Hecha |
