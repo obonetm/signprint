@@ -4,6 +4,7 @@ import { notify } from './notify';
 import { endSessionAfter401, sessionStore } from './session';
 import { ROLES } from '../types';
 import { DEVICE_BLOCKED_CODE, handleDeviceBlocked } from './device-blocked';
+import { recordServerDate } from './server-clock';
 
 export const API_BASE = '';
 
@@ -42,8 +43,12 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    recordServerDate(response.headers?.['date']); // T-07.4
+    return response;
+  },
   (error) => {
+    if (error.response) recordServerDate(error.response.headers?.['date']); // T-07.4: un 4xx también es contacto
     const url: string = error.config?.url ?? '';
     const isAuthEndpoint = url.includes('/login') || url.includes('/logout');
 

@@ -5,7 +5,7 @@ import path from 'path';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { removeTestDb } from '../test-db';
-import { api, deviceTokenOf, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
+import { api, deviceTokenOf, jsonRead, makeTenant, makeUser, MINIMAL_PDF, prisma, sessionFor } from '../helpers';
 import { JWT_SECRET } from '../../config';
 import { offlineAad, OFFLINE_ENVELOPE_ALG } from '../../services/offline-queue.service';
 
@@ -19,6 +19,7 @@ jest.mock('../../services/tsa.service', () => ({
  */
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const sha256 = (data: string | Buffer) => crypto.createHash('sha256').update(data).digest('hex');
 const ELEMENTS = [{ tipo: 'firma', valor: PNG, x: 10, y: 10, width: 100, height: 40, pagina: 1 }];
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clinicsign-queue-'));
@@ -87,6 +88,8 @@ describe('ADR-0016 · clave pública de la cola', () => {
     expect(ok.status).toBe(200);
     expect(ok.body).toMatchObject({ keyId, alg: OFFLINE_ENVELOPE_ALG });
     expect(ok.body.publicKeyPem).toContain('BEGIN PUBLIC KEY');
+    // T-07.2/T-07.4: límites que aplica la tablet
+    expect(ok.body.limits).toEqual({ maxSignatures: 20, maxHours: 12, maxClockSkewMs: 300_000 });
     expect(JSON.stringify(ok.body)).not.toContain('PRIVATE');
 
     const noTablet = await api().get('/api/documents/offline-key').set('X-Tenant-Id', t.tenant.id).set('Authorization', `Bearer ${nurse}`);
@@ -168,6 +171,46 @@ describe('ADR-0016 · firma sellada sin conexión', () => {
     const asIt = await sendSealed(d.id, seal(t.tenant.id, d.id, itSession, body));
     expect(asIt.status).toBe(403);
     expect(asIt.body.code).toBe('OFFLINE_SIGNER_NOT_ALLOWED');
+  });
+
+  it('T-07.3: hora declarada y desfase quedan en las evidencias, marcados como firma sin conexión', async () => {
+    const d = await claimedDoc();
+    const deviceTime = '2026-11-30T08:15:00.000Z';
+    const body = { elements: ELEMENTS, version: d.version, documentSha256: sha256(MINIMAL_PDF), deviceTime, clockSkewMs: -1200, offline: false };
+    const res = await sendSealed(d.id, seal(t.tenant.id, d.id, nurse, body));
+    expect([200, 202]).toContain(res.status);
+    const evidence = jsonRead((await prisma.document.findUniqueOrThrow({ where: { id: d.id } })).evidenceJson) as Record<string, unknown>;
+    // `offline` lo pone el servidor (llegó por sign-sealed), no lo que diga el cuerpo
+    expect(evidence.deviceClock).toEqual({ declaredTime: deviceTime, clockSkewMs: -1200, offline: true });
+  });
+
+  it('T-07.3: documento reemplazado mientras la tablet estaba sin conexión → 409 DOCUMENT_CHANGED, sin firmar', async () => {
+    const d = await claimedDoc();
+    const body = { elements: ELEMENTS, version: d.version, documentSha256: 'b'.repeat(64) };
+    const res = await sendSealed(d.id, seal(t.tenant.id, d.id, nurse, body));
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('DOCUMENT_CHANGED');
+    const doc = await prisma.document.findUniqueOrThrow({ where: { id: d.id } });
+    expect(doc.status).toBe('PROCESSING');
+    expect(doc.offlineSignatureId).toBeNull();
+  });
+
+  it('T-07.3: documento anulado en el servidor → 409 DOCUMENT_NOT_SIGNABLE, sigue anulado', async () => {
+    const d = await claimedDoc();
+    await prisma.document.update({ where: { id: d.id }, data: { status: 'CANCELLED' } });
+    const res = await sendSealed(d.id, seal(t.tenant.id, d.id, nurse, { elements: ELEMENTS, version: d.version }));
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('DOCUMENT_NOT_SIGNABLE');
+    expect((await prisma.document.findUniqueOrThrow({ where: { id: d.id } })).status).toBe('CANCELLED');
+  });
+
+  it('T-07.3: hash, hora o desfase con formato inválido → 400 SIGN_CONTEXT_INVALID', async () => {
+    const d = await claimedDoc();
+    for (const bad of [{ documentSha256: 'xyz' }, { deviceTime: 'ayer' }, { clockSkewMs: 1.5 }, { clockSkewMs: 30 * 24 * 3600_000 }]) {
+      const res = await sendSealed(d.id, seal(t.tenant.id, d.id, nurse, { elements: ELEMENTS, version: d.version, ...bad }));
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('SIGN_CONTEXT_INVALID');
+    }
   });
 
   it('sin clave configurada responde 503 (la tablet no ofrece firma sin conexión)', async () => {
