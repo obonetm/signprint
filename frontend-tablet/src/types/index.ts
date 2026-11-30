@@ -133,6 +133,15 @@ export interface SuperAdminTenant {
   _count?: { documents?: number; users?: number };
 }
 
+/** Plantilla global o de un departamento en las listas de publicación e importación (sin campos ni ruta del PDF). */
+export interface TemplateSummary {
+  id: string;
+  name: string;
+  filenamePattern: string | null;
+  createdAt: string;
+  hasPdf: boolean;
+}
+
 export interface User {
   id: string;
   tenantId: string;

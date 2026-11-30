@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { Loader2, Plus, Edit2, Trash2, FileText, Calendar, ArrowLeft } from 'lucide-react';
+import { Loader2, Plus, Edit2, Trash2, FileText, Calendar, ArrowLeft, Globe } from 'lucide-react';
 import api, { API_BASE } from '../../lib/api';
 import { notify } from '../../lib/notify';
 import type { Template } from '../../types';
+import { GlobalTemplateImport } from './GlobalTemplateImport';
 
 
 interface TemplateListProps {
@@ -14,6 +15,7 @@ interface TemplateListProps {
 export function TemplateList({ onBack, onCreateNew, onEdit }: TemplateListProps) {
  const [templates, setTemplates] = useState<Template[]>([]);
  const [isLoading, setIsLoading] = useState(false);
+ const [showGlobals, setShowGlobals] = useState(false);
 
  useEffect(() => {
  fetchTemplates();
@@ -61,6 +63,13 @@ export function TemplateList({ onBack, onCreateNew, onEdit }: TemplateListProps)
  <h1 className="text-3xl font-bold text-ink">Plantillas</h1>
  <p className="text-text-secondary mt-1">Gestiona las plantillas interactivas</p>
  </div>
+ <div className="flex items-center gap-2">
+ <button
+ onClick={() => setShowGlobals(v => !v)}
+ className="border border-hairline bg-white hover:bg-surface-soft text-ink px-5 py-2.5 rounded-xl font-medium flex items-center gap-2 transition-colors"
+ >
+ <Globe size={20} /> Plantillas globales
+ </button>
  <button
  onClick={onCreateNew}
  className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-medium flex items-center gap-2 transition-colors"
@@ -68,6 +77,9 @@ export function TemplateList({ onBack, onCreateNew, onEdit }: TemplateListProps)
  <Plus size={20} /> Crear Nueva
  </button>
  </div>
+ </div>
+
+ {showGlobals && <GlobalTemplateImport onClose={() => setShowGlobals(false)} onImported={() => { void fetchTemplates(); }} />}
 
  <div className="bg-white rounded-xl border border-hairline overflow-x-auto">
  {isLoading ? (
