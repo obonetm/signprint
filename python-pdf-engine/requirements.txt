@@ -14,6 +14,9 @@ segno==1.6.6
 # Importadas directamente en main.py (llegan con pyhanko, pero se declaran: AUDITORIA CFG-12)
 asn1crypto==1.5.1
 pyhanko-certvalidator==0.33.0
+# Importadas directamente en tsa_client.py (ADR-0016; llegan con pyhanko): cliente HTTP de la TSA y bundle de CA
+aiohttp==3.14.5
+certifi==2026.11.20
 
 # Dependencias transitivas fijadas por seguridad (corrigen avisos de pip-audit; no las quites sin volver a auditar)
 starlette==1.10.0

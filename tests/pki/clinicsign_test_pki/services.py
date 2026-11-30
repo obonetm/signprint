@@ -17,7 +17,9 @@ cryptography. Este módulo solo enruta peticiones y decide el estado de cada cer
 from __future__ import annotations
 
 import asyncio
+import base64
 import datetime as dt
+import hmac
 import os
 import ssl
 import sys
@@ -133,9 +135,28 @@ class _Handler(BaseHTTPRequestHandler):
             return None
         return self.rfile.read(length)
 
+    def _tsa_authorized(self) -> bool:
+        """ADR-0017: la TSA de prueba puede exigir autenticación básica o una cabecera con token (el certificado
+        de cliente lo exige ya el TLS: ver PkiServices(require_client_cert=True))."""
+        services = self.services
+        if services.tsa_basic_auth is not None:
+            user, password = services.tsa_basic_auth
+            expected = "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
+            if not hmac.compare_digest(self.headers.get("Authorization", ""), expected):
+                return False
+        if services.tsa_header is not None:
+            name, value = services.tsa_header
+            if not hmac.compare_digest(self.headers.get(name, ""), value):
+                return False
+        return True
+
     def do_POST(self) -> None:
         path = self.path.split("?")[0]
         if path == spec.TSA_PATH:
+            if not self._tsa_authorized():
+                self.services.hits["tsa-unauthorized"] += 1
+                self._reply(401, b"Credenciales no validas")
+                return
             body = self._body("application/timestamp-query")
             if body is None:
                 return
@@ -184,9 +205,17 @@ class _Server(ThreadingHTTPServer):
 class PkiServices:
     """Servidor local con la TSA, el OCSP y los caIssuers de la PKI de prueba. Úselo como gestor de contexto."""
 
-    def __init__(self, pki: SharedPki, *, tls: bool = False) -> None:
+    def __init__(self, pki: SharedPki, *, tls: bool = False, tsa_basic_auth: tuple[str, str] | None = None,
+                 tsa_header: tuple[str, str] | None = None, require_client_cert: bool = False) -> None:
+        """`tsa_basic_auth` (usuario, contraseña), `tsa_header` (nombre, valor) y `require_client_cert` (TLS mutuo
+        con un certificado de la PKI de prueba, p. ej. `agent-client`) hacen que la TSA exija autenticación."""
+        if require_client_cert and not tls:
+            raise ValueError("require_client_cert exige tls=True")
         self.pki = pki
         self.tls = tls
+        self.tsa_basic_auth = tsa_basic_auth
+        self.tsa_header = tsa_header
+        self.require_client_cert = require_client_cert
         self.ocsp = OcspResponder(pki)
         self.timestamper = pki.timestamper()
         self.hits: Counter[str] = Counter()
@@ -202,6 +231,9 @@ class PkiServices:
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.minimum_version = ssl.TLSVersion.TLSv1_2
             context.load_cert_chain(self.pki.chain_path("tls-server"), self.pki.key_path("tls-server"))
+            if self.require_client_cert:
+                context.verify_mode = ssl.CERT_REQUIRED
+                context.load_verify_locations(cafile=str(self.pki.trust_roots_path))
             server.socket = context.wrap_socket(server.socket, server_side=True)
         self._server = server
         self._thread = threading.Thread(target=server.serve_forever, name="clinicsign-test-pki", daemon=True)

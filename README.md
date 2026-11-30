@@ -1,6 +1,6 @@
 # ClinicSign
 
-Firma de documentos clínicos en tablet, **on-premise**. Los PC de la clínica «imprimen» un PDF (consentimiento, informe…) en una carpeta vigilada por un agente; el documento aparece al momento en la bandeja de las tablets de su departamento; el paciente o el profesional firma con el dedo o el lápiz, y el sistema devuelve un PDF aplanado, sellado con el certificado del departamento (PAdES) y, si se activa, con sello de tiempo de una TSA.
+Firma de documentos clínicos en tablet, **on-premise**. Los PC de la clínica «imprimen» un PDF (consentimiento, informe…) en una carpeta vigilada por un agente; el documento aparece al momento en la bandeja de las tablets de su departamento; el paciente o el profesional firma con el dedo o el lápiz, y el sistema devuelve un PDF aplanado, sellado con el certificado del departamento (PAdES) y, si se activa, con sello de tiempo de una TSA (se configura, con sus credenciales, en el panel de SuperAdmin).
 
 - Sin nube: todo corre en un servidor de la red del hospital. La única salida a Internet opcional es la TSA.
 - Multidepartamento (cada departamento es un *tenant* con sus usuarios, plantillas, certificado y auditoría).

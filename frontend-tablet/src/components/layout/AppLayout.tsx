@@ -5,6 +5,7 @@ import { Wifi, WifiOff, Activity, LogOut, RefreshCw, CloudOff, RefreshCcw } from
 import { useNetworkSync } from '../../hooks/useNetworkSync';
 import { ROLES } from '../../types';
 import { TestCertificateBanner } from './TestCertificateBanner';
+import { TsaBanner } from './TsaBanner';
 import { ServerCertificatesBanner } from './ServerCertificatesBanner';
 import { SyncConflictBanner } from './SyncConflictBanner';
 import { sessionStore } from '../../lib/session';
@@ -135,6 +136,8 @@ export function AppLayout({ children, socketConnected, onLogout, onRefresh, oper
 
       {/* SEC-9: sellado con el certificado de pruebas del motor */}
       <TestCertificateBanner />
+      {/* ADR-0017: sin TSA configurada o con documentos aún sin sello de tiempo */}
+      <TsaBanner />
       {/* T-06.5: certificados del servidor (TLS y CA de agentes) por caducar, caducados o autofirmados */}
       <ServerCertificatesBanner />
       {/* ROB-7: firmas offline rechazadas al enviarlas */}

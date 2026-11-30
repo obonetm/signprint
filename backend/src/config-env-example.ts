@@ -89,6 +89,8 @@ const LAYOUT: LayoutItem[] = [
   "# Sello de tiempo (TSA). Requiere salida a Internet hacia la TSA; por defecto desactivado (red aislada),",
   "# igual que en docker-compose.yml y setup-install.sh",
   "ENABLE_TSA=false",
+  "# ADR-0017: lo normal es configurar la TSA (con sus credenciales) en el panel de SuperAdmin, «Sello de tiempo»; estas",
+  "# variables solo se usan si la pantalla no tiene ninguna. Sin TSA en ningún sitio se sella sin sello de tiempo (con aviso)",
   "# ADR-0002: dos TSA cualificadas eIDAS (principal y respaldo) en orden, separadas por comas. Obligatoria con ENABLE_TSA=true",
   "TSA_URLS=",
   "# Si ninguna TSA responde: strict (firmado y pendiente de sello, se reintenta: ADR-0010) o fallback (solo desarrollo y demo)",

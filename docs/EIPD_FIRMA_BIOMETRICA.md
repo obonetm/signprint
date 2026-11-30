@@ -66,7 +66,7 @@ Opciones que suelen valorarse y que deben decidirse aquí, no en el código:
 
 ### 2.2 Minimización ya incorporada
 - La dinámica se cifra **antes de salir de la tablet** y nadie la descifra en operación normal (A5). Con custodia, ni IT ni el proveedor pueden leerla.
-- Ni los nombres de archivo en disco, ni los logs, ni los eventos en tiempo real, ni la hoja de evidencias llevan datos del paciente (M9-a, B6, L4, A4).
+- Ni los nombres de archivo en disco, ni los logs, ni los eventos en tiempo real, ni la hoja de evidencias llevan datos del paciente (M9-a, B6, A4).
 - El servidor no necesita la biometría para decidir: calcula el nivel de evidencia con un resumen estadístico sin muestras (A3).
 - Purga automática con anonimización al vencer el plazo (M9-b).
 
@@ -105,8 +105,8 @@ Valoración preliminar (probabilidad × impacto) hecha por el equipo técnico, *
 | R7 | Pérdida de las partes de custodia (vectores irrecuperables) | Umbral 2 de 3; las partes se verifican al usarlas | Medio. Pendiente **[DPO]**: procedimiento escrito de custodia, sustitución de custodios y prueba periódica de recuperación |
 | R8 | Evidencia de poca calidad (firma con el dedo donde haría falta lápiz) | Niveles N1/N2 medidos en el servidor, mínimo por plantilla, justificación auditada (A3) | Bajo. Pendiente **[Dirección médica]**: nivel por tipo de documento |
 | R9 | Tablet manipulada que inventa muestras o declara un resumen falso | Tokens de dispositivo; el custodio recalcula las estadísticas al descifrar y el acta señala cualquier diferencia (A3/A5) | Medio: se detecta a posteriori, no en el momento. Pendiente: tablets gestionadas en modo quiosco (MDM) y dispositivos dedicados opcionales (fase C) |
-| R10 | Datos personales en logs, nombres de archivo o eventos | Redacción en logs (B6), nombres UUID (M9-a), eventos mínimos (L4), hoja de evidencias sin datos del paciente (A4) | Bajo |
-| R11 | PDF de un paciente en la tablet equivocada | Cola por departamento y por grupo de quiosco (L1); el PDF se muestra completo antes de firmar. **B3:** antes de entregar la tablet el profesional identifica al firmante y ve «Entregue la tablet a: <nombre>» junto al nombre del documento; el firmante trabaja en modo bloqueado (solo ese documento y sus campos) y la tablet solo vuelve al profesional con su PIN | Bajo-medio: la comprobación sigue siendo humana, pero ahora es un paso explícito |
+| R10 | Datos personales en logs, nombres de archivo o eventos | Redacción en logs (B6), nombres UUID (M9-a), eventos mínimos, hoja de evidencias sin datos del paciente (A4) | Bajo |
+| R11 | PDF de un paciente en la tablet equivocada | Cola por departamento y por grupo de quiosco; el PDF se muestra completo antes de firmar. **B3:** antes de entregar la tablet el profesional identifica al firmante y ve «Entregue la tablet a: <nombre>» junto al nombre del documento; el firmante trabaja en modo bloqueado (solo ese documento y sus campos) y la tablet solo vuelve al profesional con su PIN | Bajo-medio: la comprobación sigue siendo humana, pero ahora es un paso explícito |
 | R12 | Conservación más allá de lo necesario, o menos de lo exigido | Purga automática configurable (M9-b) | **Depende de 2.4** |
 | R13 | Robo del servidor o de sus discos | Permisos restrictivos; secretos fuera de la BD; biometría cifrada | Medio. Pendiente **[IT]**: cifrado de disco del servidor y de las copias |
 | R14 | Datos en la tablet (cola sin conexión) | La firma pendiente se guarda cifrada; al cerrar sesión se borra la caché (M5-a) | Bajo-medio. Pendiente **[IT]**: bloqueo y cifrado del dispositivo por MDM |

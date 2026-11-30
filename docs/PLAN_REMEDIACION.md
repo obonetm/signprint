@@ -23,7 +23,7 @@ precedidas de una fase −1 de preparación. Las fases −1 y 0 están cerradas;
 | --- | --- | --- | --- |
 | Preparación | −1 | Cerrada | Prueba de carga sostenida de 1 h (T-00.9) |
 | PD-01 Custodia biométrica | 0 | Cerrado | Sustituir el Shamir propio por una librería auditada |
-| PD-03 Valor legal (TSA, PAdES) | 0 | Cerrado | CRL precargadas para instalaciones sin OCSP |
+| PD-03 Valor legal (TSA, PAdES) | 0 | Cerrado (con T-03.7, ADR-0017) | CRL precargadas para instalaciones sin OCSP |
 | PD-02 PostgreSQL y RLS | 1 | Cerrado | — |
 | PD-05 Agente Windows | 1 | Escrito, sin probar en Windows real | Probar MSI, WinSW, `pkg` y bioPDF; usar el certificado en el agente; fecha de `AGENT_KEY_LEGACY_UNTIL` |
 | PD-06 TLS y PKI | 1 | Casi cerrado | Correo SMTP de caducidad (pendiente de decisión); probar en Docker |
@@ -103,17 +103,19 @@ custodios (Shamir 2 de 3) con `tools/biometric-escrow`, y el servidor solo guard
 ### PD-03 Valor legal a largo plazo (fase 0)
 
 Todo documento sale como PAdES-B-LT con sello de tiempo de una TSA (principal y respaldo) y se amplía a B-LTA antes de
-que caduque el certificado de la TSA.
+que caduque el certificado de la TSA. Las TSA se configuran en la pantalla «Sello de tiempo» de SuperAdmin (ADR-0017) o,
+como alternativa, con variables de entorno.
 
 | ID | Tarea | Estado | Resultado |
 | --- | --- | --- | --- |
 | T-03.0 | Reconocimiento | Hecha | — |
 | T-03.1 | Sellado B-LT | Hecha | `PADES_LEVEL=B-LT` por defecto, revocación obligatoria con red. **Falta:** CRL precargadas para instalaciones sin OCSP |
-| T-03.2 | TSA obligatoria con cola | Hecha | `TSA_URLS` con respaldo; sin TSA, `PENDING_TIMESTAMP` (ADR-0010) con reintentos de 1 min a 1 h y aviso a los 30 min; `TSA_POLICY=strict` por defecto |
+| T-03.2 | TSA obligatoria con cola | Hecha | TSA principal y de respaldo; con TSA configurada y caída, `PENDING_TIMESTAMP` (ADR-0010) con reintentos de 1 min a 1 h y aviso a los 30 min; `TSA_POLICY=strict` por defecto. Sin ninguna TSA configurada, ver T-03.7 |
 | T-03.3 | Ampliación LTA | Hecha | El backend amplía B-LT y B-LTA y conserva cada versión (`<nombre>.vN.pdf`) |
 | T-03.4 | Autovalidación | Hecha | pyHanko tras sellar; si falla, `SEAL_ERROR` y reintento por IT (`POST /api/documents/:id/retry-seal`) |
 | T-03.5 | HSM o PKCS#11 | Descartada | Basta el `.p12` cifrado (ADR-0003 modificado) |
 | T-03.6 | Control de reloj | Hecha | `clock.service.ts` (SNTP), `/api/health` y `verify-containers.sh`; la deriva degrada la salud |
+| T-03.7 | TSA configurable desde la pantalla | Hecha | ADR-0017: SuperAdmin configura las TSA (URL, autenticación básica, token o certificado de cliente, y raíces confirmadas con «Probar conexión») en la pantalla «Sello de tiempo»; se guardan cifradas (`InstallationSetting`, migración 0008) y van al motor en cada sellado. Sin ninguna TSA configurada se sella con aviso y se añade un sello posterior (`Document.lateTimestampPending`) |
 
 ### PD-02 PostgreSQL y aislamiento multi-tenant (fase 1)
 
@@ -357,7 +359,7 @@ Una fase no se cierra hasta cumplir todos sus criterios. Los marcados (H) los co
 | ID | Tarea | Cuándo | Desbloquea |
 | --- | --- | --- | --- |
 | H-01 | Ceremonia de claves biométricas con dos custodios y un testigo | Antes del piloto | Piloto |
-| H-02 | Contratar dos TSA cualificadas y obtener el certificado de sello (.p12) | Ahora | Piloto |
+| H-02 | Contratar dos TSA cualificadas (se configuran en la pantalla «Sello de tiempo») y obtener el certificado de sello (.p12) | Ahora | Piloto |
 | H-04 | Descubrimiento del HIS con IT del hospital | Aplazada: sin cliente con HIS | PD-04 |
 | H-05 | Configurar el MDM, distribuir la CA a las tablets y probar la guía de T-06.4 | Antes del piloto | Cierre de fase 1 |
 | H-06 | Contratar y supervisar la auditoría externa de seguridad | Final de fase 2 | Cierre de fase 2 |
@@ -520,7 +522,8 @@ Toda variable nueva se añade aquí y a su esquema de validación: `backend/src/
 `python-pdf-engine/settings.py` (pydantic). Los valores por defecto y la explicación para IT están en `.env.example`
 (generado desde el esquema con `npm run gen:env-example`). Los secretos se leen siempre de un Docker secret (`*_FILE`,
 montado en `/run/secrets`), nunca de una variable en claro en producción. La configuración por departamento
-(retención, límites offline, conectores) vive en la base de datos.
+(retención, límites offline, conectores) vive en la base de datos, igual que la TSA de la instalación (pantalla «Sello de
+tiempo» de SuperAdmin, `InstallationSetting`, secretos cifrados con `CRYPTO_SECRET`; ADR-0017).
 
 | Variable | Servicio | Para qué |
 | --- | --- | --- |
@@ -553,7 +556,7 @@ montado en `/run/secrets`), nunca de una variable en claro en producción. La co
 | `LICENSE_PUBLIC_KEY_PATH`, `LICENSE_CHECK_INTERVAL_MS` | backend | Licencia |
 | `ENVIRONMENT`, `ENGINE_API_KEY`, `LOG_LEVEL` | motor | Entorno, clave interna (en claro solo en pruebas) y nivel de log |
 | `ENGINE_CERT_FILE`, `ENGINE_CERT_PASSWORD(_FILE)`, `ENGINE_DEV_CERT` | motor | Certificado de sello de la clínica o autofirmado de pruebas (sin validez legal) |
-| `ENABLE_TSA`, `TSA_URLS`, `TSA_URL`, `TSA_POLICY` | motor | TSA principal y de respaldo (ADR-0002); `TSA_URL` admite una sola |
+| `ENABLE_TSA`, `TSA_URLS`, `TSA_URL`, `TSA_POLICY` | motor | TSA principal y de respaldo (ADR-0002); `TSA_URL` admite una sola. Alternativa a la pantalla «Sello de tiempo», que manda si tiene alguna TSA (ADR-0017) |
 | `PADES_LEVEL`, `PADES_ALLOW_FETCHING`, `PADES_TRUST_ROOTS_FILE` | motor | Nivel PAdES (B-LT por defecto), descarga de OCSP/CRL y raíces de confianza |
 | `AGENT_KEY` (o `LOCAL_AGENT_SECRET`), `TENANT_ID`, `API_BASE_URL`, `SPOOL_DIR`, `AGENT_CA_FILE`, `UPLOAD_TIMEOUT_MS` | agente Windows | Clave compartida (hasta retirarla), servidor, carpeta de impresión, CA del servidor y tiempo máximo de subida |
 | `UPDATE_PUBLIC_KEY_FILE`, `UPDATE_BLOCKED_HOURS`, `AGENT_AUTO_UPDATE` | agente Windows | Actualización firmada (T-05.5) |
