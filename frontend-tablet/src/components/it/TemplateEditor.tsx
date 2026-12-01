@@ -65,7 +65,11 @@ export function TemplateEditor(props: UseTemplateEditorProps) {
               <input type="file" accept="application/pdf" className="hidden" onChange={handleFileChange} />
             </label>
             {props.viewMode === 'edit' && !pdfSource && (
-              <p className="text-xs text-amber-600 bg-amber-50 p-2 rounded">Esta plantilla no tiene un PDF guardado. Puedes subir uno temporalmente para visualizarla y editarla.</p>
+              <p className="text-xs text-amber-600 bg-amber-50 p-2 rounded">
+                {props.allowPdfReplaceOnEdit
+                  ? 'Esta plantilla no tiene un PDF base. Puedes subir uno y se guardará al actualizar.'
+                  : 'Esta plantilla no tiene un PDF guardado. Puedes subir uno temporalmente para visualizarla y editarla.'}
+              </p>
             )}
           </div>
 

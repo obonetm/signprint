@@ -1,16 +1,27 @@
-import React, { useEffect, useState } from 'react';
-import { FileText, Loader2, Trash2, Upload } from 'lucide-react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import { FileText, Loader2, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import api from '../../lib/api';
 import { apiErrorMessage } from '../../lib/api-error';
 import { notify } from '../../lib/notify';
-import type { SuperAdminTenant, TemplateSummary } from '../../types';
+import { initialEditorData } from '../../pages/it/TemplateBuilder';
+import type { SuperAdminTenant, Template, TemplateSummary } from '../../types';
 
-const BASE = '/api/superadmin';
+const LazyTemplateEditor = React.lazy(() =>
+  import('../it/TemplateEditor').then(m => ({ default: m.TemplateEditor }))
+);
+
+const BASE = '/api/superadmin/templates';
+const SA_BASE = '/api/superadmin';
 const formatDay = (iso: string) => new Date(iso).toLocaleDateString('es-ES');
 
+type EditorState =
+  | { mode: 'create' }
+  | { mode: 'edit'; template: Template };
+
 /**
- * Plantillas globales: SuperAdmin publica como global una copia de la plantilla de un departamento y la puede
- * retirar. El IT de cada departamento las importa como copia propia desde su lista de plantillas.
+ * Plantillas globales: SuperAdmin puede crearlas y editarlas directamente con el editor visual completo, o
+ * publicar como global una copia de la plantilla de un departamento, y retirarlas. El IT de cada departamento
+ * las importa como copia propia desde su lista de plantillas.
  */
 export const SuperAdminGlobalTemplatesView: React.FC = () => {
   const [globals, setGlobals] = useState<TemplateSummary[] | null>(null);
@@ -19,13 +30,14 @@ export const SuperAdminGlobalTemplatesView: React.FC = () => {
   const [tenantId, setTenantId] = useState('');
   const [tenantTemplates, setTenantTemplates] = useState<TemplateSummary[] | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [editor, setEditor] = useState<EditorState | null>(null);
 
   const load = () => {
     setLoadFailed(false);
-    api.get<TemplateSummary[]>(`${BASE}/templates`)
+    api.get<TemplateSummary[]>(BASE)
       .then(res => setGlobals(res.data))
       .catch(err => { setLoadFailed(true); notify.error(apiErrorMessage(err, 'No se pudieron cargar las plantillas globales.')); });
-    api.get<SuperAdminTenant[]>(`${BASE}/tenants`)
+    api.get<SuperAdminTenant[]>(`${SA_BASE}/tenants`)
       .then(res => setTenants(res.data))
       .catch(() => { /* el error ya lo ve en la lista principal */ });
   };
@@ -35,15 +47,27 @@ export const SuperAdminGlobalTemplatesView: React.FC = () => {
     setTenantId(id);
     setTenantTemplates(null);
     if (!id) return;
-    api.get<TemplateSummary[]>(`${BASE}/tenants/${encodeURIComponent(id)}/templates`)
+    api.get<TemplateSummary[]>(`${SA_BASE}/tenants/${encodeURIComponent(id)}/templates`)
       .then(res => setTenantTemplates(res.data))
       .catch(err => { setTenantTemplates([]); notify.error(apiErrorMessage(err, 'No se pudieron cargar las plantillas del departamento.')); });
+  };
+
+  const openEdit = async (summary: TemplateSummary) => {
+    setBusyId(summary.id);
+    try {
+      const { data } = await api.get<Template>(`${BASE}/${encodeURIComponent(summary.id)}`);
+      setEditor({ mode: 'edit', template: data });
+    } catch (err) {
+      notify.error(apiErrorMessage(err, 'No se pudo abrir la plantilla global.'));
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const publish = async (template: TemplateSummary) => {
     setBusyId(template.id);
     try {
-      const { data } = await api.post<TemplateSummary>(`${BASE}/templates`, { tenantId, templateId: template.id });
+      const { data } = await api.post<TemplateSummary>(BASE, { tenantId, templateId: template.id });
       setGlobals(list => [...(list ?? []), data].sort((a, b) => a.name.localeCompare(b.name)));
       notify.success(`«${template.name}» publicada como plantilla global.`);
     } catch (err) {
@@ -57,7 +81,7 @@ export const SuperAdminGlobalTemplatesView: React.FC = () => {
     if (!window.confirm(`¿Retirar «${template.name}» de las plantillas globales? Las copias ya importadas por los departamentos no cambian.`)) return;
     setBusyId(template.id);
     try {
-      await api.delete(`${BASE}/templates/${encodeURIComponent(template.id)}`);
+      await api.delete(`${BASE}/${encodeURIComponent(template.id)}`);
       setGlobals(list => (list ?? []).filter(t => t.id !== template.id));
       notify.success(`«${template.name}» retirada.`);
     } catch (err) {
@@ -66,6 +90,26 @@ export const SuperAdminGlobalTemplatesView: React.FC = () => {
       setBusyId(null);
     }
   };
+
+  const editorInitial = useMemo(
+    () => (editor ? initialEditorData(editor.mode, editor.mode === 'edit' ? editor.template : null, BASE) : null),
+    [editor],
+  );
+
+  if (editor && editorInitial) {
+    return (
+      <Suspense fallback={<div className="flex justify-center py-12"><Loader2 className="animate-spin text-purple-600" size={32} /></div>}>
+        <LazyTemplateEditor
+          viewMode={editor.mode}
+          templateId={editor.mode === 'edit' ? editor.template.id : undefined}
+          apiBasePath={BASE}
+          allowPdfReplaceOnEdit
+          {...editorInitial}
+          onClose={() => { setEditor(null); load(); }}
+        />
+      </Suspense>
+    );
+  }
 
   if (!globals) {
     return loadFailed ? (
@@ -80,14 +124,23 @@ export const SuperAdminGlobalTemplatesView: React.FC = () => {
 
   return (
     <div className="p-8 max-w-5xl mx-auto h-full overflow-y-auto space-y-8">
-      <div>
-        <h1 className="text-3xl font-bold text-text-primary">Plantillas globales</h1>
-        <p className="text-text-secondary mt-1">Plantillas que el IT de cualquier departamento puede importar como copia propia.</p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-text-primary">Plantillas globales</h1>
+          <p className="text-text-secondary mt-1">Plantillas que el IT de cualquier departamento puede importar como copia propia.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setEditor({ mode: 'create' })}
+          className="h-11 px-5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-medium flex items-center gap-2 shadow-sm"
+        >
+          <Plus size={20} /> Crear nueva
+        </button>
       </div>
 
       <section className="bg-surface-base border border-brand-200 rounded-2xl p-6 shadow-sm">
         {globals.length === 0 ? (
-          <p className="text-text-secondary">Todavía no hay plantillas globales. Publique una desde un departamento.</p>
+          <p className="text-text-secondary">Todavía no hay plantillas globales. Crea una nueva o publica una desde un departamento.</p>
         ) : (
           <ul className="divide-y divide-brand-100">
             {globals.map(t => (
@@ -95,8 +148,20 @@ export const SuperAdminGlobalTemplatesView: React.FC = () => {
                 <FileText size={20} className="text-brand-500 shrink-0" />
                 <div className="flex-1 min-w-0">
                   <div className="font-medium text-text-primary truncate">{t.name}</div>
-                  <div className="text-xs text-text-secondary">Publicada el {formatDay(t.createdAt)}{t.hasPdf ? '' : ' · sin PDF base'}</div>
+                  <div className="text-xs text-text-secondary">
+                    Publicada el {formatDay(t.createdAt)}
+                    {t.hasPdf ? '' : ' · sin PDF base'}
+                    {t.requireFullRead ? ' · lectura obligatoria' : ''}
+                    {t.expirationHours ? ` · ${t.expirationHours} h` : ''}
+                    {t.keywords && t.keywords.length > 0 ? ` · ${t.keywords.join(', ')}` : ''}
+                  </div>
                 </div>
+                <button
+                  type="button" onClick={() => void openEdit(t)} disabled={busyId === t.id} aria-label={`Editar ${t.name}`} title="Editar"
+                  className="h-11 px-3 flex items-center gap-1.5 rounded-xl text-brand-600 hover:bg-brand-50 font-medium text-sm disabled:opacity-50"
+                >
+                  <Pencil size={16} /> Editar
+                </button>
                 <button
                   type="button" onClick={() => void withdraw(t)} disabled={busyId === t.id} aria-label={`Retirar ${t.name}`} title="Retirar"
                   className="h-11 w-11 flex items-center justify-center rounded-xl text-text-neutral hover:text-status-error hover:bg-red-50 disabled:opacity-50"

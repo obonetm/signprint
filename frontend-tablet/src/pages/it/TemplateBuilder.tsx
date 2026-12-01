@@ -57,7 +57,7 @@ export function TemplateBuilder({ onBack }: TemplateBuilderProps) {
 }
 
 /** Valores iniciales del editor: vacíos al crear; los de la plantilla al editar. */
-export function initialEditorData(viewMode: ViewMode, template: Template | null) {
+export function initialEditorData(viewMode: ViewMode, template: Template | null, apiBasePath = '/api/templates') {
   const data = {
     initialName: '',
     initialKeywords: '',
@@ -78,9 +78,9 @@ export function initialEditorData(viewMode: ViewMode, template: Template | null)
   data.initialExpirationHours = template.expirationHours ? String(template.expirationHours) : '';
   data.initialElements = parseSchema(template.schemaJson);
   data.initialVersion = template.version;
-  if (template.basePdfPath) {
-    data.initialPdfSource = `${API_BASE}/api/templates/${template.id}/download`;
-    data.initialPdfFileName = template.basePdfPath;
+  if (template.basePdfPath || template.hasPdf) {
+    data.initialPdfSource = `${API_BASE}${apiBasePath}/${template.id}/download`;
+    data.initialPdfFileName = template.basePdfPath || `${template.name}.pdf`;
   } else {
     data.initialPdfFileName = 'Sin PDF base';
   }

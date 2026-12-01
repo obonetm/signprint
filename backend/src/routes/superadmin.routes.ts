@@ -7,7 +7,19 @@ import type { Request } from 'express';
 import { Router } from 'express';
 import { createSuperAdmin, listSuperAdmins, updateSuperAdmin } from '../services/superadmin-accounts.service';
 import { loginSuperAdmin, changeSuperAdminPassword, getTenants, createTenant, updateTenant, deleteTenant } from '../controllers/superadmin.controller';
-import { listGlobalTemplates, listTenantTemplates, publishTemplate, requireUuid, withdrawGlobalTemplate } from '../services/global-template.service';
+import {
+  createGlobalTemplate,
+  getGlobalTemplate,
+  getGlobalTemplatePdfPath,
+  listGlobalTemplates,
+  listTenantTemplates,
+  publishTemplate,
+  requireUuid,
+  updateGlobalTemplate,
+  withdrawGlobalTemplate,
+} from '../services/global-template.service';
+import { globalTemplatePdfUpload } from '../lib/uploads';
+import { discardUpload } from '../services/template-payload';
 import { requireSuperAdmin, requireSuperAdminAllowingPendingChange } from '../middlewares/require-superadmin';
 import { createLoginLimiter } from '../middlewares/login-limiter';
 import { config } from '../config-schema';
@@ -84,19 +96,44 @@ router.post('/tenants', createTenant);
 router.put('/tenants/:id', updateTenant);
 router.delete('/tenants/:id', deleteTenant);
 
-// Plantillas globales: se publican copiando la de un departamento y cada IT las importa como copia propia
+// Plantillas globales: SuperAdmin puede crearlas/editarlas directamente o copiar la de un departamento; IT las importa
 router.get('/templates', async (_req, res, next) => {
   try { res.json(await listGlobalTemplates()); } catch (e) { next(e); }
+});
+router.get('/templates/:id', async (req, res, next) => {
+  try { res.json(await getGlobalTemplate(requireUuid(req.params.id, 'plantilla global'))); } catch (e) { next(e); }
+});
+router.get('/templates/:id/download', async (req, res, next) => {
+  try {
+    const filePath = await getGlobalTemplatePdfPath(requireUuid(req.params.id, 'plantilla global'));
+    res.sendFile(filePath);
+  } catch (e) { next(e); }
 });
 router.get('/tenants/:id/templates', async (req, res, next) => {
   try { res.json(await listTenantTemplates(requireUuid(req.params.id, 'departamento'))); } catch (e) { next(e); }
 });
-router.post('/templates', async (req, res, next) => {
+router.post('/templates', globalTemplatePdfUpload.single('pdf'), async (req, res, next) => {
   try {
-    const tenantId = requireUuid(req.body?.tenantId, 'departamento');
-    const templateId = requireUuid(req.body?.templateId, 'plantilla');
-    res.status(201).json(await publishTemplate(tenantId, templateId));
-  } catch (e) { next(e); }
+    if (!req.file && (req.body?.tenantId !== undefined || req.body?.templateId !== undefined)) {
+      const tenantId = requireUuid(req.body?.tenantId, 'departamento');
+      const templateId = requireUuid(req.body?.templateId, 'plantilla');
+      res.status(201).json(await publishTemplate(tenantId, templateId));
+      return;
+    }
+    res.status(201).json(await createGlobalTemplate(req.body ?? {}, req.file));
+  } catch (e) {
+    await discardUpload(req);
+    next(e);
+  }
+});
+router.put('/templates/:id', globalTemplatePdfUpload.single('pdf'), async (req, res, next) => {
+  try {
+    const id = requireUuid(req.params.id, 'plantilla global');
+    res.json(await updateGlobalTemplate(id, req.body ?? {}, req.file));
+  } catch (e) {
+    await discardUpload(req);
+    next(e);
+  }
 });
 router.delete('/templates/:id', async (req, res, next) => {
   try {

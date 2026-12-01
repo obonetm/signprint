@@ -20,6 +20,10 @@ const DEFAULT_SIZE: Record<ElementType, [number, number]> = {
 export interface UseTemplateEditorProps {
   viewMode: 'create' | 'edit';
   templateId?: string | null;
+  /** Ruta base de la API de plantillas (departamento: /api/templates; globales: /api/superadmin/templates). */
+  apiBasePath?: string;
+  /** Si true, permite sustituir el PDF base al editar enviando multipart cuando se selecciona un archivo nuevo. */
+  allowPdfReplaceOnEdit?: boolean;
   initialName?: string;
   initialKeywords?: string;
   initialPattern?: string;
@@ -37,6 +41,8 @@ export interface UseTemplateEditorProps {
 export function useTemplateEditor({
   viewMode,
   templateId,
+  apiBasePath = '/api/templates',
+  allowPdfReplaceOnEdit = false,
   initialName = '',
   initialKeywords = '',
   initialPattern = '',
@@ -141,24 +147,34 @@ export function useTemplateEditor({
     setSuccessMsg('');
 
     const schemaJson = JSON.stringify(elements);
+    const buildFormData = (includeVersion: boolean) => {
+      const formData = new FormData();
+      formData.append('name', templateName);
+      formData.append('keywords', keywords);
+      formData.append('filenamePattern', filenamePattern);
+      formData.append('schemaJson', schemaJson);
+      formData.append('requireFullRead', String(requireFullRead));
+      formData.append('expirationHours', expirationHours.trim());
+      if (includeVersion && version !== undefined) {
+        formData.append('version', String(version));
+      }
+      if (pdfSource instanceof File) {
+        formData.append('pdf', pdfSource);
+      }
+      return formData;
+    };
 
     try {
       if (viewMode === 'create') {
-        const formData = new FormData();
-        formData.append('name', templateName);
-        formData.append('keywords', keywords);
-        formData.append('filenamePattern', filenamePattern);
-        formData.append('schemaJson', schemaJson);
-        formData.append('requireFullRead', String(requireFullRead));
-        formData.append('expirationHours', expirationHours.trim());
-        if (pdfSource instanceof File) {
-          formData.append('pdf', pdfSource);
-        }
-        await api.post(`${API_BASE}/api/templates`, formData, {
+        await api.post(`${API_BASE}${apiBasePath}`, buildFormData(false), {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+      } else if (allowPdfReplaceOnEdit && pdfSource instanceof File) {
+        await api.put(`${API_BASE}${apiBasePath}/${templateId}`, buildFormData(true), {
           headers: { 'Content-Type': 'multipart/form-data' }
         });
       } else {
-        await api.put(`${API_BASE}/api/templates/${templateId}`, {
+        await api.put(`${API_BASE}${apiBasePath}/${templateId}`, {
           name: templateName,
           keywords,
           filenamePattern,
@@ -179,7 +195,7 @@ export function useTemplateEditor({
     } finally {
       setIsSaving(false);
     }
-  }, [templateName, elements, viewMode, keywords, filenamePattern, requireFullRead, expirationHours, pdfSource, templateId, version, onClose]);
+  }, [templateName, elements, viewMode, apiBasePath, allowPdfReplaceOnEdit, keywords, filenamePattern, requireFullRead, expirationHours, pdfSource, templateId, version, onClose]);
 
   return {
     templateName,

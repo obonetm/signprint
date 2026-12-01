@@ -59,6 +59,7 @@ export interface Template {
   schemaJson: string;
   filenamePattern?: string | null;
   basePdfPath?: string | null;
+  hasPdf?: boolean;
   /** B3: cada firmante (salvo el profesional) debe recorrer todas las páginas antes de firmar */
   requireFullRead?: boolean;
   /** B6: horas sin firmar antes de caducar (null/ausente = 12) */
@@ -138,6 +139,10 @@ export interface TemplateSummary {
   filenamePattern: string | null;
   createdAt: string;
   hasPdf: boolean;
+  requireFullRead?: boolean;
+  expirationHours?: number | null;
+  keywords?: string[];
+  version?: number;
 }
 
 export interface User {

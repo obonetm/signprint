@@ -445,6 +445,12 @@ model GlobalTemplate {
   basePdfPath     String?
   createdAt       DateTime @default(now()) @db.Timestamptz(3)
   filenamePattern String?
+  // B3: lectura obligatoria del documento completo al importar en un departamento
+  requireFullRead Boolean  @default(false)
+  // B6: horas sin firmar antes de caducar (null = 12)
+  expirationHours Int?
+  // Reglas de asignación automática por palabras clave (lista de texto JSONB)
+  keywords        Json     @default("[]")
   version         Int      @default(1)
 }
 
